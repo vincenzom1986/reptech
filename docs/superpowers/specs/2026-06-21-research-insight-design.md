@@ -246,7 +246,7 @@ Research.Insight/
 ## 14. Setup & note operative
 
 - Progetto creato in `AppAI/Research.Insight/` (git inizializzato, branch `main`).
-- **Da confermare:** rimozione delle due cartelle vuote create il 2026-06-21 — `Research_Insight ` (con trailing space) e `Social_Web`. Sono vuote; le rimuovo **solo dopo ok esplicito** (in particolare `Social_Web`, nel caso ti servisse).
+- Le due cartelle vuote create il 2026-06-21 — `Research_Insight ` (con trailing space) e `Social_Web` — **vengono lasciate dove sono** (decisione utente: non rimuovere).
 - Uso locale single-user; nessuna auth complessa per ora.
 
 ---
