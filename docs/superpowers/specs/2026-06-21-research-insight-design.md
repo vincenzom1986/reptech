@@ -41,7 +41,7 @@ Coerente con gli altri progetti in `AppAI/`:
 - **Processing dati:** **Polars** (parsing/normalizzazione, gestione file grandi, lazy).
 - **AI:** **Claude API** (Anthropic) — mapping assistito, insight, ask-your-data, narrativa slide.
 - **Orchestrazione:** **docker-compose** (db + backend + frontend).
-- **Testing e2e:** **Playwright** (flusso upload → dashboard). *Requisito di setup: assicurarsi che Playwright sia installato in fase di implementazione.*
+- **Testing app:** **pytest** (backend) + unit test frontend opzionali (**Vitest**). La verifica e2e nel browser è fatta da Claude tramite la **skill Playwright** (strumento di verifica, **non** una dipendenza dell'app).
 - **Docs:** `CLAUDE.md`, `README.md`, `docs/`.
 
 ---
@@ -211,7 +211,8 @@ Moduli che **aggiungono contesto** alle entità già presenti, **solo fonti pubb
 ## 12. Testing
 
 - **pytest (backend):** parser/normalizzazione con **file di esempio reali per tool**, classificazione granularità, fingerprint, dedup, calcolo indici (con dataset noti → valori attesi).
-- **Playwright (e2e):** flusso `upload → mapping → dashboard`. *Assicurarsi che Playwright sia installato durante l'implementazione.*
+- **Unit frontend (opzionale):** Vitest sui componenti chiave.
+- **Verifica e2e:** fatta da Claude con la **skill Playwright** (guida il browser sul flusso `upload → mapping → dashboard`). È tooling di verifica, **non** una dipendenza né una test-suite committata nell'app.
 - TDD dove sensato (motore di normalizzazione e indici sono ottimi candidati: input → output deterministico).
 
 ---
