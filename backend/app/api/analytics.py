@@ -1,12 +1,21 @@
 import copy
+from datetime import date, datetime, time
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.metrics.aggregate import summarize
 from app.metrics.indices import DEFAULT_INDEX_CONFIG
-from app.models import IndexConfig, Project
+from app.models import IndexConfig, Mention, Project
 from app.schemas.analytics import IndexConfigOut, IndexConfigUpdate
+
+_MENTION_COLUMNS = (
+    "id", "author_handle", "author_name", "text", "channel", "sentiment",
+    "reach", "engagement", "likes", "comments", "shares", "views",
+    "author_followers", "published_at", "language", "media_type", "country", "url",
+)
 
 router = APIRouter(tags=["analytics"])
 
@@ -54,3 +63,33 @@ def put_index_config(project_id: int, payload: IndexConfigUpdate, db: Session = 
     db.commit()
     db.refresh(cfg)
     return IndexConfigOut(project_id=project_id, config=cfg.config)
+
+
+def _fetch_rows(db: Session, project_id: int, frm: str | None, to: str | None, channel: str | None) -> list[dict]:
+    stmt = select(Mention).where(Mention.project_id == project_id)
+    if frm:
+        stmt = stmt.where(Mention.published_at >= datetime.combine(date.fromisoformat(frm), time.min))
+    if to:
+        stmt = stmt.where(Mention.published_at <= datetime.combine(date.fromisoformat(to), time.max))
+    if channel:
+        stmt = stmt.where(Mention.channel == channel)
+    rows: list[dict] = []
+    for m in db.scalars(stmt):
+        row = {c: getattr(m, c) for c in _MENTION_COLUMNS}
+        if row["published_at"] is not None:
+            row["published_at"] = row["published_at"].isoformat()
+        rows.append(row)
+    return rows
+
+
+@router.get("/projects/{project_id}/analytics/summary")
+def analytics_summary(
+    project_id: int,
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    db: Session = Depends(get_db),
+) -> dict:
+    _require_project(db, project_id)
+    rows = _fetch_rows(db, project_id, frm, to, channel)
+    return summarize(rows)
