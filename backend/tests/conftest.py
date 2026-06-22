@@ -24,12 +24,6 @@ def db_engine():
 
 
 @pytest.fixture
-def fake_suggester():
-    # Mappa di default usata dai test che hanno colonne non risolte dall'euristica.
-    return FakeMappingSuggester({})
-
-
-@pytest.fixture
 def client(db_engine):
     TestingSessionLocal = sessionmaker(bind=db_engine, autoflush=False, autocommit=False)
 

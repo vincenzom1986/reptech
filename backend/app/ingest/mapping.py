@@ -30,6 +30,7 @@ FIELD_ALIASES: dict[str, set[str]] = {
     "country": {"country", "paese", "nazione", "geo", "location", "località"},
 }
 
+# rapidfuzz ratio (0-100); >=88 ~ near-exact header match, avoids false positives on short tokens
 _FUZZY_THRESHOLD = 88
 
 

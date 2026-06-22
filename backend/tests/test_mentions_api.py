@@ -1,6 +1,4 @@
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from app.db import Base
 from app.models import Dataset, Mention, Project
