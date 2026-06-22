@@ -1,0 +1,121 @@
+from __future__ import annotations
+
+import re
+from datetime import datetime
+
+import polars as pl
+from dateutil import parser as dateparser
+
+# Canonical field -> coercion type tag.
+FIELD_TYPES: dict[str, str] = {
+    "text": "str",
+    "url": "str",
+    "channel": "str",
+    "source_tool": "str",
+    "external_id": "str",
+    "author_handle": "str",
+    "author_name": "str",
+    "language": "str",
+    "media_type": "str",
+    "country": "str",
+    "author_followers": "int",
+    "likes": "int",
+    "comments": "int",
+    "shares": "int",
+    "views": "int",
+    "reach": "int",
+    "engagement": "float",
+    "sentiment": "sentiment",
+    "published_at": "datetime",
+}
+
+_SENTIMENT_LABELS: dict[str, float] = {
+    "positive": 1.0, "pos": 1.0, "positivo": 1.0,
+    "neutral": 0.0, "neu": 0.0, "neutro": 0.0,
+    "negative": -1.0, "neg": -1.0, "negativo": -1.0,
+}
+
+
+def _is_blank(value: object) -> bool:
+    return value is None or (isinstance(value, str) and value.strip() == "")
+
+
+def _coerce_str(value: object) -> str | None:
+    if _is_blank(value):
+        return None
+    return str(value).strip()
+
+
+def _coerce_int(value: object) -> int | None:
+    if _is_blank(value):
+        return None
+    try:
+        return int(float(str(value).replace(",", "").strip()))
+    except (ValueError, TypeError):
+        return None
+
+
+def _coerce_float(value: object) -> float | None:
+    if _is_blank(value):
+        return None
+    try:
+        return float(str(value).replace(",", "").strip())
+    except (ValueError, TypeError):
+        return None
+
+
+def _coerce_datetime(value: object) -> datetime | None:
+    if _is_blank(value):
+        return None
+    if isinstance(value, datetime):
+        return value
+    s = str(value).strip()
+    try:
+        # ISO-style (YYYY-...) is unambiguous: use yearfirst to avoid dayfirst misparse.
+        if re.match(r"^\d{4}[-/]", s):
+            return dateparser.parse(s, yearfirst=True)
+        return dateparser.parse(s, dayfirst=True)
+    except (ValueError, OverflowError, TypeError):
+        return None
+
+
+def _coerce_sentiment(value: object) -> float | None:
+    if _is_blank(value):
+        return None
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    label = str(value).strip().lower()
+    if label in _SENTIMENT_LABELS:
+        return _SENTIMENT_LABELS[label]
+    return _coerce_float(value)
+
+
+def coerce_value(field: str, value: object) -> object | None:
+    tag = FIELD_TYPES.get(field, "str")
+    if tag == "int":
+        return _coerce_int(value)
+    if tag == "float":
+        return _coerce_float(value)
+    if tag == "datetime":
+        return _coerce_datetime(value)
+    if tag == "sentiment":
+        return _coerce_sentiment(value)
+    return _coerce_str(value)
+
+
+def normalize_dataframe(df: pl.DataFrame, mapping: dict[str, str]) -> list[dict]:
+    """Map source columns to canonical mention fields, preserving the raw row.
+
+    `mapping` is {source_column: canonical_field}. Output is one dict per row
+    with mapped canonical fields plus a `raw` key holding the original row.
+    """
+    rows = df.to_dicts()
+    result: list[dict] = []
+    for row in rows:
+        record: dict = {"raw": row}
+        for source_col, canonical_field in mapping.items():
+            if canonical_field not in FIELD_TYPES:
+                continue
+            record[canonical_field] = coerce_value(canonical_field, row.get(source_col))
+        result.append(record)
+    return result
