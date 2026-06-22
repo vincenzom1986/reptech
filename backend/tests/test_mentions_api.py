@@ -1,23 +1,37 @@
-import io
-import json
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.db import Base
+from app.models import Dataset, Mention, Project
 
 
-def _ingest_two(client):
-    project = client.post("/projects", json={"name": "Brand X"}).json()
-    csv_bytes = (
-        "Author,Message,Likes\n@joe,love it,5\n@ann,hate it,0\n"
-    ).encode("utf-8")
-    mapping = {"Author": "author_handle", "Message": "text", "Likes": "likes"}
-    client.post(
-        f"/projects/{project['id']}/ingest/csv",
-        files={"file": ("e.csv", io.BytesIO(csv_bytes), "text/csv")},
-        data={"mapping": json.dumps(mapping)},
-    )
-    return project["id"]
+def _ingest_two(client, db_engine):
+    project_resp = client.post("/projects", json={"name": "Brand X"})
+    project_id = project_resp.json()["id"]
+
+    # Insert mentions directly via DB (M1 ingest/csv removed in M2)
+    TestingSessionLocal = sessionmaker(bind=db_engine, autoflush=False, autocommit=False)
+    db = TestingSessionLocal()
+    try:
+        dataset = Dataset(project_id=project_id, filename="e.csv")
+        db.add(dataset)
+        db.flush()
+        db.add(Mention(project_id=project_id, dataset_id=dataset.id,
+                       author_handle="@joe", text="love it", likes=5,
+                       raw={"Author": "@joe", "Message": "love it", "Likes": "5"}))
+        db.add(Mention(project_id=project_id, dataset_id=dataset.id,
+                       author_handle="@ann", text="hate it", likes=0,
+                       raw={"Author": "@ann", "Message": "hate it", "Likes": "0"}))
+        db.commit()
+    finally:
+        db.close()
+
+    return project_id
 
 
-def test_list_mentions_with_pagination(client):
-    project_id = _ingest_two(client)
+def test_list_mentions_with_pagination(client, db_engine):
+    project_id = _ingest_two(client, db_engine)
 
     all_rows = client.get(f"/projects/{project_id}/mentions")
     assert all_rows.status_code == 200
