@@ -10,3 +10,7 @@ python-dateutil>=2.9
 python-multipart>=0.0.9
 pytest>=8.0
 httpx>=0.27
+litellm>=1.40
+charset-normalizer>=3.3
+rapidfuzz>=3.9
+fastexcel>=0.10

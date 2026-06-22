@@ -6,6 +6,8 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/research_insight"
     cors_origins: str = "http://localhost:5173"
+    llm_model: str = "anthropic/claude-sonnet-4-6"
+    staging_dir: str = "./.staging"
 
     @property
     def cors_origins_list(self) -> list[str]:
