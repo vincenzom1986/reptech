@@ -29,6 +29,28 @@ FIELD_TYPES: dict[str, str] = {
     "published_at": "datetime",
 }
 
+FIELD_DESCRIPTIONS: dict[str, str] = {
+    "text": "Testo del post/commento",
+    "url": "URL della mention",
+    "channel": "Canale/piattaforma (instagram, tiktok, web, …)",
+    "source_tool": "Tool di origine dell'export",
+    "external_id": "ID esterno della mention nel tool/piattaforma",
+    "author_handle": "Handle/username dell'autore",
+    "author_name": "Nome visualizzato dell'autore",
+    "author_followers": "Numero di follower dell'autore",
+    "published_at": "Data/ora di pubblicazione",
+    "language": "Lingua del contenuto",
+    "media_type": "Tipo di contenuto (post, comment, video, …)",
+    "likes": "Numero di like",
+    "comments": "Numero di commenti",
+    "shares": "Numero di condivisioni/retweet",
+    "views": "Numero di visualizzazioni/impression",
+    "reach": "Reach/copertura",
+    "engagement": "Engagement totale o rate",
+    "sentiment": "Sentiment in scala −1..+1",
+    "country": "Paese/geo",
+}
+
 _SENTIMENT_LABELS: dict[str, float] = {
     "positive": 1.0, "pos": 1.0, "positivo": 1.0,
     "neutral": 0.0, "neu": 0.0, "neutro": 0.0,
