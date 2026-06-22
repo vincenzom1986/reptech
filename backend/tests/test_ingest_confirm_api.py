@@ -1,4 +1,9 @@
 import io
+import os
+
+from sqlalchemy.orm import sessionmaker
+
+from app.models import Dataset
 
 
 def _preview(client, project_id, name, content):
@@ -101,3 +106,35 @@ def test_confirm_dedups_across_files_in_one_upload(client):
     assert len(mentions) == 2, f"Expected 2 mentions (X1 deduped), got {len(mentions)}: {texts}"
     assert "hello" in texts, "X1 from file A must be present"
     assert "new" in texts, "Y2 from file B must be present"
+
+
+def test_confirm_failed_file_when_staging_missing(client, db_engine):
+    """Confirm returns status=failed (not 500) when the staged file has been removed."""
+    project = client.post("/projects", json={"name": "FailStage"}).json()
+    csv = b"Author,Message\n@joe,hello\n"
+    preview = _preview(client, project["id"], "gone.csv", csv)
+    fp = preview["files"][0]
+    dataset_id = fp["dataset_id"]
+
+    # Read the staging_path from the DB and delete the file before confirm
+    TestingSessionLocal = sessionmaker(bind=db_engine, autoflush=False, autocommit=False)
+    db = TestingSessionLocal()
+    try:
+        ds = db.get(Dataset, dataset_id)
+        staging_path = ds.staging_path
+    finally:
+        db.close()
+
+    if staging_path:
+        os.remove(staging_path)
+
+    resp = client.post(
+        f"/projects/{project['id']}/ingest/confirm",
+        json={
+            "upload_id": preview["upload_id"],
+            "files": [{"dataset_id": dataset_id, "mapping": {"Author": "author_handle", "Message": "text"}}],
+        },
+    )
+    assert resp.status_code == 200
+    result = resp.json()["results"][0]
+    assert result["status"] == "failed"
