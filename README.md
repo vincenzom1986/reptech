@@ -1,7 +1,12 @@
 # Research.Insight
 
-Tool per velocizzare le analisi di web & social listening. M1 = walking skeleton:
-crea progetto → carica un CSV con mapping → vedi le mentions normalizzate.
+Tool per velocizzare le analisi di web & social listening.
+
+- **M1** (walking skeleton): crea progetto → carica un CSV → vedi le mentions normalizzate.
+- **M2** (motore auto-adattivo): carica **più file** insieme (CSV/Excel/**zip**) → il motore rileva struttura/encoding e **propone il mapping** (template → euristica → LLM) → **conferma/correggi** in un wizard a due fasi → mentions normalizzate e deduplicate. Il mapping confermato viene salvato come template e riusato.
+
+### Modelli LLM (mapping assistito)
+Il layer è **provider-agnostico** (LiteLLM): imposta il modello con `LLM_MODEL` (es. `anthropic/claude-sonnet-4-6`, `openai/...`, `openrouter/...`) e la relativa chiave provider (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, …) nel `.env`. Senza chiave, il mapping resta sull'euristica (le colonne non risolte si impostano a mano).
 
 ## Avvio (locale)
 
