@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { createProject, previewIngest } from "./api";
-import type { Project, IngestPreview } from "./api";
+import { createProject, previewIngest, getIndices } from "./api";
+import type { Project, IngestPreview, IndicesResult } from "./api";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -23,4 +23,18 @@ test("previewIngest posts files and returns a preview", async () => {
   const result = await previewIngest(7, [file]);
   expect(result.upload_id).toBe("u1");
   expect(spy).toHaveBeenCalledWith("/api/projects/7/ingest/preview", expect.objectContaining({ method: "POST" }));
+});
+
+test("getIndices fetches the indices endpoint", async () => {
+  const fake: IndicesResult = {
+    visibility: { value: 50, series: [], weights: {}, basis: "x" },
+    reputational_impact: { value: 0, series: [], coverage: 1, fallbacks: [] },
+    insufficient_data: false,
+  };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  const result = await getIndices(3, { channel: "x" });
+  expect(result.visibility.value).toBe(50);
+  expect(spy).toHaveBeenCalledWith("/api/projects/3/analytics/indices?channel=x");
 });

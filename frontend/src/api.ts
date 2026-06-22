@@ -116,3 +116,78 @@ export async function confirmIngest(
   if (!r.ok) throw new Error(`confirmIngest failed: ${r.status}`);
   return r.json();
 }
+
+export interface AnalyticsFilters {
+  from?: string;
+  to?: string;
+  channel?: string;
+}
+
+export interface TrendPoint { date: string; volume: number; avg_sentiment: number | null }
+export interface ChannelPoint { channel: string | null; volume: number }
+export interface AuthorRow { author_handle: string | null; volume: number; reach: number }
+export interface PostRow {
+  id: number; author_handle: string | null; text: string | null;
+  reach: number | null; engagement: number | null; likes: number | null; published_at: string | null;
+}
+
+export interface AnalyticsSummary {
+  total_mentions: number;
+  total_reach: number;
+  total_engagement: number;
+  sentiment_breakdown: { positive: number; neutral: number; negative: number; unknown: number };
+  trend: TrendPoint[];
+  channel_breakdown: ChannelPoint[];
+  top_authors: AuthorRow[];
+  top_posts: PostRow[];
+}
+
+export interface SeriesPoint { date: string; value: number }
+export interface IndicesResult {
+  visibility: { value: number; series: SeriesPoint[]; weights: Record<string, number>; basis: string };
+  reputational_impact: { value: number; series: SeriesPoint[]; coverage: number; fallbacks: string[] };
+  insufficient_data: boolean;
+}
+
+export interface IndexConfigData {
+  visibility_weights: { reach: number; volume: number; audience: number; amplification: number };
+  use_engagement_fallback: boolean;
+  authority_weighting: boolean;
+}
+
+function qs(filters: AnalyticsFilters): string {
+  const p = new URLSearchParams();
+  if (filters.from) p.set("from", filters.from);
+  if (filters.to) p.set("to", filters.to);
+  if (filters.channel) p.set("channel", filters.channel);
+  const s = p.toString();
+  return s ? `?${s}` : "";
+}
+
+export async function getAnalyticsSummary(projectId: number, filters: AnalyticsFilters = {}): Promise<AnalyticsSummary> {
+  const r = await fetch(`${BASE}/projects/${projectId}/analytics/summary${qs(filters)}`);
+  if (!r.ok) throw new Error(`getAnalyticsSummary failed: ${r.status}`);
+  return r.json();
+}
+
+export async function getIndices(projectId: number, filters: AnalyticsFilters = {}): Promise<IndicesResult> {
+  const r = await fetch(`${BASE}/projects/${projectId}/analytics/indices${qs(filters)}`);
+  if (!r.ok) throw new Error(`getIndices failed: ${r.status}`);
+  return r.json();
+}
+
+export async function getIndexConfig(projectId: number): Promise<IndexConfigData> {
+  const r = await fetch(`${BASE}/projects/${projectId}/index-config`);
+  if (!r.ok) throw new Error(`getIndexConfig failed: ${r.status}`);
+  return (await r.json()).config;
+}
+
+export async function updateIndexConfig(projectId: number, config: IndexConfigData): Promise<IndexConfigData> {
+  const r = await fetch(`${BASE}/projects/${projectId}/index-config`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ config }),
+  });
+  if (!r.ok) throw new Error(`updateIndexConfig failed: ${r.status}`);
+  return (await r.json()).config;
+}
