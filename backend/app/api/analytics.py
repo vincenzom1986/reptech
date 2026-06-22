@@ -121,5 +121,5 @@ def analytics_indices(
     return {
         "visibility": visibility,
         "reputational_impact": reputational,
-        "insufficient_data": False,
+        "insufficient_data": len(components) < 2,
     }

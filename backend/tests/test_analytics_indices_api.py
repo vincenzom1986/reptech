@@ -15,7 +15,7 @@ def _seed_balanced(db_engine):
             Mention(project_id=p.id, sentiment=1.0, reach=10,
                     published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)),
             Mention(project_id=p.id, sentiment=-1.0, reach=10,
-                    published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)),
+                    published_at=datetime(2026, 5, 2, tzinfo=timezone.utc)),
         ])
         s.commit()
         return p.id
