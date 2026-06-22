@@ -1,5 +1,5 @@
 import copy
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
@@ -68,9 +68,9 @@ def put_index_config(project_id: int, payload: IndexConfigUpdate, db: Session = 
 def _fetch_rows(db: Session, project_id: int, frm: str | None, to: str | None, channel: str | None) -> list[dict]:
     stmt = select(Mention).where(Mention.project_id == project_id)
     if frm:
-        stmt = stmt.where(Mention.published_at >= datetime.combine(date.fromisoformat(frm), time.min))
+        stmt = stmt.where(Mention.published_at >= datetime.combine(date.fromisoformat(frm), time.min, tzinfo=timezone.utc))
     if to:
-        stmt = stmt.where(Mention.published_at <= datetime.combine(date.fromisoformat(to), time.max))
+        stmt = stmt.where(Mention.published_at <= datetime.combine(date.fromisoformat(to), time.max, tzinfo=timezone.utc))
     if channel:
         stmt = stmt.where(Mention.channel == channel)
     rows: list[dict] = []

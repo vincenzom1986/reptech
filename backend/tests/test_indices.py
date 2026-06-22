@@ -65,3 +65,15 @@ def test_reputational_no_sentiment():
     out = reputational_impact_index([{"sentiment": None, "reach": 1}], DEFAULT_INDEX_CONFIG)
     assert out["value"] == 0.0
     assert out["coverage"] == 0.0
+
+
+def test_reputational_skips_null_date_from_series():
+    mentions = [
+        {"sentiment": 1.0, "reach": 10, "engagement": None, "author_followers": None, "published_at": "2026-05-01T00:00:00"},
+        {"sentiment": -1.0, "reach": 10, "engagement": None, "author_followers": None, "published_at": None},
+    ]
+    out = reputational_impact_index(mentions, DEFAULT_INDEX_CONFIG)
+    # the null-date mention still affects the scalar value (balanced -> 0.0) ...
+    assert out["value"] == 0.0
+    # ... but the series contains only the dated mention, no '—' bucket
+    assert [p["date"] for p in out["series"]] == ["2026-05-01"]

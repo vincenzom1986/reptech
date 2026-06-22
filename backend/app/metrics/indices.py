@@ -72,10 +72,11 @@ def reputational_impact_index(mentions: list[dict], config: dict) -> dict:
         sentiment = float(m["sentiment"])
         num += sentiment * weight
         den += weight
-        day = (m.get("published_at") or "")[:10] or "—"
-        bucket = by_day.setdefault(day, [0.0, 0.0])
-        bucket[0] += sentiment * weight
-        bucket[1] += weight
+        pub = m.get("published_at")
+        if pub:
+            bucket = by_day.setdefault(pub[:10], [0.0, 0.0])
+            bucket[0] += sentiment * weight
+            bucket[1] += weight
 
     value = round(100.0 * num / den, 2) if den else 0.0
     series = [
