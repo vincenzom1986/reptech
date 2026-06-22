@@ -8,6 +8,14 @@ def _preview(client, project_id, name, content):
     ).json()
 
 
+def _preview_multi(client, project_id, files):
+    """Preview multiple files in one multipart request."""
+    return client.post(
+        f"/projects/{project_id}/ingest/preview",
+        files=[("files", (name, io.BytesIO(content), "text/csv")) for name, content in files],
+    ).json()
+
+
 def test_confirm_writes_mentions_and_saves_template(client):
     project = client.post("/projects", json={"name": "Brand X"}).json()
     csv = b"Author,Message,Sentiment,Likes,Date\n@joe,love it,positive,5,2026-05-01\n@ann,hate it,negative,0,2026-05-02\n"
@@ -61,3 +69,35 @@ def test_confirm_dedups_against_existing(client):
     result = resp.json()["results"][0]
     assert result["rows_ok"] == 1
     assert result["rows_skipped"] == 1
+
+
+def test_confirm_dedups_across_files_in_one_upload(client):
+    """Cross-file dedup: two files in the same upload sharing an external_id must yield one mention."""
+    project = client.post("/projects", json={"name": "CrossDedup"}).json()
+    project_id = project["id"]
+    mapping = {"ExtId": "external_id", "Message": "text"}
+
+    # File A: X1 only
+    csv_a = b"ExtId,Message\nX1,hello\n"
+    # File B: X1 (duplicate of A) + Y2 (new)
+    csv_b = b"ExtId,Message\nX1,again\nY2,new\n"
+
+    preview = _preview_multi(client, project_id, [("a.csv", csv_a), ("b.csv", csv_b)])
+    upload_id = preview["upload_id"]
+    files_payload = [
+        {"dataset_id": fp["dataset_id"], "mapping": mapping}
+        for fp in preview["files"]
+    ]
+
+    resp = client.post(
+        f"/projects/{project_id}/ingest/confirm",
+        json={"upload_id": upload_id, "files": files_payload},
+    )
+    assert resp.status_code == 200
+
+    mentions = client.get(f"/projects/{project_id}/mentions").json()
+    # X1 must appear once (deduplicated across files), Y2 must appear once
+    texts = [m["text"] for m in mentions]
+    assert len(mentions) == 2, f"Expected 2 mentions (X1 deduped), got {len(mentions)}: {texts}"
+    assert "hello" in texts, "X1 from file A must be present"
+    assert "new" in texts, "Y2 from file B must be present"

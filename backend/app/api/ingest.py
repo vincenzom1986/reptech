@@ -118,6 +118,18 @@ def ingest_confirm(
     canonical_keys = set(FIELD_TYPES)
     results: list[IngestResultItem] = []
 
+    # Carica una volta sola le chiavi di dedup già presenti nel progetto; verrà
+    # aggiornato in-memory dopo ogni file confermato così il dedup funziona
+    # anche tra file diversi dello stesso upload (dedup "dentro il batch").
+    existing_keys: set[str] = set()
+    for (ext_id, url) in db.execute(
+        select(Mention.external_id, Mention.url).where(Mention.project_id == project_id)
+    ):
+        if ext_id:
+            existing_keys.add(f"ext:{ext_id}")
+        elif url:
+            existing_keys.add(f"url:{url}")
+
     for item in payload.files:
         ds = db.get(Dataset, item.dataset_id)
         if ds is None or ds.project_id != project_id or ds.upload_id != payload.upload_id:
@@ -154,19 +166,13 @@ def ingest_confirm(
         valid = [r for r in records if any(r.get(k) is not None for k in canonical_keys)]
         invalid_count = len(records) - len(valid)
 
-        existing_keys = set()
-        for (ext_id, url) in db.execute(
-            select(Mention.external_id, Mention.url).where(Mention.project_id == project_id)
-        ):
-            if ext_id:
-                existing_keys.add(f"ext:{ext_id}")
-            elif url:
-                existing_keys.add(f"url:{url}")
-
         kept, dup_count = dedup(valid, existing_keys)
         for record in kept:
             fields = {k: v for k, v in record.items() if k in canonical_keys}
             db.add(Mention(project_id=project_id, dataset_id=ds.id, raw=record["raw"], **fields))
+            key = dedup_key(record)
+            if key is not None:
+                existing_keys.add(key)
 
         ds.status = "done"
         ds.mapping = item.mapping
@@ -190,6 +196,7 @@ def ingest_confirm(
                     times_used=1,
                 )
                 db.add(tpl)
+                db.flush()  # rende visibile il template ai file successivi dello stesso upload
             else:
                 tpl.mapping = item.mapping
                 tpl.source_tool = item.source_tool or tpl.source_tool
