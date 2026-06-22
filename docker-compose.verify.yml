@@ -1,0 +1,5 @@
+services:
+  db:
+    ports: ["5433:5432"]
+  backend:
+    ports: ["8001:8000"]
