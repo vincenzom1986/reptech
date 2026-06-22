@@ -11,6 +11,7 @@ export function UploadPanel({ projectId, onIngested }: { projectId: number; onIn
 
   async function handleUpload() {
     setError(null);
+    setResult(null);
     if (!file) {
       setError("Seleziona un file CSV");
       return;

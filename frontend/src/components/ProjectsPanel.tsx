@@ -10,9 +10,12 @@ export function ProjectsPanel({
 }) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [name, setName] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function refresh() {
-    setProjects(await listProjects());
+    try { setProjects(await listProjects()); }
+    catch (e) { setError(String(e)); }
   }
 
   useEffect(() => {
@@ -20,16 +23,25 @@ export function ProjectsPanel({
   }, []);
 
   async function handleCreate() {
-    if (!name.trim()) return;
-    const p = await createProject(name.trim());
-    setName("");
-    await refresh();
-    onSelect(p.id);
+    if (loading || !name.trim()) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const p = await createProject(name.trim());
+      setName("");
+      await refresh();
+      onSelect(p.id);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
     <div className="p-4 border rounded-lg">
       <h2 className="font-semibold mb-2">Progetti</h2>
+      {error && <p className="text-red-600 mb-2">{error}</p>}
       <div className="flex gap-2 mb-3">
         <input
           className="border px-2 py-1 rounded flex-1"
@@ -37,7 +49,7 @@ export function ProjectsPanel({
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-        <button className="bg-black text-white px-3 py-1 rounded" onClick={handleCreate}>
+        <button className="bg-black text-white px-3 py-1 rounded" onClick={handleCreate} disabled={loading}>
           Crea
         </button>
       </div>

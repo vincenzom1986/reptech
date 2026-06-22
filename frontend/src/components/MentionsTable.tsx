@@ -3,14 +3,21 @@ import { Mention, listMentions } from "../api";
 
 export function MentionsTable({ projectId, reloadKey }: { projectId: number; reloadKey: number }) {
   const [mentions, setMentions] = useState<Mention[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    listMentions(projectId).then(setMentions);
+    let cancelled = false;
+    setError(null);
+    listMentions(projectId)
+      .then((data) => { if (!cancelled) setMentions(data); })
+      .catch((e) => { if (!cancelled) setError(String(e)); });
+    return () => { cancelled = true; };
   }, [projectId, reloadKey]);
 
   return (
     <div className="p-4 border rounded-lg overflow-x-auto">
       <h2 className="font-semibold mb-2">Mentions ({mentions.length})</h2>
+      {error && <p className="text-red-600 mb-2">{error}</p>}
       <table className="w-full text-sm">
         <thead>
           <tr className="text-left border-b">
