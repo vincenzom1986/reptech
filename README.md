@@ -4,6 +4,7 @@ Tool per velocizzare le analisi di web & social listening.
 
 - **M1** (walking skeleton): crea progetto → carica un CSV → vedi le mentions normalizzate.
 - **M2** (motore auto-adattivo): carica **più file** insieme (CSV/Excel/**zip**) → il motore rileva struttura/encoding e **propone il mapping** (template → euristica → LLM) → **conferma/correggi** in un wizard a due fasi → mentions normalizzate e deduplicate. Il mapping confermato viene salvato come template e riusato.
+- **M3** (dashboard + indici): tab **Dashboard** con trend volume, sentiment, breakdown per canale, top autori/post e i due **indici proprietari** — **Visibilità** (0–100) e **Impatto Reputazionale** (−100…+100) — calcolati al volo, filtrabili per data/canale, con **pesi configurabili** dal pannello impostazioni.
 
 ### Modelli LLM (mapping assistito)
 Il layer è **provider-agnostico** (LiteLLM): imposta il modello con `LLM_MODEL` (es. `anthropic/claude-sonnet-4-6`, `openai/...`, `openrouter/...`) e la relativa chiave provider (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, …) nel `.env`. Senza chiave, il mapping resta sull'euristica (le colonne non risolte si impostano a mano).
