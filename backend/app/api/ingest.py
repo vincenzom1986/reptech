@@ -1,21 +1,28 @@
+import shutil
 import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import get_db
 from app.ingest.ai.mapping_suggest import LiteLLMMappingSuggester, MappingSuggester
 from app.ingest.classify import classify
-from app.ingest.extract import extract_files, read_dataframe
+from app.ingest.dedup import dedup, dedup_key
+from app.ingest.extract import ExtractedFile, extract_files, read_dataframe
 from app.ingest.fingerprint import fingerprint as compute_fingerprint
 from app.ingest.mapping import propose_mapping
-from app.models import Dataset, MappingTemplate, Project
+from app.ingest.normalize import FIELD_TYPES, normalize_dataframe
+from app.models import Dataset, MappingTemplate, Mention, Project
 from app.schemas.ingest import (
     ColumnProposalOut,
+    ConfirmPayload,
     FilePreview,
     IngestPreview,
+    IngestResultItem,
+    IngestResults,
 )
 
 router = APIRouter(tags=["ingest"])
@@ -97,3 +104,114 @@ def ingest_preview(
 
     db.commit()
     return IngestPreview(upload_id=upload_id, files=previews)
+
+
+@router.post("/projects/{project_id}/ingest/confirm", response_model=IngestResults)
+def ingest_confirm(
+    project_id: int,
+    payload: ConfirmPayload,
+    db: Session = Depends(get_db),
+) -> IngestResults:
+    if db.get(Project, project_id) is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    canonical_keys = set(FIELD_TYPES)
+    results: list[IngestResultItem] = []
+
+    for item in payload.files:
+        ds = db.get(Dataset, item.dataset_id)
+        if ds is None or ds.project_id != project_id or ds.upload_id != payload.upload_id:
+            raise HTTPException(status_code=404, detail="Dataset not found for upload")
+
+        if ds.granularity == "aggregate":
+            ds.status = "skipped"
+            db.add(ds)
+            results.append(IngestResultItem(
+                dataset_id=ds.id, filename=ds.filename, status="skipped",
+                rows_total=0, rows_ok=0, rows_skipped=0,
+                warnings=ds.warnings or [],
+            ))
+            continue
+
+        ef = ExtractedFile(
+            filename=ds.filename, file_format=ds.file_format or "csv",
+            encoding=ds.encoding, delimiter=ds.delimiter,
+            staging_path=ds.staging_path or "",
+        )
+        try:
+            df = read_dataframe(ef)
+            records = normalize_dataframe(df, item.mapping)
+        except Exception as exc:  # noqa: BLE001
+            ds.status = "failed"
+            ds.warnings = (ds.warnings or []) + [f"Normalizzazione fallita: {exc}"]
+            db.add(ds)
+            results.append(IngestResultItem(
+                dataset_id=ds.id, filename=ds.filename, status="failed",
+                rows_total=0, rows_ok=0, rows_skipped=0, warnings=ds.warnings,
+            ))
+            continue
+
+        valid = [r for r in records if any(r.get(k) is not None for k in canonical_keys)]
+        invalid_count = len(records) - len(valid)
+
+        existing_keys = set()
+        for (ext_id, url) in db.execute(
+            select(Mention.external_id, Mention.url).where(Mention.project_id == project_id)
+        ):
+            if ext_id:
+                existing_keys.add(f"ext:{ext_id}")
+            elif url:
+                existing_keys.add(f"url:{url}")
+
+        kept, dup_count = dedup(valid, existing_keys)
+        for record in kept:
+            fields = {k: v for k, v in record.items() if k in canonical_keys}
+            db.add(Mention(project_id=project_id, dataset_id=ds.id, raw=record["raw"], **fields))
+
+        ds.status = "done"
+        ds.mapping = item.mapping
+        ds.source_tool = item.source_tool or ds.source_tool
+        ds.rows_total = len(records)
+        ds.rows_ok = len(kept)
+        ds.rows_skipped = invalid_count + dup_count
+        ds.warnings = (ds.warnings or []) + (
+            [f"{invalid_count} righe non valide"] if invalid_count else []
+        ) + ([f"{dup_count} duplicati"] if dup_count else [])
+        db.add(ds)
+
+        if ds.fingerprint:
+            tpl = db.query(MappingTemplate).filter(
+                MappingTemplate.fingerprint == ds.fingerprint
+            ).first()
+            if tpl is None:
+                tpl = MappingTemplate(
+                    fingerprint=ds.fingerprint, source_tool=item.source_tool,
+                    mapping=item.mapping, sample_headers=list(item.mapping.keys()),
+                    times_used=1,
+                )
+                db.add(tpl)
+            else:
+                tpl.mapping = item.mapping
+                tpl.source_tool = item.source_tool or tpl.source_tool
+                tpl.times_used += 1
+                db.add(tpl)
+
+        results.append(IngestResultItem(
+            dataset_id=ds.id, filename=ds.filename, status="done",
+            rows_total=ds.rows_total, rows_ok=ds.rows_ok, rows_skipped=ds.rows_skipped,
+            warnings=ds.warnings or [],
+        ))
+
+    db.commit()
+
+    # Cleanup staging dell'upload
+    staging_root = Path(settings.staging_dir) / payload.upload_id
+    shutil.rmtree(staging_root, ignore_errors=True)
+    for ds_id in [i.dataset_id for i in payload.files]:
+        ds = db.get(Dataset, ds_id)
+        if ds is not None:
+            ds.staging_path = None
+            db.add(ds)
+    db.commit()
+
+    return IngestResults(results=results)
