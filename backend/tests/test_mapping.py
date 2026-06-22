@@ -33,3 +33,26 @@ def test_unmapped_when_no_match_and_no_suggester():
     props = _by_col(propose_mapping(["Zzz"], []))
     assert props["Zzz"].canonical_field is None
     assert props["Zzz"].source == "unmapped"
+
+
+def test_heuristic_maps_brandwatch_camelcase_columns():
+    # Real Brandwatch "Conversation Stream" export column names (camelCase + compound),
+    # which the heuristic previously failed to map -> author/date/followers/id stayed empty.
+    headers = [
+        "UniversalMessageId", "SocialNetwork", "SenderScreenName", "Sender Followers Count",
+        "Message", "CreatedTime", "Language", "CountryCode", "MediaTypeList", "Permalink",
+        "Retweets", "Favorites", "Sentiment",
+    ]
+    props = _by_col(propose_mapping(headers, []))
+    assert props["SenderScreenName"].canonical_field == "author_handle"
+    assert props["CreatedTime"].canonical_field == "published_at"
+    assert props["Sender Followers Count"].canonical_field == "author_followers"
+    assert props["UniversalMessageId"].canonical_field == "external_id"
+    assert props["CountryCode"].canonical_field == "country"
+    assert props["MediaTypeList"].canonical_field == "media_type"
+    # already-working ones must keep mapping
+    assert props["Message"].canonical_field == "text"
+    assert props["Sentiment"].canonical_field == "sentiment"
+    assert props["Permalink"].canonical_field == "url"
+    assert props["Retweets"].canonical_field == "shares"
+    assert props["Favorites"].canonical_field == "likes"
