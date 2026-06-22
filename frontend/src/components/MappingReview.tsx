@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import {
   ConfirmFileItem,
-  FilePreview,
   IngestPreview,
   IngestResultItem,
   SchemaField,
@@ -55,7 +54,6 @@ export function MappingReview({
     try {
       const r = await confirmIngest(projectId, preview.upload_id, items);
       setResults(r.results);
-      onDone();
     } catch (e) {
       setError(String(e));
     }
@@ -73,6 +71,9 @@ export function MappingReview({
             </li>
           ))}
         </ul>
+        <button className="mt-4 bg-black text-white px-3 py-1 rounded" onClick={onDone}>
+          Chiudi
+        </button>
       </div>
     );
   }
@@ -80,7 +81,7 @@ export function MappingReview({
   return (
     <div className="p-4 border rounded-lg space-y-6">
       <h2 className="font-semibold">Conferma mapping</h2>
-      {preview.files.map((f: FilePreview) => (
+      {preview.files.map((f) => (
         <div key={f.dataset_id} className="border rounded p-3">
           <div className="flex items-center justify-between mb-2">
             <span className="font-mono text-sm">{f.filename}</span>
