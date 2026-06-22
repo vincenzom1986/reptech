@@ -6,8 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.metrics.aggregate import summarize
-from app.metrics.indices import DEFAULT_INDEX_CONFIG
+from app.metrics.aggregate import daily_visibility_components, summarize
+from app.metrics.indices import DEFAULT_INDEX_CONFIG, reputational_impact_index, visibility_index
 from app.models import IndexConfig, Mention, Project
 from app.schemas.analytics import IndexConfigOut, IndexConfigUpdate
 
@@ -93,3 +93,33 @@ def analytics_summary(
     _require_project(db, project_id)
     rows = _fetch_rows(db, project_id, frm, to, channel)
     return summarize(rows)
+
+
+@router.get("/projects/{project_id}/analytics/indices")
+def analytics_indices(
+    project_id: int,
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    db: Session = Depends(get_db),
+) -> dict:
+    _require_project(db, project_id)
+    config = _get_or_seed_config(db, project_id).config
+    rows = _fetch_rows(db, project_id, frm, to, channel)
+    if not rows:
+        return {
+            "visibility": {"value": 0.0, "series": [], "weights": config["visibility_weights"],
+                           "basis": "min-max giornaliero nel periodo"},
+            "reputational_impact": {"value": 0.0, "series": [], "coverage": 0.0, "fallbacks": []},
+            "insufficient_data": True,
+        }
+    components = daily_visibility_components(rows)
+    visibility = visibility_index(components, config["visibility_weights"])
+    visibility["weights"] = config["visibility_weights"]
+    visibility["basis"] = "min-max giornaliero nel periodo"
+    reputational = reputational_impact_index(rows, config)
+    return {
+        "visibility": visibility,
+        "reputational_impact": reputational,
+        "insufficient_data": False,
+    }
