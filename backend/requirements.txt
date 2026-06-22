@@ -14,3 +14,4 @@ litellm>=1.40
 charset-normalizer>=3.3
 rapidfuzz>=3.9
 fastexcel>=0.10
+openpyxl>=3.1
