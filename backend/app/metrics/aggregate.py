@@ -1,0 +1,101 @@
+from __future__ import annotations
+
+from collections import defaultdict
+
+
+def _bucket_sentiment(value: float | None) -> str:
+    if value is None:
+        return "unknown"
+    if value > 0.33:
+        return "positive"
+    if value < -0.33:
+        return "negative"
+    return "neutral"
+
+
+def _num(value) -> float:
+    return float(value) if value is not None else 0.0
+
+
+def _day(row: dict) -> str | None:
+    pub = row.get("published_at")
+    return pub[:10] if pub else None
+
+
+def summarize(rows: list[dict], top_n: int = 10) -> dict:
+    total_reach = sum(int(_num(r.get("reach"))) for r in rows)
+    total_engagement = round(sum(_num(r.get("engagement")) for r in rows), 4)
+
+    sentiment_breakdown = {"positive": 0, "neutral": 0, "negative": 0, "unknown": 0}
+    for r in rows:
+        sentiment_breakdown[_bucket_sentiment(r.get("sentiment"))] += 1
+
+    trend_acc: dict[str, list[float]] = defaultdict(lambda: [0, 0.0, 0])  # volume, sentiment_sum, sentiment_count
+    for r in rows:
+        day = _day(r)
+        if day is None:
+            continue
+        acc = trend_acc[day]
+        acc[0] += 1
+        if r.get("sentiment") is not None:
+            acc[1] += float(r["sentiment"])
+            acc[2] += 1
+    trend = [
+        {"date": day, "volume": v, "avg_sentiment": round(s / c, 4) if c else None}
+        for day, (v, s, c) in sorted(trend_acc.items())
+    ]
+
+    channel_acc: dict = defaultdict(int)
+    for r in rows:
+        channel_acc[r.get("channel")] += 1
+    channel_breakdown = [
+        {"channel": ch, "volume": vol}
+        for ch, vol in sorted(channel_acc.items(), key=lambda kv: (-kv[1], str(kv[0])))
+    ]
+
+    author_acc: dict = defaultdict(lambda: [0, 0])  # volume, reach
+    for r in rows:
+        handle = r.get("author_handle")
+        if handle is None:
+            continue
+        a = author_acc[handle]
+        a[0] += 1
+        a[1] += int(_num(r.get("reach")))
+    top_authors = [
+        {"author_handle": h, "volume": v, "reach": reach}
+        for h, (v, reach) in sorted(author_acc.items(), key=lambda kv: (-kv[1][1], -kv[1][0]))
+    ][:top_n]
+
+    top_posts = [
+        {
+            "id": r.get("id"), "author_handle": r.get("author_handle"), "text": r.get("text"),
+            "reach": r.get("reach"), "engagement": r.get("engagement"), "likes": r.get("likes"),
+            "published_at": r.get("published_at"),
+        }
+        for r in sorted(rows, key=lambda r: (-int(_num(r.get("reach"))), -_num(r.get("engagement"))))
+    ][:top_n]
+
+    return {
+        "total_mentions": len(rows),
+        "total_reach": total_reach,
+        "total_engagement": total_engagement,
+        "sentiment_breakdown": sentiment_breakdown,
+        "trend": trend,
+        "channel_breakdown": channel_breakdown,
+        "top_authors": top_authors,
+        "top_posts": top_posts,
+    }
+
+
+def daily_visibility_components(rows: list[dict]) -> list[dict]:
+    acc: dict[str, dict] = {}
+    for r in rows:
+        day = _day(r)
+        if day is None:
+            continue
+        bucket = acc.setdefault(day, {"date": day, "reach": 0.0, "volume": 0, "audience": 0.0, "amplification": 0.0})
+        bucket["reach"] += _num(r.get("reach"))
+        bucket["volume"] += 1
+        bucket["audience"] += _num(r.get("author_followers"))
+        bucket["amplification"] += _num(r.get("shares"))
+    return [acc[day] for day in sorted(acc)]
