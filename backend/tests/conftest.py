@@ -9,6 +9,8 @@ from app.main import app
 from app import models  # noqa: F401  (registers all models on Base.metadata)
 from app.ingest.ai.mapping_suggest import FakeMappingSuggester
 from app.api.ingest import get_mapping_suggester
+from app.ai.insight import FakeInsightGenerator
+from app.api.output import get_insight_generator
 
 
 @pytest.fixture
@@ -36,6 +38,9 @@ def client(db_engine):
 
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_mapping_suggester] = lambda: FakeMappingSuggester({})
+    app.dependency_overrides[get_insight_generator] = lambda: FakeInsightGenerator(
+        {"summary": "fake", "themes": [], "anomalies": [], "recommendations": [], "caveats": []}
+    )
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
