@@ -1,0 +1,34 @@
+import io
+
+from openpyxl import load_workbook
+
+from app.exports.csv import mentions_csv
+from app.exports.excel import mentions_workbook
+
+ROWS = [
+    {"id": 1, "author_handle": "@joe", "text": "love", "channel": "x", "sentiment": 1.0, "reach": 100},
+    {"id": 2, "author_handle": "@ann", "text": "hate", "channel": "web", "sentiment": -1.0, "reach": 50},
+]
+SUMMARY = {"total_mentions": 2, "total_reach": 150, "total_engagement": 0.0,
+           "sentiment_breakdown": {"positive": 1, "neutral": 0, "negative": 1, "unknown": 0},
+           "channel_breakdown": [{"channel": "x", "volume": 1}, {"channel": "web", "volume": 1}]}
+INDICES = {"visibility": {"value": 50.0}, "reputational_impact": {"value": 0.0, "coverage": 1.0}}
+
+
+def test_mentions_csv_has_header_and_rows():
+    data = mentions_csv(ROWS).decode("utf-8")
+    lines = data.strip().splitlines()
+    assert lines[0].startswith("id,")
+    assert "@joe" in data and "@ann" in data
+    assert len(lines) == 3  # header + 2
+
+
+def test_mentions_workbook_has_two_sheets():
+    wb = load_workbook(io.BytesIO(mentions_workbook(ROWS, SUMMARY, INDICES)))
+    assert wb.sheetnames == ["Mentions", "Summary"]
+    ws = wb["Mentions"]
+    assert ws.cell(row=1, column=1).value == "id"
+    assert ws.max_row == 3  # header + 2
+    summary_text = "\n".join(str(c.value) for row in wb["Summary"].iter_rows() for c in row if c.value)
+    assert "Visibilità" in summary_text or "Visibilita" in summary_text
+    assert "150" in summary_text  # total reach
