@@ -4,6 +4,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 
+const PEAK_OPTIONS: { label: string; value: number }[] = [
+  { label: "Bassa", value: 3 },
+  { label: "Media", value: 2 },
+  { label: "Alta", value: 1.5 },
+];
+
 export function IndexSettings({ projectId, onSaved }: { projectId: number; onSaved: () => void }) {
   const [config, setConfig] = useState<IndexConfigData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +40,14 @@ export function IndexSettings({ projectId, onSaved }: { projectId: number; onSav
           ))}
         </div>
         <p className={`text-xs ${Math.abs(total - 1) > 0.01 ? "text-destructive" : "text-muted-foreground"}`}>Somma pesi: {total.toFixed(2)}</p>
+        <label className="flex items-center justify-between gap-2 text-sm">
+          <span className="text-muted-foreground">Sensibilità picchi</span>
+          <select className="h-8 rounded-md border border-input bg-background px-2 text-sm"
+            value={config.peak_sensitivity ?? 2}
+            onChange={(e) => setConfig((c) => c && ({ ...c, peak_sensitivity: Number(e.target.value) }))}>
+            {PEAK_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </label>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={config.authority_weighting}
             onChange={(e) => setConfig((c) => c && ({ ...c, authority_weighting: e.target.checked }))} />

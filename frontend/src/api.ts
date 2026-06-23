@@ -169,6 +169,7 @@ export interface IndexConfigData {
   visibility_weights: { reach: number; volume: number; audience: number; amplification: number };
   use_engagement_fallback: boolean;
   authority_weighting: boolean;
+  peak_sensitivity?: number;
 }
 
 function qs(filters: AnalyticsFilters): string {
