@@ -4,7 +4,7 @@ import statistics
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 
-from app.metrics.aggregate import _bucket_sentiment
+from app.metrics.aggregate import _bucket_sentiment, _num
 
 
 def week_start(iso: str) -> str:
@@ -77,3 +77,40 @@ def sentiment_over_time(rows: list[dict]) -> list[dict]:
             continue
         acc[week_start(pub)][bucket] += 1
     return [{"week_start": w, **counts} for w, counts in sorted(acc.items())]
+
+
+def enriched_top_authors(rows: list[dict], top_n: int = 10) -> list[dict]:
+    acc: dict[str, dict] = {}
+    for r in rows:
+        handle = r.get("author_handle")
+        if handle is None:
+            continue
+        a = acc.setdefault(handle, {
+            "mentions": 0, "pos": 0, "neg": 0, "neu": 0,
+            "reach_sum": 0.0, "eng_sum": 0.0, "channels": Counter(),
+        })
+        a["mentions"] += 1
+        bucket = _bucket_sentiment(r.get("sentiment"))
+        if bucket == "positive":
+            a["pos"] += 1
+        elif bucket == "negative":
+            a["neg"] += 1
+        elif bucket == "neutral":
+            a["neu"] += 1
+        a["reach_sum"] += _num(r.get("reach"))
+        a["eng_sum"] += _num(r.get("engagement"))
+        ch = r.get("channel")
+        if ch:
+            a["channels"][ch] += 1
+    out = []
+    for handle, a in acc.items():
+        m = a["mentions"]
+        out.append({
+            "author_handle": handle,
+            "channel": a["channels"].most_common(1)[0][0] if a["channels"] else None,
+            "mentions": m, "pos": a["pos"], "neg": a["neg"], "neu": a["neu"],
+            "reach_avg": round(a["reach_sum"] / m) if m else 0,
+            "engagement_avg": round(a["eng_sum"] / m, 2) if m else 0.0,
+        })
+    out.sort(key=lambda x: (-x["neg"], -x["mentions"]))
+    return out[:top_n]

@@ -1,4 +1,4 @@
-from app.metrics.insights import detect_peaks, week_start, weekly_volume, sentiment_over_time
+from app.metrics.insights import detect_peaks, week_start, weekly_volume, sentiment_over_time, enriched_top_authors
 
 
 def _row(day, channel="x"):
@@ -53,3 +53,20 @@ def test_sentiment_over_time_weekly_counts():
         {"week_start": "2026-05-04", "positive": 1, "negative": 1, "neutral": 1},
         {"week_start": "2026-05-11", "positive": 1, "negative": 0, "neutral": 0},
     ]
+
+
+def test_enriched_top_authors_breakdown_and_order():
+    rows = [
+        {"author_handle": "@a", "channel": "instagram", "sentiment": -1.0, "reach": 100, "engagement": 4.0},
+        {"author_handle": "@a", "channel": "instagram", "sentiment": -1.0, "reach": 50, "engagement": 2.0},
+        {"author_handle": "@a", "channel": "x", "sentiment": 1.0, "reach": 0, "engagement": 0.0},
+        {"author_handle": "@b", "channel": "x", "sentiment": -1.0, "reach": 10, "engagement": 1.0},
+        {"author_handle": None, "channel": "x", "sentiment": 0.0, "reach": 5, "engagement": 0.0},
+    ]
+    out = enriched_top_authors(rows, top_n=10)
+    assert out[0] == {
+        "author_handle": "@a", "channel": "instagram", "mentions": 3,
+        "pos": 1, "neg": 2, "neu": 0, "reach_avg": 50, "engagement_avg": 2.0,
+    }
+    assert out[1]["author_handle"] == "@b"
+    assert len(out) == 2  # None handle escluso
