@@ -3,7 +3,9 @@ from sqlalchemy.orm import Session
 
 from app.ai.digest import build_digest
 from app.ai.insight import InsightGenerator, LiteLLMInsightGenerator
+from app.ai.models import available_models
 from app.api.analytics import _fetch_rows, _get_or_seed_config, _require_project
+from app.config import settings
 from app.db import get_db
 from app.exports.csv import mentions_csv
 from app.exports.excel import mentions_workbook
@@ -13,6 +15,11 @@ from app.models import AiInsight
 from app.schemas.output import InsightOut
 
 router = APIRouter(tags=["output"])
+
+
+@router.get("/ai/models")
+def ai_models() -> dict:
+    return {"default": settings.llm_model, "models": available_models()}
 
 
 def get_insight_generator() -> InsightGenerator:
