@@ -21,3 +21,6 @@ dist/
 
 # Ingest staging (M2)
 .staging/
+
+# Superpowers scratch (sdd ledger, brainstorm mockups)
+.superpowers/
