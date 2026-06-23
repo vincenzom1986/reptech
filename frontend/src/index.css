@@ -1,3 +1,39 @@
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/inter/700.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 250 33% 99%;
+    --foreground: 252 28% 14%;
+    --card: 0 0% 100%;
+    --card-foreground: 252 28% 14%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 252 28% 14%;
+    --primary: 262 83% 58%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 250 20% 96%;
+    --secondary-foreground: 252 28% 20%;
+    --muted: 250 20% 96%;
+    --muted-foreground: 250 8% 45%;
+    --accent: 262 83% 96%;
+    --accent-foreground: 262 60% 40%;
+    --destructive: 347 89% 61%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 255 25% 92%;
+    --input: 255 25% 92%;
+    --ring: 262 83% 58%;
+    --radius: 0.75rem;
+    --pos: 160 84% 39%;
+    --neu: 252 10% 80%;
+    --neg: 347 89% 61%;
+    --chart: 262 83% 58%;
+  }
+  * { @apply border-border; }
+  body { @apply bg-background text-foreground antialiased; font-feature-settings: "cv02","cv03","cv04","cv11"; }
+}
