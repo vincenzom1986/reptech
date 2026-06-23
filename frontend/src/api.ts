@@ -191,3 +191,33 @@ export async function updateIndexConfig(projectId: number, config: IndexConfigDa
   if (!r.ok) throw new Error(`updateIndexConfig failed: ${r.status}`);
   return (await r.json()).config;
 }
+
+export interface InsightItem { title: string; detail: string; evidence?: string }
+export interface InsightContent {
+  summary: string;
+  themes: InsightItem[];
+  anomalies: InsightItem[];
+  recommendations: InsightItem[];
+  caveats: string[];
+}
+export interface Insight {
+  content: InsightContent;
+  filters: AnalyticsFilters | null;
+  created_at: string | null;
+}
+
+export async function getInsight(projectId: number): Promise<Insight | null> {
+  const r = await fetch(`${BASE}/projects/${projectId}/insight`);
+  if (!r.ok) throw new Error(`getInsight failed: ${r.status}`);
+  return r.json();
+}
+
+export async function generateInsight(projectId: number, filters: AnalyticsFilters = {}): Promise<Insight> {
+  const r = await fetch(`${BASE}/projects/${projectId}/insight${qs(filters)}`, { method: "POST" });
+  if (!r.ok) throw new Error(`generateInsight failed: ${r.status}`);
+  return r.json();
+}
+
+export function exportUrl(projectId: number, kind: "csv" | "xlsx", filters: AnalyticsFilters = {}): string {
+  return `${BASE}/projects/${projectId}/export.${kind}${qs(filters)}`;
+}

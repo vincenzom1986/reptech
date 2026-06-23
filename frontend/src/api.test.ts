@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { createProject, previewIngest, getIndices } from "./api";
+import { createProject, previewIngest, getIndices, generateInsight, exportUrl } from "./api";
 import type { Project, IngestPreview, IndicesResult } from "./api";
+import type { Insight } from "./api";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -37,4 +38,18 @@ test("getIndices fetches the indices endpoint", async () => {
   const result = await getIndices(3, { channel: "x" });
   expect(result.visibility.value).toBe(50);
   expect(spy).toHaveBeenCalledWith("/api/projects/3/analytics/indices?channel=x");
+});
+
+test("generateInsight POSTs and returns content", async () => {
+  const fake: Insight = { content: { summary: "s", themes: [], anomalies: [], recommendations: [], caveats: [] }, filters: null, created_at: null };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  const r = await generateInsight(5, { channel: "x" });
+  expect(r.content.summary).toBe("s");
+  expect(spy).toHaveBeenCalledWith("/api/projects/5/insight?channel=x", expect.objectContaining({ method: "POST" }));
+});
+
+test("exportUrl builds a filtered download url", () => {
+  expect(exportUrl(5, "xlsx", { from: "2026-05-01" })).toBe("/api/projects/5/export.xlsx?from=2026-05-01");
 });
