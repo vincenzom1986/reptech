@@ -1,4 +1,4 @@
-from app.metrics.insights import detect_peaks, week_start, weekly_volume
+from app.metrics.insights import detect_peaks, week_start, weekly_volume, sentiment_over_time
 
 
 def _row(day, channel="x"):
@@ -39,3 +39,17 @@ def test_detect_peaks_finds_spike_with_channel_and_pct():
 def test_detect_peaks_empty_when_too_few_weeks():
     rows = [_row("2026-05-04"), _row("2026-05-11")]
     assert detect_peaks(rows) == []
+
+
+def test_sentiment_over_time_weekly_counts():
+    rows = [
+        {"published_at": "2026-05-04T00:00:00+00:00", "sentiment": 1.0},
+        {"published_at": "2026-05-05T00:00:00+00:00", "sentiment": -1.0},
+        {"published_at": "2026-05-06T00:00:00+00:00", "sentiment": 0.0},
+        {"published_at": "2026-05-11T00:00:00+00:00", "sentiment": None},
+        {"published_at": "2026-05-12T00:00:00+00:00", "sentiment": 0.9},
+    ]
+    assert sentiment_over_time(rows) == [
+        {"week_start": "2026-05-04", "positive": 1, "negative": 1, "neutral": 1},
+        {"week_start": "2026-05-11", "positive": 1, "negative": 0, "neutral": 0},
+    ]

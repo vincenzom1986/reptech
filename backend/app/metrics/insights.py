@@ -4,6 +4,8 @@ import statistics
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 
+from app.metrics.aggregate import _bucket_sentiment
+
 
 def week_start(iso: str) -> str:
     d = date.fromisoformat(iso[:10])
@@ -62,3 +64,16 @@ def detect_peaks(rows: list[dict], k: float = 2.0, top_n: int = 3) -> list[dict]
             "top_channel": top_channel,
         })
     return peaks
+
+
+def sentiment_over_time(rows: list[dict]) -> list[dict]:
+    acc: dict[str, dict] = defaultdict(lambda: {"positive": 0, "negative": 0, "neutral": 0})
+    for r in rows:
+        pub = r.get("published_at")
+        if not pub:
+            continue
+        bucket = _bucket_sentiment(r.get("sentiment"))
+        if bucket == "unknown":
+            continue
+        acc[week_start(pub)][bucket] += 1
+    return [{"week_start": w, **counts} for w, counts in sorted(acc.items())]
