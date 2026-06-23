@@ -1,18 +1,20 @@
 import { useEffect, useState } from "react";
-import { AnalyticsFilters, Insight, generateInsight, getInsight } from "../../api";
+import { AnalyticsFilters, Insight, InsightItem, generateInsight, getInsight } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-function Section({ title, items }: { title: string; items: { title: string; detail: string; evidence?: string }[] }) {
+function Section({ title, items }: { title: string; items: InsightItem[] }) {
   if (items.length === 0) return null;
   return (
-    <div className="mb-3">
-      <h4 className="font-semibold text-sm">{title}</h4>
-      <ul className="space-y-1">
+    <div className="rounded-lg border border-border p-3">
+      <h4 className="text-sm font-semibold">{title}</h4>
+      <ul className="mt-2 space-y-2">
         {items.map((it, i) => (
           <li key={i} className="text-sm">
             <span className="font-medium">{it.title}</span> — {it.detail}
-            {it.evidence && <span className="text-gray-500"> ({it.evidence})</span>}
+            {it.evidence && (
+              <blockquote className="mt-1 border-l-2 border-border pl-2 text-xs text-muted-foreground">{it.evidence}</blockquote>
+            )}
           </li>
         ))}
       </ul>
@@ -25,20 +27,14 @@ export function InsightPanel({ projectId, filters }: { projectId: number; filter
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    getInsight(projectId).then(setInsight).catch(() => setInsight(null));
-  }, [projectId]);
+  useEffect(() => { getInsight(projectId).then(setInsight).catch(() => setInsight(null)); }, [projectId]);
 
   async function run() {
     setError(null);
     setLoading(true);
-    try {
-      setInsight(await generateInsight(projectId, filters));
-    } catch (e) {
-      setError("Generazione non riuscita (LLM non disponibile o nessuna chiave provider).");
-    } finally {
-      setLoading(false);
-    }
+    try { setInsight(await generateInsight(projectId, filters)); }
+    catch { setError("Generazione non riuscita (LLM non disponibile o nessuna chiave provider)."); }
+    finally { setLoading(false); }
   }
 
   const c = insight?.content;
@@ -46,23 +42,21 @@ export function InsightPanel({ projectId, filters }: { projectId: number; filter
     <Card>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
         <CardTitle className="text-sm">Insight AI</CardTitle>
-        <Button onClick={run} disabled={loading} size="sm">
-          {loading ? "Genero…" : insight ? "Rigenera" : "Genera"}
-        </Button>
+        <Button onClick={run} disabled={loading} size="sm">{loading ? "Genero…" : insight ? "Rigenera" : "Genera"}</Button>
       </CardHeader>
-      <CardContent>
-        {error && <p className="text-destructive text-sm mb-2">{error}</p>}
-        {!c && <p className="text-gray-500 text-sm">Nessun insight ancora. Premi "Genera".</p>}
+      <CardContent className="space-y-3">
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        {!c && <p className="text-sm text-muted-foreground">Nessun insight ancora. Premi "Genera".</p>}
         {c && (
-          <div>
-            <p className="text-sm mb-3">{c.summary || <span className="text-gray-400">nessun riassunto</span>}</p>
+          <>
+            {c.summary
+              ? <p className="rounded-lg bg-muted/50 p-3 text-sm">{c.summary}</p>
+              : <p className="text-sm text-muted-foreground">nessun riassunto</p>}
             <Section title="Temi" items={c.themes} />
             <Section title="Anomalie" items={c.anomalies} />
             <Section title="Raccomandazioni" items={c.recommendations} />
-            {c.caveats.length > 0 && (
-              <p className="text-xs text-amber-700 mt-2">Note: {c.caveats.join(" · ")}</p>
-            )}
-          </div>
+            {c.caveats.length > 0 && <p className="text-xs text-amber-600">Note: {c.caveats.join(" · ")}</p>}
+          </>
         )}
       </CardContent>
     </Card>
