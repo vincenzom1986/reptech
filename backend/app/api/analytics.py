@@ -66,7 +66,8 @@ def put_index_config(project_id: int, payload: IndexConfigUpdate, db: Session = 
 
 
 def _fetch_rows(db: Session, project_id: int, frm: str | None, to: str | None, channel: str | None) -> list[dict]:
-    stmt = select(Mention).where(Mention.project_id == project_id)
+    cols = [getattr(Mention, c) for c in _MENTION_COLUMNS]
+    stmt = select(*cols).where(Mention.project_id == project_id)
     if frm:
         stmt = stmt.where(Mention.published_at >= datetime.combine(date.fromisoformat(frm), time.min, tzinfo=timezone.utc))
     if to:
@@ -74,8 +75,8 @@ def _fetch_rows(db: Session, project_id: int, frm: str | None, to: str | None, c
     if channel:
         stmt = stmt.where(Mention.channel == channel)
     rows: list[dict] = []
-    for m in db.scalars(stmt):
-        row = {c: getattr(m, c) for c in _MENTION_COLUMNS}
+    for record in db.execute(stmt):
+        row = dict(zip(_MENTION_COLUMNS, record))
         if row["published_at"] is not None:
             row["published_at"] = row["published_at"].isoformat()
         rows.append(row)
