@@ -42,3 +42,14 @@ def test_summary_filters_by_channel_and_date(client, db_engine):
     assert only_x["total_mentions"] == 1
     may1 = client.get(f"/projects/{pid}/analytics/summary?from=2026-05-01&to=2026-05-01").json()
     assert may1["total_mentions"] == 2
+
+
+def test_summary_includes_new_panels(client, db_engine):
+    pid = _seed(db_engine)
+    body = client.get(f"/projects/{pid}/analytics/summary").json()
+    assert "weekly_trend" in body
+    assert "peaks" in body and isinstance(body["peaks"], list)
+    assert "sentiment_over_time" in body
+    assert "top_authors_enriched" in body
+    assert body["top_authors_enriched"][0]["author_handle"] == "@joe"
+    assert "mentions" in body["top_authors_enriched"][0]

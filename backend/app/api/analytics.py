@@ -7,6 +7,9 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.metrics.aggregate import daily_visibility_components, summarize
+from app.metrics.insights import (
+    detect_peaks, enriched_top_authors, sentiment_over_time, weekly_volume, word_cloud,
+)
 from app.metrics.indices import DEFAULT_INDEX_CONFIG, reputational_impact_index, visibility_index
 from app.models import IndexConfig, Mention, Project
 from app.schemas.analytics import IndexConfigOut, IndexConfigUpdate
@@ -93,7 +96,25 @@ def analytics_summary(
 ) -> dict:
     _require_project(db, project_id)
     rows = _fetch_rows(db, project_id, frm, to, channel)
-    return summarize(rows)
+    summary = summarize(rows)
+    summary["weekly_trend"] = weekly_volume(rows)
+    summary["peaks"] = detect_peaks(rows)
+    summary["sentiment_over_time"] = sentiment_over_time(rows)
+    summary["top_authors_enriched"] = enriched_top_authors(rows)
+    return summary
+
+
+@router.get("/projects/{project_id}/analytics/wordcloud")
+def analytics_wordcloud(
+    project_id: int,
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    db: Session = Depends(get_db),
+) -> dict:
+    _require_project(db, project_id)
+    rows = _fetch_rows(db, project_id, frm, to, channel)
+    return {"terms": word_cloud(rows)}
 
 
 @router.get("/projects/{project_id}/analytics/indices")
