@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  AnalyticsFilters, AnalyticsSummary, IndicesResult, getAnalyticsSummary, getIndices,
+  AnalyticsFilters, AnalyticsSummary, IndicesResult, WordCloudTerm,
+  getAnalyticsSummary, getIndices, getWordCloud,
 } from "@/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Filters } from "./Filters";
 import { IndexCard } from "./IndexCard";
-import { TrendChart } from "./TrendChart";
 import { SentimentChart } from "./SentimentChart";
-import { ChannelChart } from "./ChannelChart";
-import { TopList } from "./TopList";
+import { SentimentOverTime } from "./SentimentOverTime";
+import { VolumePeaks } from "./VolumePeaks";
+import { ChannelList } from "./ChannelList";
+import { TopAuthorsTable } from "./TopAuthorsTable";
+import { WordCloud } from "./WordCloud";
 import { IndexSettings } from "./IndexSettings";
 
 function Kpi({ label, value }: { label: string; value: string }) {
@@ -26,11 +29,14 @@ export function Dashboard({
 }: { projectId: number; filters: AnalyticsFilters; onFilters: (f: AnalyticsFilters) => void }) {
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
   const [indices, setIndices] = useState<IndicesResult | null>(null);
+  const [cloud, setCloud] = useState<WordCloudTerm[] | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     getAnalyticsSummary(projectId, filters).then(setSummary).catch(() => setSummary(null));
     getIndices(projectId, filters).then(setIndices).catch(() => setIndices(null));
+    setCloud(null);
+    getWordCloud(projectId, filters).then(setCloud).catch(() => setCloud([]));
   }, [projectId, filters, reloadKey]);
 
   const channels = useMemo(
@@ -71,14 +77,15 @@ export function Dashboard({
           <Card className="md:col-span-2"><CardContent className="p-8 text-center text-sm text-muted-foreground">Indici: dati insufficienti (serve più di un giorno di dati).</CardContent></Card>
         )}
       </div>
+      <VolumePeaks data={summary.weekly_trend} peaks={summary.peaks} />
       <div className="grid gap-4 md:grid-cols-2">
-        <TrendChart data={summary.trend} />
         <SentimentChart summary={summary} />
-        <ChannelChart data={summary.channel_breakdown} />
-        <TopList title="Top autori" rows={summary.top_authors.map((a) => ({ label: a.author_handle ?? "(n/d)", value: `reach ${a.reach}` }))} />
-        <TopList title="Top post" rows={summary.top_posts.map((p) => ({ label: p.text ?? "(senza testo)", value: `reach ${p.reach ?? 0}` }))} />
-        <IndexSettings projectId={projectId} onSaved={() => setReloadKey((k) => k + 1)} />
+        <SentimentOverTime data={summary.sentiment_over_time} />
+        <ChannelList data={summary.channel_breakdown} />
+        <TopAuthorsTable rows={summary.top_authors_enriched} />
       </div>
+      <WordCloud terms={cloud ?? []} loading={cloud === null} />
+      <IndexSettings projectId={projectId} onSaved={() => setReloadKey((k) => k + 1)} />
     </div>
   );
 }
