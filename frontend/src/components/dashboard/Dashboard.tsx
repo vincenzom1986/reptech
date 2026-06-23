@@ -11,8 +11,11 @@ import { ChannelChart } from "./ChannelChart";
 import { TopList } from "./TopList";
 import { IndexSettings } from "./IndexSettings";
 
-export function Dashboard({ projectId }: { projectId: number }) {
-  const [filters, setFilters] = useState<AnalyticsFilters>({});
+export function Dashboard({
+  projectId, filters, onFilters,
+}: {
+  projectId: number; filters: AnalyticsFilters; onFilters: (f: AnalyticsFilters) => void;
+}) {
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
   const [indices, setIndices] = useState<IndicesResult | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -31,7 +34,7 @@ export function Dashboard({ projectId }: { projectId: number }) {
   if (summary.total_mentions === 0) {
     return (
       <div>
-        <Filters value={filters} channels={channels} onChange={setFilters} />
+        <Filters value={filters} channels={channels} onChange={onFilters} />
         <p className="text-gray-500">Nessun dato per i filtri selezionati.</p>
       </div>
     );
@@ -39,7 +42,7 @@ export function Dashboard({ projectId }: { projectId: number }) {
 
   return (
     <div className="space-y-4">
-      <Filters value={filters} channels={channels} onChange={setFilters} />
+      <Filters value={filters} channels={channels} onChange={onFilters} />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {indices && !indices.insufficient_data ? (
           <>
