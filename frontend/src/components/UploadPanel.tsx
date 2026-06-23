@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { IngestPreview, previewIngest } from "../api";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export function UploadPanel({
   projectId,
@@ -30,23 +32,23 @@ export function UploadPanel({
   }
 
   return (
-    <div className="p-4 border rounded-lg">
-      <h2 className="font-semibold mb-2">Carica file</h2>
-      <input
-        type="file"
-        accept=".csv,.tsv,.xlsx,.zip"
-        multiple
-        onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
-        className="mb-2"
-      />
-      <button
-        className="bg-black text-white px-3 py-1 rounded disabled:opacity-50"
-        onClick={handleUpload}
-        disabled={loading}
-      >
-        {loading ? "Analisi…" : "Analizza"}
-      </button>
-      {error && <p className="text-red-600 mt-2">{error}</p>}
-    </div>
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-sm">Carica file</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <input
+          type="file"
+          accept=".csv,.tsv,.xlsx,.zip"
+          multiple
+          onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+          className="mb-2"
+        />
+        <Button onClick={handleUpload} disabled={loading}>
+          {loading ? "Analisi…" : "Analizza"}
+        </Button>
+        {error && <p className="text-destructive mt-2">{error}</p>}
+      </CardContent>
+    </Card>
   );
 }

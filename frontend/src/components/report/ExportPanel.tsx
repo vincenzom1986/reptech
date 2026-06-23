@@ -1,18 +1,24 @@
 import { AnalyticsFilters, exportUrl } from "../../api";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export function ExportPanel({ projectId, filters }: { projectId: number; filters: AnalyticsFilters }) {
   return (
-    <div className="p-4 border rounded-lg">
-      <h3 className="font-semibold mb-2">Export</h3>
-      <p className="text-xs text-gray-500 mb-2">Rispetta i filtri correnti (data/canale).</p>
-      <div className="flex gap-2">
-        <a className="bg-black text-white px-3 py-1 rounded text-sm" href={exportUrl(projectId, "xlsx", filters)}>
-          Esporta Excel
-        </a>
-        <a className="border px-3 py-1 rounded text-sm" href={exportUrl(projectId, "csv", filters)}>
-          Esporta CSV
-        </a>
-      </div>
-    </div>
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-sm">Export</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <p className="text-xs text-gray-500 mb-2">Rispetta i filtri correnti (data/canale).</p>
+        <div className="flex gap-2">
+          <Button asChild>
+            <a href={exportUrl(projectId, "xlsx", filters)}>Esporta Excel</a>
+          </Button>
+          <Button asChild variant="outline">
+            <a href={exportUrl(projectId, "csv", filters)}>Esporta CSV</a>
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
   );
 }

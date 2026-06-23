@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { AnalyticsFilters, Insight, generateInsight, getInsight } from "../../api";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 function Section({ title, items }: { title: string; items: { title: string; detail: string; evidence?: string }[] }) {
   if (items.length === 0) return null;
@@ -41,26 +43,28 @@ export function InsightPanel({ projectId, filters }: { projectId: number; filter
 
   const c = insight?.content;
   return (
-    <div className="p-4 border rounded-lg">
-      <div className="flex items-center justify-between mb-2">
-        <h3 className="font-semibold">Insight AI</h3>
-        <button className="bg-black text-white px-3 py-1 rounded text-sm disabled:opacity-50" onClick={run} disabled={loading}>
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+        <CardTitle className="text-sm">Insight AI</CardTitle>
+        <Button onClick={run} disabled={loading} size="sm">
           {loading ? "Genero…" : insight ? "Rigenera" : "Genera"}
-        </button>
-      </div>
-      {error && <p className="text-red-600 text-sm mb-2">{error}</p>}
-      {!c && <p className="text-gray-500 text-sm">Nessun insight ancora. Premi "Genera".</p>}
-      {c && (
-        <div>
-          <p className="text-sm mb-3">{c.summary || <span className="text-gray-400">nessun riassunto</span>}</p>
-          <Section title="Temi" items={c.themes} />
-          <Section title="Anomalie" items={c.anomalies} />
-          <Section title="Raccomandazioni" items={c.recommendations} />
-          {c.caveats.length > 0 && (
-            <p className="text-xs text-amber-700 mt-2">Note: {c.caveats.join(" · ")}</p>
-          )}
-        </div>
-      )}
-    </div>
+        </Button>
+      </CardHeader>
+      <CardContent>
+        {error && <p className="text-destructive text-sm mb-2">{error}</p>}
+        {!c && <p className="text-gray-500 text-sm">Nessun insight ancora. Premi "Genera".</p>}
+        {c && (
+          <div>
+            <p className="text-sm mb-3">{c.summary || <span className="text-gray-400">nessun riassunto</span>}</p>
+            <Section title="Temi" items={c.themes} />
+            <Section title="Anomalie" items={c.anomalies} />
+            <Section title="Raccomandazioni" items={c.recommendations} />
+            {c.caveats.length > 0 && (
+              <p className="text-xs text-amber-700 mt-2">Note: {c.caveats.join(" · ")}</p>
+            )}
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
