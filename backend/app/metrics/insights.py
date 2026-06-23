@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import statistics
 from collections import Counter, defaultdict
 from datetime import date, timedelta
@@ -114,3 +115,59 @@ def enriched_top_authors(rows: list[dict], top_n: int = 10) -> list[dict]:
         })
     out.sort(key=lambda x: (-x["neg"], -x["mentions"]))
     return out[:top_n]
+
+
+STOPWORDS = {
+    # IT
+    "di", "a", "da", "in", "con", "su", "per", "tra", "fra", "il", "lo", "la", "i", "gli",
+    "le", "un", "uno", "una", "e", "ed", "o", "ma", "se", "che", "chi", "cui", "non", "come",
+    "dove", "quando", "perche", "perché", "anche", "ancora", "questo", "questa", "questi",
+    "queste", "quello", "quella", "sono", "sei", "siamo", "siete", "essere", "stato", "stata",
+    "ho", "hai", "ha", "abbiamo", "avete", "hanno", "mi", "ti", "ci", "vi", "si", "ne", "del",
+    "dello", "della", "dei", "degli", "delle", "al", "allo", "alla", "ai", "agli", "alle",
+    "nel", "nella", "nei", "negli", "nelle", "dal", "dalla", "col", "più", "piu", "molto",
+    "tutto", "tutti", "tutte", "fa", "già", "gia", "solo", "io", "tu", "lui", "lei", "noi", "voi", "loro",
+    # EN
+    "the", "and", "or", "but", "if", "of", "to", "in", "on", "at", "for", "with", "as", "is",
+    "are", "was", "were", "be", "been", "this", "that", "these", "those", "it", "its", "he",
+    "she", "they", "we", "you", "your", "my", "our", "their", "a", "an", "not", "no", "so",
+    "very", "all", "can", "will", "just", "from", "by", "about", "out", "up", "do", "does",
+    "did", "has", "have", "had", "i", "me", "him", "her", "them", "what", "which", "who",
+}
+_WORD_RE = re.compile(r"[^\W\d_]{3,}", re.UNICODE)
+_EMOJI_RE = re.compile(
+    "[\U0001F300-\U0001FAFF\U00002600-\U000027BF\U0001F000-\U0001F0FF\U0001F1E6-\U0001F1FF]"
+)
+_URL_RE = re.compile(r"https?://\S+")
+_MENTION_RE = re.compile(r"@\w+")
+
+
+def word_cloud(rows: list[dict], top_n: int = 80) -> list[dict]:
+    counts: Counter = Counter()
+    sent_sum: dict[str, float] = defaultdict(float)
+    sent_cnt: dict[str, int] = defaultdict(int)
+    for r in rows:
+        text = r.get("text")
+        if not text:
+            continue
+        cleaned = _MENTION_RE.sub(" ", _URL_RE.sub(" ", text)).replace("#", " ")
+        words = [w for w in _WORD_RE.findall(cleaned.lower()) if w not in STOPWORDS]
+        emojis = _EMOJI_RE.findall(text)
+        tokens = words + emojis
+        if not tokens:
+            continue
+        for t in tokens:
+            counts[t] += 1
+        sentiment = r.get("sentiment")
+        if sentiment is not None:
+            for t in set(tokens):
+                sent_sum[t] += float(sentiment)
+                sent_cnt[t] += 1
+    out = []
+    for term, count in counts.most_common(top_n):
+        if sent_cnt[term]:
+            sentiment = _bucket_sentiment(sent_sum[term] / sent_cnt[term])
+        else:
+            sentiment = "unknown"
+        out.append({"term": term, "count": count, "sentiment": sentiment})
+    return out

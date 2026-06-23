@@ -1,4 +1,4 @@
-from app.metrics.insights import detect_peaks, week_start, weekly_volume, sentiment_over_time, enriched_top_authors
+from app.metrics.insights import detect_peaks, week_start, weekly_volume, sentiment_over_time, enriched_top_authors, word_cloud
 
 
 def _row(day, channel="x"):
@@ -70,3 +70,29 @@ def test_enriched_top_authors_breakdown_and_order():
     }
     assert out[1]["author_handle"] == "@b"
     assert len(out) == 2  # None handle escluso
+
+
+def test_word_cloud_filters_stopwords_and_colors_by_sentiment():
+    rows = [
+        {"text": "Amo questo prodotto, prodotto super! https://x.co @tizio #beauty", "sentiment": 1.0},
+        {"text": "Prodotto pessimo e lento", "sentiment": -1.0},
+        {"text": "the and con di un", "sentiment": 0.0},  # solo stopword IT/EN
+    ]
+    out = word_cloud(rows, top_n=10)
+    terms = {t["term"]: t for t in out}
+    assert "prodotto" in terms
+    assert terms["prodotto"]["count"] == 3
+    # prodotto compare in una mention pos (sent 1.0) e una neg (-1.0) -> media 0.0 -> neutral
+    assert terms["prodotto"]["sentiment"] == "neutral"
+    # stopword e url/mention rimossi
+    assert "the" not in terms and "and" not in terms and "con" not in terms
+    assert "https" not in terms and "tizio" not in terms
+    # hashtag: la parola resta senza '#'
+    assert "beauty" in terms
+
+
+def test_word_cloud_includes_emoji():
+    rows = [{"text": "bellissimo 😍😍 prodotto", "sentiment": 1.0}]
+    out = word_cloud(rows, top_n=10)
+    terms = {t["term"]: t["count"] for t in out}
+    assert terms.get("😍") == 2
