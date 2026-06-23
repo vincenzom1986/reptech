@@ -131,6 +131,18 @@ export interface PostRow {
   reach: number | null; engagement: number | null; likes: number | null; published_at: string | null;
 }
 
+export interface WeeklyPoint { week_start: string; volume: number }
+export interface Peak {
+  label: string; week_start: string; week_end: string;
+  volume: number; pct_vs_baseline: number; top_channel: string | null;
+}
+export interface SentimentWeekPoint { week_start: string; positive: number; negative: number; neutral: number }
+export interface EnrichedAuthorRow {
+  author_handle: string | null; channel: string | null; mentions: number;
+  pos: number; neg: number; neu: number; reach_avg: number; engagement_avg: number;
+}
+export interface WordCloudTerm { term: string; count: number; sentiment: "positive" | "neutral" | "negative" | "unknown" }
+
 export interface AnalyticsSummary {
   total_mentions: number;
   total_reach: number;
@@ -140,6 +152,10 @@ export interface AnalyticsSummary {
   channel_breakdown: ChannelPoint[];
   top_authors: AuthorRow[];
   top_posts: PostRow[];
+  weekly_trend: WeeklyPoint[];
+  peaks: Peak[];
+  sentiment_over_time: SentimentWeekPoint[];
+  top_authors_enriched: EnrichedAuthorRow[];
 }
 
 export interface SeriesPoint { date: string; value: number }
@@ -168,6 +184,12 @@ export async function getAnalyticsSummary(projectId: number, filters: AnalyticsF
   const r = await fetch(`${BASE}/projects/${projectId}/analytics/summary${qs(filters)}`);
   if (!r.ok) throw new Error(`getAnalyticsSummary failed: ${r.status}`);
   return r.json();
+}
+
+export async function getWordCloud(projectId: number, filters: AnalyticsFilters = {}): Promise<WordCloudTerm[]> {
+  const r = await fetch(`${BASE}/projects/${projectId}/analytics/wordcloud${qs(filters)}`);
+  if (!r.ok) throw new Error(`getWordCloud failed: ${r.status}`);
+  return (await r.json()).terms;
 }
 
 export async function getIndices(projectId: number, filters: AnalyticsFilters = {}): Promise<IndicesResult> {

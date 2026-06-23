@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { createProject, previewIngest, getIndices, generateInsight, exportUrl } from "./api";
+import { createProject, previewIngest, getIndices, generateInsight, exportUrl, getWordCloud } from "./api";
 import type { Project, IngestPreview, IndicesResult } from "./api";
 import type { Insight } from "./api";
 
@@ -52,4 +52,14 @@ test("generateInsight POSTs and returns content", async () => {
 
 test("exportUrl builds a filtered download url", () => {
   expect(exportUrl(5, "xlsx", { from: "2026-05-01" })).toBe("/api/projects/5/export.xlsx?from=2026-05-01");
+});
+
+test("getWordCloud fetches the wordcloud endpoint and returns terms", async () => {
+  const terms = [{ term: "prodotto", count: 3, sentiment: "neutral" }];
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ terms }), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  const out = await getWordCloud(1, { channel: "x" });
+  expect(out).toEqual(terms);
+  expect(spy).toHaveBeenCalledWith("/api/projects/1/analytics/wordcloud?channel=x");
 });
