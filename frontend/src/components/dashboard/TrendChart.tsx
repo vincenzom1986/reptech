@@ -1,18 +1,21 @@
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { TrendPoint } from "../../api";
+import { TrendPoint } from "@/api";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export function TrendChart({ data }: { data: TrendPoint[] }) {
   return (
-    <div className="p-4 border rounded-lg">
-      <h3 className="font-semibold mb-2 text-sm">Volume nel tempo</h3>
-      <ResponsiveContainer width="100%" height={200}>
-        <LineChart data={data}>
-          <XAxis dataKey="date" fontSize={11} />
-          <YAxis fontSize={11} allowDecimals={false} />
-          <Tooltip />
-          <Line type="monotone" dataKey="volume" stroke="#2563eb" dot={false} />
-        </LineChart>
-      </ResponsiveContainer>
-    </div>
+    <Card>
+      <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Volume nel tempo</CardTitle></CardHeader>
+      <CardContent>
+        <ResponsiveContainer width="100%" height={200}>
+          <LineChart data={data} margin={{ left: -20, right: 8, top: 4 }}>
+            <XAxis dataKey="date" fontSize={11} tickLine={false} axisLine={false} stroke="hsl(var(--muted-foreground))" />
+            <YAxis fontSize={11} allowDecimals={false} tickLine={false} axisLine={false} stroke="hsl(var(--muted-foreground))" />
+            <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12 }} />
+            <Line type="monotone" dataKey="volume" stroke="hsl(var(--chart))" strokeWidth={2.5} dot={false} />
+          </LineChart>
+        </ResponsiveContainer>
+      </CardContent>
+    </Card>
   );
 }

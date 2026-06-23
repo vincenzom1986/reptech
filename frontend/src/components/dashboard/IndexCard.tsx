@@ -1,5 +1,6 @@
 import { Line, LineChart, ResponsiveContainer } from "recharts";
-import { SeriesPoint } from "../../api";
+import { SeriesPoint } from "@/api";
+import { Card, CardContent } from "@/components/ui/card";
 
 export function IndexCard({
   title, value, series, subtitle, footnotes,
@@ -7,18 +8,20 @@ export function IndexCard({
   title: string; value: number; series: SeriesPoint[]; subtitle?: string; footnotes?: string[];
 }) {
   return (
-    <div className="p-4 border rounded-lg">
-      <h3 className="font-semibold text-sm">{title}</h3>
-      <div className="text-3xl font-bold my-1">{value.toFixed(1)}</div>
-      {subtitle && <p className="text-xs text-gray-500">{subtitle}</p>}
-      <ResponsiveContainer width="100%" height={48}>
-        <LineChart data={series}>
-          <Line type="monotone" dataKey="value" stroke="#2563eb" dot={false} strokeWidth={2} />
-        </LineChart>
-      </ResponsiveContainer>
-      {footnotes && footnotes.map((f, i) => (
-        <p key={i} className="text-[11px] text-amber-700">{f}</p>
-      ))}
-    </div>
+    <Card>
+      <CardContent className="p-5">
+        <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</div>
+        <div className="mt-1 text-3xl font-bold tracking-tight">{value.toFixed(1)}</div>
+        {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
+        <div className="mt-2 h-12">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={series}>
+              <Line type="monotone" dataKey="value" stroke="hsl(var(--chart))" strokeWidth={2} dot={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+        {footnotes?.map((f, i) => <p key={i} className="text-[11px] text-amber-600">{f}</p>)}
+      </CardContent>
+    </Card>
   );
 }

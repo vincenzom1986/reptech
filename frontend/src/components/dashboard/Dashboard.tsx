@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  AnalyticsFilters, AnalyticsSummary, IndicesResult,
-  getAnalyticsSummary, getIndices,
-} from "../../api";
+  AnalyticsFilters, AnalyticsSummary, IndicesResult, getAnalyticsSummary, getIndices,
+} from "@/api";
+import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Filters } from "./Filters";
 import { IndexCard } from "./IndexCard";
 import { TrendChart } from "./TrendChart";
@@ -11,11 +12,18 @@ import { ChannelChart } from "./ChannelChart";
 import { TopList } from "./TopList";
 import { IndexSettings } from "./IndexSettings";
 
+function Kpi({ label, value }: { label: string; value: string }) {
+  return (
+    <Card><CardContent className="p-4">
+      <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className="mt-1 text-2xl font-bold tracking-tight">{value}</div>
+    </CardContent></Card>
+  );
+}
+
 export function Dashboard({
   projectId, filters, onFilters,
-}: {
-  projectId: number; filters: AnalyticsFilters; onFilters: (f: AnalyticsFilters) => void;
-}) {
+}: { projectId: number; filters: AnalyticsFilters; onFilters: (f: AnalyticsFilters) => void }) {
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
   const [indices, setIndices] = useState<IndicesResult | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -30,12 +38,12 @@ export function Dashboard({
     [summary],
   );
 
-  if (!summary) return <p className="text-gray-500">Caricamento dashboard…</p>;
+  if (!summary) return <div className="grid grid-cols-2 gap-4 md:grid-cols-4">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-24 rounded-xl" />)}</div>;
   if (summary.total_mentions === 0) {
     return (
-      <div>
+      <div className="space-y-4">
         <Filters value={filters} channels={channels} onChange={onFilters} />
-        <p className="text-gray-500">Nessun dato per i filtri selezionati.</p>
+        <Card><CardContent className="grid place-items-center p-12 text-center text-sm text-muted-foreground">Nessun dato per i filtri selezionati.</CardContent></Card>
       </div>
     );
   }
@@ -43,7 +51,13 @@ export function Dashboard({
   return (
     <div className="space-y-4">
       <Filters value={filters} channels={channels} onChange={onFilters} />
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <Kpi label="Mentions" value={String(summary.total_mentions)} />
+        <Kpi label="Reach totale" value={summary.total_reach.toLocaleString("it-IT")} />
+        <Kpi label="Engagement" value={summary.total_engagement.toLocaleString("it-IT")} />
+        <Kpi label="Positivi" value={String(summary.sentiment_breakdown.positive)} />
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
         {indices && !indices.insufficient_data ? (
           <>
             <IndexCard title="Indice di Visibilità" value={indices.visibility.value}
@@ -54,10 +68,10 @@ export function Dashboard({
               footnotes={indices.reputational_impact.fallbacks} />
           </>
         ) : (
-          <p className="text-gray-500 md:col-span-2">Indici: dati insufficienti (serve più di un giorno di dati).</p>
+          <Card className="md:col-span-2"><CardContent className="p-8 text-center text-sm text-muted-foreground">Indici: dati insufficienti (serve più di un giorno di dati).</CardContent></Card>
         )}
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid gap-4 md:grid-cols-2">
         <TrendChart data={summary.trend} />
         <SentimentChart summary={summary} />
         <ChannelChart data={summary.channel_breakdown} />

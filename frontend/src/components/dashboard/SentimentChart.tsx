@@ -1,26 +1,27 @@
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
-import { AnalyticsSummary } from "../../api";
-import { sentimentChartData } from "../../dashboardData";
+import { AnalyticsSummary } from "@/api";
+import { sentimentChartData } from "@/dashboardData";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 const COLORS: Record<string, string> = {
-  Positivo: "#16a34a", Neutro: "#9ca3af", Negativo: "#dc2626", "N/D": "#d1d5db",
+  Positivo: "hsl(var(--pos))", Neutro: "hsl(var(--neu))", Negativo: "hsl(var(--neg))", "N/D": "hsl(var(--muted))",
 };
 
 export function SentimentChart({ summary }: { summary: AnalyticsSummary }) {
   const data = sentimentChartData(summary);
   return (
-    <div className="p-4 border rounded-lg">
-      <h3 className="font-semibold mb-2 text-sm">Sentiment</h3>
-      <ResponsiveContainer width="100%" height={200}>
-        <PieChart>
-          <Pie data={data} dataKey="value" nameKey="name" outerRadius={70} label>
-            {data.map((d) => (
-              <Cell key={d.name} fill={COLORS[d.name] ?? "#999"} />
-            ))}
-          </Pie>
-          <Tooltip />
-        </PieChart>
-      </ResponsiveContainer>
-    </div>
+    <Card>
+      <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Sentiment</CardTitle></CardHeader>
+      <CardContent>
+        <ResponsiveContainer width="100%" height={200}>
+          <PieChart>
+            <Pie data={data} dataKey="value" nameKey="name" innerRadius={42} outerRadius={70} paddingAngle={2} label>
+              {data.map((d) => <Cell key={d.name} fill={COLORS[d.name] ?? "hsl(var(--muted))"} />)}
+            </Pie>
+            <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12 }} />
+          </PieChart>
+        </ResponsiveContainer>
+      </CardContent>
+    </Card>
   );
 }
