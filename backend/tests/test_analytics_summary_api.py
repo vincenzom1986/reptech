@@ -51,5 +51,6 @@ def test_summary_includes_new_panels(client, db_engine):
     assert "peaks" in body and isinstance(body["peaks"], list)
     assert "sentiment_over_time" in body
     assert "top_authors_enriched" in body
-    assert body["top_authors_enriched"][0]["author_handle"] == "@joe"
+    # ordinamento per neg desc (come Brandwatch): @ann ha la mention negativa, @joe no
+    assert body["top_authors_enriched"][0]["author_handle"] == "@ann"
     assert "mentions" in body["top_authors_enriched"][0]

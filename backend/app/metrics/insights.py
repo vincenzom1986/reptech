@@ -113,7 +113,7 @@ def enriched_top_authors(rows: list[dict], top_n: int = 10) -> list[dict]:
             "reach_avg": round(a["reach_sum"] / m) if m else 0,
             "engagement_avg": round(a["eng_sum"] / m, 2) if m else 0.0,
         })
-    out.sort(key=lambda x: (-x["mentions"], -x["neg"]))
+    out.sort(key=lambda x: (-x["neg"], -x["mentions"]))
     return out[:top_n]
 
 
