@@ -1,60 +1,65 @@
-import { useState } from "react";
-import { AnalyticsFilters, IngestPreview } from "./api";
-import { ProjectsPanel } from "./components/ProjectsPanel";
-import { UploadPanel } from "./components/UploadPanel";
-import { MappingReview } from "./components/MappingReview";
-import { MentionsTable } from "./components/MentionsTable";
-import { Dashboard } from "./components/dashboard/Dashboard";
-import { Report } from "./components/report/Report";
+import { useEffect, useState } from "react";
+import { AnalyticsFilters, IngestPreview, Project, listProjects } from "@/api";
+import { AppShell } from "@/components/layout/AppShell";
+import { Sidebar, Section } from "@/components/layout/Sidebar";
+import { Topbar } from "@/components/layout/Topbar";
+import { UploadPanel } from "@/components/UploadPanel";
+import { MappingReview } from "@/components/MappingReview";
+import { MentionsTable } from "@/components/MentionsTable";
+import { Dashboard } from "@/components/dashboard/Dashboard";
+import { Report } from "@/components/report/Report";
+
+const TITLES: Record<Section, string> = { dati: "Dati", dashboard: "Dashboard", report: "Report" };
 
 export default function App() {
+  const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState<number | null>(null);
+  const [section, setSection] = useState<Section>("dati");
   const [preview, setPreview] = useState<IngestPreview | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
-  const [tab, setTab] = useState<"dati" | "dashboard" | "report">("dati");
   const [filters, setFilters] = useState<AnalyticsFilters>({});
 
+  async function refreshProjects() { setProjects(await listProjects()); }
+  useEffect(() => { refreshProjects(); }, []);
+
+  function selectProject(id: number) { setProjectId(id); setSection("dati"); setPreview(null); setFilters({}); }
+
+  const sidebar = (
+    <Sidebar
+      section={section} onSection={setSection}
+      projectId={projectId} projects={projects}
+      onSelectProject={selectProject}
+      onCreated={(p) => { setProjects((prev) => [p, ...prev]); selectProject(p.id); }}
+    />
+  );
+
   return (
-    <div className="max-w-5xl mx-auto p-6 space-y-4">
-      <h1 className="text-2xl font-bold">Research.Insight</h1>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <ProjectsPanel
-          selectedId={projectId}
-          onSelect={(id) => { setProjectId(id); setPreview(null); setTab("dati"); setFilters({}); }}
-        />
-        <div className="md:col-span-2 space-y-4">
-          {projectId === null ? (
-            <p className="text-gray-500">Seleziona o crea un progetto per iniziare.</p>
+    <AppShell sidebar={sidebar}>
+      <Topbar title={projectId === null ? "Research.Insight" : TITLES[section]} />
+      <div className="flex-1 overflow-y-auto p-6">
+        {projectId === null ? (
+          <div className="grid h-full place-items-center text-center">
+            <div>
+              <p className="text-lg font-medium">Nessun progetto selezionato</p>
+              <p className="mt-1 text-sm text-muted-foreground">Crea o scegli un progetto dalla sidebar per iniziare.</p>
+            </div>
+          </div>
+        ) : section === "dati" ? (
+          preview ? (
+            <MappingReview projectId={projectId} preview={preview}
+              onDone={() => { setPreview(null); setReloadKey((k) => k + 1); }} />
           ) : (
-            <>
-              <div className="flex gap-2 border-b">
-                {(["dati", "dashboard", "report"] as const).map((t) => (
-                  <button key={t}
-                    className={`px-3 py-1 -mb-px border-b-2 ${tab === t ? "border-black font-semibold" : "border-transparent text-gray-500"}`}
-                    onClick={() => setTab(t)}>
-                    {t === "dati" ? "Dati" : t === "dashboard" ? "Dashboard" : "Report"}
-                  </button>
-                ))}
-              </div>
-              {tab === "dati" ? (
-                preview ? (
-                  <MappingReview projectId={projectId} preview={preview}
-                    onDone={() => { setPreview(null); setReloadKey((k) => k + 1); }} />
-                ) : (
-                  <>
-                    <UploadPanel projectId={projectId} onPreview={setPreview} />
-                    <MentionsTable projectId={projectId} reloadKey={reloadKey} />
-                  </>
-                )
-              ) : tab === "dashboard" ? (
-                <Dashboard projectId={projectId} filters={filters} onFilters={setFilters} />
-              ) : (
-                <Report projectId={projectId} filters={filters} onFilters={setFilters} channels={[]} />
-              )}
-            </>
-          )}
-        </div>
+            <div className="space-y-4">
+              <UploadPanel projectId={projectId} onPreview={setPreview} />
+              <MentionsTable projectId={projectId} reloadKey={reloadKey} />
+            </div>
+          )
+        ) : section === "dashboard" ? (
+          <Dashboard projectId={projectId} filters={filters} onFilters={setFilters} />
+        ) : (
+          <Report projectId={projectId} filters={filters} onFilters={setFilters} channels={[]} />
+        )}
       </div>
-    </div>
+    </AppShell>
   );
 }
