@@ -47,7 +47,7 @@ def detect_peaks(rows: list[dict], k: float = 2.0, top_n: int = 3) -> list[dict]
         next_v = ordered[i + 1][1]["volume"] if i < len(ordered) - 1 else 0
         if vol >= baseline * k and vol >= prev_v and vol >= next_v:
             candidates.append((w, b, vol))
-    candidates.sort(key=lambda c: -c[2])
+    candidates.sort(key=lambda c: (-c[2], c[0]))
     top = sorted(candidates[:top_n], key=lambda c: c[0])
     peaks = []
     for idx, (w, b, vol) in enumerate(top):
