@@ -8,7 +8,7 @@ _JSON_BLOCK = re.compile(r"\{.*\}", re.DOTALL)
 
 
 class InsightGenerator(Protocol):
-    def generate(self, digest: dict) -> dict: ...
+    def generate(self, digest: dict, model: str | None = None) -> dict: ...
 
 
 def _empty() -> dict:
@@ -51,7 +51,7 @@ class FakeInsightGenerator:
     def __init__(self, result: dict) -> None:
         self._result = result
 
-    def generate(self, digest: dict) -> dict:
+    def generate(self, digest: dict, model: str | None = None) -> dict:
         return _coerce(self._result)
 
 
@@ -78,8 +78,8 @@ class LiteLLMInsightGenerator:
             '"recommendations": [{"title","detail"}], "caveats": ["..."]}'
         )
 
-    def generate(self, digest: dict) -> dict:
-        raw = self._complete_fn()([{"role": "user", "content": self._build_prompt(digest)}])
+    def generate(self, digest: dict, model: str | None = None) -> dict:
+        raw = self._complete_fn()([{"role": "user", "content": self._build_prompt(digest)}], model=model)
         match = _JSON_BLOCK.search(raw or "")
         try:
             data = json.loads(match.group(0)) if match else {}

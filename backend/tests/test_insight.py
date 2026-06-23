@@ -19,3 +19,13 @@ def test_litellm_parses_json_in_markdown():
 def test_litellm_bad_output_is_empty_schema():
     out = LiteLLMInsightGenerator(complete_fn=lambda *a, **k: "non json").generate({})
     assert out == {"summary": "", "themes": [], "anomalies": [], "recommendations": [], "caveats": []}
+
+
+def test_litellm_generator_passes_model():
+    captured = {}
+    def fake_complete(messages, *, model=None, **kw):
+        captured["model"] = model
+        return '{"summary":"x","themes":[],"anomalies":[],"recommendations":[],"caveats":[]}'
+    gen = LiteLLMInsightGenerator(complete_fn=fake_complete)
+    gen.generate({"d": 1}, model="openai/gpt-4o")
+    assert captured["model"] == "openai/gpt-4o"

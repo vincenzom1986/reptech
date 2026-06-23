@@ -39,6 +39,7 @@ def generate_insight(
     frm: str | None = Query(None, alias="from"),
     to: str | None = Query(None),
     channel: str | None = Query(None),
+    model: str | None = Query(None),
     db: Session = Depends(get_db),
     generator: InsightGenerator = Depends(get_insight_generator),
 ) -> InsightOut:
@@ -51,7 +52,7 @@ def generate_insight(
                    "caveats": ["Nessun dato per i filtri selezionati."]}
     else:
         try:
-            content = generator.generate(build_digest(rows, config))
+            content = generator.generate(build_digest(rows, config), model=model)
         except Exception:
             raise HTTPException(status_code=502, detail="Generazione insight non riuscita (LLM non disponibile o errore).")
     existing = db.query(AiInsight).filter(AiInsight.project_id == project_id).first()

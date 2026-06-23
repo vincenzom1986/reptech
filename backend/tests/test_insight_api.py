@@ -62,3 +62,26 @@ def test_post_insight_llm_error_returns_502(client, db_engine):
         app.dependency_overrides[get_insight_generator] = lambda: FakeInsightGenerator(
             {"summary": "fake", "themes": [], "anomalies": [], "recommendations": [], "caveats": []}
         )
+
+
+def test_insight_passes_model_to_generator(client, db_engine):
+    from app.api.output import get_insight_generator
+    from app.main import app
+
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="P"); s.add(p); s.flush()
+        s.add(Mention(project_id=p.id, text="ciao", sentiment=0.0,
+                      published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)))
+        s.commit(); pid = p.id
+
+    captured = {}
+    class RecGen:
+        def generate(self, digest, model=None):
+            captured["model"] = model
+            return {"summary": "ok", "themes": [], "anomalies": [], "recommendations": [], "caveats": []}
+    app.dependency_overrides[get_insight_generator] = lambda: RecGen()
+
+    r = client.post(f"/projects/{pid}/insight?model=anthropic/claude-haiku-4-5-20251001")
+    assert r.status_code == 200
+    assert captured["model"] == "anthropic/claude-haiku-4-5-20251001"
