@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { createProject, previewIngest, getIndices, generateInsight, exportUrl, getWordCloud } from "./api";
+import { createProject, previewIngest, getIndices, generateInsight, exportUrl, getWordCloud, getAiModels } from "./api";
 import type { Project, IngestPreview, IndicesResult } from "./api";
 import type { Insight } from "./api";
 
@@ -28,8 +28,8 @@ test("previewIngest posts files and returns a preview", async () => {
 
 test("getIndices fetches the indices endpoint", async () => {
   const fake: IndicesResult = {
-    visibility: { value: 50, series: [], weights: {}, basis: "x" },
-    reputational_impact: { value: 0, series: [], coverage: 1, fallbacks: [] },
+    visibility: { value: 50, series: [], weights: {}, basis: "x", delta: null },
+    reputational_impact: { value: 0, series: [], coverage: 1, fallbacks: [], delta: null },
     insufficient_data: false,
   };
   const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
@@ -62,4 +62,23 @@ test("getWordCloud fetches the wordcloud endpoint and returns terms", async () =
   const out = await getWordCloud(1, { channel: "x" });
   expect(out).toEqual(terms);
   expect(spy).toHaveBeenCalledWith("/api/projects/1/analytics/wordcloud?channel=x");
+});
+
+test("getAiModels fetches the models endpoint", async () => {
+  const fake = { default: "anthropic/claude-sonnet-4-6", models: [{ id: "anthropic/claude-sonnet-4-6", label: "Sonnet", tier: "balanced", provider: "anthropic" }] };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  const out = await getAiModels();
+  expect(out.default).toBe("anthropic/claude-sonnet-4-6");
+  expect(spy).toHaveBeenCalledWith("/api/ai/models");
+});
+
+test("generateInsight includes model in the query when provided", async () => {
+  const fake = { content: { summary: "s", themes: [], anomalies: [], recommendations: [], caveats: [] }, filters: null, created_at: null };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  await generateInsight(5, { channel: "x" }, "openai/gpt-4o");
+  expect(spy).toHaveBeenCalledWith("/api/projects/5/insight?channel=x&model=openai%2Fgpt-4o", expect.objectContaining({ method: "POST" }));
 });

@@ -160,8 +160,8 @@ export interface AnalyticsSummary {
 
 export interface SeriesPoint { date: string; value: number }
 export interface IndicesResult {
-  visibility: { value: number; series: SeriesPoint[]; weights: Record<string, number>; basis: string };
-  reputational_impact: { value: number; series: SeriesPoint[]; coverage: number; fallbacks: string[] };
+  visibility: { value: number; series: SeriesPoint[]; weights: Record<string, number>; basis: string; delta: number | null };
+  reputational_impact: { value: number; series: SeriesPoint[]; coverage: number; fallbacks: string[]; delta: number | null };
   insufficient_data: boolean;
 }
 
@@ -215,6 +215,15 @@ export async function updateIndexConfig(projectId: number, config: IndexConfigDa
   return (await r.json()).config;
 }
 
+export interface AiModel { id: string; label: string; tier: string; provider: string }
+export interface AiModelsResponse { default: string; models: AiModel[] }
+
+export async function getAiModels(): Promise<AiModelsResponse> {
+  const r = await fetch(`${BASE}/ai/models`);
+  if (!r.ok) throw new Error(`getAiModels failed: ${r.status}`);
+  return r.json();
+}
+
 export interface InsightItem { title: string; detail: string; evidence?: string }
 export interface InsightContent {
   summary: string;
@@ -235,8 +244,14 @@ export async function getInsight(projectId: number): Promise<Insight | null> {
   return r.json();
 }
 
-export async function generateInsight(projectId: number, filters: AnalyticsFilters = {}): Promise<Insight> {
-  const r = await fetch(`${BASE}/projects/${projectId}/insight${qs(filters)}`, { method: "POST" });
+export async function generateInsight(projectId: number, filters: AnalyticsFilters = {}, model?: string): Promise<Insight> {
+  const p = new URLSearchParams();
+  if (filters.from) p.set("from", filters.from);
+  if (filters.to) p.set("to", filters.to);
+  if (filters.channel) p.set("channel", filters.channel);
+  if (model) p.set("model", model);
+  const s = p.toString();
+  const r = await fetch(`${BASE}/projects/${projectId}/insight${s ? `?${s}` : ""}`, { method: "POST" });
   if (!r.ok) throw new Error(`generateInsight failed: ${r.status}`);
   return r.json();
 }
