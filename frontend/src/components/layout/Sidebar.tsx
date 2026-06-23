@@ -1,0 +1,50 @@
+import { BarChart3, Database, FileText } from "lucide-react";
+import { Project } from "@/api";
+import { cn } from "@/lib/utils";
+import { Brand } from "./Brand";
+import { ProjectSwitcher } from "./ProjectSwitcher";
+
+export type Section = "dati" | "dashboard" | "report";
+
+const NAV: { id: Section; label: string; icon: typeof Database }[] = [
+  { id: "dati", label: "Dati", icon: Database },
+  { id: "dashboard", label: "Dashboard", icon: BarChart3 },
+  { id: "report", label: "Report", icon: FileText },
+];
+
+export function Sidebar({
+  section, onSection, projectId, projects, onSelectProject, onCreated,
+}: {
+  section: Section;
+  onSection: (s: Section) => void;
+  projectId: number | null;
+  projects: Project[];
+  onSelectProject: (id: number) => void;
+  onCreated: (p: Project) => void;
+}) {
+  return (
+    <aside className="flex w-64 shrink-0 flex-col gap-4 border-r border-border bg-card/60 p-3">
+      <div className="pt-1"><Brand /></div>
+      <ProjectSwitcher projectId={projectId} projects={projects} onSelect={onSelectProject} onCreated={onCreated} />
+      <nav className="flex flex-col gap-1">
+        {NAV.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            disabled={projectId === null}
+            onClick={() => onSection(id)}
+            className={cn(
+              "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
+              "disabled:opacity-40 disabled:cursor-not-allowed",
+              section === id
+                ? "bg-accent font-medium text-accent-foreground"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            )}
+          >
+            <Icon className="h-4 w-4" /> {label}
+          </button>
+        ))}
+      </nav>
+      <div className="mt-auto px-2 text-[10px] text-muted-foreground">Research.Insight · interno</div>
+    </aside>
+  );
+}
