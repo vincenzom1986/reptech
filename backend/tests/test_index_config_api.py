@@ -27,3 +27,16 @@ def test_put_index_config_rejects_bad_weights(client):
            "use_engagement_fallback": True, "authority_weighting": True}
     resp = client.put(f"/projects/{project['id']}/index-config", json={"config": bad})
     assert resp.status_code == 422
+
+
+def test_index_config_rejects_bad_peak_sensitivity(client, db_engine):
+    from sqlalchemy.orm import sessionmaker
+    from app.models import Project
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="P"); s.add(p); s.commit(); pid = p.id
+    r = client.put(f"/projects/{pid}/index-config", json={"config": {
+        "visibility_weights": {"reach": 0.4, "volume": 0.25, "audience": 0.2, "amplification": 0.15},
+        "use_engagement_fallback": True, "authority_weighting": True, "peak_sensitivity": -1,
+    }})
+    assert r.status_code == 422

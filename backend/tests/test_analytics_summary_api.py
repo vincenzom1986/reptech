@@ -54,3 +54,43 @@ def test_summary_includes_new_panels(client, db_engine):
     # ordinamento per neg desc (come Brandwatch): @ann ha la mention negativa, @joe no
     assert body["top_authors_enriched"][0]["author_handle"] == "@ann"
     assert "mentions" in body["top_authors_enriched"][0]
+
+
+def _seed_spike(db_engine):
+    from datetime import datetime, timezone
+    from sqlalchemy.orm import sessionmaker
+    from app.models import Mention, Project
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="Spike")
+        s.add(p); s.flush()
+        rows = []
+        # baseline: 5 settimane da 5 mention (mediana settimanale = 5)
+        for wk in ["2026-01-05", "2026-01-12", "2026-01-19", "2026-01-26", "2026-02-02"]:
+            for _ in range(5):
+                rows.append(Mention(project_id=p.id, channel="x", sentiment=0.0,
+                                    published_at=datetime.fromisoformat(f"{wk}T00:00:00+00:00")))
+        # picco: 12 mention nella settimana del 2026-02-09 (12 = 2.4x mediana)
+        for _ in range(12):
+            rows.append(Mention(project_id=p.id, channel="news", sentiment=0.0,
+                                published_at=datetime(2026, 2, 9, tzinfo=timezone.utc)))
+        # coda: 5 mention
+        for _ in range(5):
+            rows.append(Mention(project_id=p.id, channel="x", sentiment=0.0,
+                                published_at=datetime(2026, 2, 16, tzinfo=timezone.utc)))
+        s.add_all(rows); s.commit()
+        return p.id
+
+
+def test_summary_peaks_respect_peak_sensitivity(client, db_engine):
+    pid = _seed_spike(db_engine)
+    # default (2.0): soglia = 2*mediana(5) = 10; picco 12 >= 10 -> 1 picco
+    base = client.get(f"/projects/{pid}/analytics/summary").json()
+    assert len(base["peaks"]) == 1
+    # sensibilità Bassa (k=3.0): soglia = 15; picco 12 < 15 -> nessun picco
+    client.put(f"/projects/{pid}/index-config", json={"config": {
+        "visibility_weights": {"reach": 0.4, "volume": 0.25, "audience": 0.2, "amplification": 0.15},
+        "use_engagement_fallback": True, "authority_weighting": True, "peak_sensitivity": 3.0,
+    }})
+    hi = client.get(f"/projects/{pid}/analytics/summary").json()
+    assert hi["peaks"] == []

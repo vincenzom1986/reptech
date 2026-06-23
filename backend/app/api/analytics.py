@@ -47,6 +47,9 @@ def _validate_config(config: dict) -> None:
     total = sum(float(weights.get(k, 0.0)) for k in ("reach", "volume", "audience", "amplification"))
     if abs(total - 1.0) > 0.01:
         raise HTTPException(status_code=422, detail=f"i pesi devono sommare a 1.0 (ora {total:.2f})")
+    peak = config.get("peak_sensitivity", 2.0)
+    if not isinstance(peak, (int, float)) or isinstance(peak, bool) or peak <= 0:
+        raise HTTPException(status_code=422, detail="peak_sensitivity deve essere un numero > 0")
 
 
 @router.get("/projects/{project_id}/index-config", response_model=IndexConfigOut)
@@ -96,9 +99,10 @@ def analytics_summary(
 ) -> dict:
     _require_project(db, project_id)
     rows = _fetch_rows(db, project_id, frm, to, channel)
+    config = _get_or_seed_config(db, project_id).config
     summary = summarize(rows)
     summary["weekly_trend"] = weekly_volume(rows)
-    summary["peaks"] = detect_peaks(rows)
+    summary["peaks"] = detect_peaks(rows, k=float(config.get("peak_sensitivity", 2.0)))
     summary["sentiment_over_time"] = sentiment_over_time(rows)
     summary["top_authors_enriched"] = enriched_top_authors(rows)
     return summary

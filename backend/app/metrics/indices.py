@@ -6,6 +6,7 @@ DEFAULT_INDEX_CONFIG: dict = {
     "visibility_weights": {"reach": 0.40, "volume": 0.25, "audience": 0.20, "amplification": 0.15},
     "use_engagement_fallback": True,
     "authority_weighting": True,
+    "peak_sensitivity": 2.0,
 }
 
 _VIS_COMPONENTS = ("reach", "volume", "audience", "amplification")
