@@ -1,0 +1,41 @@
+import { EnrichedAuthorRow } from "@/api";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+export function TopAuthorsTable({ rows }: { rows: EnrichedAuthorRow[] }) {
+  return (
+    <Card>
+      <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Top autori</CardTitle></CardHeader>
+      <CardContent>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                <th className="py-1.5 pr-2 font-medium">Autore</th>
+                <th className="py-1.5 pr-2 font-medium">Canale</th>
+                <th className="py-1.5 pr-2 text-right font-medium">Mentions</th>
+                <th className="py-1.5 pr-2 text-right font-medium">P/N/Neu</th>
+                <th className="py-1.5 pr-2 text-right font-medium">Reach medio</th>
+                <th className="py-1.5 text-right font-medium">Eng. medio</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.length === 0 && <tr><td colSpan={6} className="py-3 text-muted-foreground">nessun dato</td></tr>}
+              {rows.map((a, i) => (
+                <tr key={i} className="border-b border-border/60">
+                  <td className="py-1.5 pr-2 truncate max-w-[160px]">{a.author_handle ?? "(n/d)"}</td>
+                  <td className="py-1.5 pr-2 text-muted-foreground">{a.channel ?? "(n/d)"}</td>
+                  <td className="py-1.5 pr-2 text-right">{a.mentions}</td>
+                  <td className="py-1.5 pr-2 text-right">
+                    <span className="text-pos">{a.pos}</span> / <span className="text-neg">{a.neg}</span> / <span className="text-muted-foreground">{a.neu}</span>
+                  </td>
+                  <td className="py-1.5 pr-2 text-right">{a.reach_avg.toLocaleString("it-IT")}</td>
+                  <td className="py-1.5 text-right">{a.engagement_avg}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
