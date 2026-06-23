@@ -5,7 +5,6 @@ import re
 from typing import Callable, Protocol
 
 _JSON_BLOCK = re.compile(r"\{.*\}", re.DOTALL)
-_OBJ_LISTS = ("themes", "anomalies", "recommendations")
 
 
 class InsightGenerator(Protocol):
@@ -21,7 +20,7 @@ def _coerce(data: object) -> dict:
     if not isinstance(data, dict):
         return out
     out["summary"] = str(data.get("summary") or "")
-    for key in _OBJ_LISTS:
+    for key in ("themes", "anomalies"):
         items = data.get(key)
         coerced = []
         if isinstance(items, list):
@@ -33,6 +32,16 @@ def _coerce(data: object) -> dict:
                         "evidence": str(it.get("evidence") or ""),
                     })
         out[key] = coerced
+    items = data.get("recommendations")
+    coerced = []
+    if isinstance(items, list):
+        for it in items:
+            if isinstance(it, dict):
+                coerced.append({
+                    "title": str(it.get("title") or ""),
+                    "detail": str(it.get("detail") or ""),
+                })
+    out["recommendations"] = coerced
     caveats = data.get("caveats")
     out["caveats"] = [str(c) for c in caveats] if isinstance(caveats, list) else []
     return out
