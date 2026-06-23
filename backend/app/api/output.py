@@ -1,10 +1,14 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.ai.digest import build_digest
 from app.ai.insight import InsightGenerator, LiteLLMInsightGenerator
 from app.api.analytics import _fetch_rows, _get_or_seed_config, _require_project
 from app.db import get_db
+from app.exports.csv import mentions_csv
+from app.exports.excel import mentions_workbook
+from app.metrics.aggregate import daily_visibility_components, summarize
+from app.metrics.indices import reputational_impact_index, visibility_index
 from app.models import AiInsight
 from app.schemas.output import InsightOut
 
@@ -13,6 +17,13 @@ router = APIRouter(tags=["output"])
 
 def get_insight_generator() -> InsightGenerator:
     return LiteLLMInsightGenerator()
+
+
+def _indices_block(rows: list[dict], config: dict) -> dict:
+    vis = visibility_index(daily_visibility_components(rows), config["visibility_weights"])
+    rep = reputational_impact_index(rows, config)
+    return {"visibility": {"value": vis["value"]},
+            "reputational_impact": {"value": rep["value"], "coverage": rep["coverage"]}}
 
 
 def _insight_out(row: AiInsight) -> InsightOut:
@@ -58,3 +69,38 @@ def get_insight(project_id: int, db: Session = Depends(get_db)) -> InsightOut | 
     _require_project(db, project_id)
     row = db.query(AiInsight).filter(AiInsight.project_id == project_id).first()
     return _insight_out(row) if row else None
+
+
+@router.get("/projects/{project_id}/export.csv")
+def export_csv(
+    project_id: int,
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    db: Session = Depends(get_db),
+) -> Response:
+    _require_project(db, project_id)
+    rows = _fetch_rows(db, project_id, frm, to, channel)
+    return Response(
+        content=mentions_csv(rows), media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="project-{project_id}-mentions.csv"'},
+    )
+
+
+@router.get("/projects/{project_id}/export.xlsx")
+def export_xlsx(
+    project_id: int,
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    db: Session = Depends(get_db),
+) -> Response:
+    _require_project(db, project_id)
+    config = _get_or_seed_config(db, project_id).config
+    rows = _fetch_rows(db, project_id, frm, to, channel)
+    data = mentions_workbook(rows, summarize(rows), _indices_block(rows, config))
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="project-{project_id}.xlsx"'},
+    )
