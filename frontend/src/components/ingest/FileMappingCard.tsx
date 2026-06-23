@@ -1,0 +1,72 @@
+import { FilePreview, SchemaField } from "@/api";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { fieldCoverage } from "@/lib/coverage";
+import { ColumnRow } from "./ColumnRow";
+
+function sampleFor(samples: Record<string, unknown>[], column: string): string {
+  for (const row of samples) {
+    const v = row[column];
+    if (v !== null && v !== undefined && String(v).trim() !== "") return String(v);
+  }
+  return "";
+}
+
+export function FileMappingCard({
+  file, fields, mapping, onField,
+}: {
+  file: FilePreview;
+  fields: SchemaField[];
+  mapping: Record<string, string>;
+  onField: (column: string, field: string) => void;
+}) {
+  const coverage = fieldCoverage(mapping);
+  const missing = coverage.filter((c) => !c.covered).length;
+  const status: "ready" | "review" | "skip" = file.will_skip ? "skip" : missing === 0 ? "ready" : "review";
+  const statusChip = {
+    ready: <Badge variant="secondary" className="bg-pos/15 text-pos">✓ pronto</Badge>,
+    review: <Badge variant="outline" className="border-amber-500/40 text-amber-600">⚠ da rivedere</Badge>,
+    skip: <Badge variant="outline">saltato</Badge>,
+  }[status];
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-mono text-sm">{file.filename}</span>
+          <Badge variant="secondary" className="shrink-0">{file.granularity}</Badge>
+        </div>
+        {statusChip}
+      </CardHeader>
+      <CardContent>
+        {file.warnings.map((w, i) => <p key={i} className="mb-1 text-xs text-amber-600">{w}</p>)}
+        {!file.will_skip && (
+          <>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                  <th className="py-1 pr-3 font-medium">Colonna · esempio</th>
+                  <th className="py-1 pr-3 font-medium">Campo canonico</th>
+                  <th className="py-1 pr-3 font-medium">Confidence</th>
+                  <th className="py-1 font-medium">Fonte</th>
+                </tr>
+              </thead>
+              <tbody>
+                {file.proposed_mapping.map((p) => (
+                  <ColumnRow key={p.column} proposal={p} sample={sampleFor(file.sample_rows, p.column)}
+                    fields={fields} value={mapping[p.column] ?? ""} onChange={(f) => onField(p.column, f)} />
+                ))}
+              </tbody>
+            </table>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <span className="text-muted-foreground">Campi chiave:</span>
+              {coverage.map((c) => (
+                <span key={c.field} className={c.covered ? "text-pos" : "text-amber-600"}>{c.label} {c.covered ? "✓" : "✗"}</span>
+              ))}
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

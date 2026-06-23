@@ -1,20 +1,24 @@
 import { useEffect, useState } from "react";
 import {
-  ConfirmFileItem,
-  IngestPreview,
-  IngestResultItem,
-  SchemaField,
-  confirmIngest,
-  getSchemaFields,
-} from "../api";
-import { Badge } from "@/components/ui/badge";
+  ConfirmFileItem, IngestPreview, IngestResultItem, SchemaField,
+  confirmIngest, getSchemaFields,
+} from "@/api";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { FileMappingCard } from "@/components/ingest/FileMappingCard";
+
+function Stepper({ step }: { step: 1 | 2 }) {
+  return (
+    <div className="flex items-center gap-2 text-xs">
+      <span className={step === 1 ? "font-semibold text-primary" : "text-muted-foreground"}>1 · Mappatura</span>
+      <span className="text-muted-foreground">→</span>
+      <span className={step === 2 ? "font-semibold text-primary" : "text-muted-foreground"}>2 · Esito</span>
+    </div>
+  );
+}
 
 export function MappingReview({
-  projectId,
-  preview,
-  onDone,
+  projectId, preview, onDone,
 }: {
   projectId: number;
   preview: IngestPreview;
@@ -25,125 +29,75 @@ export function MappingReview({
     const initial: Record<number, Record<string, string>> = {};
     for (const f of preview.files) {
       initial[f.dataset_id] = {};
-      for (const c of f.proposed_mapping) {
-        if (c.canonical_field) initial[f.dataset_id][c.column] = c.canonical_field;
-      }
+      for (const c of f.proposed_mapping) if (c.canonical_field) initial[f.dataset_id][c.column] = c.canonical_field;
     }
     return initial;
   });
   const [results, setResults] = useState<IngestResultItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    getSchemaFields().then(setFields).catch(() => setFields([]));
-  }, []);
+  useEffect(() => { getSchemaFields().then(setFields).catch(() => setFields([])); }, []);
 
   function setField(datasetId: number, column: string, field: string) {
     setMaps((prev) => {
       const next = { ...prev, [datasetId]: { ...prev[datasetId] } };
-      if (field) next[datasetId][column] = field;
-      else delete next[datasetId][column];
+      if (field) next[datasetId][column] = field; else delete next[datasetId][column];
       return next;
     });
   }
 
   async function handleConfirm() {
-    setError(null);
+    setError(null); setBusy(true);
     const items: ConfirmFileItem[] = preview.files.map((f) => ({
-      dataset_id: f.dataset_id,
-      mapping: maps[f.dataset_id] ?? {},
-      source_tool: f.source_tool,
+      dataset_id: f.dataset_id, mapping: maps[f.dataset_id] ?? {}, source_tool: f.source_tool,
     }));
     try {
       const r = await confirmIngest(projectId, preview.upload_id, items);
       setResults(r.results);
     } catch (e) {
       setError(String(e));
+    } finally {
+      setBusy(false);
     }
   }
 
   if (results) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-sm">Esito import</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ul className="space-y-1 text-sm">
-            {results.map((r) => (
-              <li key={r.dataset_id}>
-                <span className="font-mono">{r.filename}</span>: {r.status} — OK {r.rows_ok}/{r.rows_total}
-                {r.rows_skipped ? ` (scartate ${r.rows_skipped})` : ""}
-              </li>
-            ))}
-          </ul>
-          <Button className="mt-4" onClick={onDone}>
-            Chiudi
-          </Button>
-        </CardContent>
-      </Card>
+      <div className="space-y-4">
+        <Stepper step={2} />
+        <div className="grid gap-3 md:grid-cols-2">
+          {results.map((r) => (
+            <Card key={r.dataset_id}>
+              <CardContent className="p-4">
+                <div className="truncate font-mono text-sm">{r.filename}</div>
+                <div className="mt-1 text-sm text-muted-foreground">
+                  {r.status} — importate {r.rows_ok}/{r.rows_total}{r.rows_skipped ? ` · scartate ${r.rows_skipped}` : ""}
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+        <Button onClick={onDone}>Chiudi</Button>
+      </div>
     );
   }
 
+  const skipped = preview.files.filter((f) => f.will_skip).length;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-sm">Conferma mapping</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {preview.files.map((f) => (
-          <div key={f.dataset_id} className="border rounded p-3">
-            <div className="flex items-center justify-between mb-2">
-              <span className="font-mono text-sm">{f.filename}</span>
-              <Badge variant={f.will_skip ? "outline" : "secondary"}>
-                {f.granularity}{f.will_skip ? " — saltato" : ""}
-              </Badge>
-            </div>
-            {f.warnings.map((w, i) => (
-              <p key={i} className="text-yellow-700 text-xs mb-1">{w}</p>
-            ))}
-            {!f.will_skip && (
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left border-b">
-                    <th className="py-1 pr-3">Colonna</th>
-                    <th className="py-1 pr-3">Campo canonico</th>
-                    <th className="py-1 pr-3">Conf.</th>
-                    <th className="py-1 pr-3">Fonte</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {f.proposed_mapping.map((c) => (
-                    <tr key={c.column} className="border-b">
-                      <td className="py-1 pr-3 font-mono">{c.column}</td>
-                      <td className="py-1 pr-3">
-                        <select
-                          className="border rounded px-1 py-0.5"
-                          value={maps[f.dataset_id]?.[c.column] ?? ""}
-                          onChange={(e) => setField(f.dataset_id, c.column, e.target.value)}
-                        >
-                          <option value="">(ignora)</option>
-                          {fields.map((sf) => (
-                            <option key={sf.field} value={sf.field}>{sf.field}</option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="py-1 pr-3">{c.confidence ? c.confidence.toFixed(2) : ""}</td>
-                      <td className="py-1 pr-3">
-                        <Badge variant="secondary" className="text-xs">{c.source}</Badge>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        ))}
-        {error && <p className="text-destructive">{error}</p>}
-        <Button onClick={handleConfirm}>
-          Conferma e importa
-        </Button>
-      </CardContent>
-    </Card>
+    <div className="space-y-4">
+      <Stepper step={1} />
+      {preview.files.map((f) => (
+        <FileMappingCard key={f.dataset_id} file={f} fields={fields}
+          mapping={maps[f.dataset_id] ?? {}} onField={(col, fl) => setField(f.dataset_id, col, fl)} />
+      ))}
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      <Card>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="text-sm text-muted-foreground">{preview.files.length} file{skipped ? ` · ${skipped} saltati` : ""}</div>
+          <Button onClick={handleConfirm} disabled={busy}>{busy ? "Importazione…" : "Conferma e importa"}</Button>
+        </CardContent>
+      </Card>
+    </div>
   );
 }
