@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.metrics.aggregate import daily_visibility_components, summarize
 from app.metrics.insights import (
-    detect_peaks, enriched_top_authors, sentiment_over_time, weekly_volume, word_cloud,
+    detect_peaks, enriched_top_authors, previous_window, sentiment_over_time, weekly_volume, word_cloud,
 )
 from app.metrics.indices import DEFAULT_INDEX_CONFIG, reputational_impact_index, visibility_index
 from app.models import IndexConfig, Mention, Project
@@ -135,8 +135,8 @@ def analytics_indices(
     if not rows:
         return {
             "visibility": {"value": 0.0, "series": [], "weights": config["visibility_weights"],
-                           "basis": "min-max giornaliero nel periodo"},
-            "reputational_impact": {"value": 0.0, "series": [], "coverage": 0.0, "fallbacks": []},
+                           "basis": "min-max giornaliero nel periodo", "delta": None},
+            "reputational_impact": {"value": 0.0, "series": [], "coverage": 0.0, "fallbacks": [], "delta": None},
             "insufficient_data": True,
         }
     components = daily_visibility_components(rows)
@@ -144,6 +144,25 @@ def analytics_indices(
     visibility["weights"] = config["visibility_weights"]
     visibility["basis"] = "min-max giornaliero nel periodo"
     reputational = reputational_impact_index(rows, config)
+
+    vis_delta = None
+    rep_delta = None
+    days = [r["published_at"][:10] for r in rows if r.get("published_at")]
+    eff_start = frm or (min(days) if days else None)
+    eff_end = to or (max(days) if days else None)
+    if eff_start and eff_end:
+        pf, pt = previous_window(eff_start, eff_end)
+        prev_rows = _fetch_rows(db, project_id, pf, pt, channel)
+        if prev_rows:
+            prev_comps = daily_visibility_components(prev_rows)
+            if prev_comps:
+                prev_vis = visibility_index(prev_comps, config["visibility_weights"])
+                vis_delta = round(visibility["value"] - prev_vis["value"], 1)
+            prev_rep = reputational_impact_index(prev_rows, config)
+            rep_delta = round(reputational["value"] - prev_rep["value"], 1)
+    visibility["delta"] = vis_delta
+    reputational["delta"] = rep_delta
+
     return {
         "visibility": visibility,
         "reputational_impact": reputational,

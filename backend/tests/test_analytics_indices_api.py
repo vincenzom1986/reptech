@@ -44,3 +44,41 @@ def test_indices_uses_updated_config(client, db_engine):
     client.put(f"/projects/{pid}/index-config", json={"config": new})
     body = client.get(f"/projects/{pid}/analytics/indices").json()
     assert body["reputational_impact"]["value"] == 0.0
+
+
+def test_indices_delta_vs_previous_period(client, db_engine):
+    from datetime import datetime, timezone
+    from sqlalchemy.orm import sessionmaker
+    from app.models import Mention, Project
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="P"); s.add(p); s.flush()
+        # finestra corrente [05-01,05-02] (durata 2g) -> finestra precedente [04-29,04-30]
+        # periodo precedente: sentiment negativo; periodo corrente: positivo
+        for d in [29, 30]:
+            s.add(Mention(project_id=p.id, channel="x", sentiment=-1.0, reach=10,
+                          published_at=datetime(2026, 4, d, tzinfo=timezone.utc)))
+        for d in [1, 2]:
+            s.add(Mention(project_id=p.id, channel="x", sentiment=1.0, reach=10,
+                          published_at=datetime(2026, 5, d, tzinfo=timezone.utc)))
+        s.commit(); pid = p.id
+    body = client.get(f"/projects/{pid}/analytics/indices?from=2026-05-01&to=2026-05-02").json()
+    assert body["reputational_impact"]["delta"] is not None
+    assert body["reputational_impact"]["delta"] > 0  # da negativo a positivo
+    assert "delta" in body["visibility"]
+
+
+def test_indices_delta_null_without_previous(client, db_engine):
+    from datetime import datetime, timezone
+    from sqlalchemy.orm import sessionmaker
+    from app.models import Mention, Project
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="P2"); s.add(p); s.flush()
+        for d in [1, 2]:
+            s.add(Mention(project_id=p.id, channel="x", sentiment=1.0, reach=10,
+                          published_at=datetime(2026, 5, d, tzinfo=timezone.utc)))
+        s.commit(); pid = p.id
+    body = client.get(f"/projects/{pid}/analytics/indices?from=2026-05-01&to=2026-05-02").json()
+    assert body["reputational_impact"]["delta"] is None
+    assert body["visibility"]["delta"] is None

@@ -96,3 +96,11 @@ def test_word_cloud_includes_emoji():
     out = word_cloud(rows, top_n=10)
     terms = {t["term"]: t["count"] for t in out}
     assert terms.get("😍") == 2
+
+
+from app.metrics.insights import previous_window
+
+
+def test_previous_window_equal_duration_immediately_before():
+    assert previous_window("2026-05-01", "2026-05-10") == ("2026-04-21", "2026-04-30")
+    assert previous_window("2026-05-01T12:00:00+00:00", "2026-05-01T23:00:00+00:00") == ("2026-04-30", "2026-04-30")

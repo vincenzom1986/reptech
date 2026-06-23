@@ -171,3 +171,12 @@ def word_cloud(rows: list[dict], top_n: int = 80) -> list[dict]:
             sentiment = "unknown"
         out.append({"term": term, "count": count, "sentiment": sentiment})
     return out
+
+
+def previous_window(start_iso: str, end_iso: str) -> tuple[str, str]:
+    s = date.fromisoformat(start_iso[:10])
+    e = date.fromisoformat(end_iso[:10])
+    duration = (e - s).days + 1
+    prev_end = s - timedelta(days=1)
+    prev_start = prev_end - timedelta(days=duration - 1)
+    return prev_start.isoformat(), prev_end.isoformat()
