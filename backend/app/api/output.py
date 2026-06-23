@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from app.ai.digest import build_digest
@@ -50,7 +50,10 @@ def generate_insight(
         content = {"summary": "", "themes": [], "anomalies": [], "recommendations": [],
                    "caveats": ["Nessun dato per i filtri selezionati."]}
     else:
-        content = generator.generate(build_digest(rows, config))
+        try:
+            content = generator.generate(build_digest(rows, config))
+        except Exception:
+            raise HTTPException(status_code=502, detail="Generazione insight non riuscita (LLM non disponibile o errore).")
     existing = db.query(AiInsight).filter(AiInsight.project_id == project_id).first()
     if existing is None:
         existing = AiInsight(project_id=project_id, filters=filters, content=content)
@@ -58,7 +61,6 @@ def generate_insight(
     else:
         existing.filters = filters
         existing.content = content
-        db.add(existing)
     db.commit()
     db.refresh(existing)
     return _insight_out(existing)

@@ -34,3 +34,31 @@ def test_post_insight_empty_project_has_caveat(client):
     p = client.post("/projects", json={"name": "NoData"}).json()
     body = client.post(f"/projects/{p['id']}/insight").json()
     assert body["content"]["caveats"]
+
+
+def test_post_insight_llm_error_returns_502(client, db_engine):
+    from app.api.output import get_insight_generator
+    from app.main import app
+
+    class _Raising:
+        def generate(self, digest):
+            raise RuntimeError("no key")
+
+    # seed one mention so rows is non-empty (reaches the generator)
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="P"); s.add(p); s.flush()
+        s.add(Mention(project_id=p.id, text="x", sentiment=1.0, reach=10,
+                      published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)))
+        s.commit(); pid = p.id
+
+    app.dependency_overrides[get_insight_generator] = lambda: _Raising()
+    try:
+        resp = client.post(f"/projects/{pid}/insight")
+        assert resp.status_code == 502
+    finally:
+        # restore the conftest fake override so other tests are unaffected
+        from app.ai.insight import FakeInsightGenerator
+        app.dependency_overrides[get_insight_generator] = lambda: FakeInsightGenerator(
+            {"summary": "fake", "themes": [], "anomalies": [], "recommendations": [], "caveats": []}
+        )
