@@ -6,7 +6,7 @@
   "tailwind": {
     "config": "tailwind.config.js",
     "css": "src/index.css",
-    "baseColor": "violet",
+    "baseColor": "slate",
     "cssVariables": true
   },
   "aliases": { "components": "@/components", "utils": "@/lib/utils", "ui": "@/components/ui" }
