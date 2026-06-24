@@ -24,6 +24,17 @@ describe("themesView", () => {
     expect(sortByFocus([flat, grow], "emergent").map((t) => t.id)).toEqual(["grow", "flat"]);
   });
 
+  it("emergent focus ranks new-from-zero emerging theme above a growing theme", () => {
+    const newFromZero = mk({
+      id: "new",
+      delta_volume_pct: null,
+      volume: 5,
+      weak_signal: { is: true, reasons: ["emerging"] },
+    });
+    const growing = mk({ id: "grow", delta_volume_pct: 80, volume: 10 });
+    expect(sortByFocus([growing, newFromZero], "emergent").map((t) => t.id)).toEqual(["new", "grow"]);
+  });
+
   it("brand focus ranks the very_negative theme first", () => {
     const neg = mk({ id: "neg", weak_signal: { is: true, reasons: ["very_negative"] }, sentiment: { pos: 0, neu: 0, neg: 9 } });
     const grow = mk({ id: "grow", delta_volume_pct: 300, weak_signal: { is: true, reasons: ["emerging"] } });

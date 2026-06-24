@@ -104,6 +104,50 @@ def test_weak_signal_very_negative_marker():
     assert "very_negative" in small["weak_signal"]["reasons"]
 
 
+def test_weak_signal_emerging_new_from_zero():
+    # small is absent from prev_rows (prev_vol == 0) but present in current rows
+    # => should be flagged emerging with delta_volume_pct None
+    tax = [
+        {"id": "big", "name": "Big", "keywords": ["bigkw"]},
+        {"id": "small", "name": "Small", "keywords": ["smallkw"]},
+    ]
+    rows = [{"text": "bigkw", "sentiment": 0.0, "published_at": "2026-05-04T00:00:00+00:00"} for _ in range(20)]
+    rows += [{"text": "smallkw", "sentiment": 0.0, "published_at": "2026-05-04T00:00:00+00:00"} for _ in range(2)]
+    # prev has only big — small has prev_vol == 0
+    prev = [{"text": "bigkw", "sentiment": 0.0, "published_at": "2026-04-27T00:00:00+00:00"} for _ in range(20)]
+    out = theme_breakdown(rows, prev, tax, {"weak_signal": {"max_share": 0.5}})
+    small = next(t for t in out["themes"] if t["id"] == "small")
+    assert small["weak_signal"]["is"] is True
+    assert "emerging" in small["weak_signal"]["reasons"]
+    assert small["delta_volume_pct"] is None
+
+
+def test_weak_signal_high_engagement():
+    # Need >= 4 themes for _top_quartile to fire.
+    # a, b, c each have ~20 mentions with low engagement (0.1)
+    # d has ~2 mentions with high engagement (10.0) but share < max_share
+    tax = [
+        {"id": "a", "name": "A", "keywords": ["akw"]},
+        {"id": "b", "name": "B", "keywords": ["bkw"]},
+        {"id": "c", "name": "C", "keywords": ["ckw"]},
+        {"id": "d", "name": "D", "keywords": ["dkw"]},
+    ]
+    rows = []
+    for kw in ["akw", "bkw", "ckw"]:
+        rows += [{"text": kw, "sentiment": 0.0, "engagement": 0.1,
+                  "published_at": "2026-05-04T00:00:00+00:00"} for _ in range(20)]
+    rows += [{"text": "dkw", "sentiment": 0.0, "engagement": 10.0,
+              "published_at": "2026-05-04T00:00:00+00:00"} for _ in range(2)]
+    # total classified = 62; d share = 2/62 ≈ 0.032 < max_share=0.1
+    # engagement_avg for d = 10.0; for a/b/c ≈ 0.1 => d is top quartile
+    out = theme_breakdown(rows, None, tax, {"weak_signal": {"max_share": 0.1}})
+    d = next(t for t in out["themes"] if t["id"] == "d")
+    assert d["share"] < 0.1
+    assert d["engagement_avg"] == 10.0
+    assert d["weak_signal"]["is"] is True
+    assert "high_engagement" in d["weak_signal"]["reasons"]
+
+
 def test_default_index_config_has_weak_signal():
     from app.metrics.indices import DEFAULT_INDEX_CONFIG
     ws = DEFAULT_INDEX_CONFIG["weak_signal"]
