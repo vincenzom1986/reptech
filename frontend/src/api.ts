@@ -143,6 +143,13 @@ export interface EnrichedAuthorRow {
 }
 export interface WordCloudTerm { term: string; count: number; sentiment: "positive" | "neutral" | "negative" | "unknown" }
 
+export interface ConversationType {
+  post_type: string;
+  volume: number;
+  share: number;
+  sentiment: { pos: number; neu: number; neg: number };
+}
+
 export interface AnalyticsSummary {
   total_mentions: number;
   total_reach: number;
@@ -156,6 +163,7 @@ export interface AnalyticsSummary {
   peaks: Peak[];
   sentiment_over_time: SentimentWeekPoint[];
   top_authors_enriched: EnrichedAuthorRow[];
+  conversation_types: ConversationType[];
 }
 
 export interface SeriesPoint { date: string; value: number }
