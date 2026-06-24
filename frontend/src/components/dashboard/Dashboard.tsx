@@ -14,6 +14,7 @@ import { ChannelList } from "./ChannelList";
 import { TopAuthorsTable } from "./TopAuthorsTable";
 import { WordCloud } from "./WordCloud";
 import { IndexSettings } from "./IndexSettings";
+import { ConversationTypes } from "./ConversationTypes";
 
 function Kpi({ label, value }: { label: string; value: string }) {
   return (
@@ -84,6 +85,7 @@ export function Dashboard({
         <SentimentChart summary={summary} />
         <SentimentOverTime data={summary.sentiment_over_time} />
         <ChannelList data={summary.channel_breakdown} />
+        <ConversationTypes data={summary.conversation_types} />
         <TopAuthorsTable rows={summary.top_authors_enriched} />
       </div>
       <WordCloud terms={cloud ?? []} loading={cloud === null} />
