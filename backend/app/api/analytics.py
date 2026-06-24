@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.metrics.aggregate import daily_visibility_components, summarize
 from app.metrics.insights import (
-    detect_peaks, enriched_top_authors, previous_window, sentiment_over_time, weekly_volume, word_cloud,
+    detect_peaks, enriched_top_authors, post_type_breakdown, previous_window, sentiment_over_time, weekly_volume, word_cloud,
 )
 from app.metrics.indices import DEFAULT_INDEX_CONFIG, reputational_impact_index, visibility_index
 from app.models import IndexConfig, Mention, Project
@@ -17,7 +17,7 @@ from app.schemas.analytics import IndexConfigOut, IndexConfigUpdate
 _MENTION_COLUMNS = (
     "id", "author_handle", "author_name", "text", "channel", "sentiment",
     "reach", "engagement", "likes", "comments", "shares", "views",
-    "author_followers", "published_at", "language", "media_type", "country", "url",
+    "author_followers", "published_at", "language", "media_type", "post_type", "country", "url",
 )
 
 router = APIRouter(tags=["analytics"])
@@ -114,6 +114,7 @@ def analytics_summary(
     summary["peaks"] = detect_peaks(rows, k=float(config.get("peak_sensitivity", 2.0)))
     summary["sentiment_over_time"] = sentiment_over_time(rows)
     summary["top_authors_enriched"] = enriched_top_authors(rows)
+    summary["conversation_types"] = post_type_breakdown(rows)
     return summary
 
 

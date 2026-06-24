@@ -173,6 +173,37 @@ def word_cloud(rows: list[dict], top_n: int = 80) -> list[dict]:
     return out
 
 
+_POST_TYPE_ORDER = ["post", "reply", "repost", "news", "unknown"]
+
+
+def post_type_breakdown(rows: list[dict]) -> list[dict]:
+    acc: dict[str, dict] = {}
+    for r in rows:
+        pt = r.get("post_type") or "unknown"
+        b = acc.setdefault(pt, {"volume": 0, "pos": 0, "neu": 0, "neg": 0})
+        b["volume"] += 1
+        bucket = _bucket_sentiment(r.get("sentiment"))
+        if bucket == "positive":
+            b["pos"] += 1
+        elif bucket == "negative":
+            b["neg"] += 1
+        elif bucket == "neutral":
+            b["neu"] += 1
+    total = len(rows)
+    out = []
+    for pt in _POST_TYPE_ORDER:
+        if pt not in acc:
+            continue
+        b = acc[pt]
+        out.append({
+            "post_type": pt,
+            "volume": b["volume"],
+            "share": round(b["volume"] / total, 4) if total else 0.0,
+            "sentiment": {"pos": b["pos"], "neu": b["neu"], "neg": b["neg"]},
+        })
+    return out
+
+
 def previous_window(start_iso: str, end_iso: str) -> tuple[str, str]:
     s = date.fromisoformat(start_iso[:10])
     e = date.fromisoformat(end_iso[:10])
