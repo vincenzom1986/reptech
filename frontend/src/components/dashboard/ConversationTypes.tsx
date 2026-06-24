@@ -27,6 +27,9 @@ export function ConversationTypes({ data }: { data: ConversationType[] }) {
                   <span className="bg-neu" style={{ width: pct(d.sentiment.neu) }} />
                   <span className="bg-neg" style={{ width: pct(d.sentiment.neg) }} />
                 </div>
+                <div className="ml-32 text-[11px] text-muted-foreground">
+                  ⌀ {d.interactions_avg} interazioni · {d.interactions_total.toLocaleString("it-IT")} tot
+                </div>
               </li>
             );
           })}

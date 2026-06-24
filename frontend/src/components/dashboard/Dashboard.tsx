@@ -61,7 +61,7 @@ export function Dashboard({
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <Kpi label="Mentions" value={String(summary.total_mentions)} />
         <Kpi label="Reach totale" value={summary.total_reach.toLocaleString("it-IT")} />
-        <Kpi label="Engagement" value={summary.total_engagement.toLocaleString("it-IT")} />
+        <Kpi label="Interazioni" value={summary.total_interactions.toLocaleString("it-IT")} />
         <Kpi label="Positivi" value={String(summary.sentiment_breakdown.positive)} />
       </div>
       <div className="grid gap-4 md:grid-cols-2">

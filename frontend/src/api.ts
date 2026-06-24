@@ -139,7 +139,7 @@ export interface Peak {
 export interface SentimentWeekPoint { week_start: string; positive: number; negative: number; neutral: number }
 export interface EnrichedAuthorRow {
   author_handle: string | null; channel: string | null; mentions: number;
-  pos: number; neg: number; neu: number; reach_avg: number; engagement_avg: number;
+  pos: number; neg: number; neu: number; reach_avg: number; interactions_avg: number;
 }
 export interface WordCloudTerm { term: string; count: number; sentiment: "positive" | "neutral" | "negative" | "unknown" }
 
@@ -148,12 +148,15 @@ export interface ConversationType {
   volume: number;
   share: number;
   sentiment: { pos: number; neu: number; neg: number };
+  interactions_total: number;
+  interactions_avg: number;
 }
 
 export interface AnalyticsSummary {
   total_mentions: number;
   total_reach: number;
   total_engagement: number;
+  total_interactions: number;
   sentiment_breakdown: { positive: number; neutral: number; negative: number; unknown: number };
   trend: TrendPoint[];
   channel_breakdown: ChannelPoint[];

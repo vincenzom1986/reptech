@@ -15,7 +15,7 @@ export function TopAuthorsTable({ rows }: { rows: EnrichedAuthorRow[] }) {
                 <th className="py-1.5 pr-2 text-right font-medium">Mentions</th>
                 <th className="py-1.5 pr-2 text-right font-medium">P/N/Neu</th>
                 <th className="py-1.5 pr-2 text-right font-medium">Reach medio</th>
-                <th className="py-1.5 text-right font-medium">Eng. medio</th>
+                <th className="py-1.5 text-right font-medium">Interaz. medie</th>
               </tr>
             </thead>
             <tbody>
@@ -29,7 +29,7 @@ export function TopAuthorsTable({ rows }: { rows: EnrichedAuthorRow[] }) {
                     <span className="text-pos">{a.pos}</span> / <span className="text-neg">{a.neg}</span> / <span className="text-muted-foreground">{a.neu}</span>
                   </td>
                   <td className="py-1.5 pr-2 text-right">{a.reach_avg.toLocaleString("it-IT")}</td>
-                  <td className="py-1.5 text-right">{a.engagement_avg}</td>
+                  <td className="py-1.5 text-right">{a.interactions_avg}</td>
                 </tr>
               ))}
             </tbody>
