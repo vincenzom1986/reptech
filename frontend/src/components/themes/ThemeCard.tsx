@@ -1,0 +1,40 @@
+import { Theme } from "@/api";
+import { Card, CardContent } from "@/components/ui/card";
+import { deltaLabel } from "@/lib/deltaFormat";
+
+const DELTA_TONE: Record<string, string> = {
+  up: "bg-pos/15 text-pos",
+  down: "bg-neg/15 text-neg",
+  flat: "bg-muted text-muted-foreground",
+};
+
+export function ThemeCard({ theme }: { theme: Theme }) {
+  const d = deltaLabel(theme.delta_volume_pct);
+  const total = theme.sentiment.pos + theme.sentiment.neu + theme.sentiment.neg || 1;
+  const pct = (n: number) => `${Math.round((n / total) * 100)}%`;
+  return (
+    <Card>
+      <CardContent className="p-4">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <div className="text-sm font-semibold">{theme.name}</div>
+            {theme.description && <p className="text-xs text-muted-foreground">{theme.description}</p>}
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-bold tabular-nums">{theme.volume}</span>
+            {d && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${DELTA_TONE[d.tone]}`} title="crescita vs periodo precedente">{d.text}</span>}
+          </div>
+        </div>
+        <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-muted">
+          <span className="bg-pos" style={{ width: pct(theme.sentiment.pos) }} />
+          <span className="bg-neu" style={{ width: pct(theme.sentiment.neu) }} />
+          <span className="bg-neg" style={{ width: pct(theme.sentiment.neg) }} />
+        </div>
+        <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
+          <span>{theme.top_channel ?? "—"}</span>
+          <span>{pct(theme.sentiment.pos)} pos · {pct(theme.sentiment.neg)} neg</span>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
