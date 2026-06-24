@@ -1,10 +1,42 @@
 from __future__ import annotations
 
 import re
+import statistics
 from collections import Counter, defaultdict
 
 from app.metrics.aggregate import _bucket_sentiment, _num
 from app.metrics.insights import week_start
+
+_WEAK_DEFAULTS = {"max_share": 0.05, "growth_threshold": 50, "neg_threshold": -0.4, "focus": "emergent"}
+
+
+def _weak_cfg(config: dict) -> dict:
+    raw = config.get("weak_signal") or {}
+    return {**_WEAK_DEFAULTS, **{k: raw[k] for k in _WEAK_DEFAULTS if k in raw}}
+
+
+def _top_quartile(values: list[float]) -> float | None:
+    vals = [v for v in values if v]
+    if len(vals) < 4:
+        return None
+    return statistics.quantiles(sorted(vals), n=4)[2]
+
+
+def _weak_signal(m: dict, prev_vol: int | None, eng_q: float | None, ws: dict) -> dict:
+    if m["share"] >= ws["max_share"]:
+        return {"is": False, "reasons": []}
+    reasons: list[str] = []
+    if prev_vol is not None:
+        if prev_vol == 0 and m["volume"] > 0:
+            reasons.append("emerging")
+        elif (m["delta_volume_pct"] or 0) > ws["growth_threshold"]:
+            reasons.append("emerging")
+    ss = m["sentiment_score"]
+    if ss is not None and ss < ws["neg_threshold"]:
+        reasons.append("very_negative")
+    if eng_q is not None and m["engagement_avg"] >= eng_q and m["engagement_avg"] > 0:
+        reasons.append("high_engagement")
+    return {"is": bool(reasons), "reasons": reasons}
 
 
 def _compile_matchers(taxonomy: list[dict]) -> list[tuple[str, re.Pattern]]:
@@ -83,12 +115,17 @@ def _delta_pct(cur: int, prev: int | None) -> int | None:
 def theme_breakdown(rows: list[dict], prev_rows: list[dict] | None, taxonomy: list[dict], config: dict) -> dict:
     by_theme, classified = assign_themes(rows, taxonomy)
     prev_by_theme = assign_themes(prev_rows, taxonomy)[0] if prev_rows is not None else None
-    themes: list[dict] = []
+    ws = _weak_cfg(config)
+    rows_built: list[tuple[dict, int | None]] = []
     for t in taxonomy:
         m = _theme_metrics(t, by_theme[t["id"]], classified)
         prev_vol = len(prev_by_theme[t["id"]]) if prev_by_theme is not None else None
         m["delta_volume_pct"] = _delta_pct(m["volume"], prev_vol)
-        themes.append(m)
+        rows_built.append((m, prev_vol))
+    eng_q = _top_quartile([m["engagement_avg"] for m, _ in rows_built])
+    for m, prev_vol in rows_built:
+        m["weak_signal"] = _weak_signal(m, prev_vol, eng_q, ws)
+    themes = [m for m, _ in rows_built]
     themes.sort(key=lambda m: -m["volume"])
     return {
         "themes": themes,

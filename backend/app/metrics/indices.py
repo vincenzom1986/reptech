@@ -7,6 +7,7 @@ DEFAULT_INDEX_CONFIG: dict = {
     "use_engagement_fallback": True,
     "authority_weighting": True,
     "peak_sensitivity": 2.0,
+    "weak_signal": {"max_share": 0.05, "growth_threshold": 50, "neg_threshold": -0.4, "focus": "emergent"},
 }
 
 _VIS_COMPONENTS = ("reach", "volume", "audience", "amplification")

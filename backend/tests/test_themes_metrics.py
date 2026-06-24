@@ -64,3 +64,48 @@ def test_theme_breakdown_delta_none_without_previous():
     rows = [{"text": "consegna", "sentiment": 0.0, "published_at": "2026-05-04T00:00:00+00:00"}]
     out = theme_breakdown(rows, None, TAX, {})
     assert out["themes"][0]["delta_volume_pct"] is None
+
+
+def test_weak_signal_emerging_is_polarity_neutral_positive():
+    tax = [
+        {"id": "big", "name": "Big", "keywords": ["bigkw"]},
+        {"id": "small", "name": "Small", "keywords": ["smallkw"]},
+    ]
+    rows = [{"text": "bigkw", "sentiment": 0.0, "published_at": "2026-05-04T00:00:00+00:00"} for _ in range(20)]
+    rows += [{"text": "smallkw great", "sentiment": 1.0, "published_at": "2026-05-04T00:00:00+00:00"} for _ in range(3)]
+    prev = [{"text": "bigkw", "sentiment": 0.0, "published_at": "2026-04-27T00:00:00+00:00"} for _ in range(20)]
+    prev += [{"text": "smallkw", "sentiment": 1.0, "published_at": "2026-04-27T00:00:00+00:00"} for _ in range(1)]
+    out = theme_breakdown(rows, prev, tax, {"weak_signal": {"max_share": 0.5, "growth_threshold": 50}})
+    small = next(t for t in out["themes"] if t["id"] == "small")
+    assert small["weak_signal"]["is"] is True
+    assert "emerging" in small["weak_signal"]["reasons"]
+    assert small["sentiment_score"] > 0  # positivo, eppure flaggato
+
+
+def test_weak_signal_requires_low_volume():
+    tax = [{"id": "a", "name": "A", "keywords": ["akw"]}]
+    rows = [{"text": "akw", "sentiment": -1.0, "published_at": "2026-05-04T00:00:00+00:00"} for _ in range(10)]
+    prev = [{"text": "akw", "sentiment": -1.0, "published_at": "2026-04-27T00:00:00+00:00"} for _ in range(1)]
+    # tema unico => share 1.0 => non "debole" anche se molto negativo e in crescita
+    out = theme_breakdown(rows, prev, tax, {"weak_signal": {"max_share": 0.05}})
+    assert out["themes"][0]["weak_signal"]["is"] is False
+
+
+def test_weak_signal_very_negative_marker():
+    tax = [
+        {"id": "big", "name": "Big", "keywords": ["bigkw"]},
+        {"id": "small", "name": "Small", "keywords": ["smallkw"]},
+    ]
+    rows = [{"text": "bigkw", "sentiment": 0.0, "published_at": "2026-05-04T00:00:00+00:00"} for _ in range(20)]
+    rows += [{"text": "smallkw", "sentiment": -1.0, "published_at": "2026-05-04T00:00:00+00:00"} for _ in range(2)]
+    out = theme_breakdown(rows, None, tax, {"weak_signal": {"max_share": 0.5, "neg_threshold": -0.4}})
+    small = next(t for t in out["themes"] if t["id"] == "small")
+    assert small["weak_signal"]["is"] is True
+    assert "very_negative" in small["weak_signal"]["reasons"]
+
+
+def test_default_index_config_has_weak_signal():
+    from app.metrics.indices import DEFAULT_INDEX_CONFIG
+    ws = DEFAULT_INDEX_CONFIG["weak_signal"]
+    assert ws["focus"] == "emergent"
+    assert ws["max_share"] == 0.05
