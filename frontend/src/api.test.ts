@@ -82,3 +82,25 @@ test("generateInsight includes model in the query when provided", async () => {
   await generateInsight(5, { channel: "x" }, "openai/gpt-4o");
   expect(spy).toHaveBeenCalledWith("/api/projects/5/insight?channel=x&model=openai%2Fgpt-4o", expect.objectContaining({ method: "POST" }));
 });
+
+import { getThemes, generateThemes } from "./api";
+import type { ThemesResult } from "./api";
+
+test("getThemes fetches the themes endpoint with filters", async () => {
+  const fake: ThemesResult = { needs_generation: false, themes: [], classified: 0, unclassified: 0, total: 0, meta: null };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  const out = await getThemes(4, { channel: "x" });
+  expect(out.needs_generation).toBe(false);
+  expect(spy).toHaveBeenCalledWith("/api/projects/4/themes?channel=x");
+});
+
+test("generateThemes POSTs with optional model", async () => {
+  const fake = { themes: [], generated_at: null, model: "m", sample_size: 0 };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  await generateThemes(5, "openai/gpt-4o");
+  expect(spy).toHaveBeenCalledWith("/api/projects/5/themes/generate?model=openai%2Fgpt-4o", expect.objectContaining({ method: "POST" }));
+});

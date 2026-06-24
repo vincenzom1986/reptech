@@ -170,6 +170,7 @@ export interface IndexConfigData {
   use_engagement_fallback: boolean;
   authority_weighting: boolean;
   peak_sensitivity?: number;
+  weak_signal?: { max_share: number; growth_threshold: number; neg_threshold: number; focus: "emergent" | "brand" };
 }
 
 function qs(filters: AnalyticsFilters): string {
@@ -258,4 +259,46 @@ export async function generateInsight(projectId: number, filters: AnalyticsFilte
 
 export function exportUrl(projectId: number, kind: "csv" | "xlsx", filters: AnalyticsFilters = {}): string {
   return `${BASE}/projects/${projectId}/export.${kind}${qs(filters)}`;
+}
+
+export interface Theme {
+  id: string;
+  name: string;
+  description: string;
+  volume: number;
+  share: number;
+  sentiment: { pos: number; neu: number; neg: number };
+  sentiment_score: number | null;
+  delta_volume_pct: number | null;
+  trend: WeeklyPoint[];
+  reach_sum: number;
+  engagement_avg: number;
+  top_channel: string | null;
+  weak_signal: { is: boolean; reasons: string[] };
+}
+
+export interface ThemesMeta { generated_at: string | null; model: string | null; count: number; focus: string }
+
+export interface ThemesResult {
+  needs_generation: boolean;
+  themes: Theme[];
+  classified: number;
+  unclassified: number;
+  total: number;
+  meta: ThemesMeta | null;
+}
+
+export async function getThemes(projectId: number, filters: AnalyticsFilters = {}): Promise<ThemesResult> {
+  const r = await fetch(`${BASE}/projects/${projectId}/themes${qs(filters)}`);
+  if (!r.ok) throw new Error(`getThemes failed: ${r.status}`);
+  return r.json();
+}
+
+export interface GenerateThemesResult { themes: Theme[]; generated_at: string | null; model: string | null; sample_size: number }
+
+export async function generateThemes(projectId: number, model?: string): Promise<GenerateThemesResult> {
+  const s = model ? `?model=${encodeURIComponent(model)}` : "";
+  const r = await fetch(`${BASE}/projects/${projectId}/themes/generate${s}`, { method: "POST" });
+  if (!r.ok) throw new Error(`generateThemes failed: ${r.status}`);
+  return r.json();
 }
