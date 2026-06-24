@@ -42,4 +42,6 @@ class Mention(Base):
     sentiment: Mapped[float | None] = mapped_column(Float, default=None)
 
     country: Mapped[str | None] = mapped_column(Text, default=None)
+    # Derivato all'ingest da classify_post_type (post/reply/repost/news/unknown). NON mappabile.
+    post_type: Mapped[str | None] = mapped_column(Text, default=None)
     raw: Mapped[dict | None] = mapped_column(JSON, default=None)
