@@ -11,6 +11,8 @@ from app.ingest.ai.mapping_suggest import FakeMappingSuggester
 from app.api.ingest import get_mapping_suggester
 from app.ai.insight import FakeInsightGenerator
 from app.api.output import get_insight_generator
+from app.ai.themes import FakeThemeGenerator
+from app.api.themes import get_theme_generator
 
 
 @pytest.fixture
@@ -41,6 +43,10 @@ def client(db_engine):
     app.dependency_overrides[get_insight_generator] = lambda: FakeInsightGenerator(
         {"summary": "fake", "themes": [], "anomalies": [], "recommendations": [], "caveats": []}
     )
+    app.dependency_overrides[get_theme_generator] = lambda: FakeThemeGenerator([
+        {"id": "consegne", "name": "Consegne", "description": "", "keywords": ["consegna", "spedizione", "ritardo"]},
+        {"id": "prezzi", "name": "Prezzi", "description": "", "keywords": ["prezzo", "costo", "caro"]},
+    ])
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()

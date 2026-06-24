@@ -50,6 +50,15 @@ def _validate_config(config: dict) -> None:
     peak = config.get("peak_sensitivity", 2.0)
     if not isinstance(peak, (int, float)) or isinstance(peak, bool) or peak <= 0:
         raise HTTPException(status_code=422, detail="peak_sensitivity deve essere un numero > 0")
+    ws = config.get("weak_signal")
+    if ws is not None:
+        if not isinstance(ws, dict):
+            raise HTTPException(status_code=422, detail="weak_signal deve essere un oggetto")
+        for k in ("max_share", "growth_threshold", "neg_threshold"):
+            if k in ws and (not isinstance(ws[k], (int, float)) or isinstance(ws[k], bool)):
+                raise HTTPException(status_code=422, detail=f"weak_signal.{k} deve essere numerico")
+        if "focus" in ws and ws["focus"] not in ("emergent", "brand"):
+            raise HTTPException(status_code=422, detail="weak_signal.focus deve essere 'emergent' o 'brand'")
 
 
 @router.get("/projects/{project_id}/index-config", response_model=IndexConfigOut)
