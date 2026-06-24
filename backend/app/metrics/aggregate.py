@@ -17,6 +17,14 @@ def _num(value) -> float:
     return float(value) if value is not None else 0.0
 
 
+def interactions(row: dict) -> float:
+    """Engagement derivato (hybrid): somma dei componenti se almeno uno è
+    presente (non-None, anche 0); altrimenti fallback al campo aggregato `engagement`."""
+    if any(row.get(k) is not None for k in ("likes", "comments", "shares")):
+        return _num(row.get("likes")) + _num(row.get("comments")) + _num(row.get("shares"))
+    return _num(row.get("engagement"))
+
+
 def _day(row: dict) -> str | None:
     pub = row.get("published_at")
     return pub[:10] if pub else None
@@ -25,6 +33,7 @@ def _day(row: dict) -> str | None:
 def summarize(rows: list[dict], top_n: int = 10) -> dict:
     total_reach = sum(int(_num(r.get("reach"))) for r in rows)
     total_engagement = round(sum(_num(r.get("engagement")) for r in rows), 4)
+    total_interactions = round(sum(interactions(r) for r in rows))
 
     sentiment_breakdown = {"positive": 0, "neutral": 0, "negative": 0, "unknown": 0}
     for r in rows:
@@ -79,6 +88,7 @@ def summarize(rows: list[dict], top_n: int = 10) -> dict:
         "total_mentions": len(rows),
         "total_reach": total_reach,
         "total_engagement": total_engagement,
+        "total_interactions": total_interactions,
         "sentiment_breakdown": sentiment_breakdown,
         "trend": trend,
         "channel_breakdown": channel_breakdown,
