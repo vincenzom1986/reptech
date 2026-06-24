@@ -6,6 +6,8 @@ from datetime import datetime
 import polars as pl
 from dateutil import parser as dateparser
 
+from app.ingest.classify_post_type import classify_post_type
+
 # Canonical field -> coercion type tag.
 FIELD_TYPES: dict[str, str] = {
     "text": "str",
@@ -139,5 +141,6 @@ def normalize_dataframe(df: pl.DataFrame, mapping: dict[str, str]) -> list[dict]
             if canonical_field not in FIELD_TYPES:
                 continue
             record[canonical_field] = coerce_value(canonical_field, row.get(source_col))
+        record["post_type"] = classify_post_type(row, channel=record.get("channel"))
         result.append(record)
     return result

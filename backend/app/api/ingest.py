@@ -169,7 +169,10 @@ def ingest_confirm(
         kept, dup_count = dedup(valid, existing_keys)
         for record in kept:
             fields = {k: v for k, v in record.items() if k in canonical_keys}
-            db.add(Mention(project_id=project_id, dataset_id=ds.id, raw=record["raw"], **fields))
+            db.add(Mention(
+                project_id=project_id, dataset_id=ds.id, raw=record["raw"],
+                post_type=record.get("post_type"), **fields,
+            ))
             key = dedup_key(record)
             if key is not None:
                 existing_keys.add(key)
