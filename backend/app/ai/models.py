@@ -19,4 +19,9 @@ PROVIDER_ENV = {
 
 
 def available_models() -> list[dict]:
-    return [m for m in CURATED_MODELS if os.environ.get(PROVIDER_ENV[m["provider"]])]
+    # .get() (non subscript) così un provider non mappato non solleva KeyError:
+    # il modello viene semplicemente filtrato fuori. /ai/models non deve mai fallire.
+    return [
+        m for m in CURATED_MODELS
+        if (env := PROVIDER_ENV.get(m["provider"])) and os.environ.get(env)
+    ]
