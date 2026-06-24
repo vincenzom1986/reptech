@@ -5,7 +5,7 @@ import statistics
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 
-from app.metrics.aggregate import _bucket_sentiment, _num
+from app.metrics.aggregate import _bucket_sentiment, _num, interactions
 
 
 def week_start(iso: str) -> str:
@@ -88,7 +88,7 @@ def enriched_top_authors(rows: list[dict], top_n: int = 10) -> list[dict]:
             continue
         a = acc.setdefault(handle, {
             "mentions": 0, "pos": 0, "neg": 0, "neu": 0,
-            "reach_sum": 0.0, "eng_sum": 0.0, "channels": Counter(),
+            "reach_sum": 0.0, "int_sum": 0.0, "channels": Counter(),
         })
         a["mentions"] += 1
         bucket = _bucket_sentiment(r.get("sentiment"))
@@ -99,7 +99,7 @@ def enriched_top_authors(rows: list[dict], top_n: int = 10) -> list[dict]:
         elif bucket == "neutral":
             a["neu"] += 1
         a["reach_sum"] += _num(r.get("reach"))
-        a["eng_sum"] += _num(r.get("engagement"))
+        a["int_sum"] += interactions(r)
         ch = r.get("channel")
         if ch:
             a["channels"][ch] += 1
@@ -111,7 +111,7 @@ def enriched_top_authors(rows: list[dict], top_n: int = 10) -> list[dict]:
             "channel": a["channels"].most_common(1)[0][0] if a["channels"] else None,
             "mentions": m, "pos": a["pos"], "neg": a["neg"], "neu": a["neu"],
             "reach_avg": round(a["reach_sum"] / m) if m else 0,
-            "engagement_avg": round(a["eng_sum"] / m, 2) if m else 0.0,
+            "interactions_avg": round(a["int_sum"] / m, 2) if m else 0.0,
         })
     out.sort(key=lambda x: (-x["neg"], -x["mentions"]))
     return out[:top_n]
@@ -180,8 +180,9 @@ def post_type_breakdown(rows: list[dict]) -> list[dict]:
     acc: dict[str, dict] = {}
     for r in rows:
         pt = r.get("post_type") or "unknown"
-        b = acc.setdefault(pt, {"volume": 0, "pos": 0, "neu": 0, "neg": 0})
+        b = acc.setdefault(pt, {"volume": 0, "pos": 0, "neu": 0, "neg": 0, "interactions": 0.0})
         b["volume"] += 1
+        b["interactions"] += interactions(r)
         bucket = _bucket_sentiment(r.get("sentiment"))
         if bucket == "positive":
             b["pos"] += 1
@@ -200,6 +201,8 @@ def post_type_breakdown(rows: list[dict]) -> list[dict]:
             "volume": b["volume"],
             "share": round(b["volume"] / total, 4) if total else 0.0,
             "sentiment": {"pos": b["pos"], "neu": b["neu"], "neg": b["neg"]},
+            "interactions_total": round(b["interactions"]),
+            "interactions_avg": round(b["interactions"] / b["volume"], 2) if b["volume"] else 0.0,
         })
     return out
 

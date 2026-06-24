@@ -66,7 +66,7 @@ def test_enriched_top_authors_breakdown_and_order():
     out = enriched_top_authors(rows, top_n=10)
     assert out[0] == {
         "author_handle": "@a", "channel": "instagram", "mentions": 3,
-        "pos": 1, "neg": 2, "neu": 0, "reach_avg": 50, "engagement_avg": 2.0,
+        "pos": 1, "neg": 2, "neu": 0, "reach_avg": 50, "interactions_avg": 2.0,
     }
     assert out[1]["author_handle"] == "@b"
     assert len(out) == 2  # None handle escluso
