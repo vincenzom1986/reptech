@@ -59,6 +59,12 @@ Modello SQLAlchemy `app/models/provider_key.py`; export in `app/models/__init__.
   - `openrouter/meta-llama/llama-3.3-70b-instruct` — "Llama 3.3 70B · open, economico" (provider `openrouter`, tier `cheap`).
   - (restano i modelli esistenti; OpenRouter = una chiave per molti modelli cheap.)
 
+### 4.4 Qualità dell'output (vincolo utente: "modelli performanti, niente frasi incomprensibili")
+- **Curatela**: si includono solo modelli **realmente capaci e coerenti** in italiano per i task dell'app (sintesi, temi, Q&A, JSON strutturato) — modelli mid/large con forte instruction-following (Gemini 2.5 Flash, DeepSeek V3, Llama 3.3 70B). **Esclusi** dalla lista curata i modelli minuscoli (≈≤8B) o free instabili che possono produrre testo sconnesso. Il tier `free` (`:free`) è usato solo per il **ping di "Testa"** (connettività), non proposto come default per l'analisi reale.
+- **Difesa esistente**: `InsightGenerator` (`app/ai/insight.py`) fa **validazione schema difensiva** → un output malformato **non** raggiunge l'utente come testo incomprensibile, ma segue il path d'errore (es. 502). Vale già per insight; il principio guida anche temi/ask.
+- **Default alta qualità**: il modello di default resta `settings.llm_model` (Sonnet, tier `balanced`); i tier nel selettore (`top`/`balanced`/`cheap`/`free`) segnalano esplicitamente il compromesso qualità/prezzo. I modelli cheap sono **scelte opt-in** dell'utente, non forzate.
+- **Non si aggiunge** un "controllo coerenza" automatico runtime (servirebbe esso stesso un LLM, YAGNI): la garanzia è curatela + validazione schema + default solido. Il campo libero "Altro…" resta a rischio dell'utente (qualsiasi id litellm).
+
 ## 5. Frontend / UX
 
 - Nuova sezione **Impostazioni** (icona `Settings`/ingranaggio) raggiungibile **senza progetto selezionato** (le chiavi sono globali): voce nel footer della sidebar o nella Topbar, sempre abilitata. `App.tsx` ottiene una `section` "settings" che non dipende da `projectId`.
