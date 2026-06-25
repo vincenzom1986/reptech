@@ -82,6 +82,47 @@ def _peaks_from_db(db: Session, conds: list, k: float) -> list:
     return _peaks_from_weeks(weeks, k)
 
 
+def channel_breakdown(db: Session, conds: list) -> list:
+    rows = db.execute(
+        select(Mention.channel.label("ch"), func.count().label("vol"))
+        .where(*conds).group_by(Mention.channel)
+    ).all()
+    pairs = [(r.ch, int(r.vol)) for r in rows]
+    pairs.sort(key=lambda kv: (-kv[1], str(kv[0])))
+    return [{"channel": ch, "volume": vol} for ch, vol in pairs]
+
+
+def top_authors(db: Session, conds: list, top_n: int = 10) -> list:
+    rows = db.execute(
+        select(
+            Mention.author_handle.label("h"),
+            func.count().label("vol"),
+            func.coalesce(func.sum(func.coalesce(Mention.reach, 0)), 0).label("reach"),
+        ).where(*conds, Mention.author_handle.isnot(None)).group_by(Mention.author_handle)
+    ).all()
+    items = [{"author_handle": r.h, "volume": int(r.vol), "reach": int(r.reach or 0)} for r in rows]
+    items.sort(key=lambda a: (-a["reach"], -a["volume"]))
+    return items[:top_n]
+
+
+def top_posts(db: Session, conds: list, top_n: int = 10) -> list:
+    rows = db.execute(
+        select(
+            Mention.id, Mention.author_handle, Mention.text, Mention.reach,
+            Mention.engagement, Mention.likes, Mention.published_at,
+        ).where(*conds)
+        .order_by(func.coalesce(Mention.reach, 0).desc(), func.coalesce(Mention.engagement, 0.0).desc(), Mention.id)
+    ).all()
+    out = []
+    for r in rows[:top_n]:
+        out.append({
+            "id": r.id, "author_handle": r.author_handle, "text": r.text,
+            "reach": r.reach, "engagement": r.engagement, "likes": r.likes,
+            "published_at": r.published_at.isoformat() if r.published_at is not None else None,
+        })
+    return out
+
+
 def temporal(db: Session, conds: list, k: float) -> dict:
     day = _utc_day_expr(db)
     pos = func.sum(case((Mention.sentiment > 0.33, 1), else_=0))

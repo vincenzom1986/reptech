@@ -51,6 +51,21 @@ def test_scalars_and_sentiment_parity(db_engine):
     db.close()
 
 
+def test_channels_authors_posts_parity(db_engine):
+    pid = _seed(db_engine)  # riusa il _seed di Task 1
+    db = _sessionmaker(db_engine)
+    from app.api.analytics import _fetch_rows
+    from app.metrics.aggregate import summarize
+    from app.metrics.sql_summary import _summary_where, channel_breakdown, top_authors, top_posts
+    rows = _fetch_rows(db, pid, None, None, None)
+    oracle = summarize(rows)
+    conds = _summary_where(pid, None, None, None)
+    assert channel_breakdown(db, conds) == oracle["channel_breakdown"]
+    assert top_authors(db, conds) == oracle["top_authors"]
+    assert top_posts(db, conds) == oracle["top_posts"]
+    db.close()
+
+
 def test_temporal_parity_multiweek(db_engine):
     from datetime import datetime, timezone
     from sqlalchemy.orm import sessionmaker
