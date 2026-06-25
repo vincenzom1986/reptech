@@ -152,3 +152,38 @@ test("deleteDataset DELETEs the dataset", async () => {
 test("exportUrl builds a pptx url with filters", () => {
   expect(exportUrl(7, "pptx", { from: "2026-05-01" })).toBe("/api/projects/7/export.pptx?from=2026-05-01");
 });
+
+import { listLlmKeys, setLlmKey, deleteLlmKey, testLlmKey } from "./api";
+
+test("listLlmKeys GETs the settings endpoint", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  await listLlmKeys();
+  expect(spy).toHaveBeenCalledWith("/api/settings/llm-keys");
+});
+
+test("setLlmKey PUTs the key", async () => {
+  const fake = { provider: "anthropic", label: "Anthropic (Claude)", configured: true, source: "db", hint: "…7890", updated_at: null };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  const st = await setLlmKey("anthropic", "sk-ant-1234567890");
+  expect(st.configured).toBe(true);
+  expect(spy).toHaveBeenCalledWith("/api/settings/llm-keys/anthropic", expect.objectContaining({ method: "PUT" }));
+});
+
+test("deleteLlmKey DELETEs", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+  await deleteLlmKey("openai");
+  expect(spy).toHaveBeenCalledWith("/api/settings/llm-keys/openai", expect.objectContaining({ method: "DELETE" }));
+});
+
+test("testLlmKey POSTs to the test endpoint", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  const out = await testLlmKey("gemini");
+  expect(out.ok).toBe(true);
+  expect(spy).toHaveBeenCalledWith("/api/settings/llm-keys/gemini/test", expect.objectContaining({ method: "POST" }));
+});

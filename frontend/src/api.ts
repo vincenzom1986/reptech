@@ -366,3 +366,39 @@ export async function askData(projectId: number, question: string, model?: strin
   if (!r.ok) throw new Error(`askData failed: ${r.status}`);
   return r.json();
 }
+
+export interface LlmKeyStatus {
+  provider: string;
+  label: string;
+  configured: boolean;
+  source: "db" | "env" | null;
+  hint: string | null;
+  updated_at: string | null;
+}
+
+export async function listLlmKeys(): Promise<LlmKeyStatus[]> {
+  const r = await fetch(`${BASE}/settings/llm-keys`);
+  if (!r.ok) throw new Error(`listLlmKeys failed: ${r.status}`);
+  return r.json();
+}
+
+export async function setLlmKey(provider: string, key: string): Promise<LlmKeyStatus> {
+  const r = await fetch(`${BASE}/settings/llm-keys/${provider}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ key }),
+  });
+  if (!r.ok) throw new Error(`setLlmKey failed: ${r.status}`);
+  return r.json();
+}
+
+export async function deleteLlmKey(provider: string): Promise<void> {
+  const r = await fetch(`${BASE}/settings/llm-keys/${provider}`, { method: "DELETE" });
+  if (!r.ok) throw new Error(`deleteLlmKey failed: ${r.status}`);
+}
+
+export async function testLlmKey(provider: string): Promise<{ ok: boolean; error?: string }> {
+  const r = await fetch(`${BASE}/settings/llm-keys/${provider}/test`, { method: "POST" });
+  if (!r.ok) throw new Error(`testLlmKey failed: ${r.status}`);
+  return r.json();
+}

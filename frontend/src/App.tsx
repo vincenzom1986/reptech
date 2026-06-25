@@ -11,8 +11,9 @@ import { Dashboard } from "@/components/dashboard/Dashboard";
 import { ThemesPanel } from "@/components/themes/ThemesPanel";
 import { AskPanel } from "@/components/ask/AskPanel";
 import { Report } from "@/components/report/Report";
+import { SettingsPanel } from "@/components/settings/SettingsPanel";
 
-const TITLES: Record<Section, string> = { dati: "Dati", dashboard: "Dashboard", temi: "Temi", ask: "Chiedi ai dati", report: "Report" };
+const TITLES: Record<Section, string> = { dati: "Dati", dashboard: "Dashboard", temi: "Temi", ask: "Chiedi ai dati", report: "Report", settings: "Impostazioni" };
 
 export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
@@ -43,9 +44,11 @@ export default function App() {
 
   return (
     <AppShell sidebar={sidebar}>
-      <Topbar title={projectId === null ? "Research.Insight" : TITLES[section]} />
+      <Topbar title={section === "settings" ? "Impostazioni" : projectId === null ? "Research.Insight" : TITLES[section]} />
       <div className="flex-1 overflow-y-auto p-6">
-        {projectId === null ? (
+        {section === "settings" ? (
+          <SettingsPanel />
+        ) : projectId === null ? (
           <div className="grid h-full place-items-center text-center">
             <div>
               <p className="text-lg font-medium">Nessun progetto selezionato</p>

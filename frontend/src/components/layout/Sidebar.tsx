@@ -1,10 +1,10 @@
-import { BarChart3, Database, FileText, MessageCircleQuestion, Tags } from "lucide-react";
+import { BarChart3, Database, FileText, MessageCircleQuestion, Settings, Tags } from "lucide-react";
 import { Project } from "@/api";
 import { cn } from "@/lib/utils";
 import { Brand } from "./Brand";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 
-export type Section = "dati" | "dashboard" | "temi" | "ask" | "report";
+export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings";
 
 const NAV: { id: Section; label: string; icon: typeof Database }[] = [
   { id: "dati", label: "Dati", icon: Database },
@@ -47,7 +47,18 @@ export function Sidebar({
           </button>
         ))}
       </nav>
-      <div className="mt-auto px-2 text-[10px] text-muted-foreground">Research.Insight · interno</div>
+      <button
+        onClick={() => onSection("settings")}
+        className={cn(
+          "mt-auto flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
+          section === "settings"
+            ? "bg-accent font-medium text-accent-foreground"
+            : "text-muted-foreground hover:bg-muted hover:text-foreground",
+        )}
+      >
+        <Settings className="h-4 w-4" /> Impostazioni
+      </button>
+      <div className="px-2 text-[10px] text-muted-foreground">Research.Insight · interno</div>
     </aside>
   );
 }
