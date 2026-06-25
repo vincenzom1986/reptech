@@ -54,9 +54,14 @@ def _table(slide, headers, body, top=1.5):
 
 
 def _bar(slide, categories, values, chart_type):
+    # Fallback atomico: categorie e valori vanno sempre tenuti allineati
+    # (lunghezze uguali), così un eventuale chiamante con liste vuote non
+    # produce un grafico malformato.
+    if not categories:
+        categories, values = ["—"], [0]
     cd = CategoryChartData()
-    cd.categories = categories or ["—"]
-    cd.add_series("Serie", tuple(values) or (0,))
+    cd.categories = categories
+    cd.add_series("Serie", tuple(values))
     slide.shapes.add_chart(chart_type, Inches(0.7), Inches(1.5), Inches(12), Inches(5.3), cd)
 
 
