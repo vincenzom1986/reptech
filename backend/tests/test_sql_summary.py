@@ -49,3 +49,39 @@ def test_scalars_and_sentiment_parity(db_engine):
     assert got["total_interactions"] == oracle["total_interactions"]
     assert got["sentiment_breakdown"] == oracle["sentiment_breakdown"]
     db.close()
+
+
+def test_temporal_parity_multiweek(db_engine):
+    from datetime import datetime, timezone
+    from sqlalchemy.orm import sessionmaker
+    from app.models import Mention, Project
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="T"); s.add(p); s.flush()
+        # 4 settimane, volumi diversi, sentiment misto, per esercitare rollup + peaks
+        days = [
+            ("2026-05-04", 1.0), ("2026-05-05", -1.0), ("2026-05-06", 0.0),   # settimana A
+            ("2026-05-11", 1.0),                                             # settimana B (bassa)
+            ("2026-05-18", 1.0), ("2026-05-18", 1.0), ("2026-05-19", -1.0),  # settimana C (picco)
+            ("2026-05-18", None),
+            ("2026-05-25", -1.0), ("2026-05-26", 0.0),                       # settimana D
+        ]
+        for d, sent in days:
+            s.add(Mention(project_id=p.id, author_handle="@a", channel="x", sentiment=sent,
+                          reach=1, engagement=1.0,
+                          published_at=datetime.fromisoformat(d + "T00:00:00+00:00")))
+        s.commit(); pid = p.id
+
+    from app.api.analytics import _fetch_rows
+    from app.metrics.insights import weekly_volume, sentiment_over_time, detect_peaks
+    from app.metrics.aggregate import summarize
+    from app.metrics.sql_summary import _summary_where, temporal
+    db = Session()
+    rows = _fetch_rows(db, pid, None, None, None)
+    oracle_trend = summarize(rows)["trend"]
+    got = temporal(db, _summary_where(pid, None, None, None), k=2.0)
+    assert got["trend"] == oracle_trend
+    assert got["weekly_trend"] == weekly_volume(rows)
+    assert got["sentiment_over_time"] == sentiment_over_time(rows)
+    assert got["peaks"] == detect_peaks(rows, k=2.0)
+    db.close()

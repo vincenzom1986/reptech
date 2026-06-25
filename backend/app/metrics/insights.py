@@ -24,18 +24,7 @@ def weekly_volume(rows: list[dict]) -> list[dict]:
     return [{"week_start": w, "volume": v} for w, v in sorted(acc.items())]
 
 
-def detect_peaks(rows: list[dict], k: float = 2.0, top_n: int = 3) -> list[dict]:
-    weeks: dict[str, dict] = {}
-    for r in rows:
-        pub = r.get("published_at")
-        if not pub:
-            continue
-        w = week_start(pub)
-        bucket = weeks.setdefault(w, {"volume": 0, "channels": Counter()})
-        bucket["volume"] += 1
-        ch = r.get("channel")
-        if ch:
-            bucket["channels"][ch] += 1
+def _peaks_from_weeks(weeks: dict, k: float, top_n: int = 3) -> list[dict]:
     ordered = sorted(weeks.items())
     if len(ordered) < 3:
         return []
@@ -65,6 +54,21 @@ def detect_peaks(rows: list[dict], k: float = 2.0, top_n: int = 3) -> list[dict]
             "top_channel": top_channel,
         })
     return peaks
+
+
+def detect_peaks(rows: list[dict], k: float = 2.0, top_n: int = 3) -> list[dict]:
+    weeks: dict[str, dict] = {}
+    for r in rows:
+        pub = r.get("published_at")
+        if not pub:
+            continue
+        w = week_start(pub)
+        bucket = weeks.setdefault(w, {"volume": 0, "channels": Counter()})
+        bucket["volume"] += 1
+        ch = r.get("channel")
+        if ch:
+            bucket["channels"][ch] += 1
+    return _peaks_from_weeks(weeks, k, top_n)
 
 
 def sentiment_over_time(rows: list[dict]) -> list[dict]:

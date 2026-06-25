@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from collections import Counter
 from datetime import date, datetime, time, timezone
 
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Mention
+from app.metrics.insights import week_start, _peaks_from_weeks
 
 # Ibrido interazioni (Onda 4), come app.metrics.aggregate.interactions ma in SQL:
 _INTERACTIONS = case(
@@ -62,3 +64,66 @@ def scalars_and_sentiment(db: Session, conds: list) -> dict:
             "negative": int(r.neg or 0), "unknown": int(r.unk or 0),
         },
     }
+
+
+def _peaks_from_db(db: Session, conds: list, k: float) -> list:
+    day = _utc_day_expr(db)
+    rows = db.execute(
+        select(day.label("day"), Mention.channel.label("ch"), func.count().label("vol"))
+        .where(*conds, Mention.published_at.isnot(None)).group_by(day, Mention.channel)
+    ).all()
+    weeks: dict[str, dict] = {}
+    for r in sorted(rows, key=lambda x: x.day):
+        w = week_start(r.day)
+        b = weeks.setdefault(w, {"volume": 0, "channels": Counter()})
+        b["volume"] += int(r.vol)
+        if r.ch:
+            b["channels"][r.ch] += int(r.vol)
+    return _peaks_from_weeks(weeks, k)
+
+
+def temporal(db: Session, conds: list, k: float) -> dict:
+    day = _utc_day_expr(db)
+    pos = func.sum(case((Mention.sentiment > 0.33, 1), else_=0))
+    neg = func.sum(case((Mention.sentiment < -0.33, 1), else_=0))
+    neu = func.sum(case(
+        (and_(Mention.sentiment.isnot(None), Mention.sentiment <= 0.33, Mention.sentiment >= -0.33), 1),
+        else_=0,
+    ))
+    rows = db.execute(
+        select(
+            day.label("day"),
+            func.count().label("vol"),
+            func.coalesce(func.sum(case((Mention.sentiment.isnot(None), Mention.sentiment), else_=0.0)), 0.0).label("sent_sum"),
+            func.sum(case((Mention.sentiment.isnot(None), 1), else_=0)).label("sent_cnt"),
+            pos.label("pos"), neg.label("neg"), neu.label("neu"),
+        ).where(*conds, Mention.published_at.isnot(None)).group_by(day)
+    ).all()
+    # ordina per giorno (parità con sorted(...) delle funzioni pure)
+    daily = sorted(({"date": r.day, "vol": int(r.vol), "sent_sum": float(r.sent_sum),
+                     "sent_cnt": int(r.sent_cnt), "pos": int(r.pos), "neg": int(r.neg), "neu": int(r.neu)}
+                    for r in rows), key=lambda d: d["date"])
+
+    trend = [
+        {"date": d["date"], "volume": d["vol"],
+         "avg_sentiment": round(d["sent_sum"] / d["sent_cnt"], 4) if d["sent_cnt"] else None}
+        for d in daily
+    ]
+
+    # rollup a settimana (lunedì) in Python
+    wk_vol: dict[str, int] = {}
+    wk_sent: dict[str, dict] = {}
+    for d in daily:
+        w = week_start(d["date"])
+        wk_vol[w] = wk_vol.get(w, 0) + d["vol"]
+        acc = wk_sent.setdefault(w, {"positive": 0, "negative": 0, "neutral": 0})
+        acc["positive"] += d["pos"]; acc["negative"] += d["neg"]; acc["neutral"] += d["neu"]
+    weekly_trend = [{"week_start": w, "volume": v} for w, v in sorted(wk_vol.items())]
+    sentiment_over_time = [
+        {"week_start": w, **wk_sent[w]} for w in sorted(wk_sent)
+        if (wk_sent[w]["positive"] or wk_sent[w]["negative"] or wk_sent[w]["neutral"])
+    ]
+
+    peaks = _peaks_from_db(db, conds, k)
+    return {"trend": trend, "weekly_trend": weekly_trend,
+            "sentiment_over_time": sentiment_over_time, "peaks": peaks}
