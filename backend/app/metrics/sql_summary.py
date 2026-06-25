@@ -112,6 +112,7 @@ def top_posts(db: Session, conds: list, top_n: int = 10) -> list:
             Mention.engagement, Mention.likes, Mention.published_at,
         ).where(*conds)
         .order_by(func.coalesce(Mention.reach, 0).desc(), func.coalesce(Mention.engagement, 0.0).desc(), Mention.id)
+        .limit(top_n)
     ).all()
     out = []
     for r in rows[:top_n]:
