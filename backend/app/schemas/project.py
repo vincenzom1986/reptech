@@ -15,3 +15,7 @@ class ProjectOut(BaseModel):
     name: str
     description: str | None
     created_at: datetime
+
+
+class ProjectUpdate(BaseModel):
+    name: str
