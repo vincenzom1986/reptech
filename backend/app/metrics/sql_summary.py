@@ -251,3 +251,27 @@ def conversation_types(db: Session, conds: list) -> list:
             "interactions_avg": round(float(r.inter or 0.0) / vol, 2) if vol else 0.0,
         })
     return out
+
+
+def sql_summary(db: Session, project_id: int, frm: str | None, to: str | None,
+                channel: str | None, config: dict) -> dict:
+    conds = _summary_where(project_id, frm, to, channel)
+    base = scalars_and_sentiment(db, conds)
+    temp = temporal(db, conds, k=float(config.get("peak_sensitivity", 2.0)))
+    out = {
+        "total_mentions": base["total_mentions"],
+        "total_reach": base["total_reach"],
+        "total_engagement": base["total_engagement"],
+        "total_interactions": base["total_interactions"],
+        "sentiment_breakdown": base["sentiment_breakdown"],
+        "trend": temp["trend"],
+        "channel_breakdown": channel_breakdown(db, conds),
+        "top_authors": top_authors(db, conds),
+        "top_posts": top_posts(db, conds),
+        "weekly_trend": temp["weekly_trend"],
+        "peaks": temp["peaks"],
+        "sentiment_over_time": temp["sentiment_over_time"],
+        "top_authors_enriched": enriched_top_authors(db, conds),
+        "conversation_types": conversation_types(db, conds),
+    }
+    return out

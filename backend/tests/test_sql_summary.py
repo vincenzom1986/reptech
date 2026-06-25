@@ -113,3 +113,32 @@ def test_temporal_parity_multiweek(db_engine):
     assert got["sentiment_over_time"] == sentiment_over_time(rows)
     assert got["peaks"] == detect_peaks(rows, k=2.0)
     db.close()
+
+
+def _oracle_full(db, pid, frm, to, channel, config):
+    from app.api.analytics import _fetch_rows
+    from app.metrics.aggregate import summarize
+    from app.metrics.insights import (weekly_volume, detect_peaks, sentiment_over_time,
+                                       enriched_top_authors as e, post_type_breakdown)
+    rows = _fetch_rows(db, pid, frm, to, channel)
+    s = summarize(rows)
+    s["weekly_trend"] = weekly_volume(rows)
+    s["peaks"] = detect_peaks(rows, k=float(config.get("peak_sensitivity", 2.0)))
+    s["sentiment_over_time"] = sentiment_over_time(rows)
+    s["top_authors_enriched"] = e(rows)
+    s["conversation_types"] = post_type_breakdown(rows)
+    return s
+
+
+def test_sql_summary_full_parity(db_engine):
+    pid = _seed(db_engine)
+    db = _sessionmaker(db_engine)
+    from app.metrics.sql_summary import sql_summary
+    cfg = {"peak_sensitivity": 2.0}
+    assert sql_summary(db, pid, None, None, None, cfg) == _oracle_full(db, pid, None, None, None, cfg)
+    # con filtri
+    assert sql_summary(db, pid, "2026-05-01", "2026-05-01", None, cfg) == _oracle_full(db, pid, "2026-05-01", "2026-05-01", None, cfg)
+    assert sql_summary(db, pid, None, None, "x", cfg) == _oracle_full(db, pid, None, None, "x", cfg)
+    # 0 righe
+    assert sql_summary(db, pid, "2030-01-01", "2030-01-02", None, cfg) == _oracle_full(db, pid, "2030-01-01", "2030-01-02", None, cfg)
+    db.close()

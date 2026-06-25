@@ -6,10 +6,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.metrics.aggregate import daily_visibility_components, summarize
+from app.metrics.aggregate import daily_visibility_components
 from app.metrics.insights import (
-    detect_peaks, enriched_top_authors, post_type_breakdown, previous_window, sentiment_over_time, weekly_volume, word_cloud,
+    previous_window, word_cloud,
 )
+from app.metrics.sql_summary import sql_summary
 from app.metrics.indices import DEFAULT_INDEX_CONFIG, reputational_impact_index, visibility_index
 from app.models import IndexConfig, Mention, Project
 from app.schemas.analytics import IndexConfigOut, IndexConfigUpdate
@@ -107,15 +108,8 @@ def analytics_summary(
     db: Session = Depends(get_db),
 ) -> dict:
     _require_project(db, project_id)
-    rows = _fetch_rows(db, project_id, frm, to, channel)
     config = _get_or_seed_config(db, project_id).config
-    summary = summarize(rows)
-    summary["weekly_trend"] = weekly_volume(rows)
-    summary["peaks"] = detect_peaks(rows, k=float(config.get("peak_sensitivity", 2.0)))
-    summary["sentiment_over_time"] = sentiment_over_time(rows)
-    summary["top_authors_enriched"] = enriched_top_authors(rows)
-    summary["conversation_types"] = post_type_breakdown(rows)
-    return summary
+    return sql_summary(db, project_id, frm, to, channel, config)
 
 
 @router.get("/projects/{project_id}/analytics/wordcloud")
