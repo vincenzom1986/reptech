@@ -1,0 +1,51 @@
+from datetime import datetime, timezone
+
+from sqlalchemy.orm import sessionmaker
+
+from app.models import Mention, Project
+from app.metrics.aggregate import summarize
+from app.metrics.sql_summary import _summary_where, scalars_and_sentiment
+
+
+def _seed(db_engine):
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="P")
+        s.add(p); s.flush()
+        s.add_all([
+            # mix: componenti interazioni presenti vs solo engagement; sentiment pos/neg/neu/None
+            Mention(project_id=p.id, author_handle="@joe", channel="instagram", sentiment=1.0,
+                    reach=100, engagement=5.0, likes=5, comments=1, shares=2,
+                    published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)),
+            Mention(project_id=p.id, author_handle="@ann", channel="x", sentiment=-1.0,
+                    reach=50, engagement=2.0,  # nessun componente → fallback engagement
+                    published_at=datetime(2026, 5, 2, tzinfo=timezone.utc)),
+            Mention(project_id=p.id, author_handle="@joe", channel="instagram", sentiment=0.0,
+                    reach=10, engagement=1.0, likes=0,  # un componente (0) → ibrido = 0
+                    published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)),
+            Mention(project_id=p.id, author_handle="@kim", channel="x", sentiment=None,
+                    reach=7, engagement=3.0,
+                    published_at=datetime(2026, 5, 3, tzinfo=timezone.utc)),
+        ])
+        s.commit()
+        return p.id
+
+
+def _sessionmaker(db_engine):
+    return sessionmaker(bind=db_engine)()
+
+
+def test_scalars_and_sentiment_parity(db_engine):
+    pid = _seed(db_engine)
+    db = _sessionmaker(db_engine)
+    # oracolo: le funzioni pure sulle stesse righe
+    from app.api.analytics import _fetch_rows
+    rows = _fetch_rows(db, pid, None, None, None)
+    oracle = summarize(rows)
+    got = scalars_and_sentiment(db, _summary_where(pid, None, None, None))
+    assert got["total_mentions"] == oracle["total_mentions"]
+    assert got["total_reach"] == oracle["total_reach"]
+    assert got["total_engagement"] == oracle["total_engagement"]
+    assert got["total_interactions"] == oracle["total_interactions"]
+    assert got["sentiment_breakdown"] == oracle["sentiment_breakdown"]
+    db.close()
