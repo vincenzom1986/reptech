@@ -116,3 +116,35 @@ test("askData POSTs the question and filters", async () => {
   expect(out.answer).toBe("ok");
   expect(spy).toHaveBeenCalledWith("/api/projects/6/ask?channel=x", expect.objectContaining({ method: "POST" }));
 });
+
+import { renameProject, deleteProject, listDatasets, deleteDataset } from "./api";
+
+test("renameProject PATCHes the name", async () => {
+  const fake = { id: 5, name: "New", description: null, created_at: "2026-06-25T00:00:00Z" };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  const p = await renameProject(5, "New");
+  expect(p.name).toBe("New");
+  expect(spy).toHaveBeenCalledWith("/api/projects/5", expect.objectContaining({ method: "PATCH" }));
+});
+
+test("deleteProject DELETEs", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+  await deleteProject(5);
+  expect(spy).toHaveBeenCalledWith("/api/projects/5", expect.objectContaining({ method: "DELETE" }));
+});
+
+test("listDatasets GETs the datasets", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  await listDatasets(5);
+  expect(spy).toHaveBeenCalledWith("/api/projects/5/datasets");
+});
+
+test("deleteDataset DELETEs the dataset", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+  await deleteDataset(5, 7);
+  expect(spy).toHaveBeenCalledWith("/api/projects/5/datasets/7", expect.objectContaining({ method: "DELETE" }));
+});

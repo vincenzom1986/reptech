@@ -272,6 +272,43 @@ export function exportUrl(projectId: number, kind: "csv" | "xlsx", filters: Anal
   return `${BASE}/projects/${projectId}/export.${kind}${qs(filters)}`;
 }
 
+export interface Dataset {
+  id: number;
+  filename: string;
+  source_tool: string | null;
+  rows_total: number;
+  rows_ok: number;
+  rows_skipped: number;
+  status: string;
+  created_at: string;
+}
+
+export async function renameProject(id: number, name: string): Promise<Project> {
+  const r = await fetch(`${BASE}/projects/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!r.ok) throw new Error(`renameProject failed: ${r.status}`);
+  return r.json();
+}
+
+export async function deleteProject(id: number): Promise<void> {
+  const r = await fetch(`${BASE}/projects/${id}`, { method: "DELETE" });
+  if (!r.ok) throw new Error(`deleteProject failed: ${r.status}`);
+}
+
+export async function listDatasets(projectId: number): Promise<Dataset[]> {
+  const r = await fetch(`${BASE}/projects/${projectId}/datasets`);
+  if (!r.ok) throw new Error(`listDatasets failed: ${r.status}`);
+  return r.json();
+}
+
+export async function deleteDataset(projectId: number, datasetId: number): Promise<void> {
+  const r = await fetch(`${BASE}/projects/${projectId}/datasets/${datasetId}`, { method: "DELETE" });
+  if (!r.ok) throw new Error(`deleteDataset failed: ${r.status}`);
+}
+
 export interface Theme {
   id: string;
   name: string;
