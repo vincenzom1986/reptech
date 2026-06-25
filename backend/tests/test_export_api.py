@@ -34,3 +34,15 @@ def test_export_xlsx(client, db_engine):
     assert r.status_code == 200
     wb = load_workbook(io.BytesIO(r.content))
     assert wb.sheetnames == ["Mentions", "Summary"]
+
+
+def test_export_pptx(client, db_engine):
+    import io
+    from pptx import Presentation
+    pid = _seed(db_engine)
+    r = client.get(f"/projects/{pid}/export.pptx")
+    assert r.status_code == 200
+    assert "presentationml.presentation" in r.headers["content-type"]
+    assert "attachment" in r.headers["content-disposition"]
+    prs = Presentation(io.BytesIO(r.content))
+    assert len(prs.slides) >= 7  # deck completo senza insight/tassonomia

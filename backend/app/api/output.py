@@ -11,7 +11,9 @@ from app.exports.csv import mentions_csv
 from app.exports.excel import mentions_workbook
 from app.metrics.aggregate import daily_visibility_components, summarize
 from app.metrics.indices import reputational_impact_index, visibility_index
-from app.models import AiInsight
+from app.api.themes import _latest_taxonomy
+from app.exports.pptx import build_deck
+from app.models import AiInsight, Project
 from app.schemas.output import InsightOut
 
 router = APIRouter(tags=["output"])
@@ -113,4 +115,29 @@ def export_xlsx(
         content=data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="project-{project_id}.xlsx"'},
+    )
+
+
+@router.get("/projects/{project_id}/export.pptx")
+def export_pptx(
+    project_id: int,
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    db: Session = Depends(get_db),
+) -> Response:
+    project = _require_project(db, project_id)
+    config = _get_or_seed_config(db, project_id).config
+    rows = _fetch_rows(db, project_id, frm, to, channel)
+    insight_row = db.query(AiInsight).filter(AiInsight.project_id == project_id).first()
+    tax_row = _latest_taxonomy(db, project_id)
+    data = build_deck(
+        rows, config, project.name, {"from": frm, "to": to, "channel": channel},
+        insight=insight_row.content if insight_row else None,
+        taxonomy=tax_row.themes if tax_row else None,
+    )
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        headers={"Content-Disposition": f'attachment; filename="project-{project_id}.pptx"'},
     )
