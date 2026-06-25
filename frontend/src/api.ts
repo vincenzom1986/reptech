@@ -268,7 +268,7 @@ export async function generateInsight(projectId: number, filters: AnalyticsFilte
   return r.json();
 }
 
-export function exportUrl(projectId: number, kind: "csv" | "xlsx", filters: AnalyticsFilters = {}): string {
+export function exportUrl(projectId: number, kind: "csv" | "xlsx" | "pptx", filters: AnalyticsFilters = {}): string {
   return `${BASE}/projects/${projectId}/export.${kind}${qs(filters)}`;
 }
 

@@ -1,4 +1,4 @@
-import { Download } from "lucide-react";
+import { Download, Presentation } from "lucide-react";
 import { AnalyticsFilters, exportUrl } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,6 +15,9 @@ export function ExportPanel({ projectId, filters }: { projectId: number; filters
           </Button>
           <Button asChild variant="outline">
             <a href={exportUrl(projectId, "csv", filters)}><Download className="mr-2 h-4 w-4" /> Esporta CSV</a>
+          </Button>
+          <Button asChild variant="outline">
+            <a href={exportUrl(projectId, "pptx", filters)}><Presentation className="mr-2 h-4 w-4" /> Esporta PPTX</a>
           </Button>
         </div>
       </CardContent>

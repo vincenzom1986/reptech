@@ -148,3 +148,7 @@ test("deleteDataset DELETEs the dataset", async () => {
   await deleteDataset(5, 7);
   expect(spy).toHaveBeenCalledWith("/api/projects/5/datasets/7", expect.objectContaining({ method: "DELETE" }));
 });
+
+test("exportUrl builds a pptx url with filters", () => {
+  expect(exportUrl(7, "pptx", { from: "2026-05-01" })).toBe("/api/projects/7/export.pptx?from=2026-05-01");
+});
