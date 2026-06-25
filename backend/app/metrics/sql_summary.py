@@ -6,8 +6,9 @@ from datetime import date, datetime, time, timezone
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.models import Mention
-from app.metrics.insights import week_start, _peaks_from_weeks, _POST_TYPE_ORDER
+from app.models import Mention, ProjectThemes
+from app.metrics.insights import week_start, _peaks_from_weeks, _POST_TYPE_ORDER, word_cloud
+from app.metrics.themes import assign_themes
 
 # Ibrido interazioni (Onda 4), come app.metrics.aggregate.interactions ma in SQL:
 _INTERACTIONS = case(
@@ -253,11 +254,51 @@ def conversation_types(db: Session, conds: list) -> list:
     return out
 
 
+def _top_theme(rows: list[dict], taxonomy: list[dict] | None, name_by_id: dict) -> str | None:
+    if not rows:
+        return None
+    if taxonomy:
+        by_theme, _ = assign_themes(rows, taxonomy)
+        best = max(by_theme, key=lambda tid: len(by_theme[tid])) if by_theme else None
+        if best is not None and by_theme.get(best):
+            return name_by_id.get(best, best)
+    wc = word_cloud(rows, top_n=1)
+    return wc[0]["term"] if wc else None
+
+
+def _peak_week_rows(db: Session, conds: list, week_start_str: str, week_end: str) -> list[dict]:
+    frm = datetime.combine(date.fromisoformat(week_start_str), time.min, tzinfo=timezone.utc)
+    to = datetime.combine(date.fromisoformat(week_end), time.max, tzinfo=timezone.utc)
+    rows = db.execute(
+        select(Mention.text, Mention.sentiment, Mention.published_at)
+        .where(*conds, Mention.published_at >= frm, Mention.published_at <= to)
+    ).all()
+    return [{"text": r.text, "sentiment": r.sentiment,
+             "published_at": r.published_at.isoformat() if r.published_at is not None else None}
+            for r in rows]
+
+
+def _enrich_peaks_with_theme(db: Session, project_id: int, peaks: list, conds: list) -> list:
+    if not peaks:
+        return peaks
+    tax_row = (
+        db.query(ProjectThemes).filter(ProjectThemes.project_id == project_id)
+        .order_by(ProjectThemes.created_at.desc(), ProjectThemes.id.desc()).first()
+    )
+    taxonomy = tax_row.themes if tax_row else None
+    name_by_id = {t["id"]: t.get("name", t["id"]) for t in (taxonomy or [])}
+    for p in peaks:
+        week_rows = _peak_week_rows(db, conds, p["week_start"], p["week_end"])
+        p["top_theme"] = _top_theme(week_rows, taxonomy, name_by_id)
+    return peaks
+
+
 def sql_summary(db: Session, project_id: int, frm: str | None, to: str | None,
                 channel: str | None, config: dict) -> dict:
     conds = _summary_where(project_id, frm, to, channel)
     base = scalars_and_sentiment(db, conds)
     temp = temporal(db, conds, k=float(config.get("peak_sensitivity", 2.0)))
+    peaks = _enrich_peaks_with_theme(db, project_id, temp["peaks"], conds)
     out = {
         "total_mentions": base["total_mentions"],
         "total_reach": base["total_reach"],
@@ -269,7 +310,7 @@ def sql_summary(db: Session, project_id: int, frm: str | None, to: str | None,
         "top_authors": top_authors(db, conds),
         "top_posts": top_posts(db, conds),
         "weekly_trend": temp["weekly_trend"],
-        "peaks": temp["peaks"],
+        "peaks": peaks,
         "sentiment_over_time": temp["sentiment_over_time"],
         "top_authors_enriched": enriched_top_authors(db, conds),
         "conversation_types": conversation_types(db, conds),
