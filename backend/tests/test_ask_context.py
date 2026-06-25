@@ -1,0 +1,31 @@
+from app.ai.ask import build_qa_context
+from app.metrics.indices import DEFAULT_INDEX_CONFIG
+
+
+def test_build_qa_context_has_core_facts():
+    rows = [{"text": "a", "sentiment": 1.0, "reach": 10, "channel": "x", "likes": 2,
+             "post_type": "post", "published_at": "2026-05-01T00:00:00+00:00"}]
+    ctx = build_qa_context(rows, DEFAULT_INDEX_CONFIG)
+    assert ctx["totals"]["mentions"] == 1
+    assert ctx["totals"]["interactions"] == 2
+    assert "sentiment_breakdown" in ctx
+    assert "conversation_types" in ctx
+    assert "visibility_index" in ctx and "reputational_index" in ctx
+    assert "themes" not in ctx  # nessuna tassonomia fornita
+
+
+def test_build_qa_context_includes_themes_when_taxonomy_given():
+    rows = [{"text": "consegna lenta", "sentiment": 0.0, "post_type": "reply",
+             "published_at": "2026-05-01T00:00:00+00:00"}]
+    tax = [{"id": "consegne", "name": "Consegne", "description": "", "keywords": ["consegna"]}]
+    ctx = build_qa_context(rows, DEFAULT_INDEX_CONFIG, tax)
+    assert "themes" in ctx
+    assert ctx["themes"][0]["id"] == "consegne"
+
+
+def test_build_qa_context_caps_top_authors_and_posts():
+    rows = [{"author_handle": f"@u{i}", "text": f"t{i}", "reach": i, "sentiment": 0.0,
+             "published_at": "2026-05-01T00:00:00+00:00"} for i in range(20)]
+    ctx = build_qa_context(rows, DEFAULT_INDEX_CONFIG)
+    assert len(ctx["top_authors"]) <= 10
+    assert len(ctx["top_posts"]) <= 5
