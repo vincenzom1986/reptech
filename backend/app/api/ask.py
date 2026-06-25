@@ -1,0 +1,98 @@
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
+from sqlalchemy import distinct, func, select
+from sqlalchemy.orm import Session
+
+from app.ai.ask import AskGenerator, LiteLLMAskGenerator, build_qa_context
+from app.api.analytics import _fetch_rows, _get_or_seed_config, _require_project
+from app.api.themes import _latest_taxonomy
+from app.db import get_db
+from app.models import Mention
+
+router = APIRouter(tags=["ask"])
+
+
+class AskRequest(BaseModel):
+    question: str
+    model: str | None = None
+
+
+def get_ask_generator() -> AskGenerator:
+    return LiteLLMAskGenerator()
+
+
+def _clamp_date(value: object, date_min: str | None, date_max: str | None) -> str | None:
+    if not value:
+        return None
+    try:
+        s = date.fromisoformat(str(value)[:10]).isoformat()
+    except ValueError:
+        return None
+    if date_min and s < date_min[:10]:
+        s = date_min[:10]
+    if date_max and s > date_max[:10]:
+        s = date_max[:10]
+    return s
+
+
+def validate_filter(raw: dict, channels: list[str], date_min: str | None,
+                    date_max: str | None, fallback: dict) -> dict:
+    ch = raw.get("channel")
+    channel = next((c for c in channels if c and c.lower() == str(ch).lower()), None) if ch else None
+    frm = _clamp_date(raw.get("from"), date_min, date_max)
+    to = _clamp_date(raw.get("to"), date_min, date_max)
+    if frm and to and frm > to:
+        frm, to = None, None
+    if frm is None and to is None and channel is None:
+        return {"from": fallback.get("from"), "to": fallback.get("to"), "channel": fallback.get("channel")}
+    return {"from": frm, "to": to, "channel": channel}
+
+
+def _project_channels(db: Session, project_id: int) -> list[str]:
+    rows = db.execute(
+        select(distinct(Mention.channel)).where(Mention.project_id == project_id, Mention.channel.is_not(None))
+    ).all()
+    return [r[0] for r in rows if r[0]]
+
+
+def _date_range(db: Session, project_id: int) -> tuple[str | None, str | None]:
+    r = db.execute(
+        select(func.min(Mention.published_at), func.max(Mention.published_at)).where(Mention.project_id == project_id)
+    ).first()
+    mn = r[0].isoformat() if r and r[0] else None
+    mx = r[1].isoformat() if r and r[1] else None
+    return mn, mx
+
+
+@router.post("/projects/{project_id}/ask")
+def ask(
+    project_id: int,
+    payload: AskRequest,
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    db: Session = Depends(get_db),
+    generator: AskGenerator = Depends(get_ask_generator),
+) -> dict:
+    _require_project(db, project_id)
+    channels = _project_channels(db, project_id)
+    date_min, date_max = _date_range(db, project_id)
+    try:
+        raw = generator.extract_filter(payload.question, channels, date_min, date_max, model=payload.model)
+    except Exception:
+        raise HTTPException(status_code=502, detail="Estrazione filtro non riuscita (LLM non disponibile o errore).")
+    used = validate_filter(raw, channels, date_min, date_max, {"from": frm, "to": to, "channel": channel})
+    rows = _fetch_rows(db, project_id, used["from"], used["to"], used["channel"])
+    if not rows:
+        return {"answer": "Nessun dato per il periodo/filtro selezionato.", "used_filter": used,
+                "caveats": ["Nessuna mention nel periodo/canale richiesto."]}
+    config = _get_or_seed_config(db, project_id).config
+    tax_row = _latest_taxonomy(db, project_id)
+    ctx = build_qa_context(rows, config, tax_row.themes if tax_row else None)
+    try:
+        answer = generator.answer(payload.question, ctx, model=payload.model)
+    except Exception:
+        raise HTTPException(status_code=502, detail="Risposta non riuscita (LLM non disponibile o errore).")
+    return {"answer": answer, "used_filter": used, "caveats": []}

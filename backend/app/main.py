@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.api import projects, ingest, mentions, schema, analytics, output, themes
+from app.api import projects, ingest, mentions, schema, analytics, output, themes, ask
 
 app = FastAPI(title="Research.Insight API")
 
@@ -21,6 +21,7 @@ app.include_router(schema.router)
 app.include_router(analytics.router)
 app.include_router(output.router)
 app.include_router(themes.router)
+app.include_router(ask.router)
 
 
 @app.get("/health")

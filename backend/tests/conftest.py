@@ -13,6 +13,8 @@ from app.ai.insight import FakeInsightGenerator
 from app.api.output import get_insight_generator
 from app.ai.themes import FakeThemeGenerator
 from app.api.themes import get_theme_generator
+from app.ai.ask import FakeAskGenerator
+from app.api.ask import get_ask_generator
 
 
 @pytest.fixture
@@ -47,6 +49,7 @@ def client(db_engine):
         {"id": "consegne", "name": "Consegne", "description": "", "keywords": ["consegna", "spedizione", "ritardo"]},
         {"id": "prezzi", "name": "Prezzi", "description": "", "keywords": ["prezzo", "costo", "caro"]},
     ])
+    app.dependency_overrides[get_ask_generator] = lambda: FakeAskGenerator()
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
