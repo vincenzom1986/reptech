@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.analytics import _require_project
 from app.db import get_db
 from app.models import AiInsight, Dataset, IndexConfig, Mention, Project, ProjectThemes
+from app.schemas.dataset import DatasetOut
 from app.schemas.project import ProjectCreate, ProjectOut, ProjectUpdate
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -51,3 +52,24 @@ def rename_project(project_id: int, payload: ProjectUpdate, db: Session = Depend
 def delete_project(project_id: int, db: Session = Depends(get_db)) -> None:
     _require_project(db, project_id)
     delete_project_cascade(db, project_id)
+
+
+def delete_dataset_cascade(db: Session, dataset_id: int) -> None:
+    db.query(Mention).filter(Mention.dataset_id == dataset_id).delete(synchronize_session=False)
+    db.query(Dataset).filter(Dataset.id == dataset_id).delete(synchronize_session=False)
+    db.commit()
+
+
+@router.get("/{project_id}/datasets", response_model=list[DatasetOut])
+def list_datasets(project_id: int, db: Session = Depends(get_db)) -> list[Dataset]:
+    _require_project(db, project_id)
+    return list(db.query(Dataset).filter(Dataset.project_id == project_id).order_by(Dataset.id.desc()))
+
+
+@router.delete("/{project_id}/datasets/{dataset_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_dataset(project_id: int, dataset_id: int, db: Session = Depends(get_db)) -> None:
+    _require_project(db, project_id)
+    ds = db.get(Dataset, dataset_id)
+    if ds is None or ds.project_id != project_id:
+        raise HTTPException(status_code=404, detail="Dataset not found")
+    delete_dataset_cascade(db, dataset_id)

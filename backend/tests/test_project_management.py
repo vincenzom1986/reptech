@@ -45,3 +45,43 @@ def test_rename_missing_project_404(client):
 
 def test_delete_missing_project_404(client):
     assert client.delete("/projects/99999").status_code == 404
+
+
+def test_list_datasets(client, db_engine):
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="P"); s.add(p); s.flush()
+        s.add_all([Dataset(project_id=p.id, filename="a.csv"), Dataset(project_id=p.id, filename="b.csv")])
+        s.commit(); pid = p.id
+    body = client.get(f"/projects/{pid}/datasets").json()
+    assert {d["filename"] for d in body} == {"a.csv", "b.csv"}
+
+
+def test_delete_dataset_cascades_only_its_mentions(client, db_engine):
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="P"); s.add(p); s.flush()
+        d1 = Dataset(project_id=p.id, filename="d1.csv"); d2 = Dataset(project_id=p.id, filename="d2.csv")
+        s.add_all([d1, d2]); s.flush()
+        s.add_all([
+            Mention(project_id=p.id, dataset_id=d1.id, text="a"),
+            Mention(project_id=p.id, dataset_id=d1.id, text="b"),
+            Mention(project_id=p.id, dataset_id=d2.id, text="c"),
+        ])
+        s.commit(); pid, d1id, d2id = p.id, d1.id, d2.id
+    r = client.delete(f"/projects/{pid}/datasets/{d1id}")
+    assert r.status_code == 204
+    with Session() as s:
+        assert s.get(Dataset, d1id) is None
+        assert s.query(Mention).filter(Mention.dataset_id == d1id).count() == 0
+        assert s.get(Dataset, d2id) is not None
+        assert s.query(Mention).filter(Mention.dataset_id == d2id).count() == 1
+
+
+def test_delete_dataset_wrong_project_404(client, db_engine):
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        a = Project(name="A"); b = Project(name="B"); s.add_all([a, b]); s.flush()
+        d = Dataset(project_id=a.id, filename="x.csv"); s.add(d); s.commit()
+        bid, did = b.id, d.id
+    assert client.delete(f"/projects/{bid}/datasets/{did}").status_code == 404
