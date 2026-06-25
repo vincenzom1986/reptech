@@ -66,6 +66,19 @@ def test_channels_authors_posts_parity(db_engine):
     db.close()
 
 
+def test_enriched_and_conversation_parity(db_engine):
+    pid = _seed(db_engine)  # ogni autore ha un solo canale dominante → mode non ambiguo
+    db = _sessionmaker(db_engine)
+    from app.api.analytics import _fetch_rows
+    from app.metrics.insights import enriched_top_authors as pure_enriched, post_type_breakdown
+    from app.metrics.sql_summary import _summary_where, enriched_top_authors, conversation_types
+    rows = _fetch_rows(db, pid, None, None, None)
+    conds = _summary_where(pid, None, None, None)
+    assert enriched_top_authors(db, conds) == pure_enriched(rows)
+    assert conversation_types(db, conds) == post_type_breakdown(rows)
+    db.close()
+
+
 def test_temporal_parity_multiweek(db_engine):
     from datetime import datetime, timezone
     from sqlalchemy.orm import sessionmaker

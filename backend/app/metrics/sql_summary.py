@@ -7,7 +7,7 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Mention
-from app.metrics.insights import week_start, _peaks_from_weeks
+from app.metrics.insights import week_start, _peaks_from_weeks, _POST_TYPE_ORDER
 
 # Ibrido interazioni (Onda 4), come app.metrics.aggregate.interactions ma in SQL:
 _INTERACTIONS = case(
@@ -169,3 +169,85 @@ def temporal(db: Session, conds: list, k: float) -> dict:
     peaks = _peaks_from_db(db, conds, k)
     return {"trend": trend, "weekly_trend": weekly_trend,
             "sentiment_over_time": sentiment_over_time, "peaks": peaks}
+
+
+def enriched_top_authors(db: Session, conds: list, top_n: int = 10) -> list:
+    pos = func.sum(case((Mention.sentiment > 0.33, 1), else_=0))
+    neg = func.sum(case((Mention.sentiment < -0.33, 1), else_=0))
+    neu = func.sum(case(
+        (and_(Mention.sentiment.isnot(None), Mention.sentiment <= 0.33, Mention.sentiment >= -0.33), 1),
+        else_=0,
+    ))
+    agg = db.execute(
+        select(
+            Mention.author_handle.label("h"),
+            func.count().label("m"),
+            pos.label("pos"), neg.label("neg"), neu.label("neu"),
+            func.coalesce(func.sum(func.coalesce(Mention.reach, 0)), 0).label("reach"),
+            func.coalesce(func.sum(_INTERACTIONS), 0.0).label("inter"),
+        ).where(*conds, Mention.author_handle.isnot(None)).group_by(Mention.author_handle)
+    ).all()
+    authors = [{"author_handle": r.h, "mentions": int(r.m), "pos": int(r.pos or 0),
+                "neg": int(r.neg or 0), "neu": int(r.neu or 0),
+                "reach_sum": float(r.reach or 0), "int_sum": float(r.inter or 0.0)} for r in agg]
+    authors.sort(key=lambda x: (-x["neg"], -x["mentions"]))
+    top = authors[:top_n]
+
+    # canale dominante (mode) per i soli top, con tie-break per ordine-riga (id) come Counter
+    handles = [a["author_handle"] for a in top]
+    ch_by_handle: dict = {}
+    if handles:
+        ch_rows = db.execute(
+            select(Mention.author_handle, Mention.channel)
+            .where(*conds, Mention.author_handle.in_(handles)).order_by(Mention.id)
+        ).all()
+        for h, ch in ch_rows:
+            ch_by_handle.setdefault(h, Counter())
+            if ch:
+                ch_by_handle[h][ch] += 1
+
+    out = []
+    for a in top:
+        m = a["mentions"]
+        counter = ch_by_handle.get(a["author_handle"], Counter())
+        out.append({
+            "author_handle": a["author_handle"],
+            "channel": counter.most_common(1)[0][0] if counter else None,
+            "mentions": m, "pos": a["pos"], "neg": a["neg"], "neu": a["neu"],
+            "reach_avg": round(a["reach_sum"] / m) if m else 0,
+            "interactions_avg": round(a["int_sum"] / m, 2) if m else 0.0,
+        })
+    return out
+
+
+def conversation_types(db: Session, conds: list) -> list:
+    pos = func.sum(case((Mention.sentiment > 0.33, 1), else_=0))
+    neg = func.sum(case((Mention.sentiment < -0.33, 1), else_=0))
+    neu = func.sum(case(
+        (and_(Mention.sentiment.isnot(None), Mention.sentiment <= 0.33, Mention.sentiment >= -0.33), 1),
+        else_=0,
+    ))
+    pt = func.coalesce(func.nullif(Mention.post_type, ""), "unknown")
+    rows = db.execute(
+        select(
+            pt.label("pt"), func.count().label("vol"),
+            pos.label("pos"), neg.label("neg"), neu.label("neu"),
+            func.coalesce(func.sum(_INTERACTIONS), 0.0).label("inter"),
+        ).where(*conds).group_by(pt)
+    ).all()
+    total = sum(int(r.vol) for r in rows)
+    acc = {r.pt: r for r in rows}
+    out = []
+    for name in _POST_TYPE_ORDER:
+        if name not in acc:
+            continue
+        r = acc[name]
+        vol = int(r.vol)
+        out.append({
+            "post_type": name, "volume": vol,
+            "share": round(vol / total, 4) if total else 0.0,
+            "sentiment": {"pos": int(r.pos or 0), "neu": int(r.neu or 0), "neg": int(r.neg or 0)},
+            "interactions_total": round(float(r.inter or 0.0)),
+            "interactions_avg": round(float(r.inter or 0.0) / vol, 2) if vol else 0.0,
+        })
+    return out
