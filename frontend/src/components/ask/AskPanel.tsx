@@ -1,0 +1,78 @@
+import { useState } from "react";
+import { AnalyticsFilters, AskResult, askData } from "@/api";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { ModelCustomInput, ModelSelect, useModelSelect } from "@/components/ai/ModelSelect";
+
+const EXAMPLES = [
+  "Qual è il sentiment per canale?",
+  "Quali sono gli autori più negativi?",
+  "Com'è andato il volume nel periodo?",
+];
+
+export function AskPanel({ projectId, filters }: { projectId: number; filters: AnalyticsFilters }) {
+  const { models, model, setModel, custom, setCustom, chosenModel } = useModelSelect();
+  const [question, setQuestion] = useState("");
+  const [result, setResult] = useState<AskResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(q?: string) {
+    const text = (q ?? question).trim();
+    if (!text) return;
+    if (q) setQuestion(q);
+    setError(null);
+    setLoading(true);
+    setResult(null);
+    try {
+      setResult(await askData(projectId, text, chosenModel || undefined, filters));
+    } catch {
+      setError("Risposta non riuscita (LLM non disponibile o nessuna chiave provider).");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const uf = result?.used_filter;
+  const filterChip = uf && (uf.from || uf.to || uf.channel)
+    ? "Risposta per: " + [uf.from && uf.to ? `${uf.from} – ${uf.to}` : uf.from || uf.to, uf.channel].filter(Boolean).join(" · ")
+    : null;
+
+  return (
+    <div className="space-y-4">
+      <Card><CardContent className="space-y-3 p-4">
+        <textarea
+          className="min-h-[72px] w-full rounded-md border border-input bg-background p-2 text-sm"
+          placeholder="Fai una domanda sui dati… (es. 'quali temi sono cresciuti nel periodo?')"
+          value={question} onChange={(e) => setQuestion(e.target.value)} />
+        <div className="flex items-center justify-between gap-2">
+          <ModelSelect models={models} model={model} onModel={setModel} />
+          <Button onClick={() => run()} disabled={loading || !question.trim()} size="sm">{loading ? "Penso…" : "Chiedi"}</Button>
+        </div>
+        <ModelCustomInput model={model} custom={custom} onCustom={setCustom} />
+      </CardContent></Card>
+
+      {error && <p className="text-sm text-destructive">{error}</p>}
+
+      {!result && !loading && !error && (
+        <Card><CardContent className="space-y-2 p-4">
+          <p className="text-sm text-muted-foreground">Prova una domanda:</p>
+          <div className="flex flex-wrap gap-2">
+            {EXAMPLES.map((ex) => (
+              <button key={ex} onClick={() => run(ex)}
+                className="rounded-full border border-border px-3 py-1 text-xs hover:bg-muted">{ex}</button>
+            ))}
+          </div>
+        </CardContent></Card>
+      )}
+
+      {result && (
+        <Card><CardContent className="space-y-2 p-4">
+          {filterChip && <div className="text-xs text-muted-foreground">{filterChip}</div>}
+          <p className="whitespace-pre-wrap text-sm">{result.answer}</p>
+          {result.caveats.length > 0 && <p className="text-xs text-amber-700">Note: {result.caveats.join(" · ")}</p>}
+        </CardContent></Card>
+      )}
+    </div>
+  );
+}

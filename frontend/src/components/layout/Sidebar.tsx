@@ -1,15 +1,16 @@
-import { BarChart3, Database, FileText, Tags } from "lucide-react";
+import { BarChart3, Database, FileText, MessageCircleQuestion, Tags } from "lucide-react";
 import { Project } from "@/api";
 import { cn } from "@/lib/utils";
 import { Brand } from "./Brand";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 
-export type Section = "dati" | "dashboard" | "temi" | "report";
+export type Section = "dati" | "dashboard" | "temi" | "ask" | "report";
 
 const NAV: { id: Section; label: string; icon: typeof Database }[] = [
   { id: "dati", label: "Dati", icon: Database },
   { id: "dashboard", label: "Dashboard", icon: BarChart3 },
   { id: "temi", label: "Temi", icon: Tags },
+  { id: "ask", label: "Chiedi ai dati", icon: MessageCircleQuestion },
   { id: "report", label: "Report", icon: FileText },
 ];
 

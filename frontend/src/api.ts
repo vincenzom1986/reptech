@@ -313,3 +313,19 @@ export async function generateThemes(projectId: number, model?: string): Promise
   if (!r.ok) throw new Error(`generateThemes failed: ${r.status}`);
   return r.json();
 }
+
+export interface AskResult {
+  answer: string;
+  used_filter: { from: string | null; to: string | null; channel: string | null };
+  caveats: string[];
+}
+
+export async function askData(projectId: number, question: string, model?: string, filters: AnalyticsFilters = {}): Promise<AskResult> {
+  const r = await fetch(`${BASE}/projects/${projectId}/ask${qs(filters)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question, model: model ?? null }),
+  });
+  if (!r.ok) throw new Error(`askData failed: ${r.status}`);
+  return r.json();
+}

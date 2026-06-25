@@ -104,3 +104,15 @@ test("generateThemes POSTs with optional model", async () => {
   await generateThemes(5, "openai/gpt-4o");
   expect(spy).toHaveBeenCalledWith("/api/projects/5/themes/generate?model=openai%2Fgpt-4o", expect.objectContaining({ method: "POST" }));
 });
+
+import { askData } from "./api";
+
+test("askData POSTs the question and filters", async () => {
+  const fake = { answer: "ok", used_filter: { from: null, to: null, channel: "x" }, caveats: [] };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  const out = await askData(6, "che sentiment?", "openai/gpt-4o", { channel: "x" });
+  expect(out.answer).toBe("ok");
+  expect(spy).toHaveBeenCalledWith("/api/projects/6/ask?channel=x", expect.objectContaining({ method: "POST" }));
+});

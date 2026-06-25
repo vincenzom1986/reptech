@@ -8,9 +8,10 @@ import { MappingReview } from "@/components/MappingReview";
 import { MentionsTable } from "@/components/MentionsTable";
 import { Dashboard } from "@/components/dashboard/Dashboard";
 import { ThemesPanel } from "@/components/themes/ThemesPanel";
+import { AskPanel } from "@/components/ask/AskPanel";
 import { Report } from "@/components/report/Report";
 
-const TITLES: Record<Section, string> = { dati: "Dati", dashboard: "Dashboard", temi: "Temi", report: "Report" };
+const TITLES: Record<Section, string> = { dati: "Dati", dashboard: "Dashboard", temi: "Temi", ask: "Chiedi ai dati", report: "Report" };
 
 export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
@@ -59,6 +60,8 @@ export default function App() {
           <Dashboard projectId={projectId} filters={filters} onFilters={setFilters} />
         ) : section === "temi" ? (
           <ThemesPanel projectId={projectId} filters={filters} />
+        ) : section === "ask" ? (
+          <AskPanel projectId={projectId} filters={filters} />
         ) : (
           <Report projectId={projectId} filters={filters} onFilters={setFilters} channels={[]} />
         )}
