@@ -1,0 +1,97 @@
+import os
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.ai.models import PROVIDER_ENV
+from app.db import get_db
+from app.ingest.ai.llm import complete
+from app.models import ProviderKey
+from app.security.crypto import decrypt, encrypt
+from app.security.keys import resolve_api_key
+
+router = APIRouter(prefix="/settings", tags=["settings"])
+
+_LABEL = {
+    "anthropic": "Anthropic (Claude)",
+    "openai": "OpenAI",
+    "openrouter": "OpenRouter",
+    "gemini": "Google Gemini",
+}
+_TEST_MODEL = {
+    "anthropic": "anthropic/claude-haiku-4-5-20251001",
+    "openai": "openai/gpt-4o-mini",
+    "openrouter": "openrouter/deepseek/deepseek-chat:free",
+    "gemini": "gemini/gemini-2.5-flash",
+}
+
+
+class KeyIn(BaseModel):
+    key: str
+
+
+def _require_known(provider: str) -> None:
+    if provider not in PROVIDER_ENV:
+        raise HTTPException(status_code=422, detail=f"Provider sconosciuto: {provider}")
+
+
+def _status(db: Session, provider: str) -> dict:
+    row = db.get(ProviderKey, provider)
+    if row is not None:
+        value, source = decrypt(row.encrypted_key), "db"
+        updated = row.updated_at.isoformat() if row.updated_at else None
+    elif os.environ.get(PROVIDER_ENV[provider]):
+        value, source, updated = os.environ[PROVIDER_ENV[provider]], "env", None
+    else:
+        value, source, updated = None, None, None
+    return {
+        "provider": provider,
+        "label": _LABEL[provider],
+        "configured": value is not None,
+        "source": source,
+        "hint": ("…" + value[-4:]) if value else None,
+        "updated_at": updated,
+    }
+
+
+@router.get("/llm-keys")
+def list_llm_keys(db: Session = Depends(get_db)) -> list[dict]:
+    return [_status(db, p) for p in PROVIDER_ENV]
+
+
+@router.put("/llm-keys/{provider}")
+def set_llm_key(provider: str, body: KeyIn, db: Session = Depends(get_db)) -> dict:
+    _require_known(provider)
+    key = body.key.strip()
+    if not key:
+        raise HTTPException(status_code=422, detail="Chiave vuota.")
+    row = db.get(ProviderKey, provider)
+    if row is not None:
+        row.encrypted_key = encrypt(key)
+    else:
+        db.add(ProviderKey(provider=provider, encrypted_key=encrypt(key)))
+    db.commit()
+    return _status(db, provider)
+
+
+@router.delete("/llm-keys/{provider}", status_code=204)
+def delete_llm_key(provider: str, db: Session = Depends(get_db)) -> None:
+    _require_known(provider)
+    row = db.get(ProviderKey, provider)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Nessuna chiave in-app per questo provider.")
+    db.delete(row)
+    db.commit()
+
+
+@router.post("/llm-keys/{provider}/test")
+def test_llm_key(provider: str, db: Session = Depends(get_db)) -> dict:
+    _require_known(provider)
+    if resolve_api_key(provider, db) is None:
+        raise HTTPException(status_code=422, detail="Nessuna chiave configurata per questo provider.")
+    try:
+        complete([{"role": "user", "content": "ping"}], model=_TEST_MODEL[provider], timeout=15.0)
+        return {"ok": True}
+    except Exception as exc:  # noqa: BLE001 — riportiamo l'errore in modo leggibile
+        return {"ok": False, "error": str(exc)[:200]}
