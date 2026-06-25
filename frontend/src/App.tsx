@@ -3,6 +3,7 @@ import { AnalyticsFilters, IngestPreview, Project, listProjects } from "@/api";
 import { AppShell } from "@/components/layout/AppShell";
 import { Sidebar, Section } from "@/components/layout/Sidebar";
 import { Topbar } from "@/components/layout/Topbar";
+import { DatasetList } from "@/components/DatasetList";
 import { UploadPanel } from "@/components/UploadPanel";
 import { MappingReview } from "@/components/MappingReview";
 import { MentionsTable } from "@/components/MentionsTable";
@@ -21,7 +22,11 @@ export default function App() {
   const [reloadKey, setReloadKey] = useState(0);
   const [filters, setFilters] = useState<AnalyticsFilters>({});
 
-  async function refreshProjects() { setProjects(await listProjects()); }
+  async function refreshProjects() {
+    const list = await listProjects();
+    setProjects(list);
+    setProjectId((cur) => (cur != null && !list.some((p) => p.id === cur) ? null : cur));
+  }
   useEffect(() => { refreshProjects(); }, []);
 
   function selectProject(id: number) { setProjectId(id); setSection("dati"); setPreview(null); setFilters({}); }
@@ -32,6 +37,7 @@ export default function App() {
       projectId={projectId} projects={projects}
       onSelectProject={selectProject}
       onCreated={(p) => { setProjects((prev) => [p, ...prev]); selectProject(p.id); }}
+      onChanged={refreshProjects}
     />
   );
 
@@ -53,6 +59,7 @@ export default function App() {
           ) : (
             <div className="space-y-4">
               <UploadPanel projectId={projectId} onPreview={setPreview} />
+              <DatasetList projectId={projectId} reloadKey={reloadKey} onChanged={() => setReloadKey((k) => k + 1)} />
               <MentionsTable projectId={projectId} reloadKey={reloadKey} />
             </div>
           )

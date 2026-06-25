@@ -1,0 +1,50 @@
+import { Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Dataset, deleteDataset, listDatasets } from "@/api";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+export function DatasetList({ projectId, reloadKey, onChanged }: { projectId: number; reloadKey: number; onChanged: () => void }) {
+  const [datasets, setDatasets] = useState<Dataset[] | null>(null);
+  const [confirming, setConfirming] = useState<number | null>(null);
+
+  useEffect(() => { listDatasets(projectId).then(setDatasets).catch(() => setDatasets([])); }, [projectId, reloadKey]);
+
+  async function remove(id: number) {
+    await deleteDataset(projectId, id);
+    setConfirming(null);
+    onChanged();
+  }
+
+  if (!datasets) return null;
+  return (
+    <Card>
+      <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Dataset caricati</CardTitle></CardHeader>
+      <CardContent>
+        {datasets.length === 0 && <p className="text-sm text-muted-foreground">nessun dataset caricato</p>}
+        <ul className="space-y-1.5 text-sm">
+          {datasets.map((d) => (
+            <li key={d.id} className="flex items-center gap-2">
+              <span className="truncate">{d.filename}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {d.rows_ok}/{d.rows_total} righe · {new Date(d.created_at).toLocaleDateString("it-IT")}
+              </span>
+              <span className="ml-auto flex shrink-0 items-center gap-1">
+                {confirming === d.id ? (
+                  <>
+                    <span className="text-xs text-muted-foreground">Confermi?</span>
+                    <Button size="sm" variant="destructive" className="h-7" onClick={() => remove(d.id)}>Elimina</Button>
+                    <Button size="sm" variant="outline" className="h-7" onClick={() => setConfirming(null)}>Annulla</Button>
+                  </>
+                ) : (
+                  <button aria-label="Elimina dataset" onClick={() => setConfirming(d.id)}
+                    className="text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}

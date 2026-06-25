@@ -15,7 +15,7 @@ const NAV: { id: Section; label: string; icon: typeof Database }[] = [
 ];
 
 export function Sidebar({
-  section, onSection, projectId, projects, onSelectProject, onCreated,
+  section, onSection, projectId, projects, onSelectProject, onCreated, onChanged,
 }: {
   section: Section;
   onSection: (s: Section) => void;
@@ -23,11 +23,12 @@ export function Sidebar({
   projects: Project[];
   onSelectProject: (id: number) => void;
   onCreated: (p: Project) => void;
+  onChanged: () => void;
 }) {
   return (
     <aside className="flex w-64 shrink-0 flex-col gap-4 border-r border-border bg-card/60 p-3">
       <div className="pt-1"><Brand /></div>
-      <ProjectSwitcher projectId={projectId} projects={projects} onSelect={onSelectProject} onCreated={onCreated} />
+      <ProjectSwitcher projectId={projectId} projects={projects} onSelect={onSelectProject} onCreated={onCreated} onChanged={onChanged} />
       <nav className="flex flex-col gap-1">
         {NAV.map(({ id, label, icon: Icon }) => (
           <button
