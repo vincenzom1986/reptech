@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import json
+import re
+from typing import Callable, Protocol
+
 from app.metrics.aggregate import daily_visibility_components, summarize
 from app.metrics.indices import reputational_impact_index, visibility_index
 from app.metrics.insights import detect_peaks, post_type_breakdown, sentiment_over_time, weekly_volume
@@ -36,3 +40,76 @@ def build_qa_context(rows: list[dict], config: dict, taxonomy: list[dict] | None
     if taxonomy:
         ctx["themes"] = theme_breakdown(rows, None, taxonomy, config)["themes"]
     return ctx
+
+
+_JSON_BLOCK = re.compile(r"\{.*\}", re.DOTALL)
+
+
+class AskGenerator(Protocol):
+    def extract_filter(self, question: str, channels: list[str], date_min: str | None,
+                       date_max: str | None, model: str | None = None) -> dict: ...
+    def answer(self, question: str, context: dict, model: str | None = None) -> str: ...
+
+
+def _coerce_filter(data: object) -> dict:
+    out = {"from": None, "to": None, "channel": None}
+    if isinstance(data, dict):
+        for k in ("from", "to", "channel"):
+            v = data.get(k)
+            out[k] = str(v) if v not in (None, "") else None
+    return out
+
+
+class FakeAskGenerator:
+    def __init__(self, filter: dict | None = None, answer: str = "risposta fake") -> None:
+        self._filter = filter or {"from": None, "to": None, "channel": None}
+        self._answer = answer
+        self.calls: list[str] = []
+
+    def extract_filter(self, question, channels, date_min, date_max, model=None) -> dict:
+        self.calls.append("extract")
+        return _coerce_filter(self._filter)
+
+    def answer(self, question, context, model=None) -> str:
+        self.calls.append("answer")
+        return self._answer
+
+
+class LiteLLMAskGenerator:
+    def __init__(self, complete_fn: Callable[..., str] | None = None) -> None:
+        self._complete = complete_fn
+
+    def _complete_fn(self) -> Callable[..., str]:
+        if self._complete is not None:
+            return self._complete
+        from app.ingest.ai.llm import complete
+
+        return complete
+
+    def extract_filter(self, question, channels, date_min, date_max, model=None) -> dict:
+        prompt = (
+            "Estrai un filtro temporale e di canale dalla domanda su un dataset di social listening. "
+            f"Canali disponibili: {json.dumps(channels, ensure_ascii=False)}. "
+            f"Intervallo date del dataset: da {date_min} a {date_max}. "
+            "Se la domanda non indica un periodo o un canale, lascia i campi a null. "
+            "Usa SOLO canali dalla lista. Date in formato YYYY-MM-DD.\n"
+            f"Domanda: {question}\n"
+            'Rispondi SOLO con JSON: {"from": "YYYY-MM-DD"|null, "to": "YYYY-MM-DD"|null, "channel": "..."|null}'
+        )
+        raw = self._complete_fn()([{"role": "user", "content": prompt}], model=model)
+        match = _JSON_BLOCK.search(raw or "")
+        try:
+            data = json.loads(match.group(0)) if match else {}
+        except json.JSONDecodeError:
+            data = {}
+        return _coerce_filter(data)
+
+    def answer(self, question, context, model=None) -> str:
+        prompt = (
+            "Sei un analista di social listening. Rispondi alla domanda in ITALIANO usando ESCLUSIVAMENTE "
+            "i fatti pre-calcolati forniti. NON inventare numeri. Cita i numeri che usi. "
+            "Se il dato richiesto non è nei fatti, dillo esplicitamente.\n"
+            f"Fatti (JSON):\n{json.dumps(context, ensure_ascii=False, default=str)}\n\n"
+            f"Domanda: {question}"
+        )
+        return self._complete_fn()([{"role": "user", "content": prompt}], model=model) or ""

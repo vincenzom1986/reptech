@@ -1,5 +1,18 @@
-from app.ai.ask import build_qa_context
+from app.ai.ask import FakeAskGenerator, _coerce_filter, build_qa_context
 from app.metrics.indices import DEFAULT_INDEX_CONFIG
+
+
+def test_coerce_filter_defensive():
+    assert _coerce_filter({"from": "2026-02-01", "to": None, "channel": "X"}) == {"from": "2026-02-01", "to": None, "channel": "X"}
+    assert _coerce_filter("garbage") == {"from": None, "to": None, "channel": None}
+    assert _coerce_filter({"from": ""}) == {"from": None, "to": None, "channel": None}
+
+
+def test_fake_ask_generator_records_calls():
+    g = FakeAskGenerator(filter={"channel": "X"}, answer="ok")
+    assert g.extract_filter("q", ["X"], None, None)["channel"] == "X"
+    assert g.answer("q", {}) == "ok"
+    assert g.calls == ["extract", "answer"]
 
 
 def test_build_qa_context_has_core_facts():
