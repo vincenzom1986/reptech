@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
     llm_model: str = "anthropic/claude-sonnet-4-6"
     staging_dir: str = "./.staging"
+    app_encryption_key: str | None = None
 
     @property
     def cors_origins_list(self) -> list[str]:

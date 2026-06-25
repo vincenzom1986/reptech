@@ -8,6 +8,8 @@ venv/
 
 # Env / secrets
 .env
+.app_key
+backend/.app_key
 
 # Node
 node_modules/
