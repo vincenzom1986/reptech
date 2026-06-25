@@ -20,8 +20,8 @@ router = APIRouter(tags=["output"])
 
 
 @router.get("/ai/models")
-def ai_models() -> dict:
-    return {"default": settings.llm_model, "models": available_models()}
+def ai_models(db: Session = Depends(get_db)) -> dict:
+    return {"default": settings.llm_model, "models": available_models(db)}
 
 
 def get_insight_generator() -> InsightGenerator:
