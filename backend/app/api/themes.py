@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.ai.themes import LiteLLMThemeGenerator, ThemeGenerator, sample_for_taxonomy
@@ -6,8 +7,9 @@ from app.api.analytics import _fetch_rows, _get_or_seed_config, _require_project
 from app.config import settings
 from app.db import get_db
 from app.metrics.insights import previous_window
-from app.metrics.themes import theme_breakdown
-from app.models import ProjectThemes
+from app.metrics.sql_summary import _summary_where
+from app.metrics.themes import mentions_for_theme, theme_breakdown
+from app.models import Mention, ProjectThemes
 
 router = APIRouter(tags=["themes"])
 
@@ -81,3 +83,46 @@ def get_themes(
         "focus": (config.get("weak_signal") or {}).get("focus", "emergent"),
     }
     return result
+
+
+_MENTIONS_CAP = 50
+_MENTION_COLS = ("id", "author_handle", "text", "channel", "sentiment", "published_at", "url")
+
+
+def _escape_like(s: str) -> str:
+    return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+@router.get("/projects/{project_id}/themes/{theme_id}/mentions")
+def theme_mentions(
+    project_id: int,
+    theme_id: str,
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    db: Session = Depends(get_db),
+) -> dict:
+    _require_project(db, project_id)
+    tax_row = _latest_taxonomy(db, project_id)
+    if tax_row is None:
+        raise HTTPException(status_code=404, detail="Nessuna tassonomia per il progetto.")
+    theme = next((t for t in tax_row.themes if t.get("id") == theme_id), None)
+    if theme is None:
+        raise HTTPException(status_code=404, detail="Tema non trovato.")
+    name = theme.get("name", theme_id)
+    keywords = [k for k in theme.get("keywords", []) if k]
+    if not keywords:
+        return {"theme_id": theme_id, "theme_name": name, "total": 0, "mentions": []}
+
+    conds = _summary_where(project_id, frm, to, channel)
+    like = or_(*[Mention.text.ilike(f"%{_escape_like(kw)}%", escape="\\") for kw in keywords])
+    cols = [getattr(Mention, c) for c in _MENTION_COLS]
+    candidates: list[dict] = []
+    for rec in db.execute(select(*cols).where(*conds, like)):
+        r = dict(zip(_MENTION_COLS, rec))
+        r["published_at"] = r["published_at"].isoformat() if r["published_at"] is not None else None
+        candidates.append(r)
+
+    matched = mentions_for_theme(candidates, theme)
+    matched.sort(key=lambda m: m["published_at"] or "", reverse=True)
+    return {"theme_id": theme_id, "theme_name": name, "total": len(matched), "mentions": matched[:_MENTIONS_CAP]}

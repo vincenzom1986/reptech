@@ -21,3 +21,59 @@ def test_mentions_for_theme_no_keywords_is_empty():
 def test_mentions_for_theme_handles_none_text():
     rows = [{"id": 1, "text": None}, {"id": 2, "text": "eni"}]
     assert [r["id"] for r in mentions_for_theme(rows, THEME)] == [2]
+
+
+from datetime import datetime, timezone
+
+from sqlalchemy.orm import sessionmaker
+
+from app.models import Mention, Project, ProjectThemes
+
+
+def _seed(db_engine):
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="P"); s.add(p); s.flush()
+        s.add(ProjectThemes(project_id=p.id, themes=[
+            {"id": "energia", "name": "Energia", "description": "", "keywords": ["eni"]},
+        ]))
+        rows = [
+            Mention(project_id=p.id, channel="x", text="che eni oggi", sentiment=1.0,
+                    published_at=datetime(2026, 5, 3, tzinfo=timezone.utc)),
+            Mention(project_id=p.id, channel="x", text="ENI spa", sentiment=-1.0,
+                    published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)),
+            Mention(project_id=p.id, channel="x", text="venice beach", sentiment=0.0,  # sottostringa, NON match
+                    published_at=datetime(2026, 5, 2, tzinfo=timezone.utc)),
+            Mention(project_id=p.id, channel="y", text="eni in altro canale", sentiment=0.0,
+                    published_at=datetime(2026, 5, 4, tzinfo=timezone.utc)),
+        ]
+        s.add_all(rows); s.commit()
+        return p.id
+
+
+def test_theme_mentions_endpoint(client, db_engine):
+    pid = _seed(db_engine)
+    body = client.get(f"/projects/{pid}/themes/energia/mentions").json()
+    assert body["theme_id"] == "energia" and body["theme_name"] == "Energia"
+    assert body["total"] == 3  # i 3 'eni' veri; 'venice' escluso
+    # ordinate per data desc: 05-04, 05-03, 05-01
+    assert [m["text"] for m in body["mentions"]] == ["eni in altro canale", "che eni oggi", "ENI spa"]
+
+
+def test_theme_mentions_respects_channel_filter(client, db_engine):
+    pid = _seed(db_engine)
+    body = client.get(f"/projects/{pid}/themes/energia/mentions?channel=y").json()
+    assert body["total"] == 1 and body["mentions"][0]["text"] == "eni in altro canale"
+
+
+def test_theme_mentions_404_unknown_theme(client, db_engine):
+    pid = _seed(db_engine)
+    assert client.get(f"/projects/{pid}/themes/nope/mentions").status_code == 404
+
+
+def test_theme_mentions_404_no_taxonomy(client, db_engine):
+    from sqlalchemy.orm import sessionmaker
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="NT"); s.add(p); s.commit(); pid = p.id
+    assert client.get(f"/projects/{pid}/themes/x/mentions").status_code == 404
