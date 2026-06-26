@@ -171,9 +171,10 @@ export interface AnalyticsSummary {
 }
 
 export interface SeriesPoint { date: string; value: number }
+export interface IndexPeak { date: string; driver: string; theme: string | null }
 export interface IndicesResult {
-  visibility: { value: number; series: SeriesPoint[]; weights: Record<string, number>; basis: string; delta: number | null };
-  reputational_impact: { value: number; series: SeriesPoint[]; coverage: number; fallbacks: string[]; delta: number | null };
+  visibility: { value: number; series: SeriesPoint[]; weights: Record<string, number>; basis: string; delta: number | null; peak: IndexPeak | null };
+  reputational_impact: { value: number; series: SeriesPoint[]; coverage: number; fallbacks: string[]; delta: number | null; peak: IndexPeak | null };
   insufficient_data: boolean;
 }
 

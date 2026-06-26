@@ -28,8 +28,8 @@ test("previewIngest posts files and returns a preview", async () => {
 
 test("getIndices fetches the indices endpoint", async () => {
   const fake: IndicesResult = {
-    visibility: { value: 50, series: [], weights: {}, basis: "x", delta: null },
-    reputational_impact: { value: 0, series: [], coverage: 1, fallbacks: [], delta: null },
+    visibility: { value: 50, series: [], weights: {}, basis: "x", delta: null, peak: null },
+    reputational_impact: { value: 0, series: [], coverage: 1, fallbacks: [], delta: null, peak: null },
     insufficient_data: false,
   };
   const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
