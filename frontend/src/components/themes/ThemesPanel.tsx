@@ -12,8 +12,11 @@ export function ThemesPanel({ projectId, filters }: { projectId: number; filters
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { models, model, setModel, custom, setCustom, chosenModel } = useModelSelect();
+  const [open, setOpen] = useState<{ id: string; source: "grid" | "weak" } | null>(null);
+  const toggle = (id: string, source: "grid" | "weak") =>
+    setOpen((o) => (o && o.id === id && o.source === source ? null : { id, source }));
 
-  useEffect(() => { setData(null); getThemes(projectId, filters).then(setData).catch(() => setData(null)); }, [projectId, filters]);
+  useEffect(() => { setData(null); setOpen(null); getThemes(projectId, filters).then(setData).catch(() => setData(null)); }, [projectId, filters]);
 
   async function run() {
     setError(null);
@@ -64,9 +67,14 @@ export function ThemesPanel({ projectId, filters }: { projectId: number; filters
       <ModelCustomInput model={model} custom={custom} onCustom={setCustom} />
       <ModelHelp />
       {error && <p className="text-sm text-destructive">{error}</p>}
-      <WeakSignals themes={data.themes} focus={data.meta?.focus ?? "emergent"} />
+      <WeakSignals themes={data.themes} focus={data.meta?.focus ?? "emergent"}
+        projectId={projectId} filters={filters}
+        openId={open?.source === "weak" ? open.id : null} onToggle={(id) => toggle(id, "weak")} />
       <div className="grid gap-4 md:grid-cols-2">
-        {data.themes.map((t) => <ThemeCard key={t.id} theme={t} />)}
+        {data.themes.map((t) => (
+          <ThemeCard key={t.id} theme={t} projectId={projectId} filters={filters}
+            open={open?.source === "grid" && open.id === t.id} onToggle={() => toggle(t.id, "grid")} />
+        ))}
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
-import { Theme } from "@/api";
+import { AnalyticsFilters, Theme } from "@/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { sortByFocus, weakSignalLabel, weakSignals } from "@/lib/themesView";
+import { ThemeMentions } from "./ThemeMentions";
 
 const REASON_TONE: Record<string, string> = {
   emerging: "bg-primary/15 text-primary",
@@ -8,7 +9,9 @@ const REASON_TONE: Record<string, string> = {
   high_engagement: "bg-amber-500/15 text-amber-700",
 };
 
-export function WeakSignals({ themes, focus }: { themes: Theme[]; focus: string }) {
+export function WeakSignals({ themes, focus, projectId, filters, openId, onToggle }: {
+  themes: Theme[]; focus: string; projectId: number; filters: AnalyticsFilters; openId: string | null; onToggle: (id: string) => void;
+}) {
   const flagged = sortByFocus(weakSignals(themes), focus).slice(0, 5);
   if (flagged.length === 0) return null;
   return (
@@ -17,18 +20,21 @@ export function WeakSignals({ themes, focus }: { themes: Theme[]; focus: string 
         <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Segnali deboli</div>
         <div className="mt-3 grid gap-2 md:grid-cols-2">
           {flagged.map((t) => (
-            <div key={t.id} className="rounded-lg border border-border p-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold">{t.name}</span>
-                <span className="text-xs text-muted-foreground tabular-nums">{t.volume} menzioni</span>
-              </div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {t.weak_signal.reasons.map((r) => (
-                  <span key={r} className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${REASON_TONE[r] ?? "bg-muted text-muted-foreground"}`}>
-                    {weakSignalLabel(r)}
-                  </span>
-                ))}
-              </div>
+            <div key={t.id} className={`rounded-lg border p-3 ${openId === t.id ? "border-primary/50 ring-2 ring-primary/30" : "border-border"}`}>
+              <button type="button" onClick={() => onToggle(t.id)} className="w-full text-left" aria-expanded={openId === t.id}>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold">{t.name}</span>
+                  <span className="text-xs text-muted-foreground tabular-nums">{t.volume} menzioni</span>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {t.weak_signal.reasons.map((r) => (
+                    <span key={r} className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${REASON_TONE[r] ?? "bg-muted text-muted-foreground"}`}>
+                      {weakSignalLabel(r)}
+                    </span>
+                  ))}
+                </div>
+              </button>
+              {openId === t.id && <ThemeMentions projectId={projectId} themeId={t.id} filters={filters} />}
             </div>
           ))}
         </div>
