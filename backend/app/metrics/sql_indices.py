@@ -3,6 +3,8 @@ from __future__ import annotations
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
+from app.metrics.indices import visibility_index
+from app.metrics.insights import previous_window
 from app.metrics.sql_summary import _summary_where, _utc_day_expr
 from app.models import Mention
 
@@ -90,3 +92,40 @@ def reputational(db: Session, conds: list, config: dict) -> dict:
     if authority_on and max_logf <= 0:
         fallbacks.append("authority neutra: nessun dato follower")
     return {"value": value, "series": series, "coverage": coverage, "fallbacks": fallbacks}
+
+
+_EMPTY_REP = {"value": 0.0, "series": [], "coverage": 0.0, "fallbacks": [], "delta": None}
+
+
+def sql_indices(db: Session, project_id: int, frm: str | None, to: str | None,
+                channel: str | None, config: dict) -> dict:
+    weights = config["visibility_weights"]
+    conds = _summary_where(project_id, frm, to, channel)
+    total = db.execute(select(func.count()).where(*conds)).scalar_one()
+    if total == 0:
+        return {
+            "visibility": {"value": 0.0, "series": [], "weights": weights,
+                           "basis": "min-max giornaliero nel periodo", "delta": None},
+            "reputational_impact": dict(_EMPTY_REP),
+            "insufficient_data": True,
+        }
+    components = visibility_components(db, conds)
+    vis = visibility_index(components, weights)
+    vis["weights"] = weights
+    vis["basis"] = "min-max giornaliero nel periodo"
+    rep = reputational(db, conds, config)
+
+    vis_delta = rep_delta = None
+    eff_start = frm or (components[0]["date"] if components else None)
+    eff_end = to or (components[-1]["date"] if components else None)
+    if eff_start and eff_end:
+        pf, pt = previous_window(eff_start, eff_end)
+        prev_conds = _summary_where(project_id, pf, pt, channel)
+        if db.execute(select(func.count()).where(*prev_conds)).scalar_one() > 0:
+            prev_comps = visibility_components(db, prev_conds)
+            if prev_comps:
+                vis_delta = round(vis["value"] - visibility_index(prev_comps, weights)["value"], 1)
+            rep_delta = round(rep["value"] - reputational(db, prev_conds, config)["value"], 1)
+    vis["delta"] = vis_delta
+    rep["delta"] = rep_delta
+    return {"visibility": vis, "reputational_impact": rep, "insufficient_data": len(components) < 2}

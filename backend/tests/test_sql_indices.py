@@ -82,3 +82,58 @@ def test_reputational_no_sentiment_rows(db_engine):
     assert got == _rep_oracle(db, pid, None, None, None, DEFAULT_INDEX_CONFIG)
     assert got["fallbacks"] == ["nessuna mention con sentiment"]
     db.close()
+
+
+def _full_oracle(db, pid, frm, to, ch, config):
+    # replica esatta del corpo attuale di analytics_indices
+    from app.api.analytics import _fetch_rows
+    from app.metrics.aggregate import daily_visibility_components
+    from app.metrics.indices import visibility_index, reputational_impact_index
+    from app.metrics.insights import previous_window
+    rows = _fetch_rows(db, pid, frm, to, ch)
+    if not rows:
+        return {
+            "visibility": {"value": 0.0, "series": [], "weights": config["visibility_weights"],
+                           "basis": "min-max giornaliero nel periodo", "delta": None},
+            "reputational_impact": {"value": 0.0, "series": [], "coverage": 0.0, "fallbacks": [], "delta": None},
+            "insufficient_data": True,
+        }
+    components = daily_visibility_components(rows)
+    vis = visibility_index(components, config["visibility_weights"])
+    vis["weights"] = config["visibility_weights"]; vis["basis"] = "min-max giornaliero nel periodo"
+    rep = reputational_impact_index(rows, config)
+    vis_delta = rep_delta = None
+    days = [r["published_at"][:10] for r in rows if r.get("published_at")]
+    eff_start = frm or (min(days) if days else None)
+    eff_end = to or (max(days) if days else None)
+    if eff_start and eff_end:
+        pf, pt = previous_window(eff_start, eff_end)
+        prev = _fetch_rows(db, pid, pf, pt, ch)
+        if prev:
+            pc = daily_visibility_components(prev)
+            if pc:
+                vis_delta = round(vis["value"] - visibility_index(pc, config["visibility_weights"])["value"], 1)
+            rep_delta = round(rep["value"] - reputational_impact_index(prev, config)["value"], 1)
+    vis["delta"] = vis_delta; rep["delta"] = rep_delta
+    return {"visibility": vis, "reputational_impact": rep, "insufficient_data": len(components) < 2}
+
+
+def test_sql_indices_full_parity(db_engine):
+    from app.metrics.indices import DEFAULT_INDEX_CONFIG as C
+    from app.metrics.sql_indices import sql_indices
+    # dataset con finestra precedente per esercitare i delta
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="D"); s.add(p); s.flush()
+        for d in (29, 30):  # finestra precedente
+            s.add(Mention(project_id=p.id, channel="x", sentiment=-1.0, reach=10, author_followers=5,
+                          published_at=datetime(2026, 4, d, tzinfo=timezone.utc)))
+        for d in (1, 2, 3):  # finestra corrente
+            s.add(Mention(project_id=p.id, channel="x", sentiment=1.0, reach=20, author_followers=8, shares=1,
+                          published_at=datetime(2026, 5, d, tzinfo=timezone.utc)))
+        s.commit(); pid = p.id
+    db = _session(db_engine)
+    for frm, to, ch in [(None, None, None), ("2026-05-01", "2026-05-03", None), ("2026-05-01", "2026-05-03", "x"),
+                        ("2030-01-01", "2030-01-02", None)]:
+        assert sql_indices(db, pid, frm, to, ch, C) == _full_oracle(db, pid, frm, to, ch, C)
+    db.close()
