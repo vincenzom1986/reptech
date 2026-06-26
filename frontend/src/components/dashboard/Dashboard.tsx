@@ -7,6 +7,7 @@ import {
 } from "@/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { pct } from "@/lib/pct";
 import { Filters } from "./Filters";
 import { IndexCard } from "./IndexCard";
 import { SentimentChart } from "./SentimentChart";
@@ -18,11 +19,12 @@ import { WordCloud } from "./WordCloud";
 import { IndexSettings } from "./IndexSettings";
 import { ConversationTypes } from "./ConversationTypes";
 
-function Kpi({ label, value, valueClass, hint }: { label: string; value: string; valueClass?: string; hint?: ReactNode }) {
+function Kpi({ label, value, valueClass, hint, sub }: { label: string; value: string; valueClass?: string; hint?: ReactNode; sub?: string }) {
   return (
     <Card><CardContent className="p-4">
       <div className="flex items-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">{label}{hint}</div>
       <div className={`mt-1 text-2xl font-bold tracking-tight ${valueClass ?? ""}`}>{value}</div>
+      {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
     </CardContent></Card>
   );
 }
@@ -70,9 +72,12 @@ export function Dashboard({
               <TooltipContent className="max-w-xs">Somma di like + commenti + condivisioni quando presenti nei dati; altrimenti il campo «engagement» dell'export.</TooltipContent>
             </Tooltip></TooltipProvider>
           } />
-        <Kpi label="Positivi" value={String(summary.sentiment_breakdown.positive)} valueClass="text-pos" />
-        <Kpi label="Neutri" value={String(summary.sentiment_breakdown.neutral)} valueClass="text-muted-foreground" />
-        <Kpi label="Negativi" value={String(summary.sentiment_breakdown.negative)} valueClass="text-neg" />
+        <Kpi label="Positivi" value={String(summary.sentiment_breakdown.positive)} valueClass="text-pos"
+          sub={pct(summary.sentiment_breakdown.positive, summary.total_mentions)} />
+        <Kpi label="Neutri" value={String(summary.sentiment_breakdown.neutral)} valueClass="text-muted-foreground"
+          sub={pct(summary.sentiment_breakdown.neutral, summary.total_mentions)} />
+        <Kpi label="Negativi" value={String(summary.sentiment_breakdown.negative)} valueClass="text-neg"
+          sub={pct(summary.sentiment_breakdown.negative, summary.total_mentions)} />
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         {indices === null ? (
@@ -101,8 +106,8 @@ export function Dashboard({
         <SentimentOverTime data={summary.sentiment_over_time} />
         <ChannelList data={summary.channel_breakdown} />
         <ConversationTypes data={summary.conversation_types} />
-        <TopAuthorsTable rows={summary.top_authors_enriched} />
       </div>
+      <TopAuthorsTable rows={summary.top_authors_enriched} />
       <WordCloud terms={cloud ?? []} loading={cloud === null} />
       <IndexSettings projectId={projectId} onSaved={() => setReloadKey((k) => k + 1)} />
     </div>
