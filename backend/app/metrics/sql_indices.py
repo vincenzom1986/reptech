@@ -3,10 +3,24 @@ from __future__ import annotations
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
-from app.metrics.indices import visibility_index
+from app.metrics.indices import series_extreme_date, series_peak_date, visibility_index, visibility_peak_driver
 from app.metrics.insights import previous_window
-from app.metrics.sql_summary import _summary_where, _utc_day_expr
-from app.models import Mention
+from app.metrics.sql_summary import _peak_week_rows, _summary_where, _top_theme, _utc_day_expr
+from app.models import Mention, ProjectThemes
+
+
+def _load_taxonomy(db: Session, project_id: int):
+    tax_row = (
+        db.query(ProjectThemes).filter(ProjectThemes.project_id == project_id)
+        .order_by(ProjectThemes.created_at.desc(), ProjectThemes.id.desc()).first()
+    )
+    taxonomy = tax_row.themes if tax_row else None
+    name_by_id = {t["id"]: t.get("name", t["id"]) for t in (taxonomy or [])}
+    return taxonomy, name_by_id
+
+
+def _peak_theme(db: Session, conds: list, day: str, taxonomy, name_by_id) -> str | None:
+    return _top_theme(_peak_week_rows(db, conds, day, day), taxonomy, name_by_id)  # finestra 1 giorno UTC
 
 
 def visibility_components(db: Session, conds: list) -> list[dict]:
@@ -94,7 +108,7 @@ def reputational(db: Session, conds: list, config: dict) -> dict:
     return {"value": value, "series": series, "coverage": coverage, "fallbacks": fallbacks}
 
 
-_EMPTY_REP = {"value": 0.0, "series": [], "coverage": 0.0, "fallbacks": [], "delta": None}
+_EMPTY_REP = {"value": 0.0, "series": [], "coverage": 0.0, "fallbacks": [], "delta": None, "peak": None}
 
 
 def sql_indices(db: Session, project_id: int, frm: str | None, to: str | None,
@@ -105,7 +119,7 @@ def sql_indices(db: Session, project_id: int, frm: str | None, to: str | None,
     if total == 0:
         return {
             "visibility": {"value": 0.0, "series": [], "weights": weights,
-                           "basis": "min-max giornaliero nel periodo", "delta": None},
+                           "basis": "min-max giornaliero nel periodo", "delta": None, "peak": None},
             "reputational_impact": dict(_EMPTY_REP),
             "insufficient_data": True,
         }
@@ -128,4 +142,25 @@ def sql_indices(db: Session, project_id: int, frm: str | None, to: str | None,
             rep_delta = round(rep["value"] - reputational(db, prev_conds, config)["value"], 1)
     vis["delta"] = vis_delta
     rep["delta"] = rep_delta
-    return {"visibility": vis, "reputational_impact": rep, "insufficient_data": len(components) < 2}
+    insufficient = len(components) < 2
+    if insufficient:
+        vis["peak"] = None
+        rep["peak"] = None
+    else:
+        taxonomy, name_by_id = _load_taxonomy(db, project_id)
+        vis_date = series_peak_date(vis["series"])
+        vis["peak"] = (
+            {"date": vis_date,
+             "driver": visibility_peak_driver(components, weights, vis_date),
+             "theme": _peak_theme(db, conds, vis_date, taxonomy, name_by_id)}
+            if vis_date else None
+        )
+        rep_date = series_extreme_date(rep["series"])
+        if rep_date:
+            rep_val = next((p["value"] for p in rep["series"] if p["date"] == rep_date), 0.0)
+            rep["peak"] = {"date": rep_date,
+                           "driver": "positive" if rep_val >= 0 else "negative",
+                           "theme": _peak_theme(db, conds, rep_date, taxonomy, name_by_id)}
+        else:
+            rep["peak"] = None
+    return {"visibility": vis, "reputational_impact": rep, "insufficient_data": insufficient}

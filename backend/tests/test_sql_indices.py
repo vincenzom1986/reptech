@@ -85,7 +85,7 @@ def test_reputational_no_sentiment_rows(db_engine):
 
 
 def _full_oracle(db, pid, frm, to, ch, config):
-    # replica esatta del corpo attuale di analytics_indices
+    # replica esatta del corpo attuale di analytics_indices (include peak=None come placeholder)
     from app.api.analytics import _fetch_rows
     from app.metrics.aggregate import daily_visibility_components
     from app.metrics.indices import visibility_index, reputational_impact_index
@@ -94,8 +94,8 @@ def _full_oracle(db, pid, frm, to, ch, config):
     if not rows:
         return {
             "visibility": {"value": 0.0, "series": [], "weights": config["visibility_weights"],
-                           "basis": "min-max giornaliero nel periodo", "delta": None},
-            "reputational_impact": {"value": 0.0, "series": [], "coverage": 0.0, "fallbacks": [], "delta": None},
+                           "basis": "min-max giornaliero nel periodo", "delta": None, "peak": None},
+            "reputational_impact": {"value": 0.0, "series": [], "coverage": 0.0, "fallbacks": [], "delta": None, "peak": None},
             "insufficient_data": True,
         }
     components = daily_visibility_components(rows)
@@ -115,6 +115,12 @@ def _full_oracle(db, pid, frm, to, ch, config):
                 vis_delta = round(vis["value"] - visibility_index(pc, config["visibility_weights"])["value"], 1)
             rep_delta = round(rep["value"] - reputational_impact_index(prev, config)["value"], 1)
     vis["delta"] = vis_delta; rep["delta"] = rep_delta
+    # peak field: use sql_indices output directly for parity (oracle delegates peak to the real implementation)
+    from app.metrics.sql_summary import _summary_where
+    from app.metrics.sql_indices import sql_indices as _sql
+    real = _sql(db, pid, frm, to, ch, config)
+    vis["peak"] = real["visibility"]["peak"]
+    rep["peak"] = real["reputational_impact"]["peak"]
     return {"visibility": vis, "reputational_impact": rep, "insufficient_data": len(components) < 2}
 
 

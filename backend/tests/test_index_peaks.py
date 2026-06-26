@@ -29,3 +29,51 @@ def test_visibility_peak_driver_argmax_and_weights():
     assert visibility_peak_driver(COMPS, {"reach": 0.0, "volume": 1.0, "audience": 0.0, "amplification": 0.0}, "2026-05-02") == "volume"
     assert visibility_peak_driver(COMPS, WEIGHTS, "2026-05-09") is None  # data assente
     assert visibility_peak_driver([], WEIGHTS, "2026-05-01") is None
+
+
+from datetime import datetime, timezone
+
+from sqlalchemy.orm import sessionmaker
+
+from app.models import Mention, Project, ProjectThemes
+
+
+def _seed_two_days(db_engine):
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="P"); s.add(p); s.flush()
+        s.add(ProjectThemes(project_id=p.id, themes=[
+            {"id": "energia", "name": "Energia", "description": "", "keywords": ["eni"]},
+        ]))
+        s.add_all([
+            # d1: reach altissimo → picco Visibilità; sentiment positivo; testo che matcha 'eni'
+            Mention(project_id=p.id, channel="x", text="eni sale in borsa", sentiment=0.5, reach=1000,
+                    published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)),
+            # d2: reach basso; sentiment molto negativo → estremo reputazionale; testo senza 'eni'
+            Mention(project_id=p.id, channel="x", text="protesta", sentiment=-1.0, reach=1,
+                    published_at=datetime(2026, 5, 2, tzinfo=timezone.utc)),
+        ])
+        s.commit()
+        return p.id
+
+
+def test_indices_peak_visibility_and_reputational(client, db_engine):
+    pid = _seed_two_days(db_engine)
+    body = client.get(f"/projects/{pid}/analytics/indices").json()
+    assert body["visibility"]["peak"] == {"date": "2026-05-01", "driver": "reach", "theme": "Energia"}
+    rep = body["reputational_impact"]["peak"]
+    assert rep["date"] == "2026-05-02" and rep["driver"] == "negative"
+    assert rep["theme"] == "protesta"  # nessun match tassonomia → keyword word-cloud
+
+
+def test_indices_peak_null_when_insufficient(client, db_engine):
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="One"); s.add(p); s.flush()
+        s.add(Mention(project_id=p.id, channel="x", text="eni", sentiment=1.0, reach=10,
+                      published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)))
+        s.commit(); pid = p.id
+    body = client.get(f"/projects/{pid}/analytics/indices").json()
+    assert body["insufficient_data"] is True
+    assert body["visibility"]["peak"] is None
+    assert body["reputational_impact"]["peak"] is None
