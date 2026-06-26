@@ -22,7 +22,7 @@ _LABEL = {
 _TEST_MODEL = {
     "anthropic": "anthropic/claude-haiku-4-5-20251001",
     "openai": "openai/gpt-4o-mini",
-    "openrouter": "openrouter/deepseek/deepseek-chat:free",
+    "openrouter": "openrouter/deepseek/deepseek-chat",
     "gemini": "gemini/gemini-2.5-flash",
 }
 

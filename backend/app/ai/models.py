@@ -14,7 +14,6 @@ CURATED_MODELS: list[dict] = [
     {"id": "gemini/gemini-2.5-flash", "label": "Gemini 2.5 Flash · economico/veloce", "tier": "cheap", "provider": "gemini"},
     {"id": "openrouter/deepseek/deepseek-chat", "label": "DeepSeek V3 · ottimo qualità/prezzo", "tier": "cheap", "provider": "openrouter"},
     {"id": "openrouter/meta-llama/llama-3.3-70b-instruct", "label": "Llama 3.3 70B · open, economico", "tier": "cheap", "provider": "openrouter"},
-    {"id": "openrouter/deepseek/deepseek-chat:free", "label": "DeepSeek (gratis) · OpenRouter", "tier": "free", "provider": "openrouter"},
 ]
 
 PROVIDER_ENV = {
