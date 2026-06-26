@@ -91,3 +91,34 @@ def reputational_impact_index(mentions: list[dict], config: dict) -> dict:
     if authority_on and max_log_followers <= 0:
         fallbacks.append("authority neutra: nessun dato follower")
     return {"value": value, "series": series, "coverage": coverage, "fallbacks": fallbacks}
+
+
+def series_peak_date(series: list[dict]) -> str | None:
+    """Data del valore massimo nella serie; in caso di parità, la data più recente."""
+    if not series:
+        return None
+    return max(series, key=lambda p: (p["value"], p["date"]))["date"]
+
+
+def series_extreme_date(series: list[dict]) -> str | None:
+    """Data che massimizza lo scarto assoluto dalla media; in caso di parità, il valore più basso."""
+    if not series:
+        return None
+    mean = sum(p["value"] for p in series) / len(series)
+    return max(series, key=lambda p: (abs(p["value"] - mean), -p["value"]))["date"]
+
+
+def visibility_peak_driver(daily_components: list[dict], weights: dict, peak_date: str) -> str | None:
+    """Componente che contribuisce di più al punteggio di Visibilità nel giorno `peak_date`
+    (argmax di peso × valore-normalizzato; stessa `normalize_series` di visibility_index → parità)."""
+    if not daily_components:
+        return None
+    idx = next((i for i, d in enumerate(daily_components) if d["date"] == peak_date), None)
+    if idx is None:
+        return None
+    normalized = {
+        key: normalize_series([float(d.get(key) or 0.0) for d in daily_components])
+        for key in _VIS_COMPONENTS
+    }
+    contributions = {k: float(weights.get(k, 0.0)) * normalized[k][idx] for k in _VIS_COMPONENTS}
+    return max(_VIS_COMPONENTS, key=lambda k: contributions[k])  # tie → ordine _VIS_COMPONENTS
