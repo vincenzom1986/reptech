@@ -75,7 +75,12 @@ export function Dashboard({
         <Kpi label="Negativi" value={String(summary.sentiment_breakdown.negative)} valueClass="text-neg" />
       </div>
       <div className="grid gap-4 md:grid-cols-2">
-        {indices && !indices.insufficient_data ? (
+        {indices === null ? (
+          <>
+            <Skeleton className="h-44 rounded-xl" />
+            <Skeleton className="h-44 rounded-xl" />
+          </>
+        ) : !indices.insufficient_data ? (
           <>
             <IndexCard title="Indice di Visibilità" value={indices.visibility.value}
               series={indices.visibility.series} subtitle="0–100 · relativo nel periodo"
