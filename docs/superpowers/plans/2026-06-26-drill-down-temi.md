@@ -521,6 +521,186 @@ git commit -m "feat(themes): drill-down inline cliccando tema/segnale debole (un
 
 ---
 
+### Task 7 (rifinitura post-e2e): tasto "Mostra conversazioni" esplicito + link al post originale
+
+**Contesto:** dopo l'e2e, l'utente ha scelto: NON tutta la card cliccabile, ma un **tasto/chevron esplicito** «Mostra/Nascondi conversazioni» che apre il box scrollabile (già `max-h-80 overflow-y-auto`), così la lista temi resta compatta; e ogni conversazione deve avere un **link al post originale** (campo `url`, già servito dall'endpoint e già nel tipo `ThemeMention`). Solo frontend, nessuna dipendenza nuova (`lucide-react` già presente: `ChevronDown`, `ExternalLink`).
+
+**Files:**
+- Modify: `frontend/src/components/themes/ThemeMentions.tsx` (link `url` per riga)
+- Modify: `frontend/src/components/themes/ThemeCard.tsx` (tasto esplicito al posto della card-bottone)
+- Modify: `frontend/src/components/themes/WeakSignals.tsx` (tasto esplicito per item)
+
+**Interfaces:** props invariate (`open`/`onToggle`/`openId` restano); cambia solo il markup interno. `m.url: string | null` già nel tipo `ThemeMention`.
+
+- [ ] **Step 1: `ThemeMentions.tsx` — link al post originale (file completo)**
+
+```tsx
+import { useEffect, useState } from "react";
+import { ExternalLink } from "lucide-react";
+import { AnalyticsFilters, ThemeMentionsResult, getThemeMentions } from "@/api";
+import { sentimentTone } from "@/lib/sentimentTone";
+
+const TONE: Record<string, string> = {
+  pos: "bg-pos/15 text-pos", neg: "bg-neg/15 text-neg",
+  neu: "bg-muted text-muted-foreground", na: "text-muted-foreground",
+};
+
+export function ThemeMentions({ projectId, themeId, filters }: { projectId: number; themeId: string; filters: AnalyticsFilters }) {
+  const [data, setData] = useState<ThemeMentionsResult | null>(null);
+  useEffect(() => {
+    setData(null);
+    getThemeMentions(projectId, themeId, filters).then(setData).catch(() => setData(null));
+  }, [projectId, themeId, filters]);
+
+  if (!data) return <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground">Caricamento conversazioni…</p>;
+  if (data.mentions.length === 0) return <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground">Nessuna conversazione per questo tema.</p>;
+  return (
+    <div className="mt-3 space-y-2 border-t border-border pt-3">
+      <div className="text-[11px] font-medium text-muted-foreground">{data.mentions.length} di {data.total} conversazioni</div>
+      <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+        {data.mentions.map((m) => {
+          const t = sentimentTone(m.sentiment);
+          return (
+            <div key={m.id} className="rounded-md border border-border/60 p-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium">{m.author_handle ?? "(n/d)"}</span>
+                <span className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                  {m.channel ?? "—"}{m.published_at ? ` · ${m.published_at.slice(0, 10)}` : ""}
+                  <span className={`rounded-full px-1.5 py-0.5 ${TONE[t.tone]}`}>{t.label}</span>
+                  {m.url && (
+                    <a href={m.url} target="_blank" rel="noopener noreferrer" title="Apri il post originale" className="text-primary hover:text-primary/80">
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </span>
+              </div>
+              <p className="mt-1 line-clamp-3 text-muted-foreground">{m.text ?? ""}</p>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+```
+
+- [ ] **Step 2: `ThemeCard.tsx` — tasto esplicito (file completo)**
+
+```tsx
+import { ChevronDown } from "lucide-react";
+import { AnalyticsFilters, Theme } from "@/api";
+import { Card, CardContent } from "@/components/ui/card";
+import { deltaLabel } from "@/lib/deltaFormat";
+import { ThemeMentions } from "./ThemeMentions";
+
+const DELTA_TONE: Record<string, string> = {
+  up: "bg-pos/15 text-pos",
+  down: "bg-neg/15 text-neg",
+  flat: "bg-muted text-muted-foreground",
+};
+
+export function ThemeCard({ theme, projectId, filters, open, onToggle }: {
+  theme: Theme; projectId: number; filters: AnalyticsFilters; open: boolean; onToggle: () => void;
+}) {
+  const d = deltaLabel(theme.delta_volume_pct);
+  const total = theme.sentiment.pos + theme.sentiment.neu + theme.sentiment.neg || 1;
+  const pct = (n: number) => `${Math.round((n / total) * 100)}%`;
+  return (
+    <Card className={open ? "ring-2 ring-primary/40" : ""}>
+      <CardContent className="p-4">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <div className="text-sm font-semibold">{theme.name}</div>
+            {theme.description && <p className="text-xs text-muted-foreground">{theme.description}</p>}
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-bold tabular-nums">{theme.volume}</span>
+            {d && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${DELTA_TONE[d.tone]}`} title="crescita vs periodo precedente">{d.text}</span>}
+          </div>
+        </div>
+        <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-muted">
+          <span className="bg-pos" style={{ width: pct(theme.sentiment.pos) }} />
+          <span className="bg-neu" style={{ width: pct(theme.sentiment.neu) }} />
+          <span className="bg-neg" style={{ width: pct(theme.sentiment.neg) }} />
+        </div>
+        <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
+          <span>{theme.top_channel ?? "—"}</span>
+          <span>{pct(theme.sentiment.pos)} pos · {pct(theme.sentiment.neg)} neg</span>
+        </div>
+        <button type="button" onClick={onToggle} aria-expanded={open} className="mt-3 flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
+          {open ? "Nascondi conversazioni" : "Mostra conversazioni"}
+        </button>
+        {open && <ThemeMentions projectId={projectId} themeId={theme.id} filters={filters} />}
+      </CardContent>
+    </Card>
+  );
+}
+```
+
+- [ ] **Step 3: `WeakSignals.tsx` — tasto esplicito per item (file completo)**
+
+```tsx
+import { ChevronDown } from "lucide-react";
+import { AnalyticsFilters, Theme } from "@/api";
+import { Card, CardContent } from "@/components/ui/card";
+import { sortByFocus, weakSignalLabel, weakSignals } from "@/lib/themesView";
+import { ThemeMentions } from "./ThemeMentions";
+
+const REASON_TONE: Record<string, string> = {
+  emerging: "bg-primary/15 text-primary",
+  very_negative: "bg-neg/15 text-neg",
+  high_engagement: "bg-amber-500/15 text-amber-700",
+};
+
+export function WeakSignals({ themes, focus, projectId, filters, openId, onToggle }: {
+  themes: Theme[]; focus: string; projectId: number; filters: AnalyticsFilters; openId: string | null; onToggle: (id: string) => void;
+}) {
+  const flagged = sortByFocus(weakSignals(themes), focus).slice(0, 5);
+  if (flagged.length === 0) return null;
+  return (
+    <Card>
+      <CardContent className="p-4">
+        <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Segnali deboli</div>
+        <div className="mt-3 grid gap-2 md:grid-cols-2">
+          {flagged.map((t) => (
+            <div key={t.id} className={`rounded-lg border p-3 ${openId === t.id ? "border-primary/50 ring-2 ring-primary/30" : "border-border"}`}>
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold">{t.name}</span>
+                <span className="text-xs text-muted-foreground tabular-nums">{t.volume} menzioni</span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {t.weak_signal.reasons.map((r) => (
+                  <span key={r} className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${REASON_TONE[r] ?? "bg-muted text-muted-foreground"}`}>
+                    {weakSignalLabel(r)}
+                  </span>
+                ))}
+              </div>
+              <button type="button" onClick={() => onToggle(t.id)} aria-expanded={openId === t.id} className="mt-2 flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${openId === t.id ? "rotate-180" : ""}`} />
+                {openId === t.id ? "Nascondi conversazioni" : "Mostra conversazioni"}
+              </button>
+              {openId === t.id && <ThemeMentions projectId={projectId} themeId={t.id} filters={filters} />}
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+```
+
+- [ ] **Step 4: Test + build** — Run: `cd frontend && npx vitest run && npm run build` → vitest verde (41); build pulita (tsc strict).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add frontend/src/components/themes/ThemeMentions.tsx frontend/src/components/themes/ThemeCard.tsx frontend/src/components/themes/WeakSignals.tsx
+git commit -m "feat(themes): tasto Mostra conversazioni esplicito + link al post originale"
+```
+
+---
+
 ## Self-Review (compilata)
 
 **Spec coverage:**
