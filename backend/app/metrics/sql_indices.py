@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, time, timezone
-
-from sqlalchemy import and_, case, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.metrics.sql_summary import _summary_where, _utc_day_expr
