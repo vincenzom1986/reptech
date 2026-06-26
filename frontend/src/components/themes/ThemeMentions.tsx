@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ExternalLink } from "lucide-react";
 import { AnalyticsFilters, ThemeMentionsResult, getThemeMentions } from "@/api";
 import { sentimentTone } from "@/lib/sentimentTone";
 
@@ -29,6 +30,11 @@ export function ThemeMentions({ projectId, themeId, filters }: { projectId: numb
                 <span className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
                   {m.channel ?? "—"}{m.published_at ? ` · ${m.published_at.slice(0, 10)}` : ""}
                   <span className={`rounded-full px-1.5 py-0.5 ${TONE[t.tone]}`}>{t.label}</span>
+                  {m.url && (
+                    <a href={m.url} target="_blank" rel="noopener noreferrer" title="Apri il post originale" className="text-primary hover:text-primary/80">
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
                 </span>
               </div>
               <p className="mt-1 line-clamp-3 text-muted-foreground">{m.text ?? ""}</p>

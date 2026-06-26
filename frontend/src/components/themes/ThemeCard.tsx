@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { AnalyticsFilters, Theme } from "@/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { deltaLabel } from "@/lib/deltaFormat";
@@ -18,26 +19,28 @@ export function ThemeCard({ theme, projectId, filters, open, onToggle }: {
   return (
     <Card className={open ? "ring-2 ring-primary/40" : ""}>
       <CardContent className="p-4">
-        <button type="button" onClick={onToggle} className="w-full text-left" aria-expanded={open}>
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <div className="text-sm font-semibold">{theme.name}</div>
-              {theme.description && <p className="text-xs text-muted-foreground">{theme.description}</p>}
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-bold tabular-nums">{theme.volume}</span>
-              {d && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${DELTA_TONE[d.tone]}`} title="crescita vs periodo precedente">{d.text}</span>}
-            </div>
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <div className="text-sm font-semibold">{theme.name}</div>
+            {theme.description && <p className="text-xs text-muted-foreground">{theme.description}</p>}
           </div>
-          <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-muted">
-            <span className="bg-pos" style={{ width: pct(theme.sentiment.pos) }} />
-            <span className="bg-neu" style={{ width: pct(theme.sentiment.neu) }} />
-            <span className="bg-neg" style={{ width: pct(theme.sentiment.neg) }} />
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-bold tabular-nums">{theme.volume}</span>
+            {d && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${DELTA_TONE[d.tone]}`} title="crescita vs periodo precedente">{d.text}</span>}
           </div>
-          <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
-            <span>{theme.top_channel ?? "—"}</span>
-            <span>{pct(theme.sentiment.pos)} pos · {pct(theme.sentiment.neg)} neg</span>
-          </div>
+        </div>
+        <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-muted">
+          <span className="bg-pos" style={{ width: pct(theme.sentiment.pos) }} />
+          <span className="bg-neu" style={{ width: pct(theme.sentiment.neu) }} />
+          <span className="bg-neg" style={{ width: pct(theme.sentiment.neg) }} />
+        </div>
+        <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
+          <span>{theme.top_channel ?? "—"}</span>
+          <span>{pct(theme.sentiment.pos)} pos · {pct(theme.sentiment.neg)} neg</span>
+        </div>
+        <button type="button" onClick={onToggle} aria-expanded={open} className="mt-3 flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
+          {open ? "Nascondi conversazioni" : "Mostra conversazioni"}
         </button>
         {open && <ThemeMentions projectId={projectId} themeId={theme.id} filters={filters} />}
       </CardContent>
