@@ -7,6 +7,13 @@ import { minMax } from "@/lib/extrema";
 export function VolumePeaks({ data, peaks }: { data: WeeklyPoint[]; peaks: Peak[] }) {
   const peakByWeek = new Map(peaks.map((p) => [p.week_start, p]));
   const ext = minMax(data, "volume", "week_start");
+  const lastIdx = data.length - 1;
+  const labelPos = (weekStart: string, base: "top" | "bottom"): "top" | "bottom" | "insideTopLeft" | "insideBottomLeft" | "insideTopRight" | "insideBottomRight" => {
+    const i = data.findIndex((d) => d.week_start === weekStart);
+    if (i === lastIdx) return base === "top" ? "insideTopLeft" : "insideBottomLeft"; // bordo destro → etichetta verso sinistra/interno
+    if (i === 0) return base === "top" ? "insideTopRight" : "insideBottomRight";     // bordo sinistro → verso destra/interno
+    return base;
+  };
   return (
     <Card>
       <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Volume nel tempo · picchi rilevati</CardTitle></CardHeader>
@@ -28,11 +35,11 @@ export function VolumePeaks({ data, peaks }: { data: WeeklyPoint[]; peaks: Peak[
               })}
               {ext.max && (
                 <ReferenceDot x={ext.max.label} y={ext.max.value} r={5} fill="hsl(var(--pos))" stroke="white" strokeWidth={1.5}
-                  label={{ value: `max ${ext.max.value}`, position: "top", fill: "hsl(var(--pos))", fontSize: 10 }} />
+                  label={{ value: `max ${ext.max.value}`, position: labelPos(ext.max.label, "top"), fill: "hsl(var(--pos))", fontSize: 10 }} />
               )}
               {ext.min && (
                 <ReferenceDot x={ext.min.label} y={ext.min.value} r={5} fill="hsl(var(--neg))" stroke="white" strokeWidth={1.5}
-                  label={{ value: `min ${ext.min.value}`, position: "bottom", fill: "hsl(var(--neg))", fontSize: 10 }} />
+                  label={{ value: `min ${ext.min.value}`, position: labelPos(ext.min.label, "bottom"), fill: "hsl(var(--neg))", fontSize: 10 }} />
               )}
             </AreaChart>
           </ResponsiveContainer>

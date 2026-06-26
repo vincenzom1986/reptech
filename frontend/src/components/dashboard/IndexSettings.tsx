@@ -40,6 +40,9 @@ export function IndexSettings({ projectId, onSaved }: { projectId: number; onSav
           ))}
         </div>
         <p className={`text-xs ${Math.abs(total - 1) > 0.01 ? "text-destructive" : "text-muted-foreground"}`}>Somma pesi: {total.toFixed(2)}</p>
+        <p className="text-xs text-muted-foreground">
+          I pesi definiscono quanto ogni fattore conta nell'Indice di Visibilità: <b>reach</b> (persone raggiunte), <b>volume</b> (n° di mention), <b>audience</b> (follower degli autori), <b>amplification</b> (condivisioni). Più alto il peso, più quel fattore pesa.
+        </p>
         <label className="flex items-center justify-between gap-2 text-sm">
           <span className="text-muted-foreground">Sensibilità picchi</span>
           <select className="h-8 rounded-md border border-input bg-background px-2 text-sm"
@@ -48,6 +51,7 @@ export function IndexSettings({ projectId, onSaved }: { projectId: number; onSav
             {PEAK_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </label>
+        <p className="text-xs text-muted-foreground">Bassa = solo picchi molto marcati · Alta = più picchi rilevati.</p>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={config.authority_weighting}
             onChange={(e) => setConfig((c) => c && ({ ...c, authority_weighting: e.target.checked }))} />
