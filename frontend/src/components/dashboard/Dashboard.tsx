@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { Info } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   AnalyticsFilters, AnalyticsSummary, IndicesResult, WordCloudTerm,
   getAnalyticsSummary, getIndices, getWordCloud,
@@ -16,11 +18,11 @@ import { WordCloud } from "./WordCloud";
 import { IndexSettings } from "./IndexSettings";
 import { ConversationTypes } from "./ConversationTypes";
 
-function Kpi({ label, value }: { label: string; value: string }) {
+function Kpi({ label, value, valueClass, hint }: { label: string; value: string; valueClass?: string; hint?: ReactNode }) {
   return (
     <Card><CardContent className="p-4">
-      <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div className="mt-1 text-2xl font-bold tracking-tight">{value}</div>
+      <div className="flex items-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">{label}{hint}</div>
+      <div className={`mt-1 text-2xl font-bold tracking-tight ${valueClass ?? ""}`}>{value}</div>
     </CardContent></Card>
   );
 }
@@ -58,11 +60,19 @@ export function Dashboard({
   return (
     <div className="space-y-4">
       <Filters value={filters} channels={channels} onChange={onFilters} />
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
         <Kpi label="Mentions" value={String(summary.total_mentions)} />
         <Kpi label="Reach totale" value={summary.total_reach.toLocaleString("it-IT")} />
-        <Kpi label="Interazioni" value={summary.total_interactions.toLocaleString("it-IT")} />
-        <Kpi label="Positivi" value={String(summary.sentiment_breakdown.positive)} />
+        <Kpi label="Interazioni" value={summary.total_interactions.toLocaleString("it-IT")}
+          hint={
+            <TooltipProvider><Tooltip>
+              <TooltipTrigger asChild><Info className="h-3 w-3 cursor-help opacity-60" /></TooltipTrigger>
+              <TooltipContent className="max-w-xs">Somma di like + commenti + condivisioni quando presenti nei dati; altrimenti il campo «engagement» dell'export.</TooltipContent>
+            </Tooltip></TooltipProvider>
+          } />
+        <Kpi label="Positivi" value={String(summary.sentiment_breakdown.positive)} valueClass="text-pos" />
+        <Kpi label="Neutri" value={String(summary.sentiment_breakdown.neutral)} valueClass="text-muted-foreground" />
+        <Kpi label="Negativi" value={String(summary.sentiment_breakdown.negative)} valueClass="text-neg" />
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         {indices && !indices.insufficient_data ? (

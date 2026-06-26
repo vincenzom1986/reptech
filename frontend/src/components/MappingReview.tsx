@@ -87,17 +87,17 @@ export function MappingReview({
   return (
     <div className="space-y-4">
       <Stepper step={1} />
-      {preview.files.map((f) => (
-        <FileMappingCard key={f.dataset_id} file={f} fields={fields}
-          mapping={maps[f.dataset_id] ?? {}} onField={(col, fl) => setField(f.dataset_id, col, fl)} />
-      ))}
-      {error && <p className="text-sm text-destructive">{error}</p>}
       <Card>
         <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
           <div className="text-sm text-muted-foreground">{preview.files.length} file{skipped ? ` · ${skipped} saltati` : ""}</div>
           <Button onClick={handleConfirm} disabled={busy}>{busy ? "Importazione…" : "Conferma e importa"}</Button>
         </CardContent>
       </Card>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      {preview.files.map((f) => (
+        <FileMappingCard key={f.dataset_id} file={f} fields={fields}
+          mapping={maps[f.dataset_id] ?? {}} onField={(col, fl) => setField(f.dataset_id, col, fl)} />
+      ))}
     </div>
   );
 }
