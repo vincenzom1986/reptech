@@ -135,6 +135,7 @@ export interface WeeklyPoint { week_start: string; volume: number }
 export interface Peak {
   label: string; week_start: string; week_end: string;
   volume: number; pct_vs_baseline: number; top_channel: string | null;
+  top_theme: string | null;
 }
 export interface SentimentWeekPoint { week_start: string; positive: number; negative: number; neutral: number }
 export interface EnrichedAuthorRow {

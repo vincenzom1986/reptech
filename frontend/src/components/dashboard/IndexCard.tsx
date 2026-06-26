@@ -1,7 +1,8 @@
-import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
+import { Line, LineChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { SeriesPoint } from "@/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { deltaLabel } from "@/lib/deltaFormat";
+import { minMax } from "@/lib/extrema";
 
 const TONE: Record<string, string> = {
   up: "bg-pos/15 text-pos",
@@ -15,6 +16,7 @@ export function IndexCard({
   title: string; value: number; series: SeriesPoint[]; subtitle?: string; footnotes?: string[]; delta?: number | null;
 }) {
   const d = deltaLabel(delta ?? null);
+  const ext = minMax(series, "value", "date");
   return (
     <Card>
       <CardContent className="p-5">
@@ -30,6 +32,8 @@ export function IndexCard({
               <XAxis dataKey="date" fontSize={10} tickLine={false} axisLine={false} stroke="hsl(var(--muted-foreground))" minTickGap={24} />
               <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12 }} />
               <Line type="monotone" dataKey="value" stroke="hsl(var(--chart))" strokeWidth={2} dot={false} />
+              {ext.max && <ReferenceDot x={ext.max.label} y={ext.max.value} r={4} fill="hsl(var(--pos))" stroke="white" strokeWidth={1.5} />}
+              {ext.min && <ReferenceDot x={ext.min.label} y={ext.min.value} r={4} fill="hsl(var(--neg))" stroke="white" strokeWidth={1.5} />}
             </LineChart>
           </ResponsiveContainer>
         </div>

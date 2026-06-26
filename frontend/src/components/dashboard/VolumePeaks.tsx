@@ -2,9 +2,11 @@ import { Area, AreaChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAx
 import { Peak, WeeklyPoint } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { pctLabel } from "@/lib/peakFormat";
+import { minMax } from "@/lib/extrema";
 
 export function VolumePeaks({ data, peaks }: { data: WeeklyPoint[]; peaks: Peak[] }) {
   const peakByWeek = new Map(peaks.map((p) => [p.week_start, p]));
+  const ext = minMax(data, "volume", "week_start");
   return (
     <Card>
       <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Volume nel tempo · picchi rilevati</CardTitle></CardHeader>
@@ -24,6 +26,14 @@ export function VolumePeaks({ data, peaks }: { data: WeeklyPoint[]; peaks: Peak[
                     label={{ value: p.label, fill: "white", fontSize: 11, fontWeight: 700 }} />
                 ) : null;
               })}
+              {ext.max && (
+                <ReferenceDot x={ext.max.label} y={ext.max.value} r={5} fill="hsl(var(--pos))" stroke="white" strokeWidth={1.5}
+                  label={{ value: `max ${ext.max.value}`, position: "top", fill: "hsl(var(--pos))", fontSize: 10 }} />
+              )}
+              {ext.min && (
+                <ReferenceDot x={ext.min.label} y={ext.min.value} r={5} fill="hsl(var(--neg))" stroke="white" strokeWidth={1.5}
+                  label={{ value: `min ${ext.min.value}`, position: "bottom", fill: "hsl(var(--neg))", fontSize: 10 }} />
+              )}
             </AreaChart>
           </ResponsiveContainer>
           <div className="space-y-2">
@@ -36,6 +46,9 @@ export function VolumePeaks({ data, peaks }: { data: WeeklyPoint[]; peaks: Peak[
                   <span className="ml-auto text-sm font-semibold text-primary">{pctLabel(p.pct_vs_baseline)}</span>
                 </div>
                 <div className="mt-1 text-xs text-muted-foreground">Canale trainante: <span className="font-medium text-foreground">{p.top_channel ?? "(n/d)"}</span></div>
+                {p.top_theme && (
+                  <div className="mt-1 text-xs text-muted-foreground">Tema del picco: <span className="font-medium text-foreground">{p.top_theme}</span></div>
+                )}
               </div>
             ))}
           </div>
