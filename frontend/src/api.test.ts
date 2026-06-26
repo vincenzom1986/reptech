@@ -187,3 +187,15 @@ test("testLlmKey POSTs to the test endpoint", async () => {
   expect(out.ok).toBe(true);
   expect(spy).toHaveBeenCalledWith("/api/settings/llm-keys/gemini/test", expect.objectContaining({ method: "POST" }));
 });
+
+import { getThemeMentions } from "./api";
+
+test("getThemeMentions GETs the theme mentions endpoint with filters", async () => {
+  const fake = { theme_id: "energia", theme_name: "Energia", total: 3, mentions: [] };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  const out = await getThemeMentions(7, "energia", { channel: "x" });
+  expect(out.total).toBe(3);
+  expect(spy).toHaveBeenCalledWith("/api/projects/7/themes/energia/mentions?channel=x");
+});

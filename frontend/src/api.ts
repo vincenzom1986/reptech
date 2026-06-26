@@ -403,3 +403,26 @@ export async function testLlmKey(provider: string): Promise<{ ok: boolean; error
   if (!r.ok) throw new Error(`testLlmKey failed: ${r.status}`);
   return r.json();
 }
+
+export interface ThemeMention {
+  id: number;
+  author_handle: string | null;
+  text: string | null;
+  channel: string | null;
+  sentiment: number | null;
+  published_at: string | null;
+  url: string | null;
+}
+
+export interface ThemeMentionsResult {
+  theme_id: string;
+  theme_name: string;
+  total: number;
+  mentions: ThemeMention[];
+}
+
+export async function getThemeMentions(projectId: number, themeId: string, filters: AnalyticsFilters = {}): Promise<ThemeMentionsResult> {
+  const r = await fetch(`${BASE}/projects/${projectId}/themes/${themeId}/mentions${qs(filters)}`);
+  if (!r.ok) throw new Error(`getThemeMentions failed: ${r.status}`);
+  return r.json();
+}
