@@ -38,3 +38,47 @@ def test_visibility_components_parity(db_engine):
     got = visibility_components(db, _summary_where(pid, None, None, None))
     assert got == oracle
     db.close()
+
+
+def _rep_oracle(db, pid, frm, to, ch, config):
+    from app.api.analytics import _fetch_rows
+    from app.metrics.indices import reputational_impact_index
+    return reputational_impact_index(_fetch_rows(db, pid, frm, to, ch), config)
+
+
+def test_reputational_parity_default(db_engine):
+    pid = _seed(db_engine)
+    db = _session(db_engine)
+    from app.metrics.indices import DEFAULT_INDEX_CONFIG
+    from app.metrics.sql_indices import reputational
+    conds = _summary_where(pid, None, None, None)
+    assert reputational(db, conds, DEFAULT_INDEX_CONFIG) == _rep_oracle(db, pid, None, None, None, DEFAULT_INDEX_CONFIG)
+    db.close()
+
+
+def test_reputational_parity_no_authority_no_engagement(db_engine):
+    pid = _seed(db_engine)
+    db = _session(db_engine)
+    from app.metrics.sql_indices import reputational
+    cfg = {"use_engagement_fallback": False, "authority_weighting": False}
+    conds = _summary_where(pid, None, None, None)
+    assert reputational(db, conds, cfg) == _rep_oracle(db, pid, None, None, None, cfg)
+    db.close()
+
+
+def test_reputational_no_sentiment_rows(db_engine):
+    from sqlalchemy.orm import sessionmaker
+    from app.models import Mention, Project
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="NS"); s.add(p); s.flush()
+        s.add(Mention(project_id=p.id, channel="x", sentiment=None, reach=10,
+                      published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)))
+        s.commit(); pid = p.id
+    from app.metrics.indices import DEFAULT_INDEX_CONFIG
+    from app.metrics.sql_indices import reputational
+    db = _session(db_engine)
+    got = reputational(db, _summary_where(pid, None, None, None), DEFAULT_INDEX_CONFIG)
+    assert got == _rep_oracle(db, pid, None, None, None, DEFAULT_INDEX_CONFIG)
+    assert got["fallbacks"] == ["nessuna mention con sentiment"]
+    db.close()
