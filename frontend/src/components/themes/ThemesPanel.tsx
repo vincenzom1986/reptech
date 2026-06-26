@@ -3,7 +3,7 @@ import { AnalyticsFilters, ThemesResult, generateThemes, getThemes } from "@/api
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ModelCustomInput, ModelSelect, useModelSelect } from "@/components/ai/ModelSelect";
+import { ModelCustomInput, ModelHelp, ModelSelect, useModelSelect } from "@/components/ai/ModelSelect";
 import { ThemeCard } from "./ThemeCard";
 import { WeakSignals } from "./WeakSignals";
 
@@ -41,6 +41,7 @@ export function ThemesPanel({ projectId, filters }: { projectId: number; filters
     return (
       <div className="space-y-3">
         <ModelCustomInput model={model} custom={custom} onCustom={setCustom} />
+        <ModelHelp />
         {error && <p className="text-sm text-destructive">{error}</p>}
         <Card><CardContent className="grid place-items-center gap-3 p-12 text-center">
           <p className="text-sm text-muted-foreground">Nessun tema ancora. Genera la mappa dei temi del progetto.</p>
@@ -61,6 +62,7 @@ export function ThemesPanel({ projectId, filters }: { projectId: number; filters
         {selector}
       </div>
       <ModelCustomInput model={model} custom={custom} onCustom={setCustom} />
+      <ModelHelp />
       {error && <p className="text-sm text-destructive">{error}</p>}
       <WeakSignals themes={data.themes} focus={data.meta?.focus ?? "emergent"} />
       <div className="grid gap-4 md:grid-cols-2">

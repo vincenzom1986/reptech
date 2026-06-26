@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AnalyticsFilters, Insight, InsightItem, generateInsight, getInsight } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ModelCustomInput, ModelSelect, useModelSelect } from "@/components/ai/ModelSelect";
+import { ModelCustomInput, ModelHelp, ModelSelect, useModelSelect } from "@/components/ai/ModelSelect";
 
 function Section({ title, items }: { title: string; items: InsightItem[] }) {
   if (items.length === 0) return null;
@@ -51,6 +51,7 @@ export function InsightPanel({ projectId, filters }: { projectId: number; filter
       </CardHeader>
       <CardContent className="space-y-3">
         <ModelCustomInput model={model} custom={custom} onCustom={setCustom} />
+        <ModelHelp />
         {error && <p className="text-sm text-destructive">{error}</p>}
         {!c && <p className="text-sm text-muted-foreground">Nessun insight ancora. Premi "Genera".</p>}
         {c && (

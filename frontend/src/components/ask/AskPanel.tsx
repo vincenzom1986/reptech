@@ -2,7 +2,7 @@ import { useState } from "react";
 import { AnalyticsFilters, AskResult, askData } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { ModelCustomInput, ModelSelect, useModelSelect } from "@/components/ai/ModelSelect";
+import { ModelCustomInput, ModelHelp, ModelSelect, useModelSelect } from "@/components/ai/ModelSelect";
 
 const EXAMPLES = [
   "Qual è il sentiment per canale?",
@@ -50,6 +50,7 @@ export function AskPanel({ projectId, filters }: { projectId: number; filters: A
           <Button onClick={() => run()} disabled={loading || !question.trim()} size="sm">{loading ? "Penso…" : "Chiedi"}</Button>
         </div>
         <ModelCustomInput model={model} custom={custom} onCustom={setCustom} />
+        <ModelHelp />
       </CardContent></Card>
 
       {error && <p className="text-sm text-destructive">{error}</p>}

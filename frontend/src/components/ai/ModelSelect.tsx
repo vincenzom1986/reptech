@@ -31,7 +31,7 @@ export function ModelSelect({ models, model, onModel }: { models: AiModel[]; mod
           {g.items.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
         </optgroup>
       ))}
-      <option value={OTHER}>Altro…</option>
+      <option value={OTHER}>Altro (id modello personalizzato)…</option>
     </select>
   );
 }
@@ -41,5 +41,13 @@ export function ModelCustomInput({ model, custom, onCustom }: { model: string; c
   return (
     <input className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm"
       placeholder="id modello LiteLLM (es. openrouter/...:free)" value={custom} onChange={(e) => onCustom(e.target.value)} />
+  );
+}
+
+export function ModelHelp() {
+  return (
+    <p className="text-xs text-muted-foreground">
+      Più in alto = qualità migliore, più in basso = più economico. La chiave del provider si imposta in Impostazioni.
+    </p>
   );
 }
