@@ -85,7 +85,7 @@ def test_reputational_no_sentiment_rows(db_engine):
 
 
 def _full_oracle(db, pid, frm, to, ch, config):
-    # replica esatta del corpo attuale di analytics_indices (include peak=None come placeholder)
+    # replica esatta del corpo attuale di analytics_indices
     from app.api.analytics import _fetch_rows
     from app.metrics.aggregate import daily_visibility_components
     from app.metrics.indices import visibility_index, reputational_impact_index
@@ -94,8 +94,8 @@ def _full_oracle(db, pid, frm, to, ch, config):
     if not rows:
         return {
             "visibility": {"value": 0.0, "series": [], "weights": config["visibility_weights"],
-                           "basis": "min-max giornaliero nel periodo", "delta": None, "peak": None},
-            "reputational_impact": {"value": 0.0, "series": [], "coverage": 0.0, "fallbacks": [], "delta": None, "peak": None},
+                           "basis": "min-max giornaliero nel periodo", "delta": None},
+            "reputational_impact": {"value": 0.0, "series": [], "coverage": 0.0, "fallbacks": [], "delta": None},
             "insufficient_data": True,
         }
     components = daily_visibility_components(rows)
@@ -115,13 +115,17 @@ def _full_oracle(db, pid, frm, to, ch, config):
                 vis_delta = round(vis["value"] - visibility_index(pc, config["visibility_weights"])["value"], 1)
             rep_delta = round(rep["value"] - reputational_impact_index(prev, config)["value"], 1)
     vis["delta"] = vis_delta; rep["delta"] = rep_delta
-    # peak field: use sql_indices output directly for parity (oracle delegates peak to the real implementation)
-    from app.metrics.sql_summary import _summary_where
-    from app.metrics.sql_indices import sql_indices as _sql
-    real = _sql(db, pid, frm, to, ch, config)
-    vis["peak"] = real["visibility"]["peak"]
-    rep["peak"] = real["reputational_impact"]["peak"]
     return {"visibility": vis, "reputational_impact": rep, "insufficient_data": len(components) < 2}
+
+
+def _without_peak(result: dict) -> dict:
+    # peak ha una sola implementazione (in sql_indices) ed è verificato in test_index_peaks.py;
+    # qui si confronta solo la parità SQL-vs-funzioni-pure dei valori numerici.
+    return {
+        **result,
+        "visibility": {k: v for k, v in result["visibility"].items() if k != "peak"},
+        "reputational_impact": {k: v for k, v in result["reputational_impact"].items() if k != "peak"},
+    }
 
 
 def test_sql_indices_full_parity(db_engine):
@@ -141,5 +145,6 @@ def test_sql_indices_full_parity(db_engine):
     db = _session(db_engine)
     for frm, to, ch in [(None, None, None), ("2026-05-01", "2026-05-03", None), ("2026-05-01", "2026-05-03", "x"),
                         ("2030-01-01", "2030-01-02", None)]:
-        assert sql_indices(db, pid, frm, to, ch, C) == _full_oracle(db, pid, frm, to, ch, C)
+        # peak escluso dal confronto: ha una sola impl (sql_indices), coperto da test_index_peaks.py
+        assert _without_peak(sql_indices(db, pid, frm, to, ch, C)) == _full_oracle(db, pid, frm, to, ch, C)
     db.close()
