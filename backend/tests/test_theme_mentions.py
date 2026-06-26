@@ -1,4 +1,9 @@
+from datetime import datetime, timezone
+
+from sqlalchemy.orm import sessionmaker
+
 from app.metrics.themes import mentions_for_theme
+from app.models import Mention, Project, ProjectThemes
 
 THEME = {"id": "energia", "name": "Energia", "description": "", "keywords": ["eni", "gas"]}
 
@@ -21,13 +26,6 @@ def test_mentions_for_theme_no_keywords_is_empty():
 def test_mentions_for_theme_handles_none_text():
     rows = [{"id": 1, "text": None}, {"id": 2, "text": "eni"}]
     assert [r["id"] for r in mentions_for_theme(rows, THEME)] == [2]
-
-
-from datetime import datetime, timezone
-
-from sqlalchemy.orm import sessionmaker
-
-from app.models import Mention, Project, ProjectThemes
 
 
 def _seed(db_engine):
@@ -72,8 +70,27 @@ def test_theme_mentions_404_unknown_theme(client, db_engine):
 
 
 def test_theme_mentions_404_no_taxonomy(client, db_engine):
-    from sqlalchemy.orm import sessionmaker
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
         p = Project(name="NT"); s.add(p); s.commit(); pid = p.id
     assert client.get(f"/projects/{pid}/themes/x/mentions").status_code == 404
+
+
+def test_theme_mentions_caps_at_50_but_total_is_full_count(client, db_engine):
+    # 60 mention che matchano davvero 'eni' → total = 60 (intero), mentions limitate a 50 (cap)
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="CAP"); s.add(p); s.flush()
+        s.add(ProjectThemes(project_id=p.id, themes=[
+            {"id": "energia", "name": "Energia", "description": "", "keywords": ["eni"]},
+        ]))
+        s.add_all([
+            Mention(project_id=p.id, channel="x", text=f"eni post {i}", sentiment=0.0,
+                    published_at=datetime(2026, 5, 1, tzinfo=timezone.utc))
+            for i in range(60)
+        ])
+        s.commit()
+        pid = p.id
+    body = client.get(f"/projects/{pid}/themes/energia/mentions").json()
+    assert body["total"] == 60
+    assert len(body["mentions"]) == 50
