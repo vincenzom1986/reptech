@@ -133,3 +133,12 @@ def theme_breakdown(rows: list[dict], prev_rows: list[dict] | None, taxonomy: li
         "unclassified": len(rows) - classified,
         "total": len(rows),
     }
+
+
+def mentions_for_theme(rows: list[dict], theme: dict) -> list[dict]:
+    """Righe il cui `text` matcha le keyword del tema (stesso match word-boundary di assign_themes)."""
+    matchers = _compile_matchers([theme])
+    if not matchers:
+        return []
+    _, pat = matchers[0]
+    return [r for r in rows if pat.search(r.get("text") or "")]
