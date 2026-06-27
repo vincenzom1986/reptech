@@ -297,7 +297,7 @@ def _week_end(week_start: str) -> str:
 
 # Cap delle righe usate per rilevare il tema dominante di una settimana estrema:
 # il tema dominante è stabile su un campione, evitando di leggere ~15k righe del picco.
-_THEME_SAMPLE_CAP = 2000
+_THEME_SAMPLE_CAP = 400
 
 
 def _weekly_extremes(db: Session, conds: list, weekly_trend: list[dict], taxonomy, name_by_id) -> dict | None:
