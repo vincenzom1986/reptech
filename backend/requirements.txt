@@ -17,3 +17,5 @@ fastexcel>=0.10
 openpyxl>=3.1
 python-pptx>=0.6
 cryptography>=42
+passlib[bcrypt]>=1.7
+bcrypt==4.2.0
