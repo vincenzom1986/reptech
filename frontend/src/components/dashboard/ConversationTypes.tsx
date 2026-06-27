@@ -27,6 +27,11 @@ export function ConversationTypes({ data }: { data: ConversationType[] }) {
                   <span className="bg-neu" style={{ width: pct(d.sentiment.neu) }} />
                   <span className="bg-neg" style={{ width: pct(d.sentiment.neg) }} />
                 </div>
+                <div className="ml-32 text-[11px]">
+                  <span className="font-medium text-pos">{Math.round((d.sentiment.pos / tot) * 100)}% pos</span>
+                  <span className="text-muted-foreground"> · {Math.round((d.sentiment.neu / tot) * 100)}% neu · </span>
+                  <span className="font-medium text-neg">{Math.round((d.sentiment.neg / tot) * 100)}% neg</span>
+                </div>
                 <div className="ml-32 text-[11px] text-muted-foreground">
                   ⌀ {d.interactions_avg} interazioni · {d.interactions_total.toLocaleString("it-IT")} tot
                 </div>

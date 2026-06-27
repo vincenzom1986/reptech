@@ -104,7 +104,7 @@ export function Dashboard({
       <VolumePeaks data={summary.weekly_trend} peaks={summary.peaks} extremes={summary.weekly_extremes} />
       <div className="grid gap-4 md:grid-cols-2">
         <SentimentChart summary={summary} />
-        <SentimentOverTime data={summary.sentiment_over_time} />
+        <SentimentOverTime data={summary.sentiment_over_time} extremes={summary.sentiment_extremes} />
         <ChannelList data={summary.channel_breakdown} />
         <ConversationTypes data={summary.conversation_types} />
       </div>
