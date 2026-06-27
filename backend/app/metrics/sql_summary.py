@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
@@ -278,15 +278,46 @@ def _peak_week_rows(db: Session, conds: list, week_start_str: str, week_end: str
             for r in rows]
 
 
-def _enrich_peaks_with_theme(db: Session, project_id: int, peaks: list, conds: list) -> list:
-    if not peaks:
-        return peaks
+def _load_taxonomy(db: Session, project_id: int):
     tax_row = (
         db.query(ProjectThemes).filter(ProjectThemes.project_id == project_id)
         .order_by(ProjectThemes.created_at.desc(), ProjectThemes.id.desc()).first()
     )
     taxonomy = tax_row.themes if tax_row else None
     name_by_id = {t["id"]: t.get("name", t["id"]) for t in (taxonomy or [])}
+    return taxonomy, name_by_id
+
+
+def _week_end(week_start: str) -> str:
+    return (date.fromisoformat(week_start) + timedelta(days=6)).isoformat()
+
+
+def _weekly_extremes(db: Session, conds: list, weekly_trend: list[dict], taxonomy, name_by_id) -> dict | None:
+    if not weekly_trend:
+        return None
+    def block(w: dict) -> dict:
+        theme = _top_theme(_peak_week_rows(db, conds, w["week_start"], _week_end(w["week_start"])), taxonomy, name_by_id)
+        return {"week_start": w["week_start"], "volume": w["volume"], "theme": theme}
+    mx = max(weekly_trend, key=lambda w: (w["volume"], w["week_start"]))
+    mn = min(weekly_trend, key=lambda w: (w["volume"], w["week_start"]))
+    return {"max": block(mx), "min": block(mn)}
+
+
+def _sentiment_extremes(db: Session, conds: list, sot: list[dict], taxonomy, name_by_id) -> dict | None:
+    if not sot:
+        return None
+    def block(w: dict, key: str) -> dict:
+        theme = _top_theme(_peak_week_rows(db, conds, w["week_start"], _week_end(w["week_start"])), taxonomy, name_by_id)
+        return {"week_start": w["week_start"], "count": w[key], "theme": theme}
+    pos = max(sot, key=lambda w: (w["positive"], w["week_start"]))
+    neg = max(sot, key=lambda w: (w["negative"], w["week_start"]))
+    return {"positive": block(pos, "positive"), "negative": block(neg, "negative")}
+
+
+def _enrich_peaks_with_theme(db: Session, project_id: int, peaks: list, conds: list) -> list:
+    if not peaks:
+        return peaks
+    taxonomy, name_by_id = _load_taxonomy(db, project_id)
     for p in peaks:
         week_rows = _peak_week_rows(db, conds, p["week_start"], p["week_end"])
         p["top_theme"] = _top_theme(week_rows, taxonomy, name_by_id)
@@ -299,6 +330,7 @@ def sql_summary(db: Session, project_id: int, frm: str | None, to: str | None,
     base = scalars_and_sentiment(db, conds)
     temp = temporal(db, conds, k=float(config.get("peak_sensitivity", 2.0)))
     peaks = _enrich_peaks_with_theme(db, project_id, temp["peaks"], conds)
+    taxonomy, name_by_id = _load_taxonomy(db, project_id)
     out = {
         "total_mentions": base["total_mentions"],
         "total_reach": base["total_reach"],
@@ -314,5 +346,7 @@ def sql_summary(db: Session, project_id: int, frm: str | None, to: str | None,
         "sentiment_over_time": temp["sentiment_over_time"],
         "top_authors_enriched": enriched_top_authors(db, conds),
         "conversation_types": conversation_types(db, conds),
+        "weekly_extremes": _weekly_extremes(db, conds, temp["weekly_trend"], taxonomy, name_by_id),
+        "sentiment_extremes": _sentiment_extremes(db, conds, temp["sentiment_over_time"], taxonomy, name_by_id),
     }
     return out
