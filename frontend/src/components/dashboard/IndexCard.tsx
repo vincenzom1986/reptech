@@ -1,24 +1,38 @@
 import { Line, LineChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis } from "recharts";
-import { IndexPeak, SeriesPoint } from "@/api";
+import { IndexExtremes, SeriesPoint } from "@/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { deltaLabel } from "@/lib/deltaFormat";
 import { minMax } from "@/lib/extrema";
-import { indexPeakCaption } from "@/lib/indexPeak";
+import { indexExtremeTip, indexPeakCaption } from "@/lib/indexPeak";
 
 const TONE: Record<string, string> = {
-  up: "bg-pos/15 text-pos",
-  down: "bg-neg/15 text-neg",
-  flat: "bg-muted text-muted-foreground",
+  up: "bg-pos/15 text-pos", down: "bg-neg/15 text-neg", flat: "bg-muted text-muted-foreground",
 };
 
 export function IndexCard({
-  title, value, series, subtitle, footnotes, delta, peak, peakKind,
+  title, value, series, subtitle, footnotes, delta, extremes, kind,
 }: {
   title: string; value: number; series: SeriesPoint[]; subtitle?: string; footnotes?: string[];
-  delta?: number | null; peak?: IndexPeak | null; peakKind: "visibility" | "reputational";
+  delta?: number | null; extremes?: IndexExtremes | null; kind: "visibility" | "reputational";
 }) {
   const d = deltaLabel(delta ?? null);
   const ext = minMax(series, "value", "date");
+  const tipByDate = new Map<string, string>();
+  if (extremes) {
+    tipByDate.set(extremes.max.date, indexExtremeTip(extremes.max, kind));
+    tipByDate.set(extremes.min.date, indexExtremeTip(extremes.min, kind));
+  }
+  const caption = indexPeakCaption(extremes ? (kind === "visibility" ? extremes.max : extremes.min) : null, kind);
+  const renderTip = ({ active, label, payload }: any) => {
+    if (!active || !payload?.length) return null;
+    const tip = label ? tipByDate.get(String(label)) : undefined;
+    return (
+      <div className="rounded-md border border-border bg-background px-2 py-1 text-xs shadow-sm">
+        <div className="font-medium">{String(label)} · {payload[0].value}</div>
+        {tip && <div className="text-muted-foreground">{tip}</div>}
+      </div>
+    );
+  };
   return (
     <Card>
       <CardContent className="p-5">
@@ -32,14 +46,14 @@ export function IndexCard({
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={series} margin={{ left: 4, right: 8, top: 4 }}>
               <XAxis dataKey="date" fontSize={10} tickLine={false} axisLine={false} stroke="hsl(var(--muted-foreground))" minTickGap={24} />
-              <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12 }} />
+              <Tooltip content={renderTip} />
               <Line type="monotone" dataKey="value" stroke="hsl(var(--chart))" strokeWidth={2} dot={false} />
               {ext.max && <ReferenceDot x={ext.max.label} y={ext.max.value} r={4} fill="hsl(var(--pos))" stroke="white" strokeWidth={1.5} />}
               {ext.min && <ReferenceDot x={ext.min.label} y={ext.min.value} r={4} fill="hsl(var(--neg))" stroke="white" strokeWidth={1.5} />}
             </LineChart>
           </ResponsiveContainer>
         </div>
-        {peak && <p className="mt-1 text-xs text-muted-foreground">{indexPeakCaption(peak, peakKind)}</p>}
+        {caption && <p className="mt-1 text-xs text-muted-foreground">{caption}</p>}
         {footnotes?.map((f, i) => <p key={i} className="text-[11px] text-amber-600">{f}</p>)}
       </CardContent>
     </Card>
