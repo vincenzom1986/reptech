@@ -96,6 +96,8 @@ def propose_mapping(
     *,
     template: dict[str, str] | None = None,
     suggester: MappingSuggester | None = None,
+    db=None,
+    org_id: int | None = None,
 ) -> list[ColumnProposal]:
     template_map = template or {}
     proposals: list[ColumnProposal] = []
@@ -114,7 +116,7 @@ def propose_mapping(
 
     if unresolved and suggester is not None:
         try:
-            ai_map = suggester.suggest(headers, sample_rows, unresolved)
+            ai_map = suggester.suggest(headers, sample_rows, unresolved, db=db, org_id=org_id)
         except Exception:
             ai_map = {}
         index = {p.column: p for p in proposals}

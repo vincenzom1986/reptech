@@ -65,6 +65,29 @@ def test_resolve_api_key_isolation(two_orgs):
     assert key_b is None, f"Cross-tenant leak! org_b got: {key_b!r}"
 
 
+def test_resolve_no_org_context_uses_env_not_db(two_orgs, monkeypatch):
+    """Senza db/org_id NON legge il DB: usa solo l'env (degrado sicuro, no crash)."""
+    org_a_id, _org_b_id, S = two_orgs
+
+    # Inserisci una chiave a DB per org A
+    with S() as s:
+        s.add(ProviderKey(org_id=org_a_id, provider="openrouter",
+                          encrypted_key=encrypt("sk-or-db-key")))
+        s.commit()
+
+    # Senza contesto org: nessuna env var → None (la chiave a DB NON trapela)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    assert resolve_api_key("openrouter", db=None, org_id=None) is None
+
+    # Con env var: ritorna l'env, non tocca il DB
+    monkeypatch.setenv("OPENROUTER_API_KEY", "env-openrouter")
+    assert resolve_api_key("openrouter", db=None, org_id=None) == "env-openrouter"
+
+    # Anche con un db ma org_id mancante: env-only (db read è sempre org-scoped)
+    with S() as s:
+        assert resolve_api_key("openrouter", db=s, org_id=None) == "env-openrouter"
+
+
 def test_configured_providers_isolation(two_orgs):
     """configured_providers riflette solo le chiavi dell'org richiesta."""
     org_a_id, org_b_id, S = two_orgs

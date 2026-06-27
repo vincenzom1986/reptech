@@ -81,7 +81,8 @@ def ingest_preview(
         )
         template = template_row.mapping if template_row else None
         source_tool = template_row.source_tool if template_row else None
-        proposals = propose_mapping(headers, sample_rows, template=template, suggester=suggester)
+        proposals = propose_mapping(headers, sample_rows, template=template, suggester=suggester,
+                                    db=db, org_id=project.org_id)
         will_skip = granularity == "aggregate"
         warnings = [] if not will_skip else [f"File aggregato ({reason}) — supportato in M3"]
 

@@ -12,8 +12,8 @@ def complete(
     messages: list[dict],
     *,
     model: str | None = None,
-    db: "Session",
-    org_id: int,
+    db: "Session | None" = None,
+    org_id: int | None = None,
     response_format=None,
     timeout: float = 30.0,
 ) -> str:

@@ -108,10 +108,8 @@ class LiteLLMAskGenerator:
             f"Domanda: {question}\n"
             'Rispondi SOLO con JSON: {"from": "YYYY-MM-DD"|null, "to": "YYYY-MM-DD"|null, "channel": "..."|null, "brands": ["..."]}'
         )
-        complete_kwargs: dict = {}
-        if db is not None and org_id is not None:
-            complete_kwargs = {"db": db, "org_id": org_id}
-        raw = self._complete_fn()([{"role": "user", "content": prompt}], model=model, **complete_kwargs)
+        raw = self._complete_fn()([{"role": "user", "content": prompt}],
+                                  model=model, db=db, org_id=org_id)
         match = _JSON_BLOCK.search(raw or "")
         try:
             data = json.loads(match.group(0)) if match else {}
@@ -127,7 +125,5 @@ class LiteLLMAskGenerator:
             f"Fatti (JSON):\n{json.dumps(context, ensure_ascii=False, default=str)}\n\n"
             f"Domanda: {question}"
         )
-        complete_kwargs: dict = {}
-        if db is not None and org_id is not None:
-            complete_kwargs = {"db": db, "org_id": org_id}
-        return self._complete_fn()([{"role": "user", "content": prompt}], model=model, **complete_kwargs) or ""
+        return self._complete_fn()([{"role": "user", "content": prompt}],
+                                  model=model, db=db, org_id=org_id) or ""

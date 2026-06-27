@@ -85,12 +85,9 @@ class LiteLLMInsightGenerator:
 
     def generate(self, digest: dict, *, model: str | None = None,
                  db: "Session | None" = None, org_id: int | None = None) -> dict:
-        complete_kwargs: dict = {}
-        if db is not None and org_id is not None:
-            complete_kwargs = {"db": db, "org_id": org_id}
         raw = self._complete_fn()(
             [{"role": "user", "content": self._build_prompt(digest)}],
-            model=model, **complete_kwargs
+            model=model, db=db, org_id=org_id,
         )
         match = _JSON_BLOCK.search(raw or "")
         try:

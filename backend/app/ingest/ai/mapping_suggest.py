@@ -2,16 +2,20 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Callable, Protocol
+from typing import TYPE_CHECKING, Callable, Protocol
 
 from app.ingest.normalize import FIELD_TYPES
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 _JSON_BLOCK = re.compile(r"\{.*\}", re.DOTALL)
 
 
 class MappingSuggester(Protocol):
     def suggest(
-        self, headers: list[str], sample_rows: list[dict], unresolved: list[str]
+        self, headers: list[str], sample_rows: list[dict], unresolved: list[str],
+        db: "Session | None" = None, org_id: int | None = None,
     ) -> dict[str, str | None]: ...
 
 
@@ -19,7 +23,7 @@ class FakeMappingSuggester:
     def __init__(self, mapping: dict[str, str | None]) -> None:
         self._mapping = mapping
 
-    def suggest(self, headers, sample_rows, unresolved):
+    def suggest(self, headers, sample_rows, unresolved, db=None, org_id=None):
         return {col: self._mapping.get(col) for col in unresolved}
 
 
@@ -72,7 +76,7 @@ class LiteLLMMappingSuggester:
             out[col] = field if field in self._valid else None
         return out
 
-    def suggest(self, headers, sample_rows, unresolved):
+    def suggest(self, headers, sample_rows, unresolved, db=None, org_id=None):
         prompt = self._build_prompt(headers, sample_rows, unresolved)
-        raw = self._complete_fn()([{"role": "user", "content": prompt}])
+        raw = self._complete_fn()([{"role": "user", "content": prompt}], db=db, org_id=org_id)
         return self._parse(raw, unresolved)
