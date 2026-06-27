@@ -9,6 +9,7 @@ from app.ai.ask import AskGenerator, LiteLLMAskGenerator, build_qa_context
 from app.api.analytics import _fetch_rows, _get_or_seed_config, _require_project
 from app.api.themes import _latest_taxonomy
 from app.db import get_db
+from app.metrics.brands import brand_comparison
 from app.models import Mention
 
 router = APIRouter(tags=["ask"])
@@ -50,6 +51,24 @@ def validate_filter(raw: dict, channels: list[str], date_min: str | None,
     return {"from": frm, "to": to, "channel": channel}
 
 
+def _validate_brands(raw: object) -> list[str]:
+    if not isinstance(raw, list):
+        return []
+    seen: set[str] = set()
+    out: list[str] = []
+    for b in raw:
+        if not isinstance(b, str):
+            continue
+        s = b.strip()
+        if not s or s.lower() in seen:
+            continue
+        seen.add(s.lower())
+        out.append(s)
+        if len(out) >= 6:
+            break
+    return out
+
+
 def _project_channels(db: Session, project_id: int) -> list[str]:
     rows = db.execute(
         select(distinct(Mention.channel)).where(Mention.project_id == project_id, Mention.channel.is_not(None))
@@ -84,15 +103,19 @@ def ask(
     except Exception:
         raise HTTPException(status_code=502, detail="Estrazione filtro non riuscita (LLM non disponibile o errore).")
     used = validate_filter(raw, channels, date_min, date_max, {"from": frm, "to": to, "channel": channel})
+    brands = _validate_brands(raw.get("brands", []))
     rows = _fetch_rows(db, project_id, used["from"], used["to"], used["channel"])
     if not rows:
         return {"answer": "Nessun dato per il periodo/filtro selezionato.", "used_filter": used,
-                "caveats": ["Nessuna mention nel periodo/canale richiesto."]}
+                "caveats": ["Nessuna mention nel periodo/canale richiesto."], "comparison": None}
     config = _get_or_seed_config(db, project_id).config
     tax_row = _latest_taxonomy(db, project_id)
     ctx = build_qa_context(rows, config, tax_row.themes if tax_row else None)
+    comparison = brand_comparison(rows, brands) if len(brands) >= 2 else None
+    if comparison:
+        ctx["brand_comparison"] = comparison
     try:
         answer = generator.answer(payload.question, ctx, model=payload.model)
     except Exception:
         raise HTTPException(status_code=502, detail="Risposta non riuscita (LLM non disponibile o errore).")
-    return {"answer": answer, "used_filter": used, "caveats": []}
+    return {"answer": answer, "used_filter": used, "caveats": [], "comparison": comparison}

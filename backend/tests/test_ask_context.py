@@ -3,9 +3,9 @@ from app.metrics.indices import DEFAULT_INDEX_CONFIG
 
 
 def test_coerce_filter_defensive():
-    assert _coerce_filter({"from": "2026-02-01", "to": None, "channel": "X"}) == {"from": "2026-02-01", "to": None, "channel": "X"}
-    assert _coerce_filter("garbage") == {"from": None, "to": None, "channel": None}
-    assert _coerce_filter({"from": ""}) == {"from": None, "to": None, "channel": None}
+    assert _coerce_filter({"from": "2026-02-01", "to": None, "channel": "X"}) == {"from": "2026-02-01", "to": None, "channel": "X", "brands": []}
+    assert _coerce_filter("garbage") == {"from": None, "to": None, "channel": None, "brands": []}
+    assert _coerce_filter({"from": ""}) == {"from": None, "to": None, "channel": None, "brands": []}
 
 
 def test_fake_ask_generator_records_calls():
@@ -42,3 +42,10 @@ def test_build_qa_context_caps_top_authors_and_posts():
     ctx = build_qa_context(rows, DEFAULT_INDEX_CONFIG)
     assert len(ctx["top_authors"]) <= 10
     assert len(ctx["top_posts"]) <= 5
+
+
+def test_coerce_filter_keeps_brands():
+    from app.ai.ask import _coerce_filter
+    out = _coerce_filter({"from": None, "to": None, "channel": None, "brands": ["Eni", " ", "Enel", 5]})
+    assert out["brands"] == ["Eni", "Enel"]   # vuoti/non-stringa scartati, trim
+    assert _coerce_filter({})["brands"] == []  # default

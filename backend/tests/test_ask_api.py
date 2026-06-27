@@ -74,3 +74,64 @@ def test_ask_unknown_model_returns_502(client, db_engine):
     finally:
         from app.ai.ask import FakeAskGenerator
         app.dependency_overrides[get_ask_generator] = lambda: FakeAskGenerator()
+
+
+def test_validate_brands_dedup_trim_cap():
+    from app.api.ask import _validate_brands
+    assert _validate_brands(["Eni", " eni ", "Enel", "", None, "Eni"]) == ["Eni", "Enel"]
+    assert _validate_brands(["b1", "b2", "b3", "b4", "b5", "b6", "b7"]) == ["b1", "b2", "b3", "b4", "b5", "b6"]
+    assert _validate_brands("notalist") == []
+
+
+def _seed_brands(db_engine):
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="BC"); s.add(p); s.flush()
+        s.add_all([
+            Mention(project_id=p.id, text="Eni sale", channel="WEB", sentiment=1.0,
+                    published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)),
+            Mention(project_id=p.id, text="Eni cresce", channel="WEB", sentiment=1.0,
+                    published_at=datetime(2026, 5, 2, tzinfo=timezone.utc)),
+            Mention(project_id=p.id, text="Eni e Enel", channel="WEB", sentiment=0.0,
+                    published_at=datetime(2026, 5, 3, tzinfo=timezone.utc)),
+            Mention(project_id=p.id, text="Enel", channel="WEB", sentiment=-1.0,
+                    published_at=datetime(2026, 5, 4, tzinfo=timezone.utc)),
+        ])
+        s.commit()
+        return p.id
+
+
+def test_ask_brand_comparison_two_brands(client, db_engine):
+    from app.ai.ask import FakeAskGenerator
+    from app.api.ask import get_ask_generator
+    from app.main import app
+    pid = _seed_brands(db_engine)
+    app.dependency_overrides[get_ask_generator] = lambda: FakeAskGenerator(filter={"brands": ["Eni", "Enel"]})
+    try:
+        body = client.post(f"/projects/{pid}/ask", json={"question": "confronta Eni e Enel"}).json()
+    finally:
+        app.dependency_overrides[get_ask_generator] = lambda: FakeAskGenerator()
+    comp = body["comparison"]
+    assert comp is not None
+    assert [c["brand"] for c in comp] == ["Eni", "Enel"]      # Eni 3 > Enel 2
+    assert comp[0]["volume"] == 3 and comp[0]["share_of_voice"] == 60.0
+    assert comp[1]["volume"] == 2 and comp[1]["share_of_voice"] == 40.0
+
+
+def test_ask_single_brand_no_comparison(client, db_engine):
+    from app.ai.ask import FakeAskGenerator
+    from app.api.ask import get_ask_generator
+    from app.main import app
+    pid = _seed_brands(db_engine)
+    app.dependency_overrides[get_ask_generator] = lambda: FakeAskGenerator(filter={"brands": ["Eni"]})
+    try:
+        body = client.post(f"/projects/{pid}/ask", json={"question": "quanto si parla di Eni?"}).json()
+    finally:
+        app.dependency_overrides[get_ask_generator] = lambda: FakeAskGenerator()
+    assert body["comparison"] is None
+
+
+def test_ask_no_brands_comparison_null(client, db_engine):
+    pid = _seed(db_engine)  # FakeAskGenerator del conftest: nessun brand
+    body = client.post(f"/projects/{pid}/ask", json={"question": "che sentiment?"}).json()
+    assert body["comparison"] is None

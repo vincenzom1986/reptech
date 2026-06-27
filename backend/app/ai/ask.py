@@ -52,11 +52,14 @@ class AskGenerator(Protocol):
 
 
 def _coerce_filter(data: object) -> dict:
-    out = {"from": None, "to": None, "channel": None}
+    out: dict = {"from": None, "to": None, "channel": None, "brands": []}
     if isinstance(data, dict):
         for k in ("from", "to", "channel"):
             v = data.get(k)
             out[k] = str(v) if v not in (None, "") else None
+        raw_brands = data.get("brands")
+        if isinstance(raw_brands, list):
+            out["brands"] = [b.strip() for b in raw_brands if isinstance(b, str) and b.strip()]
     return out
 
 
@@ -92,9 +95,11 @@ class LiteLLMAskGenerator:
             f"Canali disponibili: {json.dumps(channels, ensure_ascii=False)}. "
             f"Intervallo date del dataset: da {date_min} a {date_max}. "
             "Se la domanda non indica un periodo o un canale, lascia i campi a null. "
-            "Usa SOLO canali dalla lista. Date in formato YYYY-MM-DD.\n"
+            "Usa SOLO canali dalla lista. Date in formato YYYY-MM-DD. "
+            "Elenca anche i BRAND/entità che la domanda mette a confronto in 'brands' (lista di nomi); "
+            "lista vuota se non è un confronto tra brand.\n"
             f"Domanda: {question}\n"
-            'Rispondi SOLO con JSON: {"from": "YYYY-MM-DD"|null, "to": "YYYY-MM-DD"|null, "channel": "..."|null}'
+            'Rispondi SOLO con JSON: {"from": "YYYY-MM-DD"|null, "to": "YYYY-MM-DD"|null, "channel": "..."|null, "brands": ["..."]}'
         )
         raw = self._complete_fn()([{"role": "user", "content": prompt}], model=model)
         match = _JSON_BLOCK.search(raw or "")
