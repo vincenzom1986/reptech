@@ -1,13 +1,15 @@
+from typing import Literal
+
 from pydantic import BaseModel
 
 
 class InvitationCreate(BaseModel):
     email: str
-    role: str = "member"
+    role: Literal["member", "admin"] = "member"
 
 
 class MemberPatch(BaseModel):
-    role: str
+    role: Literal["member", "admin", "owner"]
 
 
 class AcceptInvite(BaseModel):

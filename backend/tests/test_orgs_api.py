@@ -350,3 +350,78 @@ def test_cross_org_invitation_delete(raw_client, org_setup, db_engine):
     _set_cookie(raw_client, org_setup["admin_cookie"])
     del_resp = raw_client.delete(f"/orgs/invitations/{inv_id}")
     assert del_resp.status_code == 404, del_resp.text
+
+
+# ---------------------------------------------------------------------------
+# 15. Role validation: invite with an invalid role → 422 (Literal guard)
+# ---------------------------------------------------------------------------
+
+def test_invite_invalid_role_rejected(raw_client, org_setup):
+    """An admin must not be able to invite an owner / arbitrary role → 422."""
+    _set_cookie(raw_client, org_setup["admin_cookie"])
+    resp = raw_client.post(
+        "/orgs/invitations", json={"email": "esc@t.io", "role": "superadmin"}
+    )
+    assert resp.status_code == 422, resp.text
+    # owner is also rejected (admins cannot mint owners)
+    resp2 = raw_client.post(
+        "/orgs/invitations", json={"email": "esc2@t.io", "role": "owner"}
+    )
+    assert resp2.status_code == 422, resp2.text
+
+
+# ---------------------------------------------------------------------------
+# 16. accept-invite: expired (but pending) invitation → 400
+# ---------------------------------------------------------------------------
+
+def test_accept_invite_expired(raw_client, org_setup, db_engine):
+    """A pending invitation past its expiry must be rejected with 400."""
+    plain, token_hash = new_token()
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        s.add(Invitation(
+            org_id=org_setup["org_id"],
+            email="expired@t.io",
+            role="member",
+            token_hash=token_hash,
+            status="pending",
+            expires_at=datetime.now(timezone.utc) - timedelta(days=1),
+        ))
+        s.commit()
+
+    resp = raw_client.post(
+        "/auth/accept-invite",
+        json={"token": plain, "name": "Exp", "password": "pw"},
+    )
+    assert resp.status_code == 400, resp.text
+
+
+# ---------------------------------------------------------------------------
+# 17. accept-invite: email already a global User → 409
+# ---------------------------------------------------------------------------
+
+def test_accept_invite_email_already_exists(raw_client, org_setup, db_engine):
+    """If a User with the invited email already exists globally → 409."""
+    # An existing user (in any org) with the email x@t.io
+    other_org = _make_org(db_engine, name="OrgOther")
+    _make_user_session(db_engine, org_id=other_org, email="x@t.io", role="member")
+
+    # A pending invitation for x@t.io in org A
+    plain, token_hash = new_token()
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        s.add(Invitation(
+            org_id=org_setup["org_id"],
+            email="x@t.io",
+            role="member",
+            token_hash=token_hash,
+            status="pending",
+            expires_at=datetime.now(timezone.utc) + timedelta(days=7),
+        ))
+        s.commit()
+
+    resp = raw_client.post(
+        "/auth/accept-invite",
+        json={"token": plain, "name": "Dup", "password": "pw"},
+    )
+    assert resp.status_code == 409, resp.text

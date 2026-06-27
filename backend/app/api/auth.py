@@ -7,7 +7,7 @@ from app.config import settings
 from app.db import get_db
 from app.email.sender import EmailSender, get_email_sender as _default_get_email_sender
 from app.models import Organization, User
-from app.models.auth import AuthToken, Session as DbSession
+from app.models.auth import AuthToken, Invitation, Session as DbSession
 from app.schemas.auth import (
     LoginRequest,
     PasswordResetConfirmRequest,
@@ -19,7 +19,6 @@ from app.schemas.orgs import AcceptInvite
 from app.security.passwords import dummy_verify, hash_password, verify_password
 from app.security.tokens import hash_token, new_token
 from app.api.deps import AuthCtx, get_current_user
-from app.models.auth import Invitation
 
 
 router = APIRouter(prefix="/auth", tags=["auth"])

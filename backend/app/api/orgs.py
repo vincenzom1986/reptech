@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import get_db
 from app.email.sender import EmailSender, get_email_sender as _default_get_email_sender
-from app.models import User, Invitation
+from app.models import User
 from app.models.auth import Invitation as InvitationModel
 from app.schemas.orgs import InvitationCreate, MemberPatch
 from app.security.tokens import new_token
