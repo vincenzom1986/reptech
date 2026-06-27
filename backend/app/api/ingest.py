@@ -42,7 +42,7 @@ def ingest_preview(
     suggester: MappingSuggester = Depends(get_mapping_suggester),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> IngestPreview:
-    _require_project(db, project_id, ctx)
+    project = _require_project(db, project_id, ctx)
 
     upload_id = uuid.uuid4().hex
     staging_dir = str(Path(settings.staging_dir) / upload_id)
@@ -75,7 +75,9 @@ def ingest_preview(
         granularity, reason = classify(headers, sample_rows)
         fp = compute_fingerprint(headers)
         template_row = (
-            db.query(MappingTemplate).filter(MappingTemplate.fingerprint == fp).first()
+            db.query(MappingTemplate)
+            .filter(MappingTemplate.org_id == project.org_id, MappingTemplate.fingerprint == fp)
+            .first()
         )
         template = template_row.mapping if template_row else None
         source_tool = template_row.source_tool if template_row else None
