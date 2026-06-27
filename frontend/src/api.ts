@@ -358,6 +358,8 @@ export interface BrandComparisonRow {
   volume: number;
   share_of_voice: number;
   sentiment: { positive: number; neutral: number; negative: number; unknown: number };
+  drivers: { negative: string[]; positive: string[] };
+  examples: { negative: string | null; positive: string | null };
 }
 
 export interface AskResult {

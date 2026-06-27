@@ -87,6 +87,18 @@ export function AskPanel({ projectId, filters }: { projectId: number; filters: A
                       <span className="bg-neu" style={{ width: pct(b.sentiment.neutral) }} />
                       <span className="bg-neg" style={{ width: pct(b.sentiment.negative) }} />
                     </div>
+                    {(b.drivers.negative.length > 0 || b.examples.negative) && (
+                      <p className="mt-1.5 text-[11px] text-muted-foreground">
+                        {b.drivers.negative.length > 0 && <><span className="font-medium text-neg">negativi:</span> {b.drivers.negative.join(" · ")}</>}
+                        {b.examples.negative && <span className="mt-0.5 block italic">«{b.examples.negative}»</span>}
+                      </p>
+                    )}
+                    {(b.drivers.positive.length > 0 || b.examples.positive) && (
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        {b.drivers.positive.length > 0 && <><span className="font-medium text-pos">positivi:</span> {b.drivers.positive.join(" · ")}</>}
+                        {b.examples.positive && <span className="mt-0.5 block italic">«{b.examples.positive}»</span>}
+                      </p>
+                    )}
                   </div>
                 );
               })}
