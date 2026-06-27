@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.ai.models import PROVIDER_ENV
-from app.api.deps import get_current_user, AuthCtx
+from app.api.deps import require_role, AuthCtx
 from app.db import get_db
 from app.ingest.ai.llm import complete
 from app.models import ProviderKey
@@ -60,13 +60,13 @@ def _status(db: Session, provider: str, org_id: int) -> dict:
 
 @router.get("/llm-keys")
 def list_llm_keys(db: Session = Depends(get_db),
-                  ctx: AuthCtx = Depends(get_current_user)) -> list[dict]:
+                  ctx: AuthCtx = Depends(require_role("admin"))) -> list[dict]:
     return [_status(db, p, ctx.org_id) for p in PROVIDER_ENV]
 
 
 @router.put("/llm-keys/{provider}")
 def set_llm_key(provider: str, body: KeyIn, db: Session = Depends(get_db),
-                ctx: AuthCtx = Depends(get_current_user)) -> dict:
+                ctx: AuthCtx = Depends(require_role("admin"))) -> dict:
     _require_known(provider)
     key = body.key.strip()
     if not key:
@@ -84,7 +84,7 @@ def set_llm_key(provider: str, body: KeyIn, db: Session = Depends(get_db),
 
 @router.delete("/llm-keys/{provider}", status_code=204)
 def delete_llm_key(provider: str, db: Session = Depends(get_db),
-                   ctx: AuthCtx = Depends(get_current_user)) -> None:
+                   ctx: AuthCtx = Depends(require_role("admin"))) -> None:
     _require_known(provider)
     row = db.query(ProviderKey).filter(
         ProviderKey.org_id == ctx.org_id, ProviderKey.provider == provider
@@ -97,7 +97,7 @@ def delete_llm_key(provider: str, db: Session = Depends(get_db),
 
 @router.post("/llm-keys/{provider}/test")
 def test_llm_key(provider: str, db: Session = Depends(get_db),
-                 ctx: AuthCtx = Depends(get_current_user)) -> dict:
+                 ctx: AuthCtx = Depends(require_role("admin"))) -> dict:
     _require_known(provider)
     if resolve_api_key(provider, db, ctx.org_id) is None:
         raise HTTPException(status_code=422, detail="Nessuna chiave configurata per questo provider.")
