@@ -266,13 +266,16 @@ def _top_theme(rows: list[dict], taxonomy: list[dict] | None, name_by_id: dict) 
     return wc[0]["term"] if wc else None
 
 
-def _peak_week_rows(db: Session, conds: list, week_start_str: str, week_end: str) -> list[dict]:
+def _peak_week_rows(db: Session, conds: list, week_start_str: str, week_end: str, limit: int | None = None) -> list[dict]:
     frm = datetime.combine(date.fromisoformat(week_start_str), time.min, tzinfo=timezone.utc)
     to = datetime.combine(date.fromisoformat(week_end), time.max, tzinfo=timezone.utc)
-    rows = db.execute(
+    stmt = (
         select(Mention.text, Mention.sentiment, Mention.published_at)
         .where(*conds, Mention.published_at >= frm, Mention.published_at <= to)
-    ).all()
+    )
+    if limit is not None:
+        stmt = stmt.limit(limit)
+    rows = db.execute(stmt).all()
     return [{"text": r.text, "sentiment": r.sentiment,
              "published_at": r.published_at.isoformat() if r.published_at is not None else None}
             for r in rows]
@@ -292,11 +295,16 @@ def _week_end(week_start: str) -> str:
     return (date.fromisoformat(week_start) + timedelta(days=6)).isoformat()
 
 
+# Cap delle righe usate per rilevare il tema dominante di una settimana estrema:
+# il tema dominante è stabile su un campione, evitando di leggere ~15k righe del picco.
+_THEME_SAMPLE_CAP = 2000
+
+
 def _weekly_extremes(db: Session, conds: list, weekly_trend: list[dict], taxonomy, name_by_id) -> dict | None:
     if not weekly_trend:
         return None
     def block(w: dict) -> dict:
-        theme = _top_theme(_peak_week_rows(db, conds, w["week_start"], _week_end(w["week_start"])), taxonomy, name_by_id)
+        theme = _top_theme(_peak_week_rows(db, conds, w["week_start"], _week_end(w["week_start"]), limit=_THEME_SAMPLE_CAP), taxonomy, name_by_id)
         return {"week_start": w["week_start"], "volume": w["volume"], "theme": theme}
     mx = max(weekly_trend, key=lambda w: (w["volume"], w["week_start"]))
     mn = min(weekly_trend, key=lambda w: (w["volume"], w["week_start"]))
@@ -307,7 +315,7 @@ def _sentiment_extremes(db: Session, conds: list, sot: list[dict], taxonomy, nam
     if not sot:
         return None
     def block(w: dict, key: str) -> dict:
-        theme = _top_theme(_peak_week_rows(db, conds, w["week_start"], _week_end(w["week_start"])), taxonomy, name_by_id)
+        theme = _top_theme(_peak_week_rows(db, conds, w["week_start"], _week_end(w["week_start"]), limit=_THEME_SAMPLE_CAP), taxonomy, name_by_id)
         return {"week_start": w["week_start"], "count": w[key], "theme": theme}
     pos = max(sot, key=lambda w: (w["positive"], w["week_start"]))
     neg = max(sot, key=lambda w: (w["negative"], w["week_start"]))
