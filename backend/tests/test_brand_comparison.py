@@ -32,3 +32,22 @@ def test_brand_comparison_word_boundary_no_substring():
     # 'Eni' NON deve matchare 'Enimont'/'Enel'; solo il token esatto
     out = brand_comparison([{"text": "Enimont news", "sentiment": 0.0}], ["Eni", "Enel"])
     assert all(o["volume"] == 0 for o in out)
+
+
+def test_brand_comparison_drivers_exclude_brand_name():
+    rows = [
+        {"text": "Eni caro bollette aumenti", "sentiment": -1.0, "reach": 100},
+        {"text": "Eni multa scandalo", "sentiment": -0.9, "reach": 50},
+        {"text": "Eni ottimo dividendo crescita", "sentiment": 0.9, "reach": 10},
+    ]
+    eni = brand_comparison(rows, ["Eni"])[0]
+    assert "eni" not in eni["drivers"]["negative"] and "eni" not in eni["drivers"]["positive"]  # nome brand escluso
+    assert eni["drivers"]["negative"] and eni["drivers"]["positive"]  # almeno un termine per polarità
+    assert eni["examples"]["negative"].startswith("Eni caro bollette")  # post più negativo (sent -1.0)
+    assert eni["examples"]["positive"].startswith("Eni ottimo dividendo")
+
+
+def test_brand_comparison_no_polarity_empty_drivers():
+    eni = brand_comparison([{"text": "Eni neutro", "sentiment": 0.0, "reach": 0}], ["Eni"])[0]
+    assert eni["drivers"] == {"negative": [], "positive": []}
+    assert eni["examples"] == {"negative": None, "positive": None}
