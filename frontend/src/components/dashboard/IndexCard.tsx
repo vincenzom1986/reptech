@@ -1,4 +1,4 @@
-import { Line, LineChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis } from "recharts";
+import { Line, LineChart, ReferenceDot, ResponsiveContainer, Tooltip, TooltipProps, XAxis } from "recharts";
 import { IndexExtremes, SeriesPoint } from "@/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { deltaLabel } from "@/lib/deltaFormat";
@@ -23,7 +23,7 @@ export function IndexCard({
     tipByDate.set(extremes.min.date, indexExtremeTip(extremes.min, kind));
   }
   const caption = indexPeakCaption(extremes ? (kind === "visibility" ? extremes.max : extremes.min) : null, kind);
-  const renderTip = ({ active, label, payload }: any) => {
+  const renderTip = ({ active, label, payload }: TooltipProps<number, string>) => {
     if (!active || !payload?.length) return null;
     const tip = label ? tipByDate.get(String(label)) : undefined;
     return (
