@@ -15,7 +15,7 @@ from app.schemas.auth import (
     RegisterRequest,
     VerifyRequest,
 )
-from app.security.passwords import hash_password, verify_password
+from app.security.passwords import dummy_verify, hash_password, verify_password
 from app.security.tokens import hash_token, new_token
 from app.api.deps import AuthCtx, get_current_user
 
@@ -102,9 +102,11 @@ def login(body: LoginRequest, response: Response, db: Session = Depends(get_db))
     email = body.email.lower()
     user = db.query(User).filter(User.email == email).first()
 
-    if user is None or not verify_password(body.password, user.password_hash):
+    if user is None:
+        dummy_verify()  # constant-time: do the bcrypt work anyway
         raise HTTPException(status_code=401, detail="Invalid credentials")
-
+    if not verify_password(body.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid credentials")
     if not user.email_verified:
         raise HTTPException(status_code=403, detail="Email not verified")
 
@@ -146,6 +148,8 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
 @router.get("/me")
 def me(ctx: AuthCtx = Depends(get_current_user), db: Session = Depends(get_db)):
     org = db.get(Organization, ctx.org_id)
+    if org is None:
+        raise HTTPException(status_code=500, detail="Organization missing")
     return {
         "user": {
             "id": ctx.user.id,
