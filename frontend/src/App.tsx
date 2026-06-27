@@ -12,10 +12,21 @@ import { ThemesPanel } from "@/components/themes/ThemesPanel";
 import { AskPanel } from "@/components/ask/AskPanel";
 import { Report } from "@/components/report/Report";
 import { SettingsPanel } from "@/components/settings/SettingsPanel";
+import { AuthGate } from "@/components/auth/AuthGate";
+import { useAuthContext } from "@/auth";
+import { Button } from "@/components/ui/button";
 
-const TITLES: Record<Section, string> = { dati: "Dati", dashboard: "Dashboard", temi: "Temi", ask: "Chiedi ai dati", report: "Report", settings: "Impostazioni" };
+const TITLES: Record<Section, string> = {
+  dati: "Dati",
+  dashboard: "Dashboard",
+  temi: "Temi",
+  ask: "Chiedi ai dati",
+  report: "Report",
+  settings: "Impostazioni",
+};
 
-export default function App() {
+function AppInner() {
+  const { me, logout } = useAuthContext();
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState<number | null>(null);
   const [section, setSection] = useState<Section>("dati");
@@ -28,23 +39,47 @@ export default function App() {
     setProjects(list);
     setProjectId((cur) => (cur != null && !list.some((p) => p.id === cur) ? null : cur));
   }
-  useEffect(() => { refreshProjects(); }, []);
+  useEffect(() => {
+    refreshProjects();
+  }, []);
 
-  function selectProject(id: number) { setProjectId(id); setSection("dati"); setPreview(null); setFilters({}); }
+  function selectProject(id: number) {
+    setProjectId(id);
+    setSection("dati");
+    setPreview(null);
+    setFilters({});
+  }
 
   const sidebar = (
     <Sidebar
-      section={section} onSection={setSection}
-      projectId={projectId} projects={projects}
+      section={section}
+      onSection={setSection}
+      projectId={projectId}
+      projects={projects}
       onSelectProject={selectProject}
-      onCreated={(p) => { setProjects((prev) => [p, ...prev]); selectProject(p.id); }}
+      onCreated={(p) => {
+        setProjects((prev) => [p, ...prev]);
+        selectProject(p.id);
+      }}
       onChanged={refreshProjects}
     />
   );
 
+  const topbarTitle = section === "settings" ? "Impostazioni" : projectId === null ? "Research.Insight" : TITLES[section];
+
   return (
     <AppShell sidebar={sidebar}>
-      <Topbar title={section === "settings" ? "Impostazioni" : projectId === null ? "Research.Insight" : TITLES[section]} />
+      <Topbar title={topbarTitle}>
+        {me && (
+          <div className="flex items-center gap-3 text-sm">
+            <span className="text-muted-foreground hidden sm:inline">{me.org.name}</span>
+            <span className="font-medium">{me.user.name ?? me.user.email}</span>
+            <Button variant="ghost" size="sm" onClick={logout}>
+              Esci
+            </Button>
+          </div>
+        )}
+      </Topbar>
       <div className="flex-1 overflow-y-auto p-6">
         {section === "settings" ? (
           <SettingsPanel />
@@ -57,8 +92,14 @@ export default function App() {
           </div>
         ) : section === "dati" ? (
           preview ? (
-            <MappingReview projectId={projectId} preview={preview}
-              onDone={() => { setPreview(null); setReloadKey((k) => k + 1); }} />
+            <MappingReview
+              projectId={projectId}
+              preview={preview}
+              onDone={() => {
+                setPreview(null);
+                setReloadKey((k) => k + 1);
+              }}
+            />
           ) : (
             <div className="space-y-4">
               <UploadPanel projectId={projectId} onPreview={setPreview} />
@@ -77,5 +118,13 @@ export default function App() {
         )}
       </div>
     </AppShell>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthGate>
+      <AppInner />
+    </AuthGate>
   );
 }

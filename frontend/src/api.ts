@@ -1,5 +1,13 @@
 const BASE = "/api";
 
+async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const r = await fetch(`${BASE}${path}`, { credentials: "include", ...init });
+  if (r.status === 401 && !path.startsWith("/auth")) {
+    window.dispatchEvent(new Event("auth:unauthorized"));
+  }
+  return r;
+}
+
 export interface Project {
   id: number;
   name: string;
@@ -19,13 +27,13 @@ export interface Mention {
 }
 
 export async function listProjects(): Promise<Project[]> {
-  const r = await fetch(`${BASE}/projects`);
+  const r = await apiFetch("/projects");
   if (!r.ok) throw new Error(`listProjects failed: ${r.status}`);
   return r.json();
 }
 
 export async function createProject(name: string, description?: string): Promise<Project> {
-  const r = await fetch(`${BASE}/projects`, {
+  const r = await apiFetch("/projects", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name, description: description ?? null }),
@@ -35,7 +43,7 @@ export async function createProject(name: string, description?: string): Promise
 }
 
 export async function listMentions(projectId: number): Promise<Mention[]> {
-  const r = await fetch(`${BASE}/projects/${projectId}/mentions`);
+  const r = await apiFetch(`/projects/${projectId}/mentions`);
   if (!r.ok) throw new Error(`listMentions failed: ${r.status}`);
   return r.json();
 }
@@ -84,7 +92,7 @@ export interface IngestResultItem {
 }
 
 export async function getSchemaFields(): Promise<SchemaField[]> {
-  const r = await fetch(`${BASE}/schema/fields`);
+  const r = await apiFetch("/schema/fields");
   if (!r.ok) throw new Error(`getSchemaFields failed: ${r.status}`);
   return r.json();
 }
@@ -92,7 +100,7 @@ export async function getSchemaFields(): Promise<SchemaField[]> {
 export async function previewIngest(projectId: number, files: File[]): Promise<IngestPreview> {
   const form = new FormData();
   files.forEach((f) => form.append("files", f));
-  const r = await fetch(`${BASE}/projects/${projectId}/ingest/preview`, { method: "POST", body: form });
+  const r = await apiFetch(`/projects/${projectId}/ingest/preview`, { method: "POST", body: form });
   if (!r.ok) throw new Error(`previewIngest failed: ${r.status}`);
   return r.json();
 }
@@ -108,7 +116,7 @@ export async function confirmIngest(
   uploadId: string,
   files: ConfirmFileItem[],
 ): Promise<{ results: IngestResultItem[] }> {
-  const r = await fetch(`${BASE}/projects/${projectId}/ingest/confirm`, {
+  const r = await apiFetch(`/projects/${projectId}/ingest/confirm`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ upload_id: uploadId, files }),
@@ -203,31 +211,31 @@ function qs(filters: AnalyticsFilters): string {
 }
 
 export async function getAnalyticsSummary(projectId: number, filters: AnalyticsFilters = {}): Promise<AnalyticsSummary> {
-  const r = await fetch(`${BASE}/projects/${projectId}/analytics/summary${qs(filters)}`);
+  const r = await apiFetch(`/projects/${projectId}/analytics/summary${qs(filters)}`);
   if (!r.ok) throw new Error(`getAnalyticsSummary failed: ${r.status}`);
   return r.json();
 }
 
 export async function getWordCloud(projectId: number, filters: AnalyticsFilters = {}): Promise<WordCloudTerm[]> {
-  const r = await fetch(`${BASE}/projects/${projectId}/analytics/wordcloud${qs(filters)}`);
+  const r = await apiFetch(`/projects/${projectId}/analytics/wordcloud${qs(filters)}`);
   if (!r.ok) throw new Error(`getWordCloud failed: ${r.status}`);
   return (await r.json()).terms;
 }
 
 export async function getIndices(projectId: number, filters: AnalyticsFilters = {}): Promise<IndicesResult> {
-  const r = await fetch(`${BASE}/projects/${projectId}/analytics/indices${qs(filters)}`);
+  const r = await apiFetch(`/projects/${projectId}/analytics/indices${qs(filters)}`);
   if (!r.ok) throw new Error(`getIndices failed: ${r.status}`);
   return r.json();
 }
 
 export async function getIndexConfig(projectId: number): Promise<IndexConfigData> {
-  const r = await fetch(`${BASE}/projects/${projectId}/index-config`);
+  const r = await apiFetch(`/projects/${projectId}/index-config`);
   if (!r.ok) throw new Error(`getIndexConfig failed: ${r.status}`);
   return (await r.json()).config;
 }
 
 export async function updateIndexConfig(projectId: number, config: IndexConfigData): Promise<IndexConfigData> {
-  const r = await fetch(`${BASE}/projects/${projectId}/index-config`, {
+  const r = await apiFetch(`/projects/${projectId}/index-config`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ config }),
@@ -240,7 +248,7 @@ export interface AiModel { id: string; label: string; tier: string; provider: st
 export interface AiModelsResponse { default: string; models: AiModel[] }
 
 export async function getAiModels(): Promise<AiModelsResponse> {
-  const r = await fetch(`${BASE}/ai/models`);
+  const r = await apiFetch("/ai/models");
   if (!r.ok) throw new Error(`getAiModels failed: ${r.status}`);
   return r.json();
 }
@@ -260,7 +268,7 @@ export interface Insight {
 }
 
 export async function getInsight(projectId: number): Promise<Insight | null> {
-  const r = await fetch(`${BASE}/projects/${projectId}/insight`);
+  const r = await apiFetch(`/projects/${projectId}/insight`);
   if (!r.ok) throw new Error(`getInsight failed: ${r.status}`);
   return r.json();
 }
@@ -272,7 +280,7 @@ export async function generateInsight(projectId: number, filters: AnalyticsFilte
   if (filters.channel) p.set("channel", filters.channel);
   if (model) p.set("model", model);
   const s = p.toString();
-  const r = await fetch(`${BASE}/projects/${projectId}/insight${s ? `?${s}` : ""}`, { method: "POST" });
+  const r = await apiFetch(`/projects/${projectId}/insight${s ? `?${s}` : ""}`, { method: "POST" });
   if (!r.ok) throw new Error(`generateInsight failed: ${r.status}`);
   return r.json();
 }
@@ -293,7 +301,7 @@ export interface Dataset {
 }
 
 export async function renameProject(id: number, name: string): Promise<Project> {
-  const r = await fetch(`${BASE}/projects/${id}`, {
+  const r = await apiFetch(`/projects/${id}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name }),
@@ -303,18 +311,18 @@ export async function renameProject(id: number, name: string): Promise<Project> 
 }
 
 export async function deleteProject(id: number): Promise<void> {
-  const r = await fetch(`${BASE}/projects/${id}`, { method: "DELETE" });
+  const r = await apiFetch(`/projects/${id}`, { method: "DELETE" });
   if (!r.ok) throw new Error(`deleteProject failed: ${r.status}`);
 }
 
 export async function listDatasets(projectId: number): Promise<Dataset[]> {
-  const r = await fetch(`${BASE}/projects/${projectId}/datasets`);
+  const r = await apiFetch(`/projects/${projectId}/datasets`);
   if (!r.ok) throw new Error(`listDatasets failed: ${r.status}`);
   return r.json();
 }
 
 export async function deleteDataset(projectId: number, datasetId: number): Promise<void> {
-  const r = await fetch(`${BASE}/projects/${projectId}/datasets/${datasetId}`, { method: "DELETE" });
+  const r = await apiFetch(`/projects/${projectId}/datasets/${datasetId}`, { method: "DELETE" });
   if (!r.ok) throw new Error(`deleteDataset failed: ${r.status}`);
 }
 
@@ -346,7 +354,7 @@ export interface ThemesResult {
 }
 
 export async function getThemes(projectId: number, filters: AnalyticsFilters = {}): Promise<ThemesResult> {
-  const r = await fetch(`${BASE}/projects/${projectId}/themes${qs(filters)}`);
+  const r = await apiFetch(`/projects/${projectId}/themes${qs(filters)}`);
   if (!r.ok) throw new Error(`getThemes failed: ${r.status}`);
   return r.json();
 }
@@ -355,7 +363,7 @@ export interface GenerateThemesResult { themes: Theme[]; generated_at: string | 
 
 export async function generateThemes(projectId: number, model?: string): Promise<GenerateThemesResult> {
   const s = model ? `?model=${encodeURIComponent(model)}` : "";
-  const r = await fetch(`${BASE}/projects/${projectId}/themes/generate${s}`, { method: "POST" });
+  const r = await apiFetch(`/projects/${projectId}/themes/generate${s}`, { method: "POST" });
   if (!r.ok) throw new Error(`generateThemes failed: ${r.status}`);
   return r.json();
 }
@@ -377,7 +385,7 @@ export interface AskResult {
 }
 
 export async function askData(projectId: number, question: string, model?: string, filters: AnalyticsFilters = {}): Promise<AskResult> {
-  const r = await fetch(`${BASE}/projects/${projectId}/ask${qs(filters)}`, {
+  const r = await apiFetch(`/projects/${projectId}/ask${qs(filters)}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, model: model ?? null }),
@@ -396,13 +404,13 @@ export interface LlmKeyStatus {
 }
 
 export async function listLlmKeys(): Promise<LlmKeyStatus[]> {
-  const r = await fetch(`${BASE}/settings/llm-keys`);
+  const r = await apiFetch("/settings/llm-keys");
   if (!r.ok) throw new Error(`listLlmKeys failed: ${r.status}`);
   return r.json();
 }
 
 export async function setLlmKey(provider: string, key: string): Promise<LlmKeyStatus> {
-  const r = await fetch(`${BASE}/settings/llm-keys/${provider}`, {
+  const r = await apiFetch(`/settings/llm-keys/${provider}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ key }),
@@ -412,12 +420,12 @@ export async function setLlmKey(provider: string, key: string): Promise<LlmKeySt
 }
 
 export async function deleteLlmKey(provider: string): Promise<void> {
-  const r = await fetch(`${BASE}/settings/llm-keys/${provider}`, { method: "DELETE" });
+  const r = await apiFetch(`/settings/llm-keys/${provider}`, { method: "DELETE" });
   if (!r.ok) throw new Error(`deleteLlmKey failed: ${r.status}`);
 }
 
 export async function testLlmKey(provider: string): Promise<{ ok: boolean; error?: string }> {
-  const r = await fetch(`${BASE}/settings/llm-keys/${provider}/test`, { method: "POST" });
+  const r = await apiFetch(`/settings/llm-keys/${provider}/test`, { method: "POST" });
   if (!r.ok) throw new Error(`testLlmKey failed: ${r.status}`);
   return r.json();
 }
@@ -440,7 +448,140 @@ export interface ThemeMentionsResult {
 }
 
 export async function getThemeMentions(projectId: number, themeId: string, filters: AnalyticsFilters = {}): Promise<ThemeMentionsResult> {
-  const r = await fetch(`${BASE}/projects/${projectId}/themes/${themeId}/mentions${qs(filters)}`);
+  const r = await apiFetch(`/projects/${projectId}/themes/${themeId}/mentions${qs(filters)}`);
   if (!r.ok) throw new Error(`getThemeMentions failed: ${r.status}`);
   return r.json();
+}
+
+export interface Me {
+  user: { id: number; email: string; name: string | null; role: "owner" | "admin" | "member" };
+  org: { id: number; name: string };
+}
+
+export interface Member {
+  id: number;
+  email: string;
+  name: string | null;
+  role: "owner" | "admin" | "member";
+  email_verified: boolean;
+}
+
+export interface Invitation {
+  id: number;
+  email: string;
+  role: "admin" | "member";
+  status: string;
+  created_at: string;
+}
+
+export async function register(email: string, password: string, orgName?: string): Promise<{ dev_link: string }> {
+  const r = await apiFetch("/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password, org_name: orgName ?? null }),
+  });
+  if (!r.ok) throw Object.assign(new Error(`register failed: ${r.status}`), { status: r.status });
+  return r.json();
+}
+
+export async function verifyEmail(token: string): Promise<{ ok: boolean }> {
+  const r = await apiFetch("/auth/verify", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token }),
+  });
+  if (!r.ok) throw Object.assign(new Error(`verifyEmail failed: ${r.status}`), { status: r.status });
+  return r.json();
+}
+
+export async function login(email: string, password: string): Promise<{ ok: boolean }> {
+  const r = await apiFetch("/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!r.ok) throw Object.assign(new Error(`login failed: ${r.status}`), { status: r.status });
+  return r.json();
+}
+
+export async function logout(): Promise<void> {
+  await apiFetch("/auth/logout", { method: "POST" });
+}
+
+export async function getMe(): Promise<Me> {
+  const r = await apiFetch("/auth/me");
+  if (!r.ok) throw Object.assign(new Error(`getMe failed: ${r.status}`), { status: r.status });
+  return r.json();
+}
+
+export async function requestReset(email: string): Promise<{ dev_link?: string }> {
+  const r = await apiFetch("/auth/password-reset/request", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  if (!r.ok) throw Object.assign(new Error(`requestReset failed: ${r.status}`), { status: r.status });
+  return r.json();
+}
+
+export async function confirmReset(token: string, newPassword: string): Promise<{ ok: boolean }> {
+  const r = await apiFetch("/auth/password-reset/confirm", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token, new_password: newPassword }),
+  });
+  if (!r.ok) throw Object.assign(new Error(`confirmReset failed: ${r.status}`), { status: r.status });
+  return r.json();
+}
+
+export async function acceptInvite(token: string, name: string, password: string): Promise<{ ok: boolean }> {
+  const r = await apiFetch("/auth/accept-invite", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token, name, password }),
+  });
+  if (!r.ok) throw Object.assign(new Error(`acceptInvite failed: ${r.status}`), { status: r.status });
+  return r.json();
+}
+
+export async function listMembers(): Promise<Member[]> {
+  const r = await apiFetch("/orgs/members");
+  if (!r.ok) throw new Error(`listMembers failed: ${r.status}`);
+  return r.json();
+}
+
+export async function invite(email: string, role: "admin" | "member"): Promise<{ id: number; dev_link: string }> {
+  const r = await apiFetch("/orgs/invitations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, role }),
+  });
+  if (!r.ok) throw Object.assign(new Error(`invite failed: ${r.status}`), { status: r.status });
+  return r.json();
+}
+
+export async function listInvitations(): Promise<Invitation[]> {
+  const r = await apiFetch("/orgs/invitations");
+  if (!r.ok) throw new Error(`listInvitations failed: ${r.status}`);
+  return r.json();
+}
+
+export async function revokeInvitation(id: number): Promise<void> {
+  const r = await apiFetch(`/orgs/invitations/${id}`, { method: "DELETE" });
+  if (!r.ok) throw new Error(`revokeInvitation failed: ${r.status}`);
+}
+
+export async function setMemberRole(id: number, role: "owner" | "admin" | "member"): Promise<Member> {
+  const r = await apiFetch(`/orgs/members/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ role }),
+  });
+  if (!r.ok) throw Object.assign(new Error(`setMemberRole failed: ${r.status}`), { status: r.status });
+  return r.json();
+}
+
+export async function removeMember(id: number): Promise<void> {
+  const r = await apiFetch(`/orgs/members/${id}`, { method: "DELETE" });
+  if (!r.ok) throw Object.assign(new Error(`removeMember failed: ${r.status}`), { status: r.status });
 }

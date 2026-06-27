@@ -12,7 +12,7 @@ test("createProject posts name and returns the project", async () => {
   );
   const result = await createProject("Brand X");
   expect(result.name).toBe("Brand X");
-  expect(spy).toHaveBeenCalledWith("/api/projects", expect.objectContaining({ method: "POST" }));
+  expect(spy).toHaveBeenCalledWith("/api/projects", expect.objectContaining({ method: "POST", credentials: "include" }));
 });
 
 test("previewIngest posts files and returns a preview", async () => {
@@ -23,7 +23,7 @@ test("previewIngest posts files and returns a preview", async () => {
   const file = new File(["Author,Message\n@joe,hi"], "e.csv", { type: "text/csv" });
   const result = await previewIngest(7, [file]);
   expect(result.upload_id).toBe("u1");
-  expect(spy).toHaveBeenCalledWith("/api/projects/7/ingest/preview", expect.objectContaining({ method: "POST" }));
+  expect(spy).toHaveBeenCalledWith("/api/projects/7/ingest/preview", expect.objectContaining({ method: "POST", credentials: "include" }));
 });
 
 test("getIndices fetches the indices endpoint", async () => {
@@ -37,7 +37,7 @@ test("getIndices fetches the indices endpoint", async () => {
   );
   const result = await getIndices(3, { channel: "x" });
   expect(result.visibility.value).toBe(50);
-  expect(spy).toHaveBeenCalledWith("/api/projects/3/analytics/indices?channel=x");
+  expect(spy).toHaveBeenCalledWith("/api/projects/3/analytics/indices?channel=x", expect.objectContaining({ credentials: "include" }));
 });
 
 test("generateInsight POSTs and returns content", async () => {
@@ -47,7 +47,7 @@ test("generateInsight POSTs and returns content", async () => {
   );
   const r = await generateInsight(5, { channel: "x" });
   expect(r.content.summary).toBe("s");
-  expect(spy).toHaveBeenCalledWith("/api/projects/5/insight?channel=x", expect.objectContaining({ method: "POST" }));
+  expect(spy).toHaveBeenCalledWith("/api/projects/5/insight?channel=x", expect.objectContaining({ method: "POST", credentials: "include" }));
 });
 
 test("exportUrl builds a filtered download url", () => {
@@ -61,7 +61,7 @@ test("getWordCloud fetches the wordcloud endpoint and returns terms", async () =
   );
   const out = await getWordCloud(1, { channel: "x" });
   expect(out).toEqual(terms);
-  expect(spy).toHaveBeenCalledWith("/api/projects/1/analytics/wordcloud?channel=x");
+  expect(spy).toHaveBeenCalledWith("/api/projects/1/analytics/wordcloud?channel=x", expect.objectContaining({ credentials: "include" }));
 });
 
 test("getAiModels fetches the models endpoint", async () => {
@@ -71,7 +71,7 @@ test("getAiModels fetches the models endpoint", async () => {
   );
   const out = await getAiModels();
   expect(out.default).toBe("anthropic/claude-sonnet-4-6");
-  expect(spy).toHaveBeenCalledWith("/api/ai/models");
+  expect(spy).toHaveBeenCalledWith("/api/ai/models", expect.objectContaining({ credentials: "include" }));
 });
 
 test("generateInsight includes model in the query when provided", async () => {
@@ -80,7 +80,7 @@ test("generateInsight includes model in the query when provided", async () => {
     new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }),
   );
   await generateInsight(5, { channel: "x" }, "openai/gpt-4o");
-  expect(spy).toHaveBeenCalledWith("/api/projects/5/insight?channel=x&model=openai%2Fgpt-4o", expect.objectContaining({ method: "POST" }));
+  expect(spy).toHaveBeenCalledWith("/api/projects/5/insight?channel=x&model=openai%2Fgpt-4o", expect.objectContaining({ method: "POST", credentials: "include" }));
 });
 
 import { getThemes, generateThemes } from "./api";
@@ -93,7 +93,7 @@ test("getThemes fetches the themes endpoint with filters", async () => {
   );
   const out = await getThemes(4, { channel: "x" });
   expect(out.needs_generation).toBe(false);
-  expect(spy).toHaveBeenCalledWith("/api/projects/4/themes?channel=x");
+  expect(spy).toHaveBeenCalledWith("/api/projects/4/themes?channel=x", expect.objectContaining({ credentials: "include" }));
 });
 
 test("generateThemes POSTs with optional model", async () => {
@@ -102,7 +102,7 @@ test("generateThemes POSTs with optional model", async () => {
     new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }),
   );
   await generateThemes(5, "openai/gpt-4o");
-  expect(spy).toHaveBeenCalledWith("/api/projects/5/themes/generate?model=openai%2Fgpt-4o", expect.objectContaining({ method: "POST" }));
+  expect(spy).toHaveBeenCalledWith("/api/projects/5/themes/generate?model=openai%2Fgpt-4o", expect.objectContaining({ method: "POST", credentials: "include" }));
 });
 
 import { askData } from "./api";
@@ -114,7 +114,7 @@ test("askData POSTs the question and filters", async () => {
   );
   const out = await askData(6, "che sentiment?", "openai/gpt-4o", { channel: "x" });
   expect(out.answer).toBe("ok");
-  expect(spy).toHaveBeenCalledWith("/api/projects/6/ask?channel=x", expect.objectContaining({ method: "POST" }));
+  expect(spy).toHaveBeenCalledWith("/api/projects/6/ask?channel=x", expect.objectContaining({ method: "POST", credentials: "include" }));
 });
 
 import { renameProject, deleteProject, listDatasets, deleteDataset } from "./api";
@@ -126,13 +126,13 @@ test("renameProject PATCHes the name", async () => {
   );
   const p = await renameProject(5, "New");
   expect(p.name).toBe("New");
-  expect(spy).toHaveBeenCalledWith("/api/projects/5", expect.objectContaining({ method: "PATCH" }));
+  expect(spy).toHaveBeenCalledWith("/api/projects/5", expect.objectContaining({ method: "PATCH", credentials: "include" }));
 });
 
 test("deleteProject DELETEs", async () => {
   const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
   await deleteProject(5);
-  expect(spy).toHaveBeenCalledWith("/api/projects/5", expect.objectContaining({ method: "DELETE" }));
+  expect(spy).toHaveBeenCalledWith("/api/projects/5", expect.objectContaining({ method: "DELETE", credentials: "include" }));
 });
 
 test("listDatasets GETs the datasets", async () => {
@@ -140,13 +140,13 @@ test("listDatasets GETs the datasets", async () => {
     new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } }),
   );
   await listDatasets(5);
-  expect(spy).toHaveBeenCalledWith("/api/projects/5/datasets");
+  expect(spy).toHaveBeenCalledWith("/api/projects/5/datasets", expect.objectContaining({ credentials: "include" }));
 });
 
 test("deleteDataset DELETEs the dataset", async () => {
   const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
   await deleteDataset(5, 7);
-  expect(spy).toHaveBeenCalledWith("/api/projects/5/datasets/7", expect.objectContaining({ method: "DELETE" }));
+  expect(spy).toHaveBeenCalledWith("/api/projects/5/datasets/7", expect.objectContaining({ method: "DELETE", credentials: "include" }));
 });
 
 test("exportUrl builds a pptx url with filters", () => {
@@ -160,7 +160,7 @@ test("listLlmKeys GETs the settings endpoint", async () => {
     new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } }),
   );
   await listLlmKeys();
-  expect(spy).toHaveBeenCalledWith("/api/settings/llm-keys");
+  expect(spy).toHaveBeenCalledWith("/api/settings/llm-keys", expect.objectContaining({ credentials: "include" }));
 });
 
 test("setLlmKey PUTs the key", async () => {
@@ -170,13 +170,13 @@ test("setLlmKey PUTs the key", async () => {
   );
   const st = await setLlmKey("anthropic", "sk-ant-1234567890");
   expect(st.configured).toBe(true);
-  expect(spy).toHaveBeenCalledWith("/api/settings/llm-keys/anthropic", expect.objectContaining({ method: "PUT" }));
+  expect(spy).toHaveBeenCalledWith("/api/settings/llm-keys/anthropic", expect.objectContaining({ method: "PUT", credentials: "include" }));
 });
 
 test("deleteLlmKey DELETEs", async () => {
   const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
   await deleteLlmKey("openai");
-  expect(spy).toHaveBeenCalledWith("/api/settings/llm-keys/openai", expect.objectContaining({ method: "DELETE" }));
+  expect(spy).toHaveBeenCalledWith("/api/settings/llm-keys/openai", expect.objectContaining({ method: "DELETE", credentials: "include" }));
 });
 
 test("testLlmKey POSTs to the test endpoint", async () => {
@@ -185,7 +185,7 @@ test("testLlmKey POSTs to the test endpoint", async () => {
   );
   const out = await testLlmKey("gemini");
   expect(out.ok).toBe(true);
-  expect(spy).toHaveBeenCalledWith("/api/settings/llm-keys/gemini/test", expect.objectContaining({ method: "POST" }));
+  expect(spy).toHaveBeenCalledWith("/api/settings/llm-keys/gemini/test", expect.objectContaining({ method: "POST", credentials: "include" }));
 });
 
 import { getThemeMentions } from "./api";
@@ -197,5 +197,31 @@ test("getThemeMentions GETs the theme mentions endpoint with filters", async () 
   );
   const out = await getThemeMentions(7, "energia", { channel: "x" });
   expect(out.total).toBe(3);
-  expect(spy).toHaveBeenCalledWith("/api/projects/7/themes/energia/mentions?channel=x");
+  expect(spy).toHaveBeenCalledWith("/api/projects/7/themes/energia/mentions?channel=x", expect.objectContaining({ credentials: "include" }));
+});
+
+import { login, getMe } from "./api";
+import type { Me } from "./api";
+
+test("login POSTs credentials and returns ok", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  const result = await login("user@example.com", "secret");
+  expect(result.ok).toBe(true);
+  expect(spy).toHaveBeenCalledWith("/api/auth/login", expect.objectContaining({ method: "POST", credentials: "include" }));
+});
+
+test("getMe fetches the current user and org", async () => {
+  const fake: Me = {
+    user: { id: 1, email: "user@example.com", name: "Alice", role: "owner" },
+    org: { id: 1, name: "Acme" },
+  };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  const result = await getMe();
+  expect(result.user.email).toBe("user@example.com");
+  expect(result.org.name).toBe("Acme");
+  expect(spy).toHaveBeenCalledWith("/api/auth/me", expect.objectContaining({ credentials: "include" }));
 });
