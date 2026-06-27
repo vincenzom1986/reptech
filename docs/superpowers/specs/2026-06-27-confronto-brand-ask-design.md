@@ -72,6 +72,19 @@ brand_comparison(rows: list[dict], brands: list[str]) -> list[dict]
 - **Cap 6 / dedup:** evita fan-out e doppioni; cap silenzioso (i brand oltre il 6° sono ignorati — accettabile per una domanda di confronto).
 - **`brand_comparison` puro:** nessun accesso DB, opera sulle righe già caricate; testabile in isolamento; riusa `assign_themes`+`summarize` (DRY, parità garantita).
 
+## 6bis. Estensione "perché del sentiment" per brand (post-test utente)
+
+**Richiesta utente (durante l'e2e):** «avere maggiori commenti sul contenuto, es. *perché* negativo/positivo/neutro per i brand confrontati». Scelta: estendere **ora** il confronto con i **driver** del sentiment per brand.
+
+- **Backend — `brand_comparison` arricchito** (stesso file, additivo). Per ogni brand, sulle sue righe già matchate:
+  - `drivers: {negative: [≤3 term], positive: [≤3 term]}` = i termini dominanti nei post **negativi** (`sentiment < -0.33`) e **positivi** (`sentiment > 0.33`) via `word_cloud` (riuso; stopword IT/EN), **escludendo le parole del nome del brand** (sono in ogni post matchato → non sono "driver"). `word_cloud(subset, top_n=6)` poi filtro le parole-brand e prendo le prime 3.
+  - `examples: {negative: str|null, positive: str|null}` = il post **più estremo** per polarità (min/max `sentiment`, tie → `reach` desc), testo troncato a 140 char (`…`).
+  - Già iniettato nel contesto (`ctx["brand_comparison"]`) → l'LLM commenta il *perché* citando driver/esempi (numeri e contenuti sempre dal backend).
+- **Frontend — `AskPanel`**: sotto la barra sentiment di ogni brand, righe compatte: «**negativi:** term · term · term» (tono neg) e «**positivi:** …» (tono pos), più il post di esempio in corsivo tra virgolette. Mostrate solo se presenti.
+- **Tipi:** `BrandComparisonRow` guadagna `drivers` ed `examples`.
+- **Test:** `brand_comparison` (driver neg/pos esclusi i token del brand; esempio = post più estremo per polarità; brand senza neg/pos → liste vuote / esempi null); frontend via build.
+- **Fuori scope:** grafici/torte aggiuntivi e commenti su *tutte* le analisi → onda successiva dedicata (idea utente più ampia).
+
 ## 7. Riuso esistente
 
 - `assign_themes`/`_compile_matchers` (`app/metrics/themes.py`) → match brand a confine di parola (parità col drill-down).

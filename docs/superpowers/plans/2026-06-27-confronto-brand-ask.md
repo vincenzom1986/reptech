@@ -398,7 +398,183 @@ git commit -m "feat(ask): tabella confronto brand (volume/SoV/sentiment) in AskP
 
 ---
 
+### Task 6 (estensione): Backend — driver + esempi del sentiment per brand
+
+**Files:**
+- Modify: `backend/app/metrics/brands.py`
+- Test: `backend/tests/test_brand_comparison.py`
+
+**Interfaces:**
+- Consumes: `word_cloud` (`app/metrics/insights.py`); `summarize`/`assign_themes` (già).
+- Produces: ogni riga di `brand_comparison` guadagna `drivers: {negative:[str], positive:[str]}` ed `examples: {negative: str|None, positive: str|None}`.
+
+- [ ] **Step 1: Write the failing test**
+
+Appendi a `backend/tests/test_brand_comparison.py`:
+```python
+def test_brand_comparison_drivers_exclude_brand_name():
+    rows = [
+        {"text": "Eni caro bollette aumenti", "sentiment": -1.0, "reach": 100},
+        {"text": "Eni multa scandalo", "sentiment": -0.9, "reach": 50},
+        {"text": "Eni ottimo dividendo crescita", "sentiment": 0.9, "reach": 10},
+    ]
+    eni = brand_comparison(rows, ["Eni"])[0]
+    assert "eni" not in eni["drivers"]["negative"] and "eni" not in eni["drivers"]["positive"]  # nome brand escluso
+    assert eni["drivers"]["negative"] and eni["drivers"]["positive"]  # almeno un termine per polarità
+    assert eni["examples"]["negative"].startswith("Eni caro bollette")  # post più negativo (sent -1.0)
+    assert eni["examples"]["positive"].startswith("Eni ottimo dividendo")
+
+
+def test_brand_comparison_no_polarity_empty_drivers():
+    eni = brand_comparison([{"text": "Eni neutro", "sentiment": 0.0, "reach": 0}], ["Eni"])[0]
+    assert eni["drivers"] == {"negative": [], "positive": []}
+    assert eni["examples"] == {"negative": None, "positive": None}
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd backend && .venv/bin/python -m pytest tests/test_brand_comparison.py -v`
+Expected: FAIL — `KeyError: 'drivers'`.
+
+- [ ] **Step 3: Replace `backend/app/metrics/brands.py` with the extended version**
+
+```python
+from __future__ import annotations
+
+from app.metrics.aggregate import summarize
+from app.metrics.insights import word_cloud
+from app.metrics.themes import assign_themes
+
+_EXAMPLE_MAXLEN = 140
+
+
+def _truncate(text: str | None) -> str | None:
+    if not text:
+        return None
+    t = text.strip()
+    return t if len(t) <= _EXAMPLE_MAXLEN else t[:_EXAMPLE_MAXLEN].rstrip() + "…"
+
+
+def _drivers_and_examples(brand_rows: list[dict], brand_name: str) -> tuple[dict, dict]:
+    """Termini dominanti (word_cloud, esclusi i token del nome brand) e post di esempio
+    nei sottoinsiemi negativo (<-0.33) e positivo (>0.33) delle righe del brand."""
+    exclude = set(brand_name.lower().split())
+    neg = [r for r in brand_rows if r.get("sentiment") is not None and r["sentiment"] < -0.33]
+    pos = [r for r in brand_rows if r.get("sentiment") is not None and r["sentiment"] > 0.33]
+
+    def terms(rs: list[dict]) -> list[str]:
+        return [t["term"] for t in word_cloud(rs, top_n=6) if t["term"] not in exclude][:3]
+
+    neg_ex = min(neg, key=lambda r: (r["sentiment"], -(r.get("reach") or 0))) if neg else None
+    pos_ex = max(pos, key=lambda r: (r["sentiment"], r.get("reach") or 0)) if pos else None
+    drivers = {"negative": terms(neg), "positive": terms(pos)}
+    examples = {"negative": _truncate(neg_ex["text"]) if neg_ex else None,
+                "positive": _truncate(pos_ex["text"]) if pos_ex else None}
+    return drivers, examples
+
+
+def brand_comparison(rows: list[dict], brands: list[str]) -> list[dict]:
+    """Confronto per brand: volume, share of voice, sentiment, driver e post di esempio del sentiment.
+    Match a confine di parola sul testo (riuso assign_themes); un post che cita più brand
+    conta per ognuno. La SoV è la quota sul totale dei volumi dei brand (somma 100%)."""
+    if not brands:
+        return []
+    entries = [{"id": f"brand{i}", "name": b, "keywords": [b]} for i, b in enumerate(brands)]
+    by_brand, _ = assign_themes(rows, entries)
+    out: list[dict] = []
+    for e in entries:
+        brand_rows = by_brand.get(e["id"], [])
+        s = summarize(brand_rows)
+        drivers, examples = _drivers_and_examples(brand_rows, e["name"])
+        out.append({
+            "brand": e["name"],
+            "volume": s["total_mentions"],
+            "sentiment": s["sentiment_breakdown"],
+            "drivers": drivers,
+            "examples": examples,
+        })
+    total = sum(o["volume"] for o in out)
+    for o in out:
+        o["share_of_voice"] = round(o["volume"] / total * 100, 1) if total else 0.0
+    out.sort(key=lambda o: (-o["volume"], o["brand"]))
+    return out
+```
+
+- [ ] **Step 4: Run tests + full suite**
+
+Run: `cd backend && .venv/bin/python -m pytest tests/test_brand_comparison.py tests/test_ask_api.py -v`
+Expected: PASS (i test esistenti del confronto restano verdi — controllano i campi singolarmente, non l'intero dict).
+Run: `cd backend && .venv/bin/python -m pytest -q`
+Expected: tutto verde.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add backend/app/metrics/brands.py backend/tests/test_brand_comparison.py
+git commit -m "feat(ask): driver + post di esempio del sentiment per brand (word_cloud, esclude il nome)"
+```
+
+---
+
+### Task 7 (estensione): Frontend — driver/esempi sotto ogni brand in `AskPanel`
+
+**Files:**
+- Modify: `frontend/src/api.ts` (`BrandComparisonRow`)
+- Modify: `frontend/src/components/ask/AskPanel.tsx`
+
+**Interfaces:**
+- Consumes: `BrandComparisonRow` esteso.
+- Produces: righe driver/esempio sotto la barra sentiment di ogni brand.
+
+- [ ] **Step 1: Extend the type in `api.ts`**
+
+Nell'interfaccia `BrandComparisonRow`, aggiungi `drivers` ed `examples` dopo `sentiment`:
+```typescript
+export interface BrandComparisonRow {
+  brand: string;
+  volume: number;
+  share_of_voice: number;
+  sentiment: { positive: number; neutral: number; negative: number; unknown: number };
+  drivers: { negative: string[]; positive: string[] };
+  examples: { negative: string | null; positive: string | null };
+}
+```
+
+- [ ] **Step 2: Render drivers/examples in `AskPanel.tsx`**
+
+Nel `.map` del confronto, subito DOPO il `<div className="mt-2 flex h-2 ...">…barra sentiment…</div>` e prima della chiusura del `<div key={b.brand}>`, inserisci:
+```tsx
+                    {(b.drivers.negative.length > 0 || b.examples.negative) && (
+                      <p className="mt-1.5 text-[11px] text-muted-foreground">
+                        {b.drivers.negative.length > 0 && <><span className="font-medium text-neg">negativi:</span> {b.drivers.negative.join(" · ")}</>}
+                        {b.examples.negative && <span className="mt-0.5 block italic">«{b.examples.negative}»</span>}
+                      </p>
+                    )}
+                    {(b.drivers.positive.length > 0 || b.examples.positive) && (
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        {b.drivers.positive.length > 0 && <><span className="font-medium text-pos">positivi:</span> {b.drivers.positive.join(" · ")}</>}
+                        {b.examples.positive && <span className="mt-0.5 block italic">«{b.examples.positive}»</span>}
+                      </p>
+                    )}
+```
+
+- [ ] **Step 3: Test + build**
+
+Run: `cd frontend && npx vitest run && npm run build`
+Expected: vitest verde; build pulita (tsc strict — i nuovi campi `drivers`/`examples` sono richiesti su `BrandComparisonRow`, ma nessun literal tipizzato lo costruisce).
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add frontend/src/api.ts frontend/src/components/ask/AskPanel.tsx
+git commit -m "feat(ask): driver e post di esempio del sentiment sotto ogni brand"
+```
+
+---
+
 ## Self-Review (compilata)
+
+**Estensione (Task 6-7):** `drivers`/`examples` additivi su `brand_comparison` (word_cloud sui sottoinsiemi neg/pos, esclusi i token del brand; esempio = post più estremo per polarità, troncato 140) → tipo `BrandComparisonRow` esteso → righe driver/esempio in `AskPanel`. Già iniettato in `ctx["brand_comparison"]` (nessuna modifica all'endpoint). Test esistenti del confronto invariati (campi singoli). ✓
 
 **Spec coverage:**
 - §3.1 estrazione brand (LLM #1 + `_coerce_filter` brands) → Task 2. ✓
