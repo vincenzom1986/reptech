@@ -23,9 +23,9 @@ _MENTION_COLUMNS = (
 router = APIRouter(tags=["analytics"])
 
 
-def _require_project(db: Session, project_id: int, ctx: "AuthCtx | None" = None) -> Project:
+def _require_project(db: Session, project_id: int, ctx: AuthCtx) -> Project:
     project = db.get(Project, project_id)
-    if project is None or (ctx is not None and project.org_id != ctx.org_id):
+    if project is None or project.org_id != ctx.org_id:
         raise HTTPException(status_code=404, detail="Project not found")
     return project
 

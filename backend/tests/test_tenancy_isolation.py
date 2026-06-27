@@ -25,3 +25,15 @@ def test_list_projects_only_own_org(auth_client, auth_org, db_engine):
     ids = [p["id"] for p in auth_client.get("/projects").json()]
     # nessun id dell'altra org
     assert all(auth_client.get(f"/projects/{i}/mentions").status_code == 200 for i in ids)
+
+
+def test_real_cookie_enforces_org(raw_client, auth_org, db_engine):
+    # raw_client NON sovrascrive get_current_user: esercita il vero
+    # cookie → session → org_id. auth_org ha creato org + owner + sessione reale.
+    raw_client.cookies.set("ri_session", auth_org["cookie"])
+    # un progetto in un'ALTRA org deve dare 404 via il vero get_current_user → _require_project
+    other_pid = _other_org_project(db_engine)
+    assert raw_client.get(f"/projects/{other_pid}/mentions").status_code == 404
+    # senza cookie → 401 (auth reale richiesta)
+    raw_client.cookies.clear()
+    assert raw_client.get(f"/projects/{other_pid}/mentions").status_code == 401

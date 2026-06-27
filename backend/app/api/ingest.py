@@ -17,7 +17,7 @@ from app.ingest.extract import ExtractedFile, extract_files, read_dataframe
 from app.ingest.fingerprint import fingerprint as compute_fingerprint
 from app.ingest.mapping import propose_mapping
 from app.ingest.normalize import FIELD_TYPES, normalize_dataframe
-from app.models import Dataset, MappingTemplate, Mention, Project
+from app.models import Dataset, MappingTemplate, Mention
 from app.schemas.ingest import (
     ColumnProposalOut,
     ConfirmPayload,
@@ -193,7 +193,8 @@ def ingest_confirm(
 
         if ds.fingerprint:
             tpl = db.query(MappingTemplate).filter(
-                MappingTemplate.fingerprint == ds.fingerprint
+                MappingTemplate.org_id == org_id,
+                MappingTemplate.fingerprint == ds.fingerprint,
             ).first()
             if tpl is None:
                 tpl = MappingTemplate(
