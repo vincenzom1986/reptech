@@ -21,7 +21,7 @@ def test_set_key_stores_encrypted_and_masks(client, db_engine):
     # la riga DB non contiene il plaintext
     from sqlalchemy.orm import sessionmaker
     db = sessionmaker(bind=db_engine)()
-    row = db.get(ProviderKey, "anthropic")
+    row = db.query(ProviderKey).filter(ProviderKey.provider == "anthropic").first()
     assert row is not None and "SECRET" not in row.encrypted_key
     db.close()
 

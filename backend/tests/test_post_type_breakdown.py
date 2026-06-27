@@ -4,10 +4,10 @@ from app.metrics.insights import post_type_breakdown
 from app.models import Mention, Project
 
 
-def test_post_type_column_roundtrip(db_engine):
+def test_post_type_column_roundtrip(db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="P"); s.add(p); s.flush()
+        p = Project(name="P", org_id=db_org_id); s.add(p); s.flush()
         s.add(Mention(project_id=p.id, text="ciao", post_type="reply"))
         s.commit()
         row = s.query(Mention).filter_by(project_id=p.id).one()

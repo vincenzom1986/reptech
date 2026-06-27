@@ -8,10 +8,10 @@ from app.metrics.sql_summary import _summary_where
 from app.metrics.sql_indices import visibility_components
 
 
-def _seed(db_engine):
+def _seed(db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="P"); s.add(p); s.flush()
+        p = Project(name="P", org_id=db_org_id); s.add(p); s.flush()
         s.add_all([
             Mention(project_id=p.id, channel="x", sentiment=1.0, reach=100, author_followers=50, shares=4,
                     published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)),
@@ -29,8 +29,8 @@ def _session(db_engine):
     return sessionmaker(bind=db_engine)()
 
 
-def test_visibility_components_parity(db_engine):
-    pid = _seed(db_engine)
+def test_visibility_components_parity(db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
     db = _session(db_engine)
     from app.api.analytics import _fetch_rows
     rows = _fetch_rows(db, pid, None, None, None)
@@ -46,8 +46,8 @@ def _rep_oracle(db, pid, frm, to, ch, config):
     return reputational_impact_index(_fetch_rows(db, pid, frm, to, ch), config)
 
 
-def test_reputational_parity_default(db_engine):
-    pid = _seed(db_engine)
+def test_reputational_parity_default(db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
     db = _session(db_engine)
     from app.metrics.indices import DEFAULT_INDEX_CONFIG
     from app.metrics.sql_indices import reputational
@@ -56,8 +56,8 @@ def test_reputational_parity_default(db_engine):
     db.close()
 
 
-def test_reputational_parity_no_authority_no_engagement(db_engine):
-    pid = _seed(db_engine)
+def test_reputational_parity_no_authority_no_engagement(db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
     db = _session(db_engine)
     from app.metrics.sql_indices import reputational
     cfg = {"use_engagement_fallback": False, "authority_weighting": False}
@@ -66,12 +66,12 @@ def test_reputational_parity_no_authority_no_engagement(db_engine):
     db.close()
 
 
-def test_reputational_no_sentiment_rows(db_engine):
+def test_reputational_no_sentiment_rows(db_engine, db_org_id):
     from sqlalchemy.orm import sessionmaker
     from app.models import Mention, Project
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="NS"); s.add(p); s.flush()
+        p = Project(name="NS", org_id=db_org_id); s.add(p); s.flush()
         s.add(Mention(project_id=p.id, channel="x", sentiment=None, reach=10,
                       published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)))
         s.commit(); pid = p.id
@@ -128,13 +128,13 @@ def _without_peak(result: dict) -> dict:
     }
 
 
-def test_sql_indices_full_parity(db_engine):
+def test_sql_indices_full_parity(db_engine, db_org_id):
     from app.metrics.indices import DEFAULT_INDEX_CONFIG as C
     from app.metrics.sql_indices import sql_indices
     # dataset con finestra precedente per esercitare i delta
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="D"); s.add(p); s.flush()
+        p = Project(name="D", org_id=db_org_id); s.add(p); s.flush()
         for d in (29, 30):  # finestra precedente
             s.add(Mention(project_id=p.id, channel="x", sentiment=-1.0, reach=10, author_followers=5,
                           published_at=datetime(2026, 4, d, tzinfo=timezone.utc)))

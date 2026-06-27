@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.ai.models import PROVIDER_ENV
+from app.api.deps import get_current_user, AuthCtx
 from app.db import get_db
 from app.ingest.ai.llm import complete
 from app.models import ProviderKey
@@ -36,8 +37,10 @@ def _require_known(provider: str) -> None:
         raise HTTPException(status_code=422, detail=f"Provider sconosciuto: {provider}")
 
 
-def _status(db: Session, provider: str) -> dict:
-    row = db.get(ProviderKey, provider)
+def _status(db: Session, provider: str, org_id: int) -> dict:
+    row = db.query(ProviderKey).filter(
+        ProviderKey.org_id == org_id, ProviderKey.provider == provider
+    ).first()
     if row is not None:
         value, source = decrypt(row.encrypted_key), "db"
         updated = row.updated_at.isoformat() if row.updated_at else None
@@ -56,29 +59,36 @@ def _status(db: Session, provider: str) -> dict:
 
 
 @router.get("/llm-keys")
-def list_llm_keys(db: Session = Depends(get_db)) -> list[dict]:
-    return [_status(db, p) for p in PROVIDER_ENV]
+def list_llm_keys(db: Session = Depends(get_db),
+                  ctx: AuthCtx = Depends(get_current_user)) -> list[dict]:
+    return [_status(db, p, ctx.org_id) for p in PROVIDER_ENV]
 
 
 @router.put("/llm-keys/{provider}")
-def set_llm_key(provider: str, body: KeyIn, db: Session = Depends(get_db)) -> dict:
+def set_llm_key(provider: str, body: KeyIn, db: Session = Depends(get_db),
+                ctx: AuthCtx = Depends(get_current_user)) -> dict:
     _require_known(provider)
     key = body.key.strip()
     if not key:
         raise HTTPException(status_code=422, detail="Chiave vuota.")
-    row = db.get(ProviderKey, provider)
+    row = db.query(ProviderKey).filter(
+        ProviderKey.org_id == ctx.org_id, ProviderKey.provider == provider
+    ).first()
     if row is not None:
         row.encrypted_key = encrypt(key)
     else:
-        db.add(ProviderKey(provider=provider, encrypted_key=encrypt(key)))
+        db.add(ProviderKey(org_id=ctx.org_id, provider=provider, encrypted_key=encrypt(key)))
     db.commit()
-    return _status(db, provider)
+    return _status(db, provider, ctx.org_id)
 
 
 @router.delete("/llm-keys/{provider}", status_code=204)
-def delete_llm_key(provider: str, db: Session = Depends(get_db)) -> None:
+def delete_llm_key(provider: str, db: Session = Depends(get_db),
+                   ctx: AuthCtx = Depends(get_current_user)) -> None:
     _require_known(provider)
-    row = db.get(ProviderKey, provider)
+    row = db.query(ProviderKey).filter(
+        ProviderKey.org_id == ctx.org_id, ProviderKey.provider == provider
+    ).first()
     if row is None:
         raise HTTPException(status_code=404, detail="Nessuna chiave in-app per questo provider.")
     db.delete(row)
@@ -86,7 +96,8 @@ def delete_llm_key(provider: str, db: Session = Depends(get_db)) -> None:
 
 
 @router.post("/llm-keys/{provider}/test")
-def test_llm_key(provider: str, db: Session = Depends(get_db)) -> dict:
+def test_llm_key(provider: str, db: Session = Depends(get_db),
+                 ctx: AuthCtx = Depends(get_current_user)) -> dict:
     _require_known(provider)
     if resolve_api_key(provider, db) is None:
         raise HTTPException(status_code=422, detail="Nessuna chiave configurata per questo provider.")

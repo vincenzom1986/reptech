@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.ask import AskGenerator, LiteLLMAskGenerator, build_qa_context
 from app.api.analytics import _fetch_rows, _get_or_seed_config, _require_project
+from app.api.deps import get_current_user, AuthCtx
 from app.api.themes import _latest_taxonomy
 from app.db import get_db
 from app.metrics.brands import brand_comparison
@@ -94,8 +95,9 @@ def ask(
     channel: str | None = Query(None),
     db: Session = Depends(get_db),
     generator: AskGenerator = Depends(get_ask_generator),
+    ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
-    _require_project(db, project_id)
+    _require_project(db, project_id, ctx)
     channels = _project_channels(db, project_id)
     date_min, date_max = _date_range(db, project_id)
     try:

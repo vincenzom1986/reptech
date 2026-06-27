@@ -7,10 +7,10 @@ from app.metrics.aggregate import summarize
 from app.metrics.sql_summary import _summary_where, scalars_and_sentiment
 
 
-def _seed(db_engine):
+def _seed(db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="P")
+        p = Project(name="P", org_id=db_org_id)
         s.add(p); s.flush()
         s.add_all([
             # mix: componenti interazioni presenti vs solo engagement; sentiment pos/neg/neu/None
@@ -35,8 +35,8 @@ def _sessionmaker(db_engine):
     return sessionmaker(bind=db_engine)()
 
 
-def test_scalars_and_sentiment_parity(db_engine):
-    pid = _seed(db_engine)
+def test_scalars_and_sentiment_parity(db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
     db = _sessionmaker(db_engine)
     # oracolo: le funzioni pure sulle stesse righe
     from app.api.analytics import _fetch_rows
@@ -51,8 +51,8 @@ def test_scalars_and_sentiment_parity(db_engine):
     db.close()
 
 
-def test_channels_authors_posts_parity(db_engine):
-    pid = _seed(db_engine)  # riusa il _seed di Task 1
+def test_channels_authors_posts_parity(db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)  # riusa il _seed di Task 1
     db = _sessionmaker(db_engine)
     from app.api.analytics import _fetch_rows
     from app.metrics.aggregate import summarize
@@ -66,8 +66,8 @@ def test_channels_authors_posts_parity(db_engine):
     db.close()
 
 
-def test_enriched_and_conversation_parity(db_engine):
-    pid = _seed(db_engine)  # ogni autore ha un solo canale dominante → mode non ambiguo
+def test_enriched_and_conversation_parity(db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)  # ogni autore ha un solo canale dominante → mode non ambiguo
     db = _sessionmaker(db_engine)
     from app.api.analytics import _fetch_rows
     from app.metrics.insights import enriched_top_authors as pure_enriched, post_type_breakdown
@@ -79,13 +79,13 @@ def test_enriched_and_conversation_parity(db_engine):
     db.close()
 
 
-def test_temporal_parity_multiweek(db_engine):
+def test_temporal_parity_multiweek(db_engine, db_org_id):
     from datetime import datetime, timezone
     from sqlalchemy.orm import sessionmaker
     from app.models import Mention, Project
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="T"); s.add(p); s.flush()
+        p = Project(name="T", org_id=db_org_id); s.add(p); s.flush()
         # 4 settimane, volumi diversi, sentiment misto, per esercitare rollup + peaks
         days = [
             ("2026-05-04", 1.0), ("2026-05-05", -1.0), ("2026-05-06", 0.0),   # settimana A
@@ -135,8 +135,8 @@ def _oracle_full(db, pid, frm, to, channel, config):
     return s
 
 
-def test_sql_summary_full_parity(db_engine):
-    pid = _seed(db_engine)
+def test_sql_summary_full_parity(db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
     db = _sessionmaker(db_engine)
     from app.metrics.sql_summary import sql_summary
     cfg = {"peak_sensitivity": 2.0}

@@ -37,10 +37,10 @@ from sqlalchemy.orm import sessionmaker
 from app.models import Mention, Project, ProjectThemes
 
 
-def _seed_two_days(db_engine):
+def _seed_two_days(db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="P"); s.add(p); s.flush()
+        p = Project(name="P", org_id=db_org_id); s.add(p); s.flush()
         s.add(ProjectThemes(project_id=p.id, themes=[
             {"id": "energia", "name": "Energia", "description": "", "keywords": ["eni"]},
         ]))
@@ -56,8 +56,8 @@ def _seed_two_days(db_engine):
         return p.id
 
 
-def test_indices_extremes_visibility_and_reputational(client, db_engine):
-    pid = _seed_two_days(db_engine)  # helper onda 4: d1 reach alto+sent +0.5 'eni', d2 reach basso+sent -1.0 'protesta'
+def test_indices_extremes_visibility_and_reputational(client, db_engine, db_org_id):
+    pid = _seed_two_days(db_engine, db_org_id)  # helper onda 4: d1 reach alto+sent +0.5 'eni', d2 reach basso+sent -1.0 'protesta'
     body = client.get(f"/projects/{pid}/analytics/indices").json()
     vex = body["visibility"]["extremes"]
     assert vex["max"]["date"] == "2026-05-01" and vex["max"]["driver"] == "reach" and vex["max"]["theme"] == "Energia"
@@ -67,14 +67,14 @@ def test_indices_extremes_visibility_and_reputational(client, db_engine):
     assert rex["max"]["driver"] == "positive"
 
 
-def test_indices_extremes_null_when_insufficient(client, db_engine):
+def test_indices_extremes_null_when_insufficient(client, db_engine, db_org_id):
     # 1 giorno solo → insufficient → extremes null su entrambi
     from sqlalchemy.orm import sessionmaker
     from datetime import datetime, timezone
     from app.models import Mention, Project
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="One"); s.add(p); s.flush()
+        p = Project(name="One", org_id=db_org_id); s.add(p); s.flush()
         s.add(Mention(project_id=p.id, channel="x", text="eni", sentiment=1.0, reach=10,
                       published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)))
         s.commit(); pid = p.id

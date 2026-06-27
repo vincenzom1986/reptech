@@ -3,10 +3,11 @@ from sqlalchemy.orm import sessionmaker
 from app.models import Dataset, MappingTemplate, Project
 
 
-def test_mapping_template_roundtrip(db_engine):
+def test_mapping_template_roundtrip(db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
         tpl = MappingTemplate(
+            org_id=db_org_id,
             fingerprint="abc123",
             source_tool="Brandwatch",
             mapping={"Author": "author_handle"},
@@ -20,10 +21,10 @@ def test_mapping_template_roundtrip(db_engine):
         assert loaded.times_used == 0
 
 
-def test_dataset_has_m2_fields(db_engine):
+def test_dataset_has_m2_fields(db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        project = Project(name="P")
+        project = Project(name="P", org_id=db_org_id)
         s.add(project)
         s.flush()
         ds = Dataset(

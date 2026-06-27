@@ -3,10 +3,10 @@ from sqlalchemy.orm import sessionmaker
 from app.models import AiInsight, Dataset, IndexConfig, Mention, Project, ProjectThemes
 
 
-def _seed_two_projects(db_engine):
+def _seed_two_projects(db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        a = Project(name="A"); b = Project(name="B"); s.add_all([a, b]); s.flush()
+        a = Project(name="A", org_id=db_org_id); b = Project(name="B", org_id=db_org_id); s.add_all([a, b]); s.flush()
         ds = Dataset(project_id=a.id, filename="f.csv"); s.add(ds); s.flush()
         s.add_all([
             Mention(project_id=a.id, dataset_id=ds.id, text="x"),
@@ -19,8 +19,8 @@ def _seed_two_projects(db_engine):
         return a.id, b.id
 
 
-def test_delete_project_cascades_children_and_spares_others(client, db_engine):
-    aid, bid = _seed_two_projects(db_engine)
+def test_delete_project_cascades_children_and_spares_others(client, db_engine, db_org_id):
+    aid, bid = _seed_two_projects(db_engine, db_org_id)
     r = client.delete(f"/projects/{aid}")
     assert r.status_code == 204
     Session = sessionmaker(bind=db_engine)
@@ -32,8 +32,8 @@ def test_delete_project_cascades_children_and_spares_others(client, db_engine):
         assert s.query(Mention).filter(Mention.project_id == bid).count() == 1
 
 
-def test_rename_project(client, db_engine):
-    aid, _ = _seed_two_projects(db_engine)
+def test_rename_project(client, db_engine, db_org_id):
+    aid, _ = _seed_two_projects(db_engine, db_org_id)
     r = client.patch(f"/projects/{aid}", json={"name": "Nuovo Nome"})
     assert r.status_code == 200
     assert r.json()["name"] == "Nuovo Nome"
@@ -47,20 +47,20 @@ def test_delete_missing_project_404(client):
     assert client.delete("/projects/99999").status_code == 404
 
 
-def test_list_datasets(client, db_engine):
+def test_list_datasets(client, db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="P"); s.add(p); s.flush()
+        p = Project(name="P", org_id=db_org_id); s.add(p); s.flush()
         s.add_all([Dataset(project_id=p.id, filename="a.csv"), Dataset(project_id=p.id, filename="b.csv")])
         s.commit(); pid = p.id
     body = client.get(f"/projects/{pid}/datasets").json()
     assert {d["filename"] for d in body} == {"a.csv", "b.csv"}
 
 
-def test_delete_dataset_cascades_only_its_mentions(client, db_engine):
+def test_delete_dataset_cascades_only_its_mentions(client, db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="P"); s.add(p); s.flush()
+        p = Project(name="P", org_id=db_org_id); s.add(p); s.flush()
         d1 = Dataset(project_id=p.id, filename="d1.csv"); d2 = Dataset(project_id=p.id, filename="d2.csv")
         s.add_all([d1, d2]); s.flush()
         s.add_all([
@@ -78,10 +78,10 @@ def test_delete_dataset_cascades_only_its_mentions(client, db_engine):
         assert s.query(Mention).filter(Mention.dataset_id == d2id).count() == 1
 
 
-def test_delete_dataset_wrong_project_404(client, db_engine):
+def test_delete_dataset_wrong_project_404(client, db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        a = Project(name="A"); b = Project(name="B"); s.add_all([a, b]); s.flush()
+        a = Project(name="A", org_id=db_org_id); b = Project(name="B", org_id=db_org_id); s.add_all([a, b]); s.flush()
         d = Dataset(project_id=a.id, filename="x.csv"); s.add(d); s.commit()
         bid, did = b.id, d.id
     assert client.delete(f"/projects/{bid}/datasets/{did}").status_code == 404

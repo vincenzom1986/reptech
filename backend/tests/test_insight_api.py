@@ -5,10 +5,10 @@ from sqlalchemy.orm import sessionmaker
 from app.models import Mention, Project
 
 
-def _seed(db_engine):
+def _seed(db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="P")
+        p = Project(name="P", org_id=db_org_id)
         s.add(p); s.flush()
         s.add(Mention(project_id=p.id, author_handle="@joe", text="love", channel="x",
                       sentiment=1.0, reach=100, published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)))
@@ -16,8 +16,8 @@ def _seed(db_engine):
         return p.id
 
 
-def test_post_then_get_insight(client, db_engine):
-    pid = _seed(db_engine)
+def test_post_then_get_insight(client, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
     gen = client.post(f"/projects/{pid}/insight")
     assert gen.status_code == 200
     assert gen.json()["content"]["summary"] == "fake"
@@ -36,7 +36,7 @@ def test_post_insight_empty_project_has_caveat(client):
     assert body["content"]["caveats"]
 
 
-def test_post_insight_llm_error_returns_502(client, db_engine):
+def test_post_insight_llm_error_returns_502(client, db_engine, db_org_id):
     from app.api.output import get_insight_generator
     from app.main import app
 
@@ -47,7 +47,7 @@ def test_post_insight_llm_error_returns_502(client, db_engine):
     # seed one mention so rows is non-empty (reaches the generator)
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="P"); s.add(p); s.flush()
+        p = Project(name="P", org_id=db_org_id); s.add(p); s.flush()
         s.add(Mention(project_id=p.id, text="x", sentiment=1.0, reach=10,
                       published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)))
         s.commit(); pid = p.id
@@ -64,13 +64,13 @@ def test_post_insight_llm_error_returns_502(client, db_engine):
         )
 
 
-def test_insight_passes_model_to_generator(client, db_engine):
+def test_insight_passes_model_to_generator(client, db_engine, db_org_id):
     from app.api.output import get_insight_generator
     from app.main import app
 
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="P"); s.add(p); s.flush()
+        p = Project(name="P", org_id=db_org_id); s.add(p); s.flush()
         s.add(Mention(project_id=p.id, text="ciao", sentiment=0.0,
                       published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)))
         s.commit(); pid = p.id

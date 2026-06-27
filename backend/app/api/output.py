@@ -5,6 +5,7 @@ from app.ai.digest import build_digest
 from app.ai.insight import InsightGenerator, LiteLLMInsightGenerator
 from app.ai.models import available_models
 from app.api.analytics import _fetch_rows, _get_or_seed_config, _require_project
+from app.api.deps import get_current_user, AuthCtx
 from app.config import settings
 from app.db import get_db
 from app.exports.csv import mentions_csv
@@ -51,8 +52,9 @@ def generate_insight(
     model: str | None = Query(None),
     db: Session = Depends(get_db),
     generator: InsightGenerator = Depends(get_insight_generator),
+    ctx: AuthCtx = Depends(get_current_user),
 ) -> InsightOut:
-    _require_project(db, project_id)
+    _require_project(db, project_id, ctx)
     config = _get_or_seed_config(db, project_id).config
     rows = _fetch_rows(db, project_id, frm, to, channel)
     filters = {"from": frm, "to": to, "channel": channel}
@@ -77,8 +79,9 @@ def generate_insight(
 
 
 @router.get("/projects/{project_id}/insight", response_model=InsightOut | None)
-def get_insight(project_id: int, db: Session = Depends(get_db)) -> InsightOut | None:
-    _require_project(db, project_id)
+def get_insight(project_id: int, db: Session = Depends(get_db),
+                ctx: AuthCtx = Depends(get_current_user)) -> InsightOut | None:
+    _require_project(db, project_id, ctx)
     row = db.query(AiInsight).filter(AiInsight.project_id == project_id).first()
     return _insight_out(row) if row else None
 
@@ -90,8 +93,9 @@ def export_csv(
     to: str | None = Query(None),
     channel: str | None = Query(None),
     db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
 ) -> Response:
-    _require_project(db, project_id)
+    _require_project(db, project_id, ctx)
     rows = _fetch_rows(db, project_id, frm, to, channel)
     return Response(
         content=mentions_csv(rows), media_type="text/csv",
@@ -106,8 +110,9 @@ def export_xlsx(
     to: str | None = Query(None),
     channel: str | None = Query(None),
     db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
 ) -> Response:
-    _require_project(db, project_id)
+    _require_project(db, project_id, ctx)
     config = _get_or_seed_config(db, project_id).config
     rows = _fetch_rows(db, project_id, frm, to, channel)
     data = mentions_workbook(rows, summarize(rows), _indices_block(rows, config))
@@ -125,8 +130,9 @@ def export_pptx(
     to: str | None = Query(None),
     channel: str | None = Query(None),
     db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
 ) -> Response:
-    project = _require_project(db, project_id)
+    project = _require_project(db, project_id, ctx)
     config = _get_or_seed_config(db, project_id).config
     rows = _fetch_rows(db, project_id, frm, to, channel)
     insight_row = db.query(AiInsight).filter(AiInsight.project_id == project_id).first()

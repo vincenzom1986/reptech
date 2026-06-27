@@ -6,10 +6,10 @@ from app.api.analytics import _MENTION_COLUMNS, _fetch_rows
 from app.models import Mention, Project
 
 
-def _seed(db_engine):
+def _seed(db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="P")
+        p = Project(name="P", org_id=db_org_id)
         s.add(p)
         s.flush()
         s.add(Mention(
@@ -22,9 +22,9 @@ def _seed(db_engine):
         return p.id
 
 
-def test_fetch_rows_excludes_raw_and_keeps_values(db_engine):
+def test_fetch_rows_excludes_raw_and_keeps_values(db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
-    pid = _seed(db_engine)
+    pid = _seed(db_engine, db_org_id)
     with Session() as db:
         rows = _fetch_rows(db, pid, None, None, None)
     assert len(rows) == 1

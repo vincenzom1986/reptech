@@ -5,10 +5,10 @@ from sqlalchemy.orm import sessionmaker
 from app.models import Project, Dataset, Mention
 
 
-def test_can_persist_project_dataset_and_mention(db_engine):
+def test_can_persist_project_dataset_and_mention(db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as session:
-        project = Project(name="Brand X Q2")
+        project = Project(name="Brand X Q2", org_id=db_org_id)
         session.add(project)
         session.flush()
 

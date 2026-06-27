@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.themes import LiteLLMThemeGenerator, ThemeGenerator, sample_for_taxonomy
 from app.api.analytics import _fetch_rows, _get_or_seed_config, _require_project
+from app.api.deps import get_current_user, AuthCtx
 from app.config import settings
 from app.db import get_db
 from app.metrics.insights import previous_window
@@ -33,8 +34,9 @@ def generate_themes(
     model: str | None = Query(None),
     db: Session = Depends(get_db),
     generator: ThemeGenerator = Depends(get_theme_generator),
+    ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
-    _require_project(db, project_id)
+    _require_project(db, project_id, ctx)
     rows = _fetch_rows(db, project_id, None, None, None)  # tassonomia globale, stabile tra filtri
     if not rows:
         raise HTTPException(status_code=422, detail="Nessun dato per generare i temi.")
@@ -60,8 +62,9 @@ def get_themes(
     to: str | None = Query(None),
     channel: str | None = Query(None),
     db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
-    _require_project(db, project_id)
+    _require_project(db, project_id, ctx)
     tax_row = _latest_taxonomy(db, project_id)
     if tax_row is None:
         return {"needs_generation": True, "themes": [], "classified": 0,
@@ -101,8 +104,9 @@ def theme_mentions(
     to: str | None = Query(None),
     channel: str | None = Query(None),
     db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
-    _require_project(db, project_id)
+    _require_project(db, project_id, ctx)
     tax_row = _latest_taxonomy(db, project_id)
     if tax_row is None:
         raise HTTPException(status_code=404, detail="Nessuna tassonomia per il progetto.")

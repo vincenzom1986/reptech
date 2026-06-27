@@ -5,10 +5,10 @@ from sqlalchemy.orm import sessionmaker
 from app.models import Mention, Project
 
 
-def _seed(db_engine):
+def _seed(db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="P"); s.add(p); s.flush()
+        p = Project(name="P", org_id=db_org_id); s.add(p); s.flush()
         # testi che contengono le keyword del FakeThemeGenerator del conftest (consegna / prezzo)
         s.add_all([
             Mention(project_id=p.id, text="consegna in ritardo", sentiment=-1.0, reach=10, channel="x",
@@ -27,8 +27,8 @@ def test_get_themes_needs_generation_when_absent(client):
     assert body["themes"] == []
 
 
-def test_generate_then_get_themes(client, db_engine):
-    pid = _seed(db_engine)
+def test_generate_then_get_themes(client, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
     gen = client.post(f"/projects/{pid}/themes/generate")
     assert gen.status_code == 200
     assert any(t["id"] == "consegne" for t in gen.json()["themes"])
@@ -46,12 +46,12 @@ def test_generate_themes_empty_project_422(client):
     assert r.status_code == 422
 
 
-def test_generate_themes_llm_error_502(client, db_engine):
+def test_generate_themes_llm_error_502(client, db_engine, db_org_id):
     from app.api.themes import get_theme_generator
     from app.ai.themes import FakeThemeGenerator
     from app.main import app
 
-    pid = _seed(db_engine)
+    pid = _seed(db_engine, db_org_id)
 
     class _Raising:
         def generate(self, sample, model=None):
@@ -68,8 +68,8 @@ def test_generate_themes_llm_error_502(client, db_engine):
         ])
 
 
-def test_weak_signal_config_validation_rejects_bad_focus(client, db_engine):
-    pid = _seed(db_engine)
+def test_weak_signal_config_validation_rejects_bad_focus(client, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
     bad = {
         "visibility_weights": {"reach": 0.4, "volume": 0.25, "audience": 0.2, "amplification": 0.15},
         "weak_signal": {"focus": "nope"},

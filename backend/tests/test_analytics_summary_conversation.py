@@ -5,10 +5,10 @@ from sqlalchemy.orm import sessionmaker
 from app.models import Mention, Project
 
 
-def test_summary_includes_conversation_types(client, db_engine):
+def test_summary_includes_conversation_types(client, db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="P"); s.add(p); s.flush()
+        p = Project(name="P", org_id=db_org_id); s.add(p); s.flush()
         s.add_all([
             Mention(project_id=p.id, text="a", sentiment=1.0, post_type="post",
                     published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)),

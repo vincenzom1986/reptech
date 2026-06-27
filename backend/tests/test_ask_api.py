@@ -30,10 +30,10 @@ def test_validate_filter_falls_back_when_extraction_empty():
     assert out == {"from": "2026-05-01", "to": None, "channel": "X"}
 
 
-def _seed(db_engine, with_data=True):
+def _seed(db_engine, db_org_id, with_data=True):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="P"); s.add(p); s.flush()
+        p = Project(name="P", org_id=db_org_id); s.add(p); s.flush()
         if with_data:
             s.add(Mention(project_id=p.id, text="ciao", channel="TWITTER", sentiment=1.0,
                           published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)))
@@ -41,8 +41,8 @@ def _seed(db_engine, with_data=True):
         return p.id
 
 
-def test_ask_returns_answer_and_used_filter(client, db_engine):
-    pid = _seed(db_engine)
+def test_ask_returns_answer_and_used_filter(client, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
     r = client.post(f"/projects/{pid}/ask", json={"question": "qual è il sentiment?"})
     assert r.status_code == 200
     body = r.json()
@@ -50,16 +50,16 @@ def test_ask_returns_answer_and_used_filter(client, db_engine):
     assert "used_filter" in body and "caveats" in body
 
 
-def test_ask_empty_slice_short_circuits(client, db_engine):
-    pid = _seed(db_engine, with_data=False)  # progetto senza mention
+def test_ask_empty_slice_short_circuits(client, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id, with_data=False)  # progetto senza mention
     body = client.post(f"/projects/{pid}/ask", json={"question": "qualcosa"}).json()
     assert body["answer"].startswith("Nessun dato")   # corto-circuito, niente "risposta fake"
 
 
-def test_ask_unknown_model_returns_502(client, db_engine):
+def test_ask_unknown_model_returns_502(client, db_engine, db_org_id):
     from app.api.ask import get_ask_generator
     from app.main import app
-    pid = _seed(db_engine)
+    pid = _seed(db_engine, db_org_id)
 
     class _Raising:
         def extract_filter(self, *a, **k):
@@ -83,10 +83,10 @@ def test_validate_brands_dedup_trim_cap():
     assert _validate_brands("notalist") == []
 
 
-def _seed_brands(db_engine):
+def _seed_brands(db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="BC"); s.add(p); s.flush()
+        p = Project(name="BC", org_id=db_org_id); s.add(p); s.flush()
         s.add_all([
             Mention(project_id=p.id, text="Eni sale", channel="WEB", sentiment=1.0,
                     published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)),
@@ -101,11 +101,11 @@ def _seed_brands(db_engine):
         return p.id
 
 
-def test_ask_brand_comparison_two_brands(client, db_engine):
+def test_ask_brand_comparison_two_brands(client, db_engine, db_org_id):
     from app.ai.ask import FakeAskGenerator
     from app.api.ask import get_ask_generator
     from app.main import app
-    pid = _seed_brands(db_engine)
+    pid = _seed_brands(db_engine, db_org_id)
     app.dependency_overrides[get_ask_generator] = lambda: FakeAskGenerator(filter={"brands": ["Eni", "Enel"]})
     try:
         body = client.post(f"/projects/{pid}/ask", json={"question": "confronta Eni e Enel"}).json()
@@ -118,11 +118,11 @@ def test_ask_brand_comparison_two_brands(client, db_engine):
     assert comp[1]["volume"] == 2 and comp[1]["share_of_voice"] == 40.0
 
 
-def test_ask_single_brand_no_comparison(client, db_engine):
+def test_ask_single_brand_no_comparison(client, db_engine, db_org_id):
     from app.ai.ask import FakeAskGenerator
     from app.api.ask import get_ask_generator
     from app.main import app
-    pid = _seed_brands(db_engine)
+    pid = _seed_brands(db_engine, db_org_id)
     app.dependency_overrides[get_ask_generator] = lambda: FakeAskGenerator(filter={"brands": ["Eni"]})
     try:
         body = client.post(f"/projects/{pid}/ask", json={"question": "quanto si parla di Eni?"}).json()
@@ -131,7 +131,7 @@ def test_ask_single_brand_no_comparison(client, db_engine):
     assert body["comparison"] is None
 
 
-def test_ask_no_brands_comparison_null(client, db_engine):
-    pid = _seed(db_engine)  # FakeAskGenerator del conftest: nessun brand
+def test_ask_no_brands_comparison_null(client, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)  # FakeAskGenerator del conftest: nessun brand
     body = client.post(f"/projects/{pid}/ask", json={"question": "che sentiment?"}).json()
     assert body["comparison"] is None

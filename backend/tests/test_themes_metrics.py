@@ -3,10 +3,10 @@ from sqlalchemy.orm import sessionmaker
 from app.models import Project, ProjectThemes
 
 
-def test_project_themes_roundtrip(db_engine):
+def test_project_themes_roundtrip(db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="P"); s.add(p); s.flush()
+        p = Project(name="P", org_id=db_org_id); s.add(p); s.flush()
         s.add(ProjectThemes(
             project_id=p.id,
             themes=[{"id": "a", "name": "A", "description": "", "keywords": ["x"]}],

@@ -7,10 +7,10 @@ from app.metrics.indices import DEFAULT_INDEX_CONFIG
 from app.models import Mention, Project, ProjectThemes
 
 
-def _seed(db_engine):
+def _seed(db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="P"); s.add(p); s.flush()
+        p = Project(name="P", org_id=db_org_id); s.add(p); s.flush()
         s.add(ProjectThemes(project_id=p.id, themes=[
             {"id": "energia", "name": "Energia", "description": "", "keywords": ["eni"]},
         ]))
@@ -26,8 +26,8 @@ def _seed(db_engine):
         return p.id
 
 
-def test_weekly_and_sentiment_extremes(db_engine):
-    pid = _seed(db_engine)
+def test_weekly_and_sentiment_extremes(db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
         out = sql_summary(s, pid, None, None, None, DEFAULT_INDEX_CONFIG)
@@ -39,9 +39,9 @@ def test_weekly_and_sentiment_extremes(db_engine):
     assert "week_start" in se["positive"] and se["positive"]["theme"] == "Energia"
 
 
-def test_extremes_null_when_empty(db_engine):
+def test_extremes_null_when_empty(db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="E"); s.add(p); s.commit(); pid = p.id
+        p = Project(name="E", org_id=db_org_id); s.add(p); s.commit(); pid = p.id
         out = sql_summary(s, pid, None, None, None, DEFAULT_INDEX_CONFIG)
     assert out["weekly_extremes"] is None and out["sentiment_extremes"] is None

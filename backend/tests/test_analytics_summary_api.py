@@ -5,10 +5,10 @@ from sqlalchemy.orm import sessionmaker
 from app.models import Mention, Project
 
 
-def _seed(db_engine):
+def _seed(db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="P")
+        p = Project(name="P", org_id=db_org_id)
         s.add(p)
         s.flush()
         rows = [
@@ -27,8 +27,8 @@ def _seed(db_engine):
         return p.id
 
 
-def test_summary_aggregates(client, db_engine):
-    pid = _seed(db_engine)
+def test_summary_aggregates(client, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
     body = client.get(f"/projects/{pid}/analytics/summary").json()
     assert body["total_mentions"] == 3
     assert body["sentiment_breakdown"] == {"positive": 1, "neutral": 1, "negative": 1, "unknown": 0}
@@ -36,16 +36,16 @@ def test_summary_aggregates(client, db_engine):
     assert body["top_authors"][0]["author_handle"] == "@joe"
 
 
-def test_summary_filters_by_channel_and_date(client, db_engine):
-    pid = _seed(db_engine)
+def test_summary_filters_by_channel_and_date(client, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
     only_x = client.get(f"/projects/{pid}/analytics/summary?channel=x").json()
     assert only_x["total_mentions"] == 1
     may1 = client.get(f"/projects/{pid}/analytics/summary?from=2026-05-01&to=2026-05-01").json()
     assert may1["total_mentions"] == 2
 
 
-def test_summary_includes_new_panels(client, db_engine):
-    pid = _seed(db_engine)
+def test_summary_includes_new_panels(client, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
     body = client.get(f"/projects/{pid}/analytics/summary").json()
     assert "weekly_trend" in body
     assert "peaks" in body and isinstance(body["peaks"], list)
@@ -56,13 +56,13 @@ def test_summary_includes_new_panels(client, db_engine):
     assert "mentions" in body["top_authors_enriched"][0]
 
 
-def _seed_spike(db_engine):
+def _seed_spike(db_engine, db_org_id):
     from datetime import datetime, timezone
     from sqlalchemy.orm import sessionmaker
     from app.models import Mention, Project
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="Spike")
+        p = Project(name="Spike", org_id=db_org_id)
         s.add(p); s.flush()
         rows = []
         # baseline: 5 settimane da 5 mention (mediana settimanale = 5)
@@ -82,8 +82,8 @@ def _seed_spike(db_engine):
         return p.id
 
 
-def test_summary_peaks_respect_peak_sensitivity(client, db_engine):
-    pid = _seed_spike(db_engine)
+def test_summary_peaks_respect_peak_sensitivity(client, db_engine, db_org_id):
+    pid = _seed_spike(db_engine, db_org_id)
     # default (2.0): soglia = 2*mediana(5) = 10; picco 12 >= 10 -> 1 picco
     base = client.get(f"/projects/{pid}/analytics/summary").json()
     assert len(base["peaks"]) == 1

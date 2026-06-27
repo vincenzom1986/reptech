@@ -6,6 +6,8 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.analytics import _require_project
+from app.api.deps import get_current_user, AuthCtx
 from app.config import settings
 from app.db import get_db
 from app.ingest.ai.mapping_suggest import LiteLLMMappingSuggester, MappingSuggester
@@ -38,9 +40,9 @@ def ingest_preview(
     files: list[UploadFile] = File(...),
     db: Session = Depends(get_db),
     suggester: MappingSuggester = Depends(get_mapping_suggester),
+    ctx: AuthCtx = Depends(get_current_user),
 ) -> IngestPreview:
-    if db.get(Project, project_id) is None:
-        raise HTTPException(status_code=404, detail="Project not found")
+    _require_project(db, project_id, ctx)
 
     upload_id = uuid.uuid4().hex
     staging_dir = str(Path(settings.staging_dir) / upload_id)
@@ -111,9 +113,10 @@ def ingest_confirm(
     project_id: int,
     payload: ConfirmPayload,
     db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
 ) -> IngestResults:
-    if db.get(Project, project_id) is None:
-        raise HTTPException(status_code=404, detail="Project not found")
+    project = _require_project(db, project_id, ctx)
+    org_id = project.org_id
 
     canonical_keys = set(FIELD_TYPES)
     results: list[IngestResultItem] = []
@@ -194,6 +197,7 @@ def ingest_confirm(
             ).first()
             if tpl is None:
                 tpl = MappingTemplate(
+                    org_id=org_id,
                     fingerprint=ds.fingerprint, source_tool=item.source_tool,
                     mapping=item.mapping, sample_headers=list(item.mapping.keys()),
                     times_used=1,

@@ -11,7 +11,7 @@ from app.security.crypto import decrypt
 
 
 def _db_key(db: Session, provider: str) -> str | None:
-    row = db.get(ProviderKey, provider)
+    row = db.query(ProviderKey).filter(ProviderKey.provider == provider).first()
     return decrypt(row.encrypted_key) if row else None
 
 
@@ -36,5 +36,6 @@ def configured_providers(db: Session) -> set[str]:
     """Provider con una chiave disponibile (DB oppure env)."""
     return {
         prov for prov, env in PROVIDER_ENV.items()
-        if db.get(ProviderKey, prov) is not None or os.environ.get(env)
+        if db.query(ProviderKey).filter(ProviderKey.provider == prov).first() is not None
+        or os.environ.get(env)
     }

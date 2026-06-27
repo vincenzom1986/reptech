@@ -3,6 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.analytics import _require_project
+from app.api.deps import get_current_user, AuthCtx
 from app.db import get_db
 from app.models import AiInsight, Dataset, IndexConfig, Mention, Project, ProjectThemes
 from app.schemas.dataset import DatasetOut
@@ -12,8 +13,9 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 
 
 @router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
-def create_project(payload: ProjectCreate, db: Session = Depends(get_db)) -> Project:
-    project = Project(name=payload.name, description=payload.description)
+def create_project(payload: ProjectCreate, db: Session = Depends(get_db),
+                   ctx: AuthCtx = Depends(get_current_user)) -> Project:
+    project = Project(name=payload.name, description=payload.description, org_id=ctx.org_id)
     db.add(project)
     db.commit()
     db.refresh(project)
@@ -21,8 +23,9 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db)) -> Pro
 
 
 @router.get("", response_model=list[ProjectOut])
-def list_projects(db: Session = Depends(get_db)) -> list[Project]:
-    return list(db.scalars(select(Project).order_by(Project.id.desc())))
+def list_projects(db: Session = Depends(get_db),
+                  ctx: AuthCtx = Depends(get_current_user)) -> list[Project]:
+    return list(db.scalars(select(Project).where(Project.org_id == ctx.org_id).order_by(Project.id.desc())))
 
 
 def delete_project_cascade(db: Session, project_id: int) -> None:
@@ -39,8 +42,9 @@ def delete_project_cascade(db: Session, project_id: int) -> None:
 
 
 @router.patch("/{project_id}", response_model=ProjectOut)
-def rename_project(project_id: int, payload: ProjectUpdate, db: Session = Depends(get_db)) -> Project:
-    project = _require_project(db, project_id)
+def rename_project(project_id: int, payload: ProjectUpdate, db: Session = Depends(get_db),
+                   ctx: AuthCtx = Depends(get_current_user)) -> Project:
+    project = _require_project(db, project_id, ctx)
     project.name = payload.name
     db.add(project)
     db.commit()
@@ -49,8 +53,9 @@ def rename_project(project_id: int, payload: ProjectUpdate, db: Session = Depend
 
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_project(project_id: int, db: Session = Depends(get_db)) -> None:
-    _require_project(db, project_id)
+def delete_project(project_id: int, db: Session = Depends(get_db),
+                   ctx: AuthCtx = Depends(get_current_user)) -> None:
+    _require_project(db, project_id, ctx)
     delete_project_cascade(db, project_id)
 
 
@@ -61,14 +66,16 @@ def delete_dataset_cascade(db: Session, dataset_id: int) -> None:
 
 
 @router.get("/{project_id}/datasets", response_model=list[DatasetOut])
-def list_datasets(project_id: int, db: Session = Depends(get_db)) -> list[Dataset]:
-    _require_project(db, project_id)
+def list_datasets(project_id: int, db: Session = Depends(get_db),
+                  ctx: AuthCtx = Depends(get_current_user)) -> list[Dataset]:
+    _require_project(db, project_id, ctx)
     return list(db.query(Dataset).filter(Dataset.project_id == project_id).order_by(Dataset.id.desc()))
 
 
 @router.delete("/{project_id}/datasets/{dataset_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_dataset(project_id: int, dataset_id: int, db: Session = Depends(get_db)) -> None:
-    _require_project(db, project_id)
+def delete_dataset(project_id: int, dataset_id: int, db: Session = Depends(get_db),
+                   ctx: AuthCtx = Depends(get_current_user)) -> None:
+    _require_project(db, project_id, ctx)
     ds = db.get(Dataset, dataset_id)
     if ds is None or ds.project_id != project_id:
         raise HTTPException(status_code=404, detail="Dataset not found")

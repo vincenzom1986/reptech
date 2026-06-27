@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_current_user, AuthCtx
 from app.db import get_db
 from app.metrics.insights import word_cloud
 from app.metrics.sql_indices import sql_indices
@@ -22,9 +23,9 @@ _MENTION_COLUMNS = (
 router = APIRouter(tags=["analytics"])
 
 
-def _require_project(db: Session, project_id: int) -> Project:
+def _require_project(db: Session, project_id: int, ctx: "AuthCtx | None" = None) -> Project:
     project = db.get(Project, project_id)
-    if project is None:
+    if project is None or (ctx is not None and project.org_id != ctx.org_id):
         raise HTTPException(status_code=404, detail="Project not found")
     return project
 
@@ -61,15 +62,17 @@ def _validate_config(config: dict) -> None:
 
 
 @router.get("/projects/{project_id}/index-config", response_model=IndexConfigOut)
-def get_index_config(project_id: int, db: Session = Depends(get_db)) -> IndexConfigOut:
-    _require_project(db, project_id)
+def get_index_config(project_id: int, db: Session = Depends(get_db),
+                     ctx: AuthCtx = Depends(get_current_user)) -> IndexConfigOut:
+    _require_project(db, project_id, ctx)
     cfg = _get_or_seed_config(db, project_id)
     return IndexConfigOut(project_id=project_id, config=cfg.config)
 
 
 @router.put("/projects/{project_id}/index-config", response_model=IndexConfigOut)
-def put_index_config(project_id: int, payload: IndexConfigUpdate, db: Session = Depends(get_db)) -> IndexConfigOut:
-    _require_project(db, project_id)
+def put_index_config(project_id: int, payload: IndexConfigUpdate, db: Session = Depends(get_db),
+                     ctx: AuthCtx = Depends(get_current_user)) -> IndexConfigOut:
+    _require_project(db, project_id, ctx)
     _validate_config(payload.config)
     cfg = _get_or_seed_config(db, project_id)
     cfg.config = payload.config
@@ -104,8 +107,9 @@ def analytics_summary(
     to: str | None = Query(None),
     channel: str | None = Query(None),
     db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
-    _require_project(db, project_id)
+    _require_project(db, project_id, ctx)
     config = _get_or_seed_config(db, project_id).config
     return sql_summary(db, project_id, frm, to, channel, config)
 
@@ -117,8 +121,9 @@ def analytics_wordcloud(
     to: str | None = Query(None),
     channel: str | None = Query(None),
     db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
-    _require_project(db, project_id)
+    _require_project(db, project_id, ctx)
     rows = _fetch_rows(db, project_id, frm, to, channel)
     return {"terms": word_cloud(rows)}
 
@@ -130,7 +135,8 @@ def analytics_indices(
     to: str | None = Query(None),
     channel: str | None = Query(None),
     db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
-    _require_project(db, project_id)
+    _require_project(db, project_id, ctx)
     config = _get_or_seed_config(db, project_id).config
     return sql_indices(db, project_id, frm, to, channel, config)

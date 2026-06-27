@@ -28,10 +28,10 @@ def test_mentions_for_theme_handles_none_text():
     assert [r["id"] for r in mentions_for_theme(rows, THEME)] == [2]
 
 
-def _seed(db_engine):
+def _seed(db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="P"); s.add(p); s.flush()
+        p = Project(name="P", org_id=db_org_id); s.add(p); s.flush()
         s.add(ProjectThemes(project_id=p.id, themes=[
             {"id": "energia", "name": "Energia", "description": "", "keywords": ["eni"]},
         ]))
@@ -49,8 +49,8 @@ def _seed(db_engine):
         return p.id
 
 
-def test_theme_mentions_endpoint(client, db_engine):
-    pid = _seed(db_engine)
+def test_theme_mentions_endpoint(client, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
     body = client.get(f"/projects/{pid}/themes/energia/mentions").json()
     assert body["theme_id"] == "energia" and body["theme_name"] == "Energia"
     assert body["total"] == 3  # i 3 'eni' veri; 'venice' escluso
@@ -58,29 +58,29 @@ def test_theme_mentions_endpoint(client, db_engine):
     assert [m["text"] for m in body["mentions"]] == ["eni in altro canale", "che eni oggi", "ENI spa"]
 
 
-def test_theme_mentions_respects_channel_filter(client, db_engine):
-    pid = _seed(db_engine)
+def test_theme_mentions_respects_channel_filter(client, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
     body = client.get(f"/projects/{pid}/themes/energia/mentions?channel=y").json()
     assert body["total"] == 1 and body["mentions"][0]["text"] == "eni in altro canale"
 
 
-def test_theme_mentions_404_unknown_theme(client, db_engine):
-    pid = _seed(db_engine)
+def test_theme_mentions_404_unknown_theme(client, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
     assert client.get(f"/projects/{pid}/themes/nope/mentions").status_code == 404
 
 
-def test_theme_mentions_404_no_taxonomy(client, db_engine):
+def test_theme_mentions_404_no_taxonomy(client, db_engine, db_org_id):
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="NT"); s.add(p); s.commit(); pid = p.id
+        p = Project(name="NT", org_id=db_org_id); s.add(p); s.commit(); pid = p.id
     assert client.get(f"/projects/{pid}/themes/x/mentions").status_code == 404
 
 
-def test_theme_mentions_caps_at_50_but_total_is_full_count(client, db_engine):
+def test_theme_mentions_caps_at_50_but_total_is_full_count(client, db_engine, db_org_id):
     # 60 mention che matchano davvero 'eni' → total = 60 (intero), mentions limitate a 50 (cap)
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
-        p = Project(name="CAP"); s.add(p); s.flush()
+        p = Project(name="CAP", org_id=db_org_id); s.add(p); s.flush()
         s.add(ProjectThemes(project_id=p.id, themes=[
             {"id": "energia", "name": "Energia", "description": "", "keywords": ["eni"]},
         ]))
