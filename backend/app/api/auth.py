@@ -15,9 +15,11 @@ from app.schemas.auth import (
     RegisterRequest,
     VerifyRequest,
 )
+from app.schemas.orgs import AcceptInvite
 from app.security.passwords import dummy_verify, hash_password, verify_password
 from app.security.tokens import hash_token, new_token
 from app.api.deps import AuthCtx, get_current_user
+from app.models.auth import Invitation
 
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -189,6 +191,60 @@ def password_reset_request(
         dev_link = email_sender.send(email, "Reset password", link)
 
     return {"dev_link": dev_link}
+
+
+@router.post("/accept-invite")
+def accept_invite(body: AcceptInvite, response: Response, db: Session = Depends(get_db)):
+    token_hash = hash_token(body.token)
+    invitation = (
+        db.query(Invitation)
+        .filter(
+            Invitation.token_hash == token_hash,
+            Invitation.status == "pending",
+            Invitation.expires_at > datetime.now(timezone.utc),
+        )
+        .first()
+    )
+    if invitation is None:
+        raise HTTPException(status_code=400, detail="Invalid, expired, or already-used invitation token")
+
+    # Guard: globally unique email
+    existing = db.query(User).filter(User.email == invitation.email).first()
+    if existing is not None:
+        raise HTTPException(status_code=409, detail="Email already registered")
+
+    user = User(
+        org_id=invitation.org_id,
+        email=invitation.email,
+        password_hash=hash_password(body.password),
+        name=body.name,
+        role=invitation.role,
+        email_verified=True,
+    )
+    db.add(user)
+    db.flush()  # get user.id
+
+    invitation.status = "accepted"
+
+    plain, token_hash_sess = new_token()
+    sess = DbSession(
+        user_id=user.id,
+        token_hash=token_hash_sess,
+        expires_at=datetime.now(timezone.utc) + timedelta(days=settings.session_ttl_days),
+    )
+    db.add(sess)
+    db.commit()
+
+    response.set_cookie(
+        settings.session_cookie_name,
+        plain,
+        httponly=True,
+        samesite="lax",
+        secure=settings.session_cookie_secure,
+        max_age=settings.session_ttl_days * 86400,
+    )
+
+    return {"ok": True}
 
 
 @router.post("/password-reset/confirm")
