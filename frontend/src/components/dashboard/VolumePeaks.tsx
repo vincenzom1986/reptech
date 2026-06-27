@@ -1,10 +1,10 @@
-import { Area, AreaChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Peak, WeeklyPoint } from "@/api";
+import { Area, AreaChart, ReferenceDot, ResponsiveContainer, Tooltip, TooltipProps, XAxis, YAxis } from "recharts";
+import { Peak, WeeklyExtremes, WeeklyPoint } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { pctLabel } from "@/lib/peakFormat";
 import { minMax } from "@/lib/extrema";
 
-export function VolumePeaks({ data, peaks }: { data: WeeklyPoint[]; peaks: Peak[] }) {
+export function VolumePeaks({ data, peaks, extremes }: { data: WeeklyPoint[]; peaks: Peak[]; extremes: WeeklyExtremes | null }) {
   const peakByWeek = new Map(peaks.map((p) => [p.week_start, p]));
   const ext = minMax(data, "volume", "week_start");
   const lastIdx = data.length - 1;
@@ -23,7 +23,18 @@ export function VolumePeaks({ data, peaks }: { data: WeeklyPoint[]; peaks: Peak[
             <AreaChart data={data} margin={{ left: -20, right: 8, top: 12 }}>
               <XAxis dataKey="week_start" fontSize={11} tickLine={false} axisLine={false} stroke="hsl(var(--muted-foreground))" />
               <YAxis fontSize={11} allowDecimals={false} tickLine={false} axisLine={false} stroke="hsl(var(--muted-foreground))" />
-              <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12 }} />
+              <Tooltip content={({ active, label, payload }: TooltipProps<number, string>) => {
+                if (!active || !payload?.length) return null;
+                const ws = String(label);
+                const theme = extremes && ws === extremes.max.week_start ? extremes.max.theme
+                  : extremes && ws === extremes.min.week_start ? extremes.min.theme : null;
+                return (
+                  <div className="rounded-md border border-border bg-background px-2 py-1 text-xs shadow-sm">
+                    <div className="font-medium">{ws} · {payload[0].value}</div>
+                    {theme && <div className="text-muted-foreground">Tema: {theme}</div>}
+                  </div>
+                );
+              }} />
               <Area type="monotone" dataKey="volume" stroke="hsl(var(--chart))" strokeWidth={2.5} fill="hsl(var(--chart) / 0.12)" />
               {data.map((d) => {
                 const p = peakByWeek.get(d.week_start);
@@ -44,7 +55,19 @@ export function VolumePeaks({ data, peaks }: { data: WeeklyPoint[]; peaks: Peak[
             </AreaChart>
           </ResponsiveContainer>
           <div className="space-y-2">
-            {peaks.length === 0 && <p className="text-sm text-muted-foreground">Nessun picco rilevato nel periodo.</p>}
+            {peaks.length === 0 && extremes && (
+              <>
+                <div className="rounded-lg border border-border p-3">
+                  <div className="text-xs font-medium text-pos">▲ Max {extremes.max.week_start} · {extremes.max.volume.toLocaleString("it-IT")}</div>
+                  {extremes.max.theme && <div className="mt-1 text-xs text-muted-foreground">Tema: <span className="font-medium text-foreground">{extremes.max.theme}</span></div>}
+                </div>
+                <div className="rounded-lg border border-border p-3">
+                  <div className="text-xs font-medium text-neg">▼ Min {extremes.min.week_start} · {extremes.min.volume.toLocaleString("it-IT")}</div>
+                  {extremes.min.theme && <div className="mt-1 text-xs text-muted-foreground">Tema: <span className="font-medium text-foreground">{extremes.min.theme}</span></div>}
+                </div>
+              </>
+            )}
+            {peaks.length === 0 && !extremes && <p className="text-sm text-muted-foreground">Nessun dato nel periodo.</p>}
             {peaks.map((p) => (
               <div key={p.label} className="rounded-lg border border-border p-3">
                 <div className="flex items-center gap-2">

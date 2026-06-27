@@ -101,7 +101,7 @@ export function Dashboard({
           <Card className="md:col-span-2"><CardContent className="p-8 text-center text-sm text-muted-foreground">Indici: dati insufficienti (serve più di un giorno di dati).</CardContent></Card>
         )}
       </div>
-      <VolumePeaks data={summary.weekly_trend} peaks={summary.peaks} />
+      <VolumePeaks data={summary.weekly_trend} peaks={summary.peaks} extremes={summary.weekly_extremes} />
       <div className="grid gap-4 md:grid-cols-2">
         <SentimentChart summary={summary} />
         <SentimentOverTime data={summary.sentiment_over_time} />
