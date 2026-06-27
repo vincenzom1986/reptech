@@ -120,6 +120,7 @@ def _oracle_full(db, pid, frm, to, channel, config):
     from app.metrics.aggregate import summarize
     from app.metrics.insights import (weekly_volume, detect_peaks, sentiment_over_time,
                                        enriched_top_authors as e, post_type_breakdown)
+    from app.metrics.sql_summary import _load_taxonomy, _weekly_extremes, _sentiment_extremes, _summary_where
     rows = _fetch_rows(db, pid, frm, to, channel)
     s = summarize(rows)
     s["weekly_trend"] = weekly_volume(rows)
@@ -127,6 +128,10 @@ def _oracle_full(db, pid, frm, to, channel, config):
     s["sentiment_over_time"] = sentiment_over_time(rows)
     s["top_authors_enriched"] = e(rows)
     s["conversation_types"] = post_type_breakdown(rows)
+    conds = _summary_where(pid, frm, to, channel)
+    taxonomy, name_by_id = _load_taxonomy(db, pid)
+    s["weekly_extremes"] = _weekly_extremes(db, conds, s["weekly_trend"], taxonomy, name_by_id)
+    s["sentiment_extremes"] = _sentiment_extremes(db, conds, s["sentiment_over_time"], taxonomy, name_by_id)
     return s
 
 
