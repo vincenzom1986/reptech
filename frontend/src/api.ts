@@ -132,12 +132,16 @@ export interface PostRow {
 }
 
 export interface WeeklyPoint { week_start: string; volume: number }
+export interface WeeklyExtreme { week_start: string; volume: number; theme: string | null }
+export interface WeeklyExtremes { max: WeeklyExtreme; min: WeeklyExtreme }
 export interface Peak {
   label: string; week_start: string; week_end: string;
   volume: number; pct_vs_baseline: number; top_channel: string | null;
   top_theme: string | null;
 }
 export interface SentimentWeekPoint { week_start: string; positive: number; negative: number; neutral: number }
+export interface SentimentExtreme { week_start: string; count: number; theme: string | null }
+export interface SentimentExtremes { positive: SentimentExtreme; negative: SentimentExtreme }
 export interface EnrichedAuthorRow {
   author_handle: string | null; channel: string | null; mentions: number;
   pos: number; neg: number; neu: number; reach_avg: number; interactions_avg: number;
@@ -168,13 +172,16 @@ export interface AnalyticsSummary {
   sentiment_over_time: SentimentWeekPoint[];
   top_authors_enriched: EnrichedAuthorRow[];
   conversation_types: ConversationType[];
+  weekly_extremes: WeeklyExtremes | null;
+  sentiment_extremes: SentimentExtremes | null;
 }
 
 export interface SeriesPoint { date: string; value: number }
-export interface IndexPeak { date: string; driver: string; theme: string | null }
+export interface IndexExtreme { date: string; driver: string; theme: string | null }
+export interface IndexExtremes { max: IndexExtreme; min: IndexExtreme }
 export interface IndicesResult {
-  visibility: { value: number; series: SeriesPoint[]; weights: Record<string, number>; basis: string; delta: number | null; peak: IndexPeak | null };
-  reputational_impact: { value: number; series: SeriesPoint[]; coverage: number; fallbacks: string[]; delta: number | null; peak: IndexPeak | null };
+  visibility: { value: number; series: SeriesPoint[]; weights: Record<string, number>; basis: string; delta: number | null; extremes: IndexExtremes | null };
+  reputational_impact: { value: number; series: SeriesPoint[]; coverage: number; fallbacks: string[]; delta: number | null; extremes: IndexExtremes | null };
   insufficient_data: boolean;
 }
 
