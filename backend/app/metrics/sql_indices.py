@@ -3,7 +3,7 @@ from __future__ import annotations
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
-from app.metrics.indices import series_extreme_date, series_peak_date, visibility_index, visibility_peak_driver
+from app.metrics.indices import series_peak_date, series_trough_date, visibility_index, visibility_peak_driver
 from app.metrics.insights import previous_window
 from app.metrics.sql_summary import _peak_week_rows, _summary_where, _top_theme, _utc_day_expr
 from app.models import Mention, ProjectThemes
@@ -21,6 +21,17 @@ def _load_taxonomy(db: Session, project_id: int):
 
 def _peak_theme(db: Session, conds: list, day: str, taxonomy, name_by_id) -> str | None:
     return _top_theme(_peak_week_rows(db, conds, day, day), taxonomy, name_by_id)  # finestra 1 giorno UTC
+
+
+def _vis_extreme(components, weights, date, db, conds, taxonomy, name_by_id) -> dict:
+    return {"date": date, "driver": visibility_peak_driver(components, weights, date),
+            "theme": _peak_theme(db, conds, date, taxonomy, name_by_id)}
+
+
+def _rep_extreme(series, date, db, conds, taxonomy, name_by_id) -> dict:
+    val = next((p["value"] for p in series if p["date"] == date), 0.0)
+    return {"date": date, "driver": "positive" if val >= 0 else "negative",
+            "theme": _peak_theme(db, conds, date, taxonomy, name_by_id)}
 
 
 def visibility_components(db: Session, conds: list) -> list[dict]:
@@ -108,7 +119,7 @@ def reputational(db: Session, conds: list, config: dict) -> dict:
     return {"value": value, "series": series, "coverage": coverage, "fallbacks": fallbacks}
 
 
-_EMPTY_REP = {"value": 0.0, "series": [], "coverage": 0.0, "fallbacks": [], "delta": None, "peak": None}
+_EMPTY_REP = {"value": 0.0, "series": [], "coverage": 0.0, "fallbacks": [], "delta": None, "extremes": None}
 
 
 def sql_indices(db: Session, project_id: int, frm: str | None, to: str | None,
@@ -119,7 +130,7 @@ def sql_indices(db: Session, project_id: int, frm: str | None, to: str | None,
     if total == 0:
         return {
             "visibility": {"value": 0.0, "series": [], "weights": weights,
-                           "basis": "min-max giornaliero nel periodo", "delta": None, "peak": None},
+                           "basis": "min-max giornaliero nel periodo", "delta": None, "extremes": None},
             "reputational_impact": dict(_EMPTY_REP),
             "insufficient_data": True,
         }
@@ -144,23 +155,16 @@ def sql_indices(db: Session, project_id: int, frm: str | None, to: str | None,
     rep["delta"] = rep_delta
     insufficient = len(components) < 2
     if insufficient:
-        vis["peak"] = None
-        rep["peak"] = None
+        vis["extremes"] = None
+        rep["extremes"] = None
     else:
         taxonomy, name_by_id = _load_taxonomy(db, project_id)
-        vis_date = series_peak_date(vis["series"])
-        vis["peak"] = (
-            {"date": vis_date,
-             "driver": visibility_peak_driver(components, weights, vis_date),
-             "theme": _peak_theme(db, conds, vis_date, taxonomy, name_by_id)}
-            if vis_date else None
-        )
-        rep_date = series_extreme_date(rep["series"])
-        if rep_date:
-            rep_val = next((p["value"] for p in rep["series"] if p["date"] == rep_date), 0.0)
-            rep["peak"] = {"date": rep_date,
-                           "driver": "positive" if rep_val >= 0 else "negative",
-                           "theme": _peak_theme(db, conds, rep_date, taxonomy, name_by_id)}
-        else:
-            rep["peak"] = None
+        vmax, vmin = series_peak_date(vis["series"]), series_trough_date(vis["series"])
+        vis["extremes"] = ({"max": _vis_extreme(components, weights, vmax, db, conds, taxonomy, name_by_id),
+                            "min": _vis_extreme(components, weights, vmin, db, conds, taxonomy, name_by_id)}
+                           if vmax and vmin else None)
+        rmax, rmin = series_peak_date(rep["series"]), series_trough_date(rep["series"])
+        rep["extremes"] = ({"max": _rep_extreme(rep["series"], rmax, db, conds, taxonomy, name_by_id),
+                            "min": _rep_extreme(rep["series"], rmin, db, conds, taxonomy, name_by_id)}
+                           if rmax and rmin else None)
     return {"visibility": vis, "reputational_impact": rep, "insufficient_data": insufficient}

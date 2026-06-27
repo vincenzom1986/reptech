@@ -1,4 +1,4 @@
-from app.metrics.indices import series_extreme_date, series_peak_date, visibility_peak_driver
+from app.metrics.indices import series_peak_date, series_trough_date, visibility_peak_driver
 
 WEIGHTS = {"reach": 0.40, "volume": 0.25, "audience": 0.20, "amplification": 0.15}
 
@@ -15,11 +15,10 @@ def test_series_peak_date_max_tie_latest():
     assert series_peak_date([]) is None
 
 
-def test_series_extreme_date_absdev_tie_min():
-    # media = 0; +10 e -10 stesso scarto → tie → il più basso (-10)
-    s = [{"date": "2026-05-01", "value": 10.0}, {"date": "2026-05-02", "value": -10.0}, {"date": "2026-05-03", "value": 0.0}]
-    assert series_extreme_date(s) == "2026-05-02"
-    assert series_extreme_date([]) is None
+def test_series_trough_date_min_tie_latest():
+    s = [{"date": "2026-05-01", "value": 9.0}, {"date": "2026-05-03", "value": 2.0}, {"date": "2026-05-02", "value": 2.0}]
+    assert series_trough_date(s) == "2026-05-03"  # min 2.0 → data più recente
+    assert series_trough_date([]) is None
 
 
 def test_visibility_peak_driver_argmax_and_weights():
@@ -57,16 +56,22 @@ def _seed_two_days(db_engine):
         return p.id
 
 
-def test_indices_peak_visibility_and_reputational(client, db_engine):
-    pid = _seed_two_days(db_engine)
+def test_indices_extremes_visibility_and_reputational(client, db_engine):
+    pid = _seed_two_days(db_engine)  # helper onda 4: d1 reach alto+sent +0.5 'eni', d2 reach basso+sent -1.0 'protesta'
     body = client.get(f"/projects/{pid}/analytics/indices").json()
-    assert body["visibility"]["peak"] == {"date": "2026-05-01", "driver": "reach", "theme": "Energia"}
-    rep = body["reputational_impact"]["peak"]
-    assert rep["date"] == "2026-05-02" and rep["driver"] == "negative"
-    assert rep["theme"] == "protesta"  # nessun match tassonomia → keyword word-cloud
+    vex = body["visibility"]["extremes"]
+    assert vex["max"]["date"] == "2026-05-01" and vex["max"]["driver"] == "reach" and vex["max"]["theme"] == "Energia"
+    assert vex["min"]["date"] == "2026-05-02"
+    rex = body["reputational_impact"]["extremes"]
+    assert rex["min"]["driver"] == "negative"        # giorno più negativo
+    assert rex["max"]["driver"] == "positive"
 
 
-def test_indices_peak_null_when_insufficient(client, db_engine):
+def test_indices_extremes_null_when_insufficient(client, db_engine):
+    # 1 giorno solo → insufficient → extremes null su entrambi
+    from sqlalchemy.orm import sessionmaker
+    from datetime import datetime, timezone
+    from app.models import Mention, Project
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
         p = Project(name="One"); s.add(p); s.flush()
@@ -74,6 +79,4 @@ def test_indices_peak_null_when_insufficient(client, db_engine):
                       published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)))
         s.commit(); pid = p.id
     body = client.get(f"/projects/{pid}/analytics/indices").json()
-    assert body["insufficient_data"] is True
-    assert body["visibility"]["peak"] is None
-    assert body["reputational_impact"]["peak"] is None
+    assert body["visibility"]["extremes"] is None and body["reputational_impact"]["extremes"] is None

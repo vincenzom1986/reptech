@@ -100,12 +100,12 @@ def series_peak_date(series: list[dict]) -> str | None:
     return max(series, key=lambda p: (p["value"], p["date"]))["date"]
 
 
-def series_extreme_date(series: list[dict]) -> str | None:
-    """Data che massimizza lo scarto assoluto dalla media; in caso di parità, il valore più basso."""
+def series_trough_date(series: list[dict]) -> str | None:
+    """Data del valore minimo nella serie; in caso di parità, la data più recente."""
     if not series:
         return None
-    mean = sum(p["value"] for p in series) / len(series)
-    return max(series, key=lambda p: (abs(p["value"] - mean), -p["value"]))["date"]
+    lo = min(p["value"] for p in series)
+    return max(p["date"] for p in series if p["value"] == lo)
 
 
 def visibility_peak_driver(daily_components: list[dict], weights: dict, peak_date: str) -> str | None:

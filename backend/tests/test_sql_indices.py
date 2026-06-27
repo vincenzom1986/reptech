@@ -119,12 +119,12 @@ def _full_oracle(db, pid, frm, to, ch, config):
 
 
 def _without_peak(result: dict) -> dict:
-    # peak ha una sola implementazione (in sql_indices) ed è verificato in test_index_peaks.py;
+    # extremes ha una sola implementazione (in sql_indices) ed è verificato in test_index_peaks.py;
     # qui si confronta solo la parità SQL-vs-funzioni-pure dei valori numerici.
     return {
         **result,
-        "visibility": {k: v for k, v in result["visibility"].items() if k != "peak"},
-        "reputational_impact": {k: v for k, v in result["reputational_impact"].items() if k != "peak"},
+        "visibility": {k: v for k, v in result["visibility"].items() if k != "extremes"},
+        "reputational_impact": {k: v for k, v in result["reputational_impact"].items() if k != "extremes"},
     }
 
 
