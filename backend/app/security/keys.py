@@ -5,37 +5,26 @@ import os
 from sqlalchemy.orm import Session
 
 from app.ai.models import PROVIDER_ENV
-from app.db import SessionLocal
 from app.models import ProviderKey
 from app.security.crypto import decrypt
 
 
-def _db_key(db: Session, provider: str) -> str | None:
-    row = db.query(ProviderKey).filter(ProviderKey.provider == provider).first()
-    return decrypt(row.encrypted_key) if row else None
-
-
-def resolve_api_key(provider: str, db: Session | None = None) -> str | None:
-    """Chiave per il provider: DB (cifrata) ha precedenza sull'env. None se assente/sconosciuto."""
+def resolve_api_key(provider: str, db: Session, org_id: int) -> str | None:
+    """Chiave per il provider scoped all'org: DB (cifrata) ha precedenza sull'env.
+    Le chiavi env sono a livello istanza (condivise) — comportamento accettabile.
+    None se assente/sconosciuto."""
     if provider not in PROVIDER_ENV:
         return None
-    own = db is None
-    if own:
-        db = SessionLocal()
-    try:
-        key = _db_key(db, provider)
-        if key:
-            return key
-    finally:
-        if own:
-            db.close()
+    row = db.get(ProviderKey, (org_id, provider))
+    if row is not None:
+        return decrypt(row.encrypted_key)
     return os.environ.get(PROVIDER_ENV[provider])
 
 
-def configured_providers(db: Session) -> set[str]:
-    """Provider con una chiave disponibile (DB oppure env)."""
+def configured_providers(db: Session, org_id: int) -> set[str]:
+    """Provider con una chiave disponibile per questa org (DB oppure env di istanza)."""
     return {
         prov for prov, env in PROVIDER_ENV.items()
-        if db.query(ProviderKey).filter(ProviderKey.provider == prov).first() is not None
+        if db.get(ProviderKey, (org_id, prov)) is not None
         or os.environ.get(env)
     }

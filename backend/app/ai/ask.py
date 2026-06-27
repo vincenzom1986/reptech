@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Callable, Protocol
+from typing import TYPE_CHECKING, Callable, Protocol
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 from app.metrics.aggregate import daily_visibility_components, summarize
 from app.metrics.indices import reputational_impact_index, visibility_index
@@ -47,8 +50,10 @@ _JSON_BLOCK = re.compile(r"\{.*\}", re.DOTALL)
 
 class AskGenerator(Protocol):
     def extract_filter(self, question: str, channels: list[str], date_min: str | None,
-                       date_max: str | None, model: str | None = None) -> dict: ...
-    def answer(self, question: str, context: dict, model: str | None = None) -> str: ...
+                       date_max: str | None, model: str | None = None,
+                       db: "Session | None" = None, org_id: int | None = None) -> dict: ...
+    def answer(self, question: str, context: dict, model: str | None = None,
+               db: "Session | None" = None, org_id: int | None = None) -> str: ...
 
 
 def _coerce_filter(data: object) -> dict:
@@ -69,11 +74,12 @@ class FakeAskGenerator:
         self._answer = answer
         self.calls: list[str] = []
 
-    def extract_filter(self, question, channels, date_min, date_max, model=None) -> dict:
+    def extract_filter(self, question, channels, date_min, date_max, model=None,
+                       db=None, org_id=None) -> dict:
         self.calls.append("extract")
         return _coerce_filter(self._filter)
 
-    def answer(self, question, context, model=None) -> str:
+    def answer(self, question, context, model=None, db=None, org_id=None) -> str:
         self.calls.append("answer")
         return self._answer
 
@@ -89,7 +95,8 @@ class LiteLLMAskGenerator:
 
         return complete
 
-    def extract_filter(self, question, channels, date_min, date_max, model=None) -> dict:
+    def extract_filter(self, question, channels, date_min, date_max, model=None,
+                       db=None, org_id=None) -> dict:
         prompt = (
             "Estrai un filtro temporale e di canale dalla domanda su un dataset di social listening. "
             f"Canali disponibili: {json.dumps(channels, ensure_ascii=False)}. "
@@ -101,7 +108,10 @@ class LiteLLMAskGenerator:
             f"Domanda: {question}\n"
             'Rispondi SOLO con JSON: {"from": "YYYY-MM-DD"|null, "to": "YYYY-MM-DD"|null, "channel": "..."|null, "brands": ["..."]}'
         )
-        raw = self._complete_fn()([{"role": "user", "content": prompt}], model=model)
+        complete_kwargs: dict = {}
+        if db is not None and org_id is not None:
+            complete_kwargs = {"db": db, "org_id": org_id}
+        raw = self._complete_fn()([{"role": "user", "content": prompt}], model=model, **complete_kwargs)
         match = _JSON_BLOCK.search(raw or "")
         try:
             data = json.loads(match.group(0)) if match else {}
@@ -109,7 +119,7 @@ class LiteLLMAskGenerator:
             data = {}
         return _coerce_filter(data)
 
-    def answer(self, question, context, model=None) -> str:
+    def answer(self, question, context, model=None, db=None, org_id=None) -> str:
         prompt = (
             "Sei un analista di social listening. Rispondi alla domanda in ITALIANO usando ESCLUSIVAMENTE "
             "i fatti pre-calcolati forniti. NON inventare numeri. Cita i numeri che usi. "
@@ -117,4 +127,7 @@ class LiteLLMAskGenerator:
             f"Fatti (JSON):\n{json.dumps(context, ensure_ascii=False, default=str)}\n\n"
             f"Domanda: {question}"
         )
-        return self._complete_fn()([{"role": "user", "content": prompt}], model=model) or ""
+        complete_kwargs: dict = {}
+        if db is not None and org_id is not None:
+            complete_kwargs = {"db": db, "org_id": org_id}
+        return self._complete_fn()([{"role": "user", "content": prompt}], model=model, **complete_kwargs) or ""

@@ -42,7 +42,7 @@ def generate_themes(
         raise HTTPException(status_code=422, detail="Nessun dato per generare i temi.")
     sample = sample_for_taxonomy(rows)
     try:
-        taxonomy = generator.generate(sample, model=model)
+        taxonomy = generator.generate(sample, model=model, db=db, org_id=ctx.org_id)
     except Exception:
         raise HTTPException(status_code=502, detail="Generazione temi non riuscita (LLM non disponibile o errore).")
     if not taxonomy:

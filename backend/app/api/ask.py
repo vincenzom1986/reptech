@@ -101,7 +101,8 @@ def ask(
     channels = _project_channels(db, project_id)
     date_min, date_max = _date_range(db, project_id)
     try:
-        raw = generator.extract_filter(payload.question, channels, date_min, date_max, model=payload.model)
+        raw = generator.extract_filter(payload.question, channels, date_min, date_max,
+                                       model=payload.model, db=db, org_id=ctx.org_id)
     except Exception:
         raise HTTPException(status_code=502, detail="Estrazione filtro non riuscita (LLM non disponibile o errore).")
     used = validate_filter(raw, channels, date_min, date_max, {"from": frm, "to": to, "channel": channel})
@@ -112,12 +113,13 @@ def ask(
                 "caveats": ["Nessuna mention nel periodo/canale richiesto."], "comparison": None}
     config = _get_or_seed_config(db, project_id).config
     tax_row = _latest_taxonomy(db, project_id)
-    ctx = build_qa_context(rows, config, tax_row.themes if tax_row else None)
+    qa_context = build_qa_context(rows, config, tax_row.themes if tax_row else None)
     comparison = brand_comparison(rows, brands) if len(brands) >= 2 else None
     if comparison:
-        ctx["brand_comparison"] = comparison
+        qa_context["brand_comparison"] = comparison
     try:
-        answer = generator.answer(payload.question, ctx, model=payload.model)
+        answer = generator.answer(payload.question, qa_context, model=payload.model,
+                                  db=db, org_id=ctx.org_id)
     except Exception:
         raise HTTPException(status_code=502, detail="Risposta non riuscita (LLM non disponibile o errore).")
     return {"answer": answer, "used_filter": used, "caveats": [], "comparison": comparison}

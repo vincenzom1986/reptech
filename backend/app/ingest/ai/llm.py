@@ -1,15 +1,28 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from app.config import settings
 
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
-def complete(messages: list[dict], *, model: str | None = None, response_format=None, timeout: float = 30.0) -> str:
+
+def complete(
+    messages: list[dict],
+    *,
+    model: str | None = None,
+    db: "Session",
+    org_id: int,
+    response_format=None,
+    timeout: float = 30.0,
+) -> str:
     import litellm  # import lazy: i test non importano la rete
 
     from app.security.keys import resolve_api_key  # lazy: evita accoppiamento all'avvio
 
     chosen = model or settings.llm_model
-    api_key = resolve_api_key(chosen.split("/")[0])
+    api_key = resolve_api_key(chosen.split("/")[0], db, org_id)
     extra = {"api_key": api_key} if api_key else {}
     response = litellm.completion(
         model=chosen,

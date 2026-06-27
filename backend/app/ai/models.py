@@ -24,10 +24,10 @@ PROVIDER_ENV = {
 }
 
 
-def available_models(db: "Session") -> list[dict]:
-    # Un modello compare se il suo provider ha una chiave configurata (DB o env).
+def available_models(db: "Session", org_id: int) -> list[dict]:
+    # Un modello compare se il suo provider ha una chiave configurata (DB o env) per questa org.
     # Import lazy per evitare il ciclo models <-> keys.
     from app.security.keys import configured_providers
 
-    provs = configured_providers(db)
+    provs = configured_providers(db, org_id)
     return [m for m in CURATED_MODELS if m["provider"] in provs]

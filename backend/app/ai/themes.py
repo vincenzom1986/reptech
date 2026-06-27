@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Callable, Protocol
+from typing import TYPE_CHECKING, Callable, Protocol
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 from app.metrics.aggregate import _bucket_sentiment
 
@@ -11,7 +14,8 @@ _SAMPLE_TRUNC = 280
 
 
 class ThemeGenerator(Protocol):
-    def generate(self, sample: list[dict], model: str | None = None) -> list[dict]: ...
+    def generate(self, sample: list[dict], model: str | None = None,
+                 db: "Session | None" = None, org_id: int | None = None) -> list[dict]: ...
 
 
 def _slug(name: str) -> str:
@@ -65,7 +69,8 @@ class FakeThemeGenerator:
     def __init__(self, themes: list[dict]) -> None:
         self._themes = themes
 
-    def generate(self, sample: list[dict], model: str | None = None) -> list[dict]:
+    def generate(self, sample: list[dict], model: str | None = None,
+                 db=None, org_id=None) -> list[dict]:
         return _coerce_taxonomy({"themes": self._themes})
 
 
@@ -92,8 +97,15 @@ class LiteLLMThemeGenerator:
             'Rispondi SOLO con JSON: {"themes":[{"id","name","description","keywords":[...]}]}'
         )
 
-    def generate(self, sample: list[dict], model: str | None = None) -> list[dict]:
-        raw = self._complete_fn()([{"role": "user", "content": self._build_prompt(sample)}], model=model)
+    def generate(self, sample: list[dict], model: str | None = None,
+                 db=None, org_id=None) -> list[dict]:
+        complete_kwargs: dict = {}
+        if db is not None and org_id is not None:
+            complete_kwargs = {"db": db, "org_id": org_id}
+        raw = self._complete_fn()(
+            [{"role": "user", "content": self._build_prompt(sample)}],
+            model=model, **complete_kwargs
+        )
         match = _JSON_BLOCK.search(raw or "")
         try:
             data = json.loads(match.group(0)) if match else {}

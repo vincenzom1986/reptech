@@ -21,8 +21,9 @@ router = APIRouter(tags=["output"])
 
 
 @router.get("/ai/models")
-def ai_models(db: Session = Depends(get_db)) -> dict:
-    return {"default": settings.llm_model, "models": available_models(db)}
+def ai_models(db: Session = Depends(get_db),
+              ctx: AuthCtx = Depends(get_current_user)) -> dict:
+    return {"default": settings.llm_model, "models": available_models(db, ctx.org_id)}
 
 
 def get_insight_generator() -> InsightGenerator:
@@ -63,7 +64,8 @@ def generate_insight(
                    "caveats": ["Nessun dato per i filtri selezionati."]}
     else:
         try:
-            content = generator.generate(build_digest(rows, config), model=model)
+            content = generator.generate(build_digest(rows, config), model=model,
+                                         db=db, org_id=ctx.org_id)
         except Exception:
             raise HTTPException(status_code=502, detail="Generazione insight non riuscita (LLM non disponibile o errore).")
     existing = db.query(AiInsight).filter(AiInsight.project_id == project_id).first()

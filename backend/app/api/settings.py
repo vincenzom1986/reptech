@@ -99,10 +99,11 @@ def delete_llm_key(provider: str, db: Session = Depends(get_db),
 def test_llm_key(provider: str, db: Session = Depends(get_db),
                  ctx: AuthCtx = Depends(get_current_user)) -> dict:
     _require_known(provider)
-    if resolve_api_key(provider, db) is None:
+    if resolve_api_key(provider, db, ctx.org_id) is None:
         raise HTTPException(status_code=422, detail="Nessuna chiave configurata per questo provider.")
     try:
-        complete([{"role": "user", "content": "ping"}], model=_TEST_MODEL[provider], timeout=15.0)
+        complete([{"role": "user", "content": "ping"}], model=_TEST_MODEL[provider],
+                 db=db, org_id=ctx.org_id, timeout=15.0)
         return {"ok": True}
     except Exception as exc:  # noqa: BLE001 — riportiamo l'errore in modo leggibile
         return {"ok": False, "error": str(exc)[:200]}

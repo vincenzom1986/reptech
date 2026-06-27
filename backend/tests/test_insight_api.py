@@ -77,7 +77,7 @@ def test_insight_passes_model_to_generator(client, db_engine, db_org_id):
 
     captured = {}
     class RecGen:
-        def generate(self, digest, model=None):
+        def generate(self, digest, *, model=None, db=None, org_id=None):
             captured["model"] = model
             return {"summary": "ok", "themes": [], "anomalies": [], "recommendations": [], "caveats": []}
     app.dependency_overrides[get_insight_generator] = lambda: RecGen()

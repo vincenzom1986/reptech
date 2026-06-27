@@ -2,13 +2,17 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Callable, Protocol
+from typing import TYPE_CHECKING, Callable, Protocol
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 _JSON_BLOCK = re.compile(r"\{.*\}", re.DOTALL)
 
 
 class InsightGenerator(Protocol):
-    def generate(self, digest: dict, model: str | None = None) -> dict: ...
+    def generate(self, digest: dict, *, model: str | None = None,
+                 db: "Session | None" = None, org_id: int | None = None) -> dict: ...
 
 
 def _empty() -> dict:
@@ -51,7 +55,8 @@ class FakeInsightGenerator:
     def __init__(self, result: dict) -> None:
         self._result = result
 
-    def generate(self, digest: dict, model: str | None = None) -> dict:
+    def generate(self, digest: dict, *, model: str | None = None,
+                 db: "Session | None" = None, org_id: int | None = None) -> dict:
         return _coerce(self._result)
 
 
@@ -78,8 +83,15 @@ class LiteLLMInsightGenerator:
             '"recommendations": [{"title","detail"}], "caveats": ["..."]}'
         )
 
-    def generate(self, digest: dict, model: str | None = None) -> dict:
-        raw = self._complete_fn()([{"role": "user", "content": self._build_prompt(digest)}], model=model)
+    def generate(self, digest: dict, *, model: str | None = None,
+                 db: "Session | None" = None, org_id: int | None = None) -> dict:
+        complete_kwargs: dict = {}
+        if db is not None and org_id is not None:
+            complete_kwargs = {"db": db, "org_id": org_id}
+        raw = self._complete_fn()(
+            [{"role": "user", "content": self._build_prompt(digest)}],
+            model=model, **complete_kwargs
+        )
         match = _JSON_BLOCK.search(raw or "")
         try:
             data = json.loads(match.group(0)) if match else {}
