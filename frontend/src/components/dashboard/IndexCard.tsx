@@ -1,8 +1,9 @@
 import { Line, LineChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis } from "recharts";
-import { SeriesPoint } from "@/api";
+import { IndexPeak, SeriesPoint } from "@/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { deltaLabel } from "@/lib/deltaFormat";
 import { minMax } from "@/lib/extrema";
+import { indexPeakCaption } from "@/lib/indexPeak";
 
 const TONE: Record<string, string> = {
   up: "bg-pos/15 text-pos",
@@ -11,9 +12,10 @@ const TONE: Record<string, string> = {
 };
 
 export function IndexCard({
-  title, value, series, subtitle, footnotes, delta,
+  title, value, series, subtitle, footnotes, delta, peak, peakKind,
 }: {
-  title: string; value: number; series: SeriesPoint[]; subtitle?: string; footnotes?: string[]; delta?: number | null;
+  title: string; value: number; series: SeriesPoint[]; subtitle?: string; footnotes?: string[];
+  delta?: number | null; peak?: IndexPeak | null; peakKind: "visibility" | "reputational";
 }) {
   const d = deltaLabel(delta ?? null);
   const ext = minMax(series, "value", "date");
@@ -37,6 +39,7 @@ export function IndexCard({
             </LineChart>
           </ResponsiveContainer>
         </div>
+        {peak && <p className="mt-1 text-xs text-muted-foreground">{indexPeakCaption(peak, peakKind)}</p>}
         {footnotes?.map((f, i) => <p key={i} className="text-[11px] text-amber-600">{f}</p>)}
       </CardContent>
     </Card>

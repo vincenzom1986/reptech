@@ -89,12 +89,13 @@ export function Dashboard({
           <>
             <IndexCard title="Indice di Visibilità" value={indices.visibility.value}
               series={indices.visibility.series} subtitle="0–100 · relativo nel periodo"
-              delta={indices.visibility.delta} />
+              delta={indices.visibility.delta} peak={indices.visibility.peak} peakKind="visibility" />
             <IndexCard title="Impatto Reputazionale" value={indices.reputational_impact.value}
               series={indices.reputational_impact.series}
               subtitle={`copertura sentiment ${(indices.reputational_impact.coverage * 100).toFixed(0)}%`}
               footnotes={indices.reputational_impact.fallbacks}
-              delta={indices.reputational_impact.delta} />
+              delta={indices.reputational_impact.delta}
+              peak={indices.reputational_impact.peak} peakKind="reputational" />
           </>
         ) : (
           <Card className="md:col-span-2"><CardContent className="p-8 text-center text-sm text-muted-foreground">Indici: dati insufficienti (serve più di un giorno di dati).</CardContent></Card>
