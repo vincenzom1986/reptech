@@ -68,8 +68,30 @@ export function AskPanel({ projectId, filters }: { projectId: number; filters: A
       )}
 
       {result && (
-        <Card><CardContent className="space-y-2 p-4">
+        <Card><CardContent className="space-y-3 p-4">
           {filterChip && <div className="text-xs text-muted-foreground">{filterChip}</div>}
+          {result.comparison && result.comparison.length > 0 && (
+            <div className="space-y-2">
+              <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Confronto brand</div>
+              {result.comparison.map((b) => {
+                const tot = b.sentiment.positive + b.sentiment.neutral + b.sentiment.negative || 1;
+                const pct = (n: number) => `${Math.round((n / tot) * 100)}%`;
+                return (
+                  <div key={b.brand} className="rounded-md border border-border/60 p-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold">{b.brand}</span>
+                      <span className="tabular-nums text-muted-foreground">{b.volume.toLocaleString("it-IT")} menzioni · {b.share_of_voice}% SoV</span>
+                    </div>
+                    <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-muted">
+                      <span className="bg-pos" style={{ width: pct(b.sentiment.positive) }} />
+                      <span className="bg-neu" style={{ width: pct(b.sentiment.neutral) }} />
+                      <span className="bg-neg" style={{ width: pct(b.sentiment.negative) }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           <p className="whitespace-pre-wrap text-sm">{result.answer}</p>
           {result.caveats.length > 0 && <p className="text-xs text-amber-700">Note: {result.caveats.join(" · ")}</p>}
         </CardContent></Card>

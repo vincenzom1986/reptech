@@ -353,10 +353,18 @@ export async function generateThemes(projectId: number, model?: string): Promise
   return r.json();
 }
 
+export interface BrandComparisonRow {
+  brand: string;
+  volume: number;
+  share_of_voice: number;
+  sentiment: { positive: number; neutral: number; negative: number; unknown: number };
+}
+
 export interface AskResult {
   answer: string;
   used_filter: { from: string | null; to: string | null; channel: string | null };
   caveats: string[];
+  comparison: BrandComparisonRow[] | null;
 }
 
 export async function askData(projectId: number, question: string, model?: string, filters: AnalyticsFilters = {}): Promise<AskResult> {
