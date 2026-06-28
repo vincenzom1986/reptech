@@ -64,9 +64,14 @@ def reputational(db: Session, conds: list, config: dict) -> dict:
         return {"value": 0.0, "series": [], "coverage": coverage,
                 "fallbacks": ["nessuna mention con sentiment"]}
 
+    # follower negativi (alcuni export usano -1 = "sconosciuto") trattati come 0 → evita ln(0)
+    followers_nn = case(
+        (func.coalesce(Mention.author_followers, 0) < 0, 0),
+        else_=func.coalesce(Mention.author_followers, 0),
+    )
     # max_log_follower = MAX(ln(1+follower)) sulle righe con sentiment
     max_logf = db.execute(
-        select(func.max(func.ln(1 + func.coalesce(Mention.author_followers, 0)))).where(*sent_conds)
+        select(func.max(func.ln(1 + followers_nn))).where(*sent_conds)
     ).scalar() or 0.0
 
     # base = reach → (engagement se abilitato) → 1.0   (espressioni costruite secondo i flag, noti a build-time)
@@ -77,7 +82,7 @@ def reputational(db: Session, conds: list, config: dict) -> dict:
         base = case((Mention.reach.isnot(None), Mention.reach), else_=1.0)
 
     if authority_on and max_logf > 0:
-        auth_raw = 0.5 + func.ln(1 + func.coalesce(Mention.author_followers, 0)) / max_logf
+        auth_raw = 0.5 + func.ln(1 + followers_nn) / max_logf
         authority = case((auth_raw < 0.5, 0.5), (auth_raw > 1.5, 1.5), else_=auth_raw)
     else:
         authority = 1.0

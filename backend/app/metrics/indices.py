@@ -24,7 +24,7 @@ def normalize_series(values: list[float]) -> list[float]:
 def authority(followers: float | None, max_log_followers: float, enabled: bool) -> float:
     if not enabled or max_log_followers <= 0:
         return 1.0
-    value = 0.5 + (log1p(followers or 0.0) / max_log_followers)
+    value = 0.5 + (log1p(max(0.0, followers or 0.0)) / max_log_followers)
     return max(0.5, min(1.5, value))
 
 
@@ -54,7 +54,7 @@ def reputational_impact_index(mentions: list[dict], config: dict) -> dict:
         return {"value": 0.0, "series": [], "coverage": coverage,
                 "fallbacks": ["nessuna mention con sentiment"]}
 
-    max_log_followers = max((log1p(float(m.get("author_followers") or 0.0)) for m in with_sentiment), default=0.0)
+    max_log_followers = max((log1p(max(0.0, float(m.get("author_followers") or 0.0))) for m in with_sentiment), default=0.0)
     engagement_fallbacks = 0
     num = 0.0
     den = 0.0

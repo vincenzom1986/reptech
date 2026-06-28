@@ -148,3 +148,27 @@ def test_sql_indices_full_parity(db_engine, db_org_id):
         # peak escluso dal confronto: ha una sola impl (sql_indices), coperto da test_index_peaks.py
         assert _without_peak(sql_indices(db, pid, frm, to, ch, C)) == _full_oracle(db, pid, frm, to, ch, C)
     db.close()
+
+
+def test_reputational_negative_followers_no_crash(db_engine, db_org_id):
+    # alcuni export usano author_followers = -1 ("sconosciuto") → ln(1+(-1))=ln(0) crashava (pure e SQL)
+    from sqlalchemy.orm import sessionmaker
+    from app.models import Mention, Project
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="NEG", org_id=db_org_id); s.add(p); s.flush()
+        s.add_all([
+            Mention(project_id=p.id, channel="x", sentiment=1.0, reach=100, author_followers=-1,
+                    published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)),
+            Mention(project_id=p.id, channel="x", sentiment=-1.0, reach=50, author_followers=50,
+                    published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)),
+        ])
+        s.commit(); pid = p.id
+    from app.metrics.indices import DEFAULT_INDEX_CONFIG
+    from app.metrics.sql_indices import reputational
+    db = _session(db_engine)
+    conds = _summary_where(pid, None, None, None)
+    got = reputational(db, conds, DEFAULT_INDEX_CONFIG)          # non deve sollevare InvalidArgumentForLogarithm
+    oracle = _rep_oracle(db, pid, None, None, None, DEFAULT_INDEX_CONFIG)  # pure path, non deve sollevare ValueError
+    assert got == oracle                                          # parità: follower negativi trattati come 0
+    db.close()
