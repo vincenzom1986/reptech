@@ -20,6 +20,10 @@ FIELD_TYPES: dict[str, str] = {
     "language": "str",
     "media_type": "str",
     "country": "str",
+    "spam": "bool",
+    "influencer_score": "float",
+    "domain": "str",
+    "gender": "str",
     "author_followers": "int",
     "likes": "int",
     "comments": "int",
@@ -51,6 +55,10 @@ FIELD_DESCRIPTIONS: dict[str, str] = {
     "engagement": "Engagement totale o rate",
     "sentiment": "Sentiment in scala −1..+1",
     "country": "Paese/geo",
+    "spam": "Flag spam/junk (true/false)",
+    "influencer_score": "Punteggio di influenza dell'autore",
+    "domain": "Dominio/sito della fonte",
+    "gender": "Genere dell'autore (dove noto)",
 }
 
 _SENTIMENT_LABELS: dict[str, float] = {
@@ -88,6 +96,23 @@ def _coerce_float(value: object) -> float | None:
         return None
 
 
+_BOOL_TRUE = {"true", "vero", "yes", "si", "sì", "1", "y", "t"}
+_BOOL_FALSE = {"false", "falso", "no", "0", "n", "f"}
+
+
+def _coerce_bool(value: object) -> bool | None:
+    if _is_blank(value):
+        return None
+    if isinstance(value, bool):
+        return value
+    s = str(value).strip().lower()
+    if s in _BOOL_TRUE:
+        return True
+    if s in _BOOL_FALSE:
+        return False
+    return None
+
+
 def _coerce_datetime(value: object) -> datetime | None:
     if _is_blank(value):
         return None
@@ -120,6 +145,8 @@ def coerce_value(field: str, value: object) -> object | None:
         return _coerce_int(value)
     if tag == "float":
         return _coerce_float(value)
+    if tag == "bool":
+        return _coerce_bool(value)
     if tag == "datetime":
         return _coerce_datetime(value)
     if tag == "sentiment":

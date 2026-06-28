@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, Text
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import JSON
 
@@ -42,6 +42,10 @@ class Mention(Base):
     sentiment: Mapped[float | None] = mapped_column(Float, default=None)
 
     country: Mapped[str | None] = mapped_column(Text, default=None)
+    spam: Mapped[bool | None] = mapped_column(Boolean, default=None)
+    influencer_score: Mapped[float | None] = mapped_column(Float, default=None)
+    domain: Mapped[str | None] = mapped_column(Text, default=None)
+    gender: Mapped[str | None] = mapped_column(Text, default=None)
     # Derivato all'ingest da classify_post_type (post/reply/repost/news/unknown). NON mappabile.
     post_type: Mapped[str | None] = mapped_column(Text, default=None)
     raw: Mapped[dict | None] = mapped_column(JSON, default=None)
