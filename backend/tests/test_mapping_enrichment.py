@@ -1,9 +1,14 @@
+from app.ingest.ai.mapping_suggest import FakeMappingSuggester
 from app.ingest.mapping import propose_mapping
 
 
 def _canon(headers):
-    """Helper to extract canonical field mapping from header list."""
-    proposals = propose_mapping(headers, [])
+    """Helper to extract canonical field mapping from header list.
+
+    Passes an empty FakeMappingSuggester so the test is isolated from the AI
+    fallback path: every assertion verifies the pure heuristic alias matching.
+    """
+    proposals = propose_mapping(headers, [], suggester=FakeMappingSuggester({}))
     return {p.column: p.canonical_field for p in proposals}
 
 
