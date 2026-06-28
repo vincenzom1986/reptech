@@ -18,6 +18,8 @@ import { TopAuthorsTable } from "./TopAuthorsTable";
 import { WordCloud } from "./WordCloud";
 import { IndexSettings } from "./IndexSettings";
 import { ConversationTypes } from "./ConversationTypes";
+import { TopInfluencers } from "./TopInfluencers";
+import { DomainMediaPanel } from "./DomainMediaPanel";
 
 function Kpi({ label, value, valueClass, hint, sub }: { label: string; value: string; valueClass?: string; hint?: ReactNode; sub?: string }) {
   return (
@@ -109,6 +111,13 @@ export function Dashboard({
         <ConversationTypes data={summary.conversation_types} />
       </div>
       <TopAuthorsTable rows={summary.top_authors_enriched} />
+      <div className="grid gap-4 md:grid-cols-2">
+        <TopInfluencers data={summary.top_influencers ?? []} />
+        <DomainMediaPanel
+          domains={summary.domain_breakdown ?? []}
+          mediaTypes={summary.media_type_breakdown ?? []}
+        />
+      </div>
       <WordCloud terms={cloud ?? []} loading={cloud === null} />
       <IndexSettings projectId={projectId} onSaved={() => setReloadKey((k) => k + 1)} />
     </div>

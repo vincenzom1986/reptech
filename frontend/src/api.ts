@@ -129,6 +129,7 @@ export interface AnalyticsFilters {
   from?: string;
   to?: string;
   channel?: string;
+  exclude_spam?: boolean;
 }
 
 export interface TrendPoint { date: string; volume: number; avg_sentiment: number | null }
@@ -156,6 +157,8 @@ export interface EnrichedAuthorRow {
 }
 export interface WordCloudTerm { term: string; count: number; sentiment: "positive" | "neutral" | "negative" | "unknown" }
 
+export interface InfluencerRow { author_handle: string | null; influence: number; mentions: number; pos: number; neg: number; neu: number }
+
 export interface ConversationType {
   post_type: string;
   volume: number;
@@ -182,6 +185,9 @@ export interface AnalyticsSummary {
   conversation_types: ConversationType[];
   weekly_extremes: WeeklyExtremes | null;
   sentiment_extremes: SentimentExtremes | null;
+  top_influencers: InfluencerRow[];
+  domain_breakdown: { domain: string; volume: number }[];
+  media_type_breakdown: { media_type: string; volume: number }[];
 }
 
 export interface SeriesPoint { date: string; value: number }
@@ -206,6 +212,7 @@ function qs(filters: AnalyticsFilters): string {
   if (filters.from) p.set("from", filters.from);
   if (filters.to) p.set("to", filters.to);
   if (filters.channel) p.set("channel", filters.channel);
+  if (filters.exclude_spam === false) p.set("exclude_spam", "false");
   const s = p.toString();
   return s ? `?${s}` : "";
 }

@@ -24,6 +24,15 @@ export function Filters({
           {channels.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       </label>
+      <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-muted-foreground">
+        <input
+          type="checkbox"
+          className="h-4 w-4 accent-primary"
+          checked={value.exclude_spam !== false}
+          onChange={(e) => onChange({ ...value, exclude_spam: e.target.checked })}
+        />
+        Escludi spam
+      </label>
     </div>
   );
 }

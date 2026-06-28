@@ -200,6 +200,17 @@ test("getThemeMentions GETs the theme mentions endpoint with filters", async () 
   expect(spy).toHaveBeenCalledWith("/api/projects/7/themes/energia/mentions?channel=x", expect.objectContaining({ credentials: "include" }));
 });
 
+import { getAnalyticsSummary } from "./api";
+
+test("getAnalyticsSummary includes exclude_spam=false when disabled", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  await getAnalyticsSummary(1, { exclude_spam: false });
+  expect(spy.mock.calls[0][0]).toContain("exclude_spam=false");
+  expect(spy).toHaveBeenCalledWith(expect.stringContaining("exclude_spam=false"), expect.objectContaining({ credentials: "include" }));
+});
+
 import { login, getMe } from "./api";
 import type { Me } from "./api";
 
