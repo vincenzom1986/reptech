@@ -46,6 +46,10 @@ FIELD_ALIASES: dict[str, set[str]] = {
     "engagement": {"engagement", "interazioni", "engagement rate", "tasso engagement"},
     "sentiment": {"sentiment", "tono", "polarity", "polarita"},
     "country": {"country", "paese", "nazione", "geo", "location", "località", "country code"},
+    "spam": {"spam", "is spam", "junk", "spam flag"},
+    "influencer_score": {"influencer score", "sender influencer score", "influence score", "klout", "influence"},
+    "domain": {"domain", "dominio", "site", "sito", "source domain", "website"},
+    "gender": {"gender", "genere", "sesso", "sender gender", "author gender"},
 }
 
 # rapidfuzz ratio (0-100); >=88 ~ near-exact header match, avoids false positives on short tokens
