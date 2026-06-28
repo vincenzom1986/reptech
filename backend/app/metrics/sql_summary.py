@@ -20,7 +20,7 @@ _INTERACTIONS = case(
 )
 
 
-def _summary_where(project_id: int, frm: str | None, to: str | None, channel: str | None) -> list:
+def _summary_where(project_id: int, frm: str | None, to: str | None, channel: str | None, exclude_spam: bool = True) -> list:
     conds = [Mention.project_id == project_id]
     if frm:
         conds.append(Mention.published_at >= datetime.combine(date.fromisoformat(frm), time.min, tzinfo=timezone.utc))
@@ -28,6 +28,8 @@ def _summary_where(project_id: int, frm: str | None, to: str | None, channel: st
         conds.append(Mention.published_at <= datetime.combine(date.fromisoformat(to), time.max, tzinfo=timezone.utc))
     if channel:
         conds.append(Mention.channel == channel)
+    if exclude_spam:
+        conds.append(Mention.spam.isnot(True))
     return conds
 
 
@@ -333,8 +335,8 @@ def _enrich_peaks_with_theme(db: Session, project_id: int, peaks: list, conds: l
 
 
 def sql_summary(db: Session, project_id: int, frm: str | None, to: str | None,
-                channel: str | None, config: dict) -> dict:
-    conds = _summary_where(project_id, frm, to, channel)
+                channel: str | None, config: dict, exclude_spam: bool = True) -> dict:
+    conds = _summary_where(project_id, frm, to, channel, exclude_spam)
     base = scalars_and_sentiment(db, conds)
     temp = temporal(db, conds, k=float(config.get("peak_sensitivity", 2.0)))
     peaks = _enrich_peaks_with_theme(db, project_id, temp["peaks"], conds)
