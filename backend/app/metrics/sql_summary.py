@@ -356,28 +356,34 @@ def sql_top_influencers(db: Session, conds: list, top_n: int = 10) -> list:
 
 
 def sql_domain_breakdown(db: Session, conds: list, top_n: int = 10) -> list:
+    # GROUP BY sul valore RAW, poi ri-aggrega in Python con la STESSA .strip()
+    # della pure domain_breakdown: così ' x.com ' e 'x.com' collassano nello stesso
+    # gruppo (parità garantita anche su valori paddati).
     rows = db.execute(
-        select(
-            Mention.domain.label("domain"),
-            func.count().label("vol"),
-        ).where(*conds, Mention.domain.isnot(None), Mention.domain != "")
-        .group_by(Mention.domain)
+        select(Mention.domain, func.count().label("vol")).where(*conds).group_by(Mention.domain)
     ).all()
-    out = [{"domain": r.domain.strip(), "volume": int(r.vol)} for r in rows if (r.domain or "").strip()]
+    c: dict[str, int] = {}
+    for dom, vol in rows:
+        d = (dom or "").strip()
+        if not d:
+            continue
+        c[d] = c.get(d, 0) + int(vol)
+    out = [{"domain": d, "volume": v} for d, v in c.items()]
     out.sort(key=lambda x: (-x["volume"], x["domain"]))
     return out[:top_n]
 
 
 def sql_media_type_breakdown(db: Session, conds: list) -> list:
-    mt_expr = func.coalesce(func.nullif(func.trim(Mention.media_type), ""), "(sconosciuto)")
+    # GROUP BY sul valore RAW, poi ri-aggrega in Python con la STESSA chiave
+    # ('(sconosciuto)' + .strip()) della pure media_type_breakdown.
     rows = db.execute(
-        select(
-            mt_expr.label("mt"),
-            func.count().label("vol"),
-        ).where(*conds)
-        .group_by(mt_expr)
+        select(Mention.media_type, func.count().label("vol")).where(*conds).group_by(Mention.media_type)
     ).all()
-    out = [{"media_type": r.mt, "volume": int(r.vol)} for r in rows]
+    c: dict[str, int] = {}
+    for mt, vol in rows:
+        key = (mt or "(sconosciuto)").strip() or "(sconosciuto)"
+        c[key] = c.get(key, 0) + int(vol)
+    out = [{"media_type": k, "volume": v} for k, v in c.items()]
     out.sort(key=lambda x: (-x["volume"], x["media_type"]))
     return out
 
