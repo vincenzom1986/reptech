@@ -18,6 +18,8 @@ def _seed(db_engine, db_org_id):
             Mention(project_id=p.id, author_handle="c", sentiment=0.0, influencer_score=None, domain=None, media_type=None, reach=1, published_at=datetime(2026,5,1,tzinfo=timezone.utc)),
             # valori paddati: devono collassare con 'x.com' / 'news' (strip PRIMA del group → parità)
             Mention(project_id=p.id, author_handle="d", sentiment=0.0, influencer_score=70, domain=" x.com ", media_type="\tnews\t", reach=1, published_at=datetime(2026,5,1,tzinfo=timezone.utc)),
+            # score valorizzato + sentiment=None: "unknown" NON deve contare in pos/neg/neu (parità con SQL)
+            Mention(project_id=p.id, author_handle="e", sentiment=None, influencer_score=55, domain="z.com", media_type="post", reach=1, published_at=datetime(2026,5,1,tzinfo=timezone.utc)),
         ]); s.commit(); return p.id
 
 

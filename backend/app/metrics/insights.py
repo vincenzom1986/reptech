@@ -221,7 +221,13 @@ def top_influencers(rows, top_n: int = 10):
         a = by.setdefault(h, {"sum": 0.0, "n": 0, "mentions": 0, "pos": 0, "neg": 0, "neu": 0})
         a["sum"] += float(score); a["n"] += 1; a["mentions"] += 1
         b = _bucket_sentiment(r.get("sentiment"))
-        a["pos" if b == "positive" else "neg" if b == "negative" else "neu"] += 1
+        if b == "positive":
+            a["pos"] += 1
+        elif b == "negative":
+            a["neg"] += 1
+        elif b == "neutral":
+            a["neu"] += 1
+        # unknown (sentiment None): non contato in nessun bucket — combacia con l'SQL
     out = [{"author_handle": h, "influence": round(a["sum"]/a["n"], 1), "mentions": a["mentions"],
             "pos": a["pos"], "neg": a["neg"], "neu": a["neu"]} for h, a in by.items()]
     out.sort(key=lambda x: (-x["influence"], -x["mentions"], x["author_handle"]))
