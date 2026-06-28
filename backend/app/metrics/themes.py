@@ -92,6 +92,19 @@ def _theme_metrics(theme: dict, theme_rows: list[dict], classified: int) -> dict
         if pub:
             weeks[week_start(pub)] += 1
     volume = len(theme_rows)
+
+    # Calculate diversity metrics
+    distinct_texts = len({(r.get("text") or "").strip().lower() for r in theme_rows})
+    distinct_authors = len({(r.get("author_handle") or "") for r in theme_rows if r.get("author_handle")})
+    low_div = False
+    reason = ""
+    if volume >= 20:
+        tr = distinct_texts / volume
+        ar = distinct_authors / volume if volume else 1.0
+        if tr < 0.30 or ar < 0.20:
+            low_div = True
+            reason = "frasi ripetute" if tr < 0.30 else "pochi autori"
+
     return {
         "id": theme["id"], "name": theme["name"], "description": theme.get("description", ""),
         "volume": volume,
@@ -103,6 +116,8 @@ def _theme_metrics(theme: dict, theme_rows: list[dict], classified: int) -> dict
         "reach_sum": round(reach_sum),
         "engagement_avg": round(eng_sum / volume, 2) if volume else 0.0,
         "top_channel": channels.most_common(1)[0][0] if channels else None,
+        "low_diversity": low_div,
+        "diversity_reason": reason,
     }
 
 
