@@ -211,6 +211,45 @@ def post_type_breakdown(rows: list[dict]) -> list[dict]:
     return out
 
 
+def top_influencers(rows, top_n: int = 10):
+    by: dict[str, dict] = {}
+    for r in rows:
+        score = r.get("influencer_score")
+        if score is None:
+            continue
+        h = r.get("author_handle") or "(sconosciuto)"
+        a = by.setdefault(h, {"sum": 0.0, "n": 0, "mentions": 0, "pos": 0, "neg": 0, "neu": 0})
+        a["sum"] += float(score); a["n"] += 1; a["mentions"] += 1
+        b = _bucket_sentiment(r.get("sentiment"))
+        a["pos" if b == "positive" else "neg" if b == "negative" else "neu"] += 1
+    out = [{"author_handle": h, "influence": round(a["sum"]/a["n"], 1), "mentions": a["mentions"],
+            "pos": a["pos"], "neg": a["neg"], "neu": a["neu"]} for h, a in by.items()]
+    out.sort(key=lambda x: (-x["influence"], -x["mentions"], x["author_handle"]))
+    return out[:top_n]
+
+
+def domain_breakdown(rows, top_n: int = 10):
+    c: dict[str, int] = {}
+    for r in rows:
+        d = (r.get("domain") or "").strip()
+        if not d:
+            continue
+        c[d] = c.get(d, 0) + 1
+    out = [{"domain": d, "volume": v} for d, v in c.items()]
+    out.sort(key=lambda x: (-x["volume"], x["domain"]))
+    return out[:top_n]
+
+
+def media_type_breakdown(rows):
+    c: dict[str, int] = {}
+    for r in rows:
+        mt = (r.get("media_type") or "(sconosciuto)").strip() or "(sconosciuto)"
+        c[mt] = c.get(mt, 0) + 1
+    out = [{"media_type": mt, "volume": v} for mt, v in c.items()]
+    out.sort(key=lambda x: (-x["volume"], x["media_type"]))
+    return out
+
+
 def previous_window(start_iso: str, end_iso: str) -> tuple[str, str]:
     s = date.fromisoformat(start_iso[:10])
     e = date.fromisoformat(end_iso[:10])

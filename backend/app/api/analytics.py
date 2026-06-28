@@ -18,6 +18,7 @@ _MENTION_COLUMNS = (
     "id", "author_handle", "author_name", "text", "channel", "sentiment",
     "reach", "engagement", "likes", "comments", "shares", "views",
     "author_followers", "published_at", "language", "media_type", "post_type", "country", "url", "spam",
+    "influencer_score", "domain",
 )
 
 router = APIRouter(tags=["analytics"])

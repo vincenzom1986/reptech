@@ -324,6 +324,64 @@ def _sentiment_extremes(db: Session, conds: list, sot: list[dict], taxonomy, nam
     return {"positive": block(pos, "positive"), "negative": block(neg, "negative")}
 
 
+def sql_top_influencers(db: Session, conds: list, top_n: int = 10) -> list:
+    pos = func.sum(case((Mention.sentiment > 0.33, 1), else_=0))
+    neg = func.sum(case((Mention.sentiment < -0.33, 1), else_=0))
+    neu = func.sum(case(
+        (and_(Mention.sentiment.isnot(None), Mention.sentiment <= 0.33, Mention.sentiment >= -0.33), 1),
+        else_=0,
+    ))
+    rows = db.execute(
+        select(
+            func.coalesce(func.nullif(Mention.author_handle, ""), "(sconosciuto)").label("h"),
+            func.avg(Mention.influencer_score).label("avg_score"),
+            func.count().label("mentions"),
+            pos.label("pos"), neg.label("neg"), neu.label("neu"),
+        ).where(*conds, Mention.influencer_score.isnot(None))
+        .group_by(func.coalesce(func.nullif(Mention.author_handle, ""), "(sconosciuto)"))
+    ).all()
+    out = [
+        {
+            "author_handle": r.h,
+            "influence": round(float(r.avg_score), 1),
+            "mentions": int(r.mentions),
+            "pos": int(r.pos or 0),
+            "neg": int(r.neg or 0),
+            "neu": int(r.neu or 0),
+        }
+        for r in rows
+    ]
+    out.sort(key=lambda x: (-x["influence"], -x["mentions"], x["author_handle"]))
+    return out[:top_n]
+
+
+def sql_domain_breakdown(db: Session, conds: list, top_n: int = 10) -> list:
+    rows = db.execute(
+        select(
+            Mention.domain.label("domain"),
+            func.count().label("vol"),
+        ).where(*conds, Mention.domain.isnot(None), Mention.domain != "")
+        .group_by(Mention.domain)
+    ).all()
+    out = [{"domain": r.domain.strip(), "volume": int(r.vol)} for r in rows if (r.domain or "").strip()]
+    out.sort(key=lambda x: (-x["volume"], x["domain"]))
+    return out[:top_n]
+
+
+def sql_media_type_breakdown(db: Session, conds: list) -> list:
+    mt_expr = func.coalesce(func.nullif(func.trim(Mention.media_type), ""), "(sconosciuto)")
+    rows = db.execute(
+        select(
+            mt_expr.label("mt"),
+            func.count().label("vol"),
+        ).where(*conds)
+        .group_by(mt_expr)
+    ).all()
+    out = [{"media_type": r.mt, "volume": int(r.vol)} for r in rows]
+    out.sort(key=lambda x: (-x["volume"], x["media_type"]))
+    return out
+
+
 def _enrich_peaks_with_theme(db: Session, project_id: int, peaks: list, conds: list) -> list:
     if not peaks:
         return peaks
@@ -358,5 +416,8 @@ def sql_summary(db: Session, project_id: int, frm: str | None, to: str | None,
         "conversation_types": conversation_types(db, conds),
         "weekly_extremes": _weekly_extremes(db, conds, temp["weekly_trend"], taxonomy, name_by_id),
         "sentiment_extremes": _sentiment_extremes(db, conds, temp["sentiment_over_time"], taxonomy, name_by_id),
+        "top_influencers": sql_top_influencers(db, conds),
+        "domain_breakdown": sql_domain_breakdown(db, conds),
+        "media_type_breakdown": sql_media_type_breakdown(db, conds),
     }
     return out
