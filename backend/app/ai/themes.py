@@ -11,11 +11,18 @@ from app.metrics.aggregate import _bucket_sentiment
 
 _JSON_BLOCK = re.compile(r"\{.*\}", re.DOTALL)
 _SAMPLE_TRUNC = 280
+_NORM_RE = re.compile(r"\s+")
+_URL_RE = re.compile(r"https?://\S+|@\w+")
 
 
 class ThemeGenerator(Protocol):
     def generate(self, sample: list[dict], model: str | None = None,
                  db: "Session | None" = None, org_id: int | None = None) -> list[dict]: ...
+
+
+def _norm_text(t: str) -> str:
+    t = _URL_RE.sub("", (t or "").lower())
+    return _NORM_RE.sub(" ", t).strip()
 
 
 def _slug(name: str) -> str:
@@ -47,6 +54,17 @@ def _coerce_taxonomy(data: object) -> list[dict]:
 
 def sample_for_taxonomy(rows: list[dict], cap: int = 400) -> list[dict]:
     """Campione stratificato: mix per bucket sentiment, alta reach prima, testo troncato."""
+    # Near-dedup: mantieni il primo per testo normalizzato
+    seen: set[str] = set()
+    deduped = []
+    for r in rows:
+        key = _norm_text(r.get("text") or "")
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        deduped.append(r)
+    rows = deduped
+
     buckets: dict[str, list[dict]] = {"negative": [], "positive": [], "neutral": [], "unknown": []}
     for r in sorted(rows, key=lambda r: -float(r.get("reach") or 0)):
         if r.get("text"):
@@ -92,6 +110,8 @@ class LiteLLMThemeGenerator:
             "ricorrenti (argomenti di cui si parla), in ITALIANO. Per ogni tema fornisci: un id breve "
             "(slug minuscolo), un nome leggibile, una descrizione di una frase, e 5-12 keyword/frasi-chiave "
             "(lemmi e varianti, italiano e inglese) utili a riconoscere il tema nei testi. "
+            "IGNORA frasi promozionali/marketing ripetute (sconti, codici, call-to-action) e i claim "
+            "pubblicitari: NON sono temi. Individua argomenti di DISCUSSIONE reale tra le persone. "
             "Basati SOLO sui testi forniti.\n"
             f"Testi (campione):\n{json.dumps(texts, ensure_ascii=False)}\n\n"
             'Rispondi SOLO con JSON: {"themes":[{"id","name","description","keywords":[...]}]}'
