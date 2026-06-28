@@ -5,6 +5,43 @@ Nessuna dipendenza da Alembic op; prendono solo una connessione DBAPI/SA-core.
 from sqlalchemy import text
 
 
+def backfill_enrichment_from_raw(conn) -> int:
+    """Popola spam/influencer_score/domain/gender dal raw (alias-aware), solo dove NULL. Idempotente."""
+    import json
+    from app.ingest.mapping import FIELD_ALIASES
+    from app.ingest.mapping import _match_normalize
+    from app.ingest.normalize import coerce_value
+
+    fields = ("spam", "influencer_score", "domain", "gender")
+    # alias normalizzati -> campo
+    alias_to_field = {}
+    for f in fields:
+        for a in FIELD_ALIASES.get(f, set()):
+            alias_to_field[a] = f
+
+    rows = conn.execute(text(
+        "SELECT id, raw FROM mentions WHERE raw IS NOT NULL AND "
+        "(spam IS NULL AND influencer_score IS NULL AND domain IS NULL AND gender IS NULL)"
+    )).fetchall()
+    updated = 0
+    for mid, raw in rows:
+        try:
+            data = raw if isinstance(raw, dict) else json.loads(raw)
+        except (TypeError, ValueError):
+            continue
+        vals = {f: None for f in fields}
+        for k, v in data.items():
+            f = alias_to_field.get(_match_normalize(k))
+            if f and vals[f] is None:
+                vals[f] = coerce_value(f, v)
+        if any(vals[f] is not None for f in fields):
+            conn.execute(text(
+                "UPDATE mentions SET spam=:s, influencer_score=:i, domain=:d, gender=:g WHERE id=:id"
+            ), {"s": vals["spam"], "i": vals["influencer_score"], "d": vals["domain"], "g": vals["gender"], "id": mid})
+            updated += 1
+    return updated
+
+
 def backfill_internal_org(conn, hash_password) -> int:
     """
     Crea l'org 'Internal', assegna tutti i record orfani a quell'org
