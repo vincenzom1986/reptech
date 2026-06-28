@@ -17,11 +17,21 @@ export function ThemeCard({ theme, projectId, filters, open, onToggle }: {
   const total = theme.sentiment.pos + theme.sentiment.neu + theme.sentiment.neg || 1;
   const pct = (n: number) => `${Math.round((n / total) * 100)}%`;
   return (
-    <Card className={open ? "ring-2 ring-primary/40" : ""}>
+    <Card className={`${open ? "ring-2 ring-primary/40" : ""}${theme.low_diversity ? " opacity-70" : ""}`}>
       <CardContent className="p-4">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <div className="text-sm font-semibold">{theme.name}</div>
+            <div className="flex items-center gap-1.5 text-sm font-semibold">
+              {theme.name}
+              {theme.low_diversity && (
+                <span
+                  className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                  title={theme.diversity_reason}
+                >
+                  ⚠ ricorrenza/promo
+                </span>
+              )}
+            </div>
             {theme.description && <p className="text-xs text-muted-foreground">{theme.description}</p>}
           </div>
           <div className="flex items-center gap-2">

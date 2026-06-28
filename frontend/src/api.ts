@@ -347,6 +347,8 @@ export interface Theme {
   engagement_avg: number;
   top_channel: string | null;
   weak_signal: { is: boolean; reasons: string[] };
+  low_diversity?: boolean;
+  diversity_reason?: string;
 }
 
 export interface ThemesMeta { generated_at: string | null; model: string | null; count: number; focus: string }

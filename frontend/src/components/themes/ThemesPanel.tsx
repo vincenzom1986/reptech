@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ModelCustomInput, ModelHelp, ModelSelect, useModelSelect } from "@/components/ai/ModelSelect";
+import { ThemeBubble } from "./ThemeBubble";
 import { ThemeCard } from "./ThemeCard";
 import { WeakSignals } from "./WeakSignals";
 
@@ -70,8 +71,9 @@ export function ThemesPanel({ projectId, filters }: { projectId: number; filters
       <WeakSignals themes={data.themes} focus={data.meta?.focus ?? "emergent"}
         projectId={projectId} filters={filters}
         openId={open?.source === "weak" ? open.id : null} onToggle={(id) => toggle(id, "weak")} />
+      <ThemeBubble themes={data.themes} />
       <div className="grid gap-4 md:grid-cols-2">
-        {data.themes.map((t) => (
+        {[...data.themes].sort((a, b) => Number(a.low_diversity ?? false) - Number(b.low_diversity ?? false)).map((t) => (
           <ThemeCard key={t.id} theme={t} projectId={projectId} filters={filters}
             open={open?.source === "grid" && open.id === t.id} onToggle={() => toggle(t.id, "grid")} />
         ))}
