@@ -130,6 +130,7 @@ export interface AnalyticsFilters {
   to?: string;
   channel?: string;
   exclude_spam?: boolean;
+  exclude_duplicates?: boolean;
 }
 
 export interface TrendPoint { date: string; volume: number; avg_sentiment: number | null }
@@ -213,6 +214,7 @@ function qs(filters: AnalyticsFilters): string {
   if (filters.to) p.set("to", filters.to);
   if (filters.channel) p.set("channel", filters.channel);
   if (filters.exclude_spam === false) p.set("exclude_spam", "false");
+  if (filters.exclude_duplicates === false) p.set("exclude_duplicates", "false");
   const s = p.toString();
   return s ? `?${s}` : "";
 }

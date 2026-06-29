@@ -33,6 +33,15 @@ export function Filters({
         />
         Escludi spam
       </label>
+      <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-muted-foreground">
+        <input
+          type="checkbox"
+          className="h-4 w-4 accent-primary"
+          checked={value.exclude_duplicates !== false}
+          onChange={(e) => onChange({ ...value, exclude_duplicates: e.target.checked })}
+        />
+        Escludi promo/duplicati
+      </label>
     </div>
   );
 }

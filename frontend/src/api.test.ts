@@ -211,6 +211,13 @@ test("getAnalyticsSummary includes exclude_spam=false when disabled", async () =
   expect(spy).toHaveBeenCalledWith(expect.stringContaining("exclude_spam=false"), expect.objectContaining({ credentials: "include" }));
 });
 
+test("getAnalyticsSummary includes exclude_duplicates=false when disabled", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } }));
+  await getAnalyticsSummary(1, { exclude_duplicates: false });
+  expect(spy.mock.calls[0][0]).toContain("exclude_duplicates=false");
+});
+
 import { login, getMe } from "./api";
 import type { Me } from "./api";
 
