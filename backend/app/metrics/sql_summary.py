@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Mention, ProjectThemes
 from app.metrics.insights import week_start, _peaks_from_weeks, _POST_TYPE_ORDER, word_cloud, is_placeholder_handle
+from app.metrics.indices import normalize_series
 from app.metrics.themes import assign_themes
 
 # Ibrido interazioni (Onda 4), come app.metrics.aggregate.interactions ma in SQL:
@@ -328,10 +329,10 @@ def _sentiment_extremes(db: Session, conds: list, sot: list[dict], taxonomy, nam
     return {"positive": block(pos, "positive"), "negative": block(neg, "negative")}
 
 
-def sql_top_influencers(db: Session, conds: list, top_n: int = 10) -> list:
-    # GROUP BY sulla COLONNA PIANA author_handle (Postgres-valido: una coalesce/nullif
-    # nel GROUP BY scatena "must appear in the GROUP BY clause"), poi ri-aggrega in
-    # Python mappando la chiave come la pura: author_handle or "(sconosciuto)".
+def sql_top_influencers(db: Session, conds: list, top_n: int = 10, w_aud: float = 0.6, w_res: float = 0.4) -> list:
+    # GROUP BY sulla COLONNA PIANA author_handle (Postgres-valido).
+    # followers: MAX clampato a 0 (NULL → 0, negativo → 0).
+    # interactions: SUM ibrido identico a _INTERACTIONS.
     pos = func.sum(case((Mention.sentiment > 0.33, 1), else_=0))
     neg = func.sum(case((Mention.sentiment < -0.33, 1), else_=0))
     neu = func.sum(case(
@@ -341,23 +342,42 @@ def sql_top_influencers(db: Session, conds: list, top_n: int = 10) -> list:
     rows = db.execute(
         select(
             Mention.author_handle.label("h"),
-            func.sum(Mention.influencer_score).label("score_sum"),
-            func.count().label("mentions"),
+            func.max(case((Mention.author_followers > 0, Mention.author_followers), else_=0)).label("followers_max"),
+            func.coalesce(func.sum(_INTERACTIONS), 0.0).label("inter_sum"),
+            func.count().label("posts"),
             pos.label("pos"), neg.label("neg"), neu.label("neu"),
-        ).where(*conds, Mention.influencer_score.isnot(None))
+        ).where(*conds)
         .group_by(Mention.author_handle)
     ).all()
-    agg: dict = {}
+    # Filtra placeholder in Python (come la pura)
+    data = []
     for r in rows:
-        key = r.h or "(sconosciuto)"  # IDENTICO alla pura: author_handle or "(sconosciuto)"
+        key = r.h or "(sconosciuto)"
         if is_placeholder_handle(key):
             continue
-        a = agg.setdefault(key, {"sum": 0.0, "n": 0, "pos": 0, "neg": 0, "neu": 0})
-        a["sum"] += float(r.score_sum or 0.0); a["n"] += int(r.mentions)
-        a["pos"] += int(r.pos or 0); a["neg"] += int(r.neg or 0); a["neu"] += int(r.neu or 0)
-    out = [{"author_handle": k, "influence": round(a["sum"] / a["n"], 1), "mentions": a["n"],
-            "pos": a["pos"], "neg": a["neg"], "neu": a["neu"]} for k, a in agg.items()]
-    out.sort(key=lambda x: (-x["influence"], -x["mentions"], x["author_handle"]))
+        data.append({
+            "author_handle": key,
+            "followers": float(r.followers_max or 0),
+            "interactions": float(r.inter_sum or 0.0),
+            "posts": int(r.posts),
+            "pos": int(r.pos or 0),
+            "neg": int(r.neg or 0),
+            "neu": int(r.neu or 0),
+        })
+    # Normalizza e calcola impact con codice IDENTICO alla pura
+    if not data:
+        return []
+    norm_f = normalize_series([d["followers"] for d in data])
+    norm_i = normalize_series([d["interactions"] for d in data])
+    out = []
+    for i, d in enumerate(data):
+        impact = round(100.0 * (w_aud * norm_f[i] + w_res * norm_i[i]), 1)
+        er = round(d["interactions"] / d["followers"], 4) if d["followers"] > 0 else None
+        out.append({"author_handle": d["author_handle"], "impact": impact,
+                    "followers": round(d["followers"]),
+                    "posts": d["posts"], "interactions": round(d["interactions"]),
+                    "engagement_rate": er, "pos": d["pos"], "neg": d["neg"], "neu": d["neu"]})
+    out.sort(key=lambda x: (-x["impact"], -x["interactions"], x["author_handle"]))
     return out[:top_n]
 
 

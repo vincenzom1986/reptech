@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from datetime import date, timedelta
 
 from app.metrics.aggregate import _bucket_sentiment, _num, interactions
+from app.metrics.indices import normalize_series
 
 
 _PLACEHOLDER_HANDLES = {
@@ -221,17 +222,18 @@ def post_type_breakdown(rows: list[dict]) -> list[dict]:
     return out
 
 
-def top_influencers(rows, top_n: int = 10):
+def top_influencers(rows, top_n: int = 10, w_aud: float = 0.6, w_res: float = 0.4):
     by: dict[str, dict] = {}
     for r in rows:
-        score = r.get("influencer_score")
-        if score is None:
-            continue
         h = r.get("author_handle") or "(sconosciuto)"
         if is_placeholder_handle(h):
             continue
-        a = by.setdefault(h, {"sum": 0.0, "n": 0, "mentions": 0, "pos": 0, "neg": 0, "neu": 0})
-        a["sum"] += float(score); a["n"] += 1; a["mentions"] += 1
+        a = by.setdefault(h, {"followers": 0.0, "interactions": 0.0, "posts": 0, "pos": 0, "neg": 0, "neu": 0})
+        f = r.get("author_followers")
+        if f is not None:
+            a["followers"] = max(a["followers"], max(0.0, float(f)))
+        a["interactions"] += interactions(r)
+        a["posts"] += 1
         b = _bucket_sentiment(r.get("sentiment"))
         if b == "positive":
             a["pos"] += 1
@@ -239,10 +241,20 @@ def top_influencers(rows, top_n: int = 10):
             a["neg"] += 1
         elif b == "neutral":
             a["neu"] += 1
-        # unknown (sentiment None): non contato in nessun bucket — combacia con l'SQL
-    out = [{"author_handle": h, "influence": round(a["sum"]/a["n"], 1), "mentions": a["mentions"],
-            "pos": a["pos"], "neg": a["neg"], "neu": a["neu"]} for h, a in by.items()]
-    out.sort(key=lambda x: (-x["influence"], -x["mentions"], x["author_handle"]))
+    handles = list(by.keys())
+    if not handles:
+        return []
+    norm_f = normalize_series([by[h]["followers"] for h in handles])
+    norm_i = normalize_series([by[h]["interactions"] for h in handles])
+    out = []
+    for i, h in enumerate(handles):
+        a = by[h]
+        impact = round(100.0 * (w_aud * norm_f[i] + w_res * norm_i[i]), 1)
+        er = round(a["interactions"] / a["followers"], 4) if a["followers"] > 0 else None
+        out.append({"author_handle": h, "impact": impact, "followers": round(a["followers"]),
+                    "posts": a["posts"], "interactions": round(a["interactions"]),
+                    "engagement_rate": er, "pos": a["pos"], "neg": a["neg"], "neu": a["neu"]})
+    out.sort(key=lambda x: (-x["impact"], -x["interactions"], x["author_handle"]))
     return out[:top_n]
 
 
