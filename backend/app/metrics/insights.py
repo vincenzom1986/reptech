@@ -8,6 +8,16 @@ from datetime import date, timedelta
 from app.metrics.aggregate import _bucket_sentiment, _num, interactions
 
 
+_PLACEHOLDER_HANDLES = {
+    "instagram user", "facebook user", "twitter user", "x user", "linkedin user",
+    "youtube user", "tiktok user", "reddit user", "pinterest user", "anonymous", "(sconosciuto)",
+}
+
+
+def is_placeholder_handle(h: str | None) -> bool:
+    return (h or "").strip().lower() in _PLACEHOLDER_HANDLES or not (h or "").strip()
+
+
 def week_start(iso: str) -> str:
     d = date.fromisoformat(iso[:10])
     monday = d - timedelta(days=d.weekday())
@@ -88,7 +98,7 @@ def enriched_top_authors(rows: list[dict], top_n: int = 10) -> list[dict]:
     acc: dict[str, dict] = {}
     for r in rows:
         handle = r.get("author_handle")
-        if handle is None:
+        if handle is None or is_placeholder_handle(handle):
             continue
         a = acc.setdefault(handle, {
             "mentions": 0, "pos": 0, "neg": 0, "neu": 0,
@@ -218,6 +228,8 @@ def top_influencers(rows, top_n: int = 10):
         if score is None:
             continue
         h = r.get("author_handle") or "(sconosciuto)"
+        if is_placeholder_handle(h):
+            continue
         a = by.setdefault(h, {"sum": 0.0, "n": 0, "mentions": 0, "pos": 0, "neg": 0, "neu": 0})
         a["sum"] += float(score); a["n"] += 1; a["mentions"] += 1
         b = _bucket_sentiment(r.get("sentiment"))

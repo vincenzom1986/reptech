@@ -7,7 +7,7 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Mention, ProjectThemes
-from app.metrics.insights import week_start, _peaks_from_weeks, _POST_TYPE_ORDER, word_cloud
+from app.metrics.insights import week_start, _peaks_from_weeks, _POST_TYPE_ORDER, word_cloud, is_placeholder_handle
 from app.metrics.themes import assign_themes
 
 # Ibrido interazioni (Onda 4), come app.metrics.aggregate.interactions ma in SQL:
@@ -192,7 +192,8 @@ def enriched_top_authors(db: Session, conds: list, top_n: int = 10) -> list:
     ).all()
     authors = [{"author_handle": r.h, "mentions": int(r.m), "pos": int(r.pos or 0),
                 "neg": int(r.neg or 0), "neu": int(r.neu or 0),
-                "reach_sum": float(r.reach or 0), "int_sum": float(r.inter or 0.0)} for r in agg]
+                "reach_sum": float(r.reach or 0), "int_sum": float(r.inter or 0.0)}
+               for r in agg if not is_placeholder_handle(r.h)]
     authors.sort(key=lambda x: (-x["neg"], -x["mentions"]))
     top = authors[:top_n]
 
@@ -346,6 +347,8 @@ def sql_top_influencers(db: Session, conds: list, top_n: int = 10) -> list:
     agg: dict = {}
     for r in rows:
         key = r.h or "(sconosciuto)"  # IDENTICO alla pura: author_handle or "(sconosciuto)"
+        if is_placeholder_handle(key):
+            continue
         a = agg.setdefault(key, {"sum": 0.0, "n": 0, "pos": 0, "neg": 0, "neu": 0})
         a["sum"] += float(r.score_sum or 0.0); a["n"] += int(r.mentions)
         a["pos"] += int(r.pos or 0); a["neg"] += int(r.neg or 0); a["neu"] += int(r.neu or 0)
