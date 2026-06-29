@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.metrics.indices import series_peak_date, series_trough_date, visibility_index, visibility_peak_driver
 from app.metrics.insights import previous_window
-from app.metrics.sql_summary import _peak_week_rows, _summary_where, _top_theme, _utc_day_expr
+from app.metrics.sql_summary import _peak_week_rows, _summary_where, _top_theme, _utc_day_expr, _INTERACTIONS
 from app.models import Mention, ProjectThemes
 
 
@@ -55,6 +55,7 @@ def visibility_components(db: Session, conds: list) -> list[dict]:
 def reputational(db: Session, conds: list, config: dict) -> dict:
     use_engagement = config.get("use_engagement_fallback", True)
     authority_on = config.get("authority_weighting", True)
+    engagement_on = config.get("engagement_weighting", True)
 
     total = db.execute(select(func.count()).where(*conds)).scalar_one()
     sent_conds = [*conds, Mention.sentiment.isnot(None)]
@@ -87,7 +88,14 @@ def reputational(db: Session, conds: list, config: dict) -> dict:
     else:
         authority = 1.0
 
-    weight = base * authority
+    inter_nn = case((_INTERACTIONS < 0, 0), else_=_INTERACTIONS)  # greatest(0,·), Postgres-safe (ln su >=1)
+    max_logi = db.execute(select(func.max(func.ln(1 + inter_nn))).where(*sent_conds)).scalar() or 0.0
+    if engagement_on and max_logi > 0:
+        eng = func.ln(1 + inter_nn) / max_logi
+    else:
+        eng = 1.0
+
+    weight = base * authority * eng
     day = _utc_day_expr(db)
 
     agg = db.execute(
@@ -121,6 +129,8 @@ def reputational(db: Session, conds: list, config: dict) -> dict:
         fallbacks.append(f"engagement usato come peso per {eng_fb} mention senza reach")
     if authority_on and max_logf <= 0:
         fallbacks.append("authority neutra: nessun dato follower")
+    if engagement_on and max_logi <= 0:
+        fallbacks.append("engagement neutro: nessun dato interazioni")
     return {"value": value, "series": series, "coverage": coverage, "fallbacks": fallbacks}
 
 

@@ -51,6 +51,9 @@ def _validate_config(config: dict) -> None:
     peak = config.get("peak_sensitivity", 2.0)
     if not isinstance(peak, (int, float)) or isinstance(peak, bool) or peak <= 0:
         raise HTTPException(status_code=422, detail="peak_sensitivity deve essere un numero > 0")
+    ew = config.get("engagement_weighting")
+    if ew is not None and not isinstance(ew, bool):
+        raise HTTPException(status_code=422, detail="engagement_weighting deve essere booleano")
     ws = config.get("weak_signal")
     if ws is not None:
         if not isinstance(ws, dict):

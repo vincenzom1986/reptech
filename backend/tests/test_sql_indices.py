@@ -150,6 +150,37 @@ def test_sql_indices_full_parity(db_engine, db_org_id):
     db.close()
 
 
+def test_reputational_engagement_parity_on_off(db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)  # riusa il seed esistente (autori/reach/sentiment vari)
+    db = _session(db_engine)
+    from app.metrics.sql_indices import reputational
+    conds = _summary_where(pid, None, None, None)
+    for flag in (True, False):
+        cfg = {"use_engagement_fallback": True, "authority_weighting": True, "engagement_weighting": flag}
+        assert reputational(db, conds, cfg) == _rep_oracle(db, pid, None, None, None, cfg)
+    db.close()
+
+
+def test_reputational_engagement_no_interactions_falls_back_neutral(db_engine, db_org_id):
+    # se nessuna mention ha interazioni, engagement_weighting ON == OFF (fattore neutro 1.0)
+    from sqlalchemy.orm import sessionmaker
+    from app.models import Mention, Project
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        p = Project(name="NOINT", org_id=db_org_id); s.add(p); s.flush()
+        s.add_all([
+            Mention(project_id=p.id, sentiment=1.0, reach=100, published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)),
+            Mention(project_id=p.id, sentiment=-1.0, reach=50, published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)),
+        ]); s.commit(); pid = p.id
+    from app.metrics.sql_indices import reputational
+    db = _session(db_engine); conds = _summary_where(pid, None, None, None)
+    on = reputational(db, conds, {"engagement_weighting": True})
+    off = reputational(db, conds, {"engagement_weighting": False})
+    assert on["value"] == off["value"]        # nessun dato engagement → fattore neutro
+    assert on == _rep_oracle(db, pid, None, None, None, {"engagement_weighting": True})  # parità
+    db.close()
+
+
 def test_reputational_negative_followers_no_crash(db_engine, db_org_id):
     # alcuni export usano author_followers = -1 ("sconosciuto") → ln(1+(-1))=ln(0) crashava (pure e SQL)
     from sqlalchemy.orm import sessionmaker

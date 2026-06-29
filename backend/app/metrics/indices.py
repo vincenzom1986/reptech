@@ -2,10 +2,13 @@ from __future__ import annotations
 
 from math import log1p
 
+from app.metrics.aggregate import interactions
+
 DEFAULT_INDEX_CONFIG: dict = {
     "visibility_weights": {"reach": 0.40, "volume": 0.25, "audience": 0.20, "amplification": 0.15},
     "use_engagement_fallback": True,
     "authority_weighting": True,
+    "engagement_weighting": True,
     "peak_sensitivity": 2.0,
     "weak_signal": {"max_share": 0.05, "growth_threshold": 50, "neg_threshold": -0.4, "focus": "emergent"},
 }
@@ -28,6 +31,12 @@ def authority(followers: float | None, max_log_followers: float, enabled: bool) 
     return max(0.5, min(1.5, value))
 
 
+def engagement_factor(inter: float, max_log_inter: float, enabled: bool) -> float:
+    if not enabled or max_log_inter <= 0:
+        return 1.0
+    return log1p(max(0.0, inter)) / max_log_inter
+
+
 def visibility_index(daily_components: list[dict], weights: dict) -> dict:
     if not daily_components:
         return {"value": 0.0, "series": []}
@@ -46,6 +55,7 @@ def visibility_index(daily_components: list[dict], weights: dict) -> dict:
 def reputational_impact_index(mentions: list[dict], config: dict) -> dict:
     use_engagement = config.get("use_engagement_fallback", True)
     authority_on = config.get("authority_weighting", True)
+    engagement_on = config.get("engagement_weighting", True)
     total = len(mentions)
     with_sentiment = [m for m in mentions if m.get("sentiment") is not None]
     coverage = round(len(with_sentiment) / total, 4) if total else 0.0
@@ -55,6 +65,7 @@ def reputational_impact_index(mentions: list[dict], config: dict) -> dict:
                 "fallbacks": ["nessuna mention con sentiment"]}
 
     max_log_followers = max((log1p(max(0.0, float(m.get("author_followers") or 0.0))) for m in with_sentiment), default=0.0)
+    max_log_interactions = max((log1p(max(0.0, interactions(m))) for m in with_sentiment), default=0.0)
     engagement_fallbacks = 0
     num = 0.0
     den = 0.0
@@ -62,15 +73,16 @@ def reputational_impact_index(mentions: list[dict], config: dict) -> dict:
 
     for m in with_sentiment:
         reach = m.get("reach")
-        engagement = m.get("engagement")
+        eng = m.get("engagement")
         if reach is not None:
             base = float(reach)
-        elif use_engagement and engagement is not None:
-            base = float(engagement)
+        elif use_engagement and eng is not None:
+            base = float(eng)
             engagement_fallbacks += 1
         else:
             base = 1.0
-        weight = base * authority(m.get("author_followers"), max_log_followers, authority_on)
+        weight = base * authority(m.get("author_followers"), max_log_followers, authority_on) \
+                 * engagement_factor(interactions(m), max_log_interactions, engagement_on)
         sentiment = float(m["sentiment"])
         num += sentiment * weight
         den += weight
@@ -90,6 +102,8 @@ def reputational_impact_index(mentions: list[dict], config: dict) -> dict:
         fallbacks.append(f"engagement usato come peso per {engagement_fallbacks} mention senza reach")
     if authority_on and max_log_followers <= 0:
         fallbacks.append("authority neutra: nessun dato follower")
+    if engagement_on and max_log_interactions <= 0:
+        fallbacks.append("engagement neutro: nessun dato interazioni")
     return {"value": value, "series": series, "coverage": coverage, "fallbacks": fallbacks}
 
 
