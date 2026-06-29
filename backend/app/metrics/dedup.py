@@ -26,3 +26,19 @@ def mark_duplicates(rows: list[dict], min_cluster: int = 5) -> set[int]:
         if len(ids) >= min_cluster:
             dup.update(sorted(ids)[1:])   # tieni la prima
     return dup
+
+
+def recompute_duplicates(db, project_id: int) -> int:
+    """Ricalcola is_duplicate per tutte le mention del progetto. Ritorna n. marcate True."""
+    from app.models import Mention
+    rows = [{"id": m.id, "author_handle": m.author_handle, "text": m.text}
+            for m in db.query(Mention.id, Mention.author_handle, Mention.text)
+                       .filter(Mention.project_id == project_id).all()]
+    dup = mark_duplicates(rows)
+    db.query(Mention).filter(Mention.project_id == project_id).update(
+        {Mention.is_duplicate: False}, synchronize_session=False)
+    if dup:
+        db.query(Mention).filter(Mention.id.in_(dup)).update(
+            {Mention.is_duplicate: True}, synchronize_session=False)
+    db.commit()
+    return len(dup)

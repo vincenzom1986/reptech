@@ -42,6 +42,21 @@ def backfill_enrichment_from_raw(conn) -> int:
     return updated
 
 
+def backfill_is_duplicate(conn, min_cluster: int = 5) -> int:
+    from app.metrics.dedup import mark_duplicates
+    pids = [r[0] for r in conn.execute(text("SELECT id FROM projects")).fetchall()]
+    total = 0
+    conn.execute(text("UPDATE mentions SET is_duplicate = 0"))
+    for pid in pids:
+        rows = [{"id": r[0], "author_handle": r[1], "text": r[2]} for r in conn.execute(
+            text("SELECT id, author_handle, text FROM mentions WHERE project_id=:p"), {"p": pid}).fetchall()]
+        dup = mark_duplicates(rows, min_cluster=min_cluster)
+        for mid in dup:
+            conn.execute(text("UPDATE mentions SET is_duplicate = 1 WHERE id=:i"), {"i": mid})
+        total += len(dup)
+    return total
+
+
 def backfill_internal_org(conn, hash_password) -> int:
     """
     Crea l'org 'Internal', assegna tutti i record orfani a quell'org

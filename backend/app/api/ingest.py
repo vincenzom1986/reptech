@@ -222,6 +222,9 @@ def ingest_confirm(
 
     db.commit()
 
+    from app.metrics.dedup import recompute_duplicates
+    recompute_duplicates(db, project_id)
+
     # Cleanup staging dell'upload
     staging_root = Path(settings.staging_dir) / payload.upload_id
     shutil.rmtree(staging_root, ignore_errors=True)
