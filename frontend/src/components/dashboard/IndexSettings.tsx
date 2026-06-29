@@ -58,6 +58,12 @@ export function IndexSettings({ projectId, onSaved }: { projectId: number; onSav
           Pesa per authority (follower)
         </label>
         <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={config.engagement_weighting !== false}
+            onChange={(e) => setConfig((c) => c && ({ ...c, engagement_weighting: e.target.checked }))} />
+          Pesa per engagement
+        </label>
+        <p className="text-xs text-muted-foreground">i post senza interazioni pesano meno nell'impatto.</p>
+        <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={config.use_engagement_fallback}
             onChange={(e) => setConfig((c) => c && ({ ...c, use_engagement_fallback: e.target.checked }))} />
           Usa engagement se reach manca

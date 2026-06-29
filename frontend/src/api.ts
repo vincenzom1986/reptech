@@ -214,6 +214,7 @@ export interface IndexConfigData {
   visibility_weights: { reach: number; volume: number; audience: number; amplification: number };
   use_engagement_fallback: boolean;
   authority_weighting: boolean;
+  engagement_weighting?: boolean;
   peak_sensitivity?: number;
   weak_signal?: { max_share: number; growth_threshold: number; neg_threshold: number; focus: "emergent" | "brand" };
 }
