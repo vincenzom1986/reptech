@@ -2,8 +2,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
+from app.config_check import validate_runtime_config
 from app.api import projects, ingest, mentions, schema, analytics, output, themes, ask, auth, orgs
 from app.api import settings as settings_routes
+
+validate_runtime_config(settings)
 
 app = FastAPI(title="Research.Insight API")
 

@@ -22,6 +22,15 @@ class Settings(BaseSettings):
     smtp_user: str | None = None
     smtp_password: str | None = None
     smtp_from: str = "no-reply@research.insight"
+    app_env: str = "dev"  # "dev" | "prod"
+
+    @property
+    def is_prod(self) -> bool:
+        return self.app_env.strip().lower() == "prod"
+
+    @property
+    def cookie_secure(self) -> bool:
+        return self.session_cookie_secure or self.is_prod
 
     @property
     def cors_origins_list(self) -> list[str]:
