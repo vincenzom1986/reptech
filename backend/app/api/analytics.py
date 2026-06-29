@@ -18,7 +18,7 @@ _MENTION_COLUMNS = (
     "id", "author_handle", "author_name", "text", "channel", "sentiment",
     "reach", "engagement", "likes", "comments", "shares", "views",
     "author_followers", "published_at", "language", "media_type", "post_type", "country", "url", "spam",
-    "influencer_score", "domain",
+    "influencer_score", "domain", "is_duplicate",
 )
 
 router = APIRouter(tags=["analytics"])
@@ -83,7 +83,7 @@ def put_index_config(project_id: int, payload: IndexConfigUpdate, db: Session = 
     return IndexConfigOut(project_id=project_id, config=cfg.config)
 
 
-def _fetch_rows(db: Session, project_id: int, frm: str | None, to: str | None, channel: str | None, exclude_spam: bool = True) -> list[dict]:
+def _fetch_rows(db: Session, project_id: int, frm: str | None, to: str | None, channel: str | None, exclude_spam: bool = True, exclude_duplicates: bool = True) -> list[dict]:
     cols = [getattr(Mention, c) for c in _MENTION_COLUMNS]
     stmt = select(*cols).where(Mention.project_id == project_id)
     if frm:
@@ -94,6 +94,8 @@ def _fetch_rows(db: Session, project_id: int, frm: str | None, to: str | None, c
         stmt = stmt.where(Mention.channel == channel)
     if exclude_spam:
         stmt = stmt.where(Mention.spam.isnot(True))
+    if exclude_duplicates:
+        stmt = stmt.where(Mention.is_duplicate.isnot(True))
     rows: list[dict] = []
     for record in db.execute(stmt):
         row = dict(zip(_MENTION_COLUMNS, record))
@@ -110,12 +112,13 @@ def analytics_summary(
     to: str | None = Query(None),
     channel: str | None = Query(None),
     exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
     db: Session = Depends(get_db),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
     config = _get_or_seed_config(db, project_id).config
-    return sql_summary(db, project_id, frm, to, channel, config, exclude_spam=exclude_spam)
+    return sql_summary(db, project_id, frm, to, channel, config, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
 
 
 @router.get("/projects/{project_id}/analytics/wordcloud")
@@ -125,11 +128,12 @@ def analytics_wordcloud(
     to: str | None = Query(None),
     channel: str | None = Query(None),
     exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
     db: Session = Depends(get_db),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
-    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam)
+    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
     return {"terms": word_cloud(rows)}
 
 
@@ -140,9 +144,10 @@ def analytics_indices(
     to: str | None = Query(None),
     channel: str | None = Query(None),
     exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
     db: Session = Depends(get_db),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
     config = _get_or_seed_config(db, project_id).config
-    return sql_indices(db, project_id, frm, to, channel, config, exclude_spam=exclude_spam)
+    return sql_indices(db, project_id, frm, to, channel, config, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)

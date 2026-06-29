@@ -33,12 +33,13 @@ def generate_themes(
     project_id: int,
     model: str | None = Query(None),
     exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
     db: Session = Depends(get_db),
     generator: ThemeGenerator = Depends(get_theme_generator),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
-    rows = _fetch_rows(db, project_id, None, None, None, exclude_spam=exclude_spam)  # tassonomia globale, stabile tra filtri
+    rows = _fetch_rows(db, project_id, None, None, None, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)  # tassonomia globale, stabile tra filtri
     if not rows:
         raise HTTPException(status_code=422, detail="Nessun dato per generare i temi.")
     sample = sample_for_taxonomy(rows)
@@ -63,6 +64,7 @@ def get_themes(
     to: str | None = Query(None),
     channel: str | None = Query(None),
     exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
     db: Session = Depends(get_db),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
@@ -72,14 +74,14 @@ def get_themes(
         return {"needs_generation": True, "themes": [], "classified": 0,
                 "unclassified": 0, "total": 0, "meta": None}
     config = _get_or_seed_config(db, project_id).config
-    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam)
+    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
     prev_rows = None
     days = [r["published_at"][:10] for r in rows if r.get("published_at")]
     eff_start = frm or (min(days) if days else None)
     eff_end = to or (max(days) if days else None)
     if eff_start and eff_end:
         pf, pt = previous_window(eff_start, eff_end)
-        prev_rows = _fetch_rows(db, project_id, pf, pt, channel, exclude_spam=exclude_spam)
+        prev_rows = _fetch_rows(db, project_id, pf, pt, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
     result = theme_breakdown(rows, prev_rows, tax_row.themes, config)
     result["needs_generation"] = False
     result["meta"] = {
@@ -106,6 +108,7 @@ def theme_mentions(
     to: str | None = Query(None),
     channel: str | None = Query(None),
     exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
     db: Session = Depends(get_db),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
@@ -121,7 +124,7 @@ def theme_mentions(
     if not keywords:
         return {"theme_id": theme_id, "theme_name": name, "total": 0, "mentions": []}
 
-    conds = _summary_where(project_id, frm, to, channel, exclude_spam)
+    conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates)
     like = or_(*[Mention.text.ilike(f"%{_escape_like(kw)}%", escape="\\") for kw in keywords])
     cols = [getattr(Mention, c) for c in _MENTION_COLS]
     candidates: list[dict] = []
