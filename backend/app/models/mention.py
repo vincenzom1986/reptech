@@ -48,4 +48,6 @@ class Mention(Base):
     gender: Mapped[str | None] = mapped_column(Text, default=None)
     # Derivato all'ingest da classify_post_type (post/reply/repost/news/unknown). NON mappabile.
     post_type: Mapped[str | None] = mapped_column(Text, default=None)
+    # Derivato dal modulo dedup (mark_duplicates). NON mappabile.
+    is_duplicate: Mapped[bool | None] = mapped_column(Boolean, default=None)
     raw: Mapped[dict | None] = mapped_column(JSON, default=None)

@@ -8,21 +8,15 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
 from app.metrics.aggregate import _bucket_sentiment
+from app.metrics.dedup import norm_text
 
 _JSON_BLOCK = re.compile(r"\{.*\}", re.DOTALL)
 _SAMPLE_TRUNC = 280
-_NORM_RE = re.compile(r"\s+")
-_URL_RE = re.compile(r"https?://\S+|@\w+")
 
 
 class ThemeGenerator(Protocol):
     def generate(self, sample: list[dict], model: str | None = None,
                  db: "Session | None" = None, org_id: int | None = None) -> list[dict]: ...
-
-
-def _norm_text(t: str) -> str:
-    t = _URL_RE.sub("", (t or "").lower())
-    return _NORM_RE.sub(" ", t).strip()
 
 
 def _slug(name: str) -> str:
@@ -58,7 +52,7 @@ def sample_for_taxonomy(rows: list[dict], cap: int = 400) -> list[dict]:
     seen: set[str] = set()
     deduped = []
     for r in rows:
-        key = _norm_text(r.get("text") or "")
+        key = norm_text(r.get("text") or "")
         if not key or key in seen:
             continue
         seen.add(key)
