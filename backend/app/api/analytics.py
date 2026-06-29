@@ -103,7 +103,12 @@ def _fetch_rows(db: Session, project_id: int, frm: str | None, to: str | None, c
     for record in db.execute(stmt):
         row = dict(zip(_MENTION_COLUMNS, record))
         if row["published_at"] is not None:
-            row["published_at"] = row["published_at"].isoformat()
+            dt = row["published_at"]
+            # Strip tzinfo so isoformat() is always naive-UTC (no +00:00 suffix),
+            # consistent across SQLite (returns naive) and Postgres (returns tz-aware UTC).
+            if dt.tzinfo is not None:
+                dt = dt.replace(tzinfo=None)
+            row["published_at"] = dt.isoformat()
         rows.append(row)
     return rows
 

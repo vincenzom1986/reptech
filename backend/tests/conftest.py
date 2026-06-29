@@ -1,9 +1,10 @@
+import os
 import pytest
 from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import StaticPool, NullPool
 
 from app.db import Base, get_db
 from app.main import app
@@ -21,14 +22,25 @@ from app.api.deps import get_current_user, AuthCtx
 
 @pytest.fixture
 def db_engine():
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    url = os.environ.get("TEST_DATABASE_URL")
+    if url:
+        # Postgres (CI / throwaway): NullPool so each connection is closed on
+        # return — function-scoped engines must not leak pooled connections,
+        # or 314 tests exhaust Postgres max_connections and the run hangs.
+        engine = create_engine(url, poolclass=NullPool)
+        # Persistent DB: drop any leftover schema first so each test starts clean
+        # (SQLite+StaticPool is always a fresh in-memory DB; Postgres is not).
+        Base.metadata.drop_all(engine)
+    else:
+        engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
     Base.metadata.create_all(engine)
     yield engine
     Base.metadata.drop_all(engine)
+    engine.dispose()
 
 
 @pytest.fixture

@@ -123,10 +123,13 @@ def top_posts(db: Session, conds: list, top_n: int = 10) -> list:
     ).all()
     out = []
     for r in rows[:top_n]:
+        dt = r.published_at
+        if dt is not None and dt.tzinfo is not None:
+            dt = dt.replace(tzinfo=None)
         out.append({
             "id": r.id, "author_handle": r.author_handle, "text": r.text,
             "reach": r.reach, "engagement": r.engagement, "likes": r.likes,
-            "published_at": r.published_at.isoformat() if r.published_at is not None else None,
+            "published_at": dt.isoformat() if dt is not None else None,
         })
     return out
 
