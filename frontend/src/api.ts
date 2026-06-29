@@ -158,7 +158,17 @@ export interface EnrichedAuthorRow {
 }
 export interface WordCloudTerm { term: string; count: number; sentiment: "positive" | "neutral" | "negative" | "unknown" }
 
-export interface InfluencerRow { author_handle: string | null; influence: number; mentions: number; pos: number; neg: number; neu: number }
+export interface InfluencerRow {
+  author_handle: string | null;
+  impact: number;
+  followers: number;
+  posts: number;
+  interactions: number;
+  engagement_rate: number | null;
+  pos: number;
+  neg: number;
+  neu: number;
+}
 
 export interface ConversationType {
   post_type: string;
