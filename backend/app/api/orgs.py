@@ -69,7 +69,8 @@ def create_invitation(
     db.refresh(invitation)
 
     link = f"{settings.app_base_url}/auth/accept-invite?token={plain}"
-    dev_link = email_sender.send(email, "Invito", link)
+    sent = email_sender.send(email, "Invito", link)
+    dev_link = None if settings.is_prod else sent
 
     return {"id": invitation.id, "dev_link": dev_link}
 

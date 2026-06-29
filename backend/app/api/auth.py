@@ -66,7 +66,8 @@ def register(
     db.commit()
 
     link = f"{settings.app_base_url}/auth/verify?token={plain}"
-    dev_link = email_sender.send(email, "Verifica", link)
+    sent = email_sender.send(email, "Verifica", link)
+    dev_link = None if settings.is_prod else sent
 
     return {"dev_link": dev_link}
 
@@ -125,7 +126,7 @@ def login(body: LoginRequest, response: Response, db: Session = Depends(get_db))
         plain,
         httponly=True,
         samesite="lax",
-        secure=settings.session_cookie_secure,
+        secure=settings.cookie_secure,
         max_age=settings.session_ttl_days * 86400,
     )
 
@@ -187,7 +188,8 @@ def password_reset_request(
         db.commit()
 
         link = f"{settings.app_base_url}/auth/reset?token={plain}"
-        dev_link = email_sender.send(email, "Reset password", link)
+        sent = email_sender.send(email, "Reset password", link)
+        dev_link = None if settings.is_prod else sent
 
     return {"dev_link": dev_link}
 
@@ -239,7 +241,7 @@ def accept_invite(body: AcceptInvite, response: Response, db: Session = Depends(
         plain,
         httponly=True,
         samesite="lax",
-        secure=settings.session_cookie_secure,
+        secure=settings.cookie_secure,
         max_age=settings.session_ttl_days * 86400,
     )
 
