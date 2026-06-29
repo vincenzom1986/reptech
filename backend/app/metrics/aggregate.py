@@ -62,10 +62,11 @@ def summarize(rows: list[dict], top_n: int = 10) -> dict:
         for ch, vol in sorted(channel_acc.items(), key=lambda kv: (-kv[1], str(kv[0])))
     ]
 
+    from app.metrics.insights import is_placeholder_handle  # import locale: evita ciclo aggregate<->insights
     author_acc: dict = defaultdict(lambda: [0, 0])  # volume, reach
     for r in rows:
         handle = r.get("author_handle")
-        if handle is None:
+        if handle is None or is_placeholder_handle(handle):
             continue
         a = author_acc[handle]
         a[0] += 1

@@ -103,7 +103,8 @@ def top_authors(db: Session, conds: list, top_n: int = 10) -> list:
             func.coalesce(func.sum(func.coalesce(Mention.reach, 0)), 0).label("reach"),
         ).where(*conds, Mention.author_handle.isnot(None)).group_by(Mention.author_handle)
     ).all()
-    items = [{"author_handle": r.h, "volume": int(r.vol), "reach": int(r.reach or 0)} for r in rows]
+    items = [{"author_handle": r.h, "volume": int(r.vol), "reach": int(r.reach or 0)}
+             for r in rows if not is_placeholder_handle(r.h)]
     items.sort(key=lambda a: (-a["reach"], -a["volume"]))
     return items[:top_n]
 

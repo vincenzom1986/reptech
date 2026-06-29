@@ -32,4 +32,7 @@ def test_placeholder_excluded_parity(db_engine, db_org_id):
     handles = [a["author_handle"] for a in got["top_authors_enriched"]]
     assert "Instagram User" not in handles  # placeholder escluso
     assert "GibelliRoberto" in handles
+    # placeholder escluso anche da influencer + ranking legacy top_authors (export/digest)
+    assert "Instagram User" not in [a["author_handle"] for a in got["top_influencers"]]
+    assert "Instagram User" not in [a["author_handle"] for a in got["top_authors"]]
     db.close()
