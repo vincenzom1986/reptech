@@ -325,6 +325,9 @@ def _sentiment_extremes(db: Session, conds: list, sot: list[dict], taxonomy, nam
 
 
 def sql_top_influencers(db: Session, conds: list, top_n: int = 10) -> list:
+    # GROUP BY sulla COLONNA PIANA author_handle (Postgres-valido: una coalesce/nullif
+    # nel GROUP BY scatena "must appear in the GROUP BY clause"), poi ri-aggrega in
+    # Python mappando la chiave come la pura: author_handle or "(sconosciuto)".
     pos = func.sum(case((Mention.sentiment > 0.33, 1), else_=0))
     neg = func.sum(case((Mention.sentiment < -0.33, 1), else_=0))
     neu = func.sum(case(
@@ -333,24 +336,21 @@ def sql_top_influencers(db: Session, conds: list, top_n: int = 10) -> list:
     ))
     rows = db.execute(
         select(
-            func.coalesce(func.nullif(Mention.author_handle, ""), "(sconosciuto)").label("h"),
-            func.avg(Mention.influencer_score).label("avg_score"),
+            Mention.author_handle.label("h"),
+            func.sum(Mention.influencer_score).label("score_sum"),
             func.count().label("mentions"),
             pos.label("pos"), neg.label("neg"), neu.label("neu"),
         ).where(*conds, Mention.influencer_score.isnot(None))
-        .group_by(func.coalesce(func.nullif(Mention.author_handle, ""), "(sconosciuto)"))
+        .group_by(Mention.author_handle)
     ).all()
-    out = [
-        {
-            "author_handle": r.h,
-            "influence": round(float(r.avg_score), 1),
-            "mentions": int(r.mentions),
-            "pos": int(r.pos or 0),
-            "neg": int(r.neg or 0),
-            "neu": int(r.neu or 0),
-        }
-        for r in rows
-    ]
+    agg: dict = {}
+    for r in rows:
+        key = r.h or "(sconosciuto)"  # IDENTICO alla pura: author_handle or "(sconosciuto)"
+        a = agg.setdefault(key, {"sum": 0.0, "n": 0, "pos": 0, "neg": 0, "neu": 0})
+        a["sum"] += float(r.score_sum or 0.0); a["n"] += int(r.mentions)
+        a["pos"] += int(r.pos or 0); a["neg"] += int(r.neg or 0); a["neu"] += int(r.neu or 0)
+    out = [{"author_handle": k, "influence": round(a["sum"] / a["n"], 1), "mentions": a["n"],
+            "pos": a["pos"], "neg": a["neg"], "neu": a["neu"]} for k, a in agg.items()]
     out.sort(key=lambda x: (-x["influence"], -x["mentions"], x["author_handle"]))
     return out[:top_n]
 
