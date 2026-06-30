@@ -38,9 +38,12 @@ def _indices_block(rows: list[dict], config: dict) -> dict:
 
 
 def _insight_out(row: AiInsight) -> InsightOut:
+    dt = row.created_at
+    if dt is not None and dt.tzinfo is not None:
+        dt = dt.replace(tzinfo=None)
     return InsightOut(
         content=row.content, filters=row.filters,
-        created_at=row.created_at.isoformat() if row.created_at else None,
+        created_at=dt.isoformat() if dt is not None else None,
     )
 
 

@@ -286,9 +286,14 @@ def _peak_week_rows(db: Session, conds: list, week_start_str: str, week_end: str
     if limit is not None:
         stmt = stmt.limit(limit)
     rows = db.execute(stmt).all()
-    return [{"text": r.text, "sentiment": r.sentiment,
-             "published_at": r.published_at.isoformat() if r.published_at is not None else None}
-            for r in rows]
+    result = []
+    for r in rows:
+        dt = r.published_at
+        if dt is not None and dt.tzinfo is not None:
+            dt = dt.replace(tzinfo=None)
+        result.append({"text": r.text, "sentiment": r.sentiment,
+                       "published_at": dt.isoformat() if dt is not None else None})
+    return result
 
 
 def _load_taxonomy(db: Session, project_id: int):

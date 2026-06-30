@@ -130,7 +130,10 @@ def theme_mentions(
     candidates: list[dict] = []
     for rec in db.execute(select(*cols).where(*conds, like)):
         r = dict(zip(_MENTION_COLS, rec))
-        r["published_at"] = r["published_at"].isoformat() if r["published_at"] is not None else None
+        dt = r["published_at"]
+        if dt is not None and dt.tzinfo is not None:
+            dt = dt.replace(tzinfo=None)
+        r["published_at"] = dt.isoformat() if dt is not None else None
         candidates.append(r)
 
     matched = mentions_for_theme(candidates, theme)

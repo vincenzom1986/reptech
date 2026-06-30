@@ -81,8 +81,14 @@ def _date_range(db: Session, project_id: int) -> tuple[str | None, str | None]:
     r = db.execute(
         select(func.min(Mention.published_at), func.max(Mention.published_at)).where(Mention.project_id == project_id)
     ).first()
-    mn = r[0].isoformat() if r and r[0] else None
-    mx = r[1].isoformat() if r and r[1] else None
+    mn_dt = r[0] if r and r[0] else None
+    mx_dt = r[1] if r and r[1] else None
+    if mn_dt is not None and mn_dt.tzinfo is not None:
+        mn_dt = mn_dt.replace(tzinfo=None)
+    if mx_dt is not None and mx_dt.tzinfo is not None:
+        mx_dt = mx_dt.replace(tzinfo=None)
+    mn = mn_dt.isoformat() if mn_dt is not None else None
+    mx = mx_dt.isoformat() if mx_dt is not None else None
     return mn, mx
 
 
