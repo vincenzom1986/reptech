@@ -1,10 +1,15 @@
+import { useState } from "react";
 import { InfluencerRow } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { InfoHint } from "./InfoHint";
 
 export function TopInfluencers({ data }: { data: InfluencerRow[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const shown = expanded ? data : data.slice(0, 5);
+  const rest = data.length - 5;
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Influencer</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="flex items-center gap-1.5 text-sm font-medium">Influencer <InfoHint text="Classifica per Impatto (0–100): combina follower (60%) e interazioni (40%) normalizzati (log + min-max) per smorzare gli outlier. Autori anonimi/placeholder esclusi." /></CardTitle></CardHeader>
       <CardContent>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -21,7 +26,7 @@ export function TopInfluencers({ data }: { data: InfluencerRow[] }) {
             </thead>
             <tbody>
               {data.length === 0 && <tr><td colSpan={7} className="py-3 text-muted-foreground">nessun dato</td></tr>}
-              {data.map((row, i) => (
+              {shown.map((row, i) => (
                 <tr key={i} className="border-b border-border/60">
                   <td className="py-1.5 pr-2 truncate max-w-[160px]">{row.author_handle ?? "(n/d)"}</td>
                   <td className="py-1.5 pr-2">
@@ -44,6 +49,12 @@ export function TopInfluencers({ data }: { data: InfluencerRow[] }) {
             </tbody>
           </table>
         </div>
+        {rest > 0 && (
+          <button type="button" onClick={() => setExpanded((v) => !v)}
+            className="mt-2 text-xs font-medium text-primary hover:underline">
+            {expanded ? "Mostra meno ▴" : `Mostra altri (${rest}) ▾`}
+          </button>
+        )}
       </CardContent>
     </Card>
   );

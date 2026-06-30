@@ -19,7 +19,7 @@ import { WordCloud } from "./WordCloud";
 import { IndexSettings } from "./IndexSettings";
 import { ConversationTypes } from "./ConversationTypes";
 import { TopInfluencers } from "./TopInfluencers";
-import { DomainMediaPanel } from "./DomainMediaPanel";
+import { RankedBarList } from "./RankedBarList";
 
 function Kpi({ label, value, valueClass, hint, sub }: { label: string; value: string; valueClass?: string; hint?: ReactNode; sub?: string }) {
   return (
@@ -111,11 +111,17 @@ export function Dashboard({
         <ConversationTypes data={summary.conversation_types} />
       </div>
       <TopAuthorsTable rows={summary.top_authors_enriched} />
+      <TopInfluencers data={summary.top_influencers ?? []} />
       <div className="grid gap-4 md:grid-cols-2">
-        <TopInfluencers data={summary.top_influencers ?? []} />
-        <DomainMediaPanel
-          domains={summary.domain_breakdown ?? []}
-          mediaTypes={summary.media_type_breakdown ?? []}
+        <RankedBarList
+          title="Domini"
+          hint="I domini web più citati nelle conversazioni (dai link condivisi). Volume = numero di menzioni."
+          items={(summary.domain_breakdown ?? []).map((d) => ({ label: d.domain, volume: d.volume }))}
+        />
+        <RankedBarList
+          title="Tipo media"
+          hint="Tipo di contenuto dei post. Più foto in un post = 'Foto'; post con più tipi diversi = 'Misto'. Volume = numero di post."
+          items={(summary.media_type_breakdown ?? []).map((m) => ({ label: m.media_type, volume: m.volume }))}
         />
       </div>
       <WordCloud terms={cloud ?? []} loading={cloud === null} />

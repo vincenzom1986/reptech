@@ -1,0 +1,40 @@
+import { useState } from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { InfoHint } from "./InfoHint";
+
+export function RankedBarList({ title, hint, items }: {
+  title: string; hint: string; items: { label: string; volume: number }[];
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const max = Math.max(1, ...items.map((i) => i.volume));
+  const shown = expanded ? items : items.slice(0, 5);
+  const rest = items.length - 5;
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="flex items-center gap-1.5 text-sm font-medium">
+          {title}
+          <InfoHint text={hint} />
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul className="space-y-1.5 text-sm">
+          {items.length === 0 && <li className="text-muted-foreground">nessun dato</li>}
+          {shown.map((it, i) => (
+            <li key={i} className="flex items-center gap-2">
+              <span className="w-36 shrink-0 truncate">{it.label}</span>
+              <span className="h-2 rounded-full bg-chart" style={{ width: `${(it.volume / max) * 100}%`, minWidth: 4 }} />
+              <span className="ml-auto shrink-0 text-xs text-muted-foreground">{it.volume.toLocaleString("it-IT")}</span>
+            </li>
+          ))}
+        </ul>
+        {rest > 0 && (
+          <button type="button" onClick={() => setExpanded((v) => !v)}
+            className="mt-2 text-xs font-medium text-primary hover:underline">
+            {expanded ? "Mostra meno ▴" : `Mostra altri (${rest}) ▾`}
+          </button>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
