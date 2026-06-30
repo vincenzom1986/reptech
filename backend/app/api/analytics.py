@@ -9,7 +9,8 @@ from app.api.deps import get_current_user, AuthCtx
 from app.db import get_db
 from app.metrics.insights import word_cloud
 from app.metrics.sql_indices import sql_indices
-from app.metrics.sql_summary import sql_summary
+from app.metrics.sql_summary import sql_summary, peak_context
+from app.ai.peak_summary import PeakSummaryGenerator, get_peak_summary_generator
 from app.metrics.indices import DEFAULT_INDEX_CONFIG
 from app.models import IndexConfig, Mention, Project
 from app.schemas.analytics import IndexConfigOut, IndexConfigUpdate
@@ -159,3 +160,36 @@ def analytics_indices(
     _require_project(db, project_id, ctx)
     config = _get_or_seed_config(db, project_id).config
     return sql_indices(db, project_id, frm, to, channel, config, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
+
+
+@router.get("/projects/{project_id}/analytics/peak-summary")
+def peak_summary(
+    project_id: int,
+    week_start: str = Query(...),
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
+    model: str | None = Query(None),
+    db: Session = Depends(get_db),
+    generator: PeakSummaryGenerator = Depends(get_peak_summary_generator),
+    ctx: AuthCtx = Depends(get_current_user),
+) -> dict:
+    _require_project(db, project_id, ctx)
+    try:
+        date.fromisoformat(week_start)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="week_start non valido (atteso YYYY-MM-DD).")
+    theme, rows = peak_context(db, project_id, week_start, frm, to, channel,
+                               exclude_spam, exclude_duplicates)
+    if not rows:
+        return {"week_start": week_start, "theme": None,
+                "summary": "Nessuna conversazione nel periodo."}
+    try:
+        summary = generator.generate(theme=theme, mentions=rows, model=model,
+                                     db=db, org_id=ctx.org_id)
+    except Exception:
+        raise HTTPException(status_code=502,
+                            detail="Sintesi del picco non riuscita (LLM non disponibile o errore).")
+    return {"week_start": week_start, "theme": theme, "summary": summary}
