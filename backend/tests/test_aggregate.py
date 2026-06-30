@@ -28,8 +28,8 @@ def test_summarize_trend_and_channels():
         {"date": "2026-05-02", "volume": 1, "avg_sentiment": -1.0},
     ]
     assert s["channel_breakdown"] == [
-        {"channel": "instagram", "volume": 2},
-        {"channel": "x", "volume": 1},
+        {"channel": "instagram", "volume": 2, "sentiment": {"pos": 1, "neu": 1, "neg": 0}},
+        {"channel": "x", "volume": 1, "sentiment": {"pos": 0, "neu": 0, "neg": 1}},
     ]
 
 

@@ -89,13 +89,24 @@ def _peaks_from_db(db: Session, conds: list, k: float) -> list:
 
 
 def channel_breakdown(db: Session, conds: list) -> list:
+    pos = func.sum(case((Mention.sentiment > 0.33, 1), else_=0))
+    neg = func.sum(case((Mention.sentiment < -0.33, 1), else_=0))
+    neu = func.sum(case(
+        (and_(Mention.sentiment.isnot(None), Mention.sentiment <= 0.33, Mention.sentiment >= -0.33), 1),
+        else_=0,
+    ))
     rows = db.execute(
-        select(Mention.channel.label("ch"), func.count().label("vol"))
+        select(Mention.channel.label("ch"), func.count().label("vol"),
+               pos.label("pos"), neg.label("neg"), neu.label("neu"))
         .where(*conds).group_by(Mention.channel)
     ).all()
-    pairs = [(r.ch, int(r.vol)) for r in rows]
-    pairs.sort(key=lambda kv: (-kv[1], str(kv[0])))
-    return [{"channel": ch, "volume": vol} for ch, vol in pairs]
+    items = [
+        {"channel": r.ch, "volume": int(r.vol),
+         "sentiment": {"pos": int(r.pos or 0), "neu": int(r.neu or 0), "neg": int(r.neg or 0)}}
+        for r in rows
+    ]
+    items.sort(key=lambda x: (-x["volume"], str(x["channel"])))
+    return items
 
 
 def top_authors(db: Session, conds: list, top_n: int = 10) -> list:

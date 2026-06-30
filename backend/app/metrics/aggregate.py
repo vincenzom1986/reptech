@@ -54,12 +54,22 @@ def summarize(rows: list[dict], top_n: int = 10) -> dict:
         for day, (v, s, c) in sorted(trend_acc.items())
     ]
 
-    channel_acc: dict = defaultdict(int)
+    channel_acc: dict = defaultdict(lambda: {"volume": 0, "pos": 0, "neu": 0, "neg": 0})
     for r in rows:
-        channel_acc[r.get("channel")] += 1
+        ch = r.get("channel")
+        channel_acc[ch]["volume"] += 1
+        b = _bucket_sentiment(r.get("sentiment"))
+        if b == "positive":
+            channel_acc[ch]["pos"] += 1
+        elif b == "negative":
+            channel_acc[ch]["neg"] += 1
+        elif b == "neutral":
+            channel_acc[ch]["neu"] += 1
+        # "unknown" (sentiment None) non conta in nessun bucket
     channel_breakdown = [
-        {"channel": ch, "volume": vol}
-        for ch, vol in sorted(channel_acc.items(), key=lambda kv: (-kv[1], str(kv[0])))
+        {"channel": ch, "volume": v["volume"],
+         "sentiment": {"pos": v["pos"], "neu": v["neu"], "neg": v["neg"]}}
+        for ch, v in sorted(channel_acc.items(), key=lambda kv: (-kv[1]["volume"], str(kv[0])))
     ]
 
     from app.metrics.insights import is_placeholder_handle  # import locale: evita ciclo aggregate<->insights

@@ -61,6 +61,12 @@ def test_channels_authors_posts_parity(db_engine, db_org_id):
     oracle = summarize(rows)
     conds = _summary_where(pid, None, None, None)
     assert channel_breakdown(db, conds) == oracle["channel_breakdown"]
+    cb = channel_breakdown(db, conds)
+    assert cb, "atteso almeno un canale nel seed"
+    for entry in cb:
+        s = entry["sentiment"]
+        assert set(s.keys()) == {"pos", "neu", "neg"}
+        assert s["pos"] + s["neu"] + s["neg"] <= entry["volume"]  # gli 'unknown' non contano
     assert top_authors(db, conds) == oracle["top_authors"]
     assert top_posts(db, conds) == oracle["top_posts"]
     db.close()
