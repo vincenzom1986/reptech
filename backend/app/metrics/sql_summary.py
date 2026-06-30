@@ -7,7 +7,7 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Mention, ProjectThemes
-from app.metrics.insights import week_start, _peaks_from_weeks, _POST_TYPE_ORDER, word_cloud, is_placeholder_handle
+from app.metrics.insights import week_start, _peaks_from_weeks, _POST_TYPE_ORDER, word_cloud, is_placeholder_handle, normalize_media_type
 from app.metrics.indices import normalize_series
 from app.metrics.themes import assign_themes
 
@@ -421,15 +421,15 @@ def sql_domain_breakdown(db: Session, conds: list, top_n: int = 10) -> list:
 
 
 def sql_media_type_breakdown(db: Session, conds: list) -> list:
-    # GROUP BY sul valore RAW, poi ri-aggrega in Python con la STESSA chiave
-    # ('(sconosciuto)' + .strip()) della pure media_type_breakdown.
+    # GROUP BY sul valore RAW (Postgres-valido), poi ri-aggrega in Python con
+    # lo STESSO normalize_media_type della pura → parità byte-identica.
     rows = db.execute(
         select(Mention.media_type, func.count().label("vol")).where(*conds).group_by(Mention.media_type)
     ).all()
     c: dict[str, int] = {}
     for mt, vol in rows:
-        key = (mt or "(sconosciuto)").strip() or "(sconosciuto)"
-        c[key] = c.get(key, 0) + int(vol)
+        cat = normalize_media_type(mt)
+        c[cat] = c.get(cat, 0) + int(vol)
     out = [{"media_type": k, "volume": v} for k, v in c.items()]
     out.sort(key=lambda x: (-x["volume"], x["media_type"]))
     return out
@@ -469,8 +469,8 @@ def sql_summary(db: Session, project_id: int, frm: str | None, to: str | None,
         "conversation_types": conversation_types(db, conds),
         "weekly_extremes": _weekly_extremes(db, conds, temp["weekly_trend"], taxonomy, name_by_id),
         "sentiment_extremes": _sentiment_extremes(db, conds, temp["sentiment_over_time"], taxonomy, name_by_id),
-        "top_influencers": sql_top_influencers(db, conds),
-        "domain_breakdown": sql_domain_breakdown(db, conds),
+        "top_influencers": sql_top_influencers(db, conds, top_n=25),
+        "domain_breakdown": sql_domain_breakdown(db, conds, top_n=25),
         "media_type_breakdown": sql_media_type_breakdown(db, conds),
     }
     return out

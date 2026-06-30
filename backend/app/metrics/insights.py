@@ -270,11 +270,27 @@ def domain_breakdown(rows, top_n: int = 10):
     return out[:top_n]
 
 
+_MEDIA_LABELS = {"PHOTO": "Foto", "VIDEO": "Video", "CAROUSEL": "Carosello", "LINK": "Link", "GIF": "GIF"}
+
+
+def normalize_media_type(raw: str | None) -> str:
+    if not raw or not raw.strip():
+        return "(sconosciuto)"
+    tokens = [t.strip().upper() for t in raw.split(",") if t.strip()]
+    if not tokens:
+        return "(sconosciuto)"
+    distinct = set(tokens)
+    if len(distinct) > 1:
+        return "Misto"
+    tok = next(iter(distinct))
+    return _MEDIA_LABELS.get(tok, tok.title())
+
+
 def media_type_breakdown(rows):
     c: dict[str, int] = {}
     for r in rows:
-        mt = (r.get("media_type") or "(sconosciuto)").strip() or "(sconosciuto)"
-        c[mt] = c.get(mt, 0) + 1
+        cat = normalize_media_type(r.get("media_type"))
+        c[cat] = c.get(cat, 0) + 1
     out = [{"media_type": mt, "volume": v} for mt, v in c.items()]
     out.sort(key=lambda x: (-x["volume"], x["media_type"]))
     return out
