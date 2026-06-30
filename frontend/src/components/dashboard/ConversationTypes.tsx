@@ -3,7 +3,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { postTypeLabel } from "@/lib/postTypeLabel";
 
 export function ConversationTypes({ data }: { data: ConversationType[] }) {
-  const max = Math.max(1, ...data.map((d) => d.volume));
   return (
     <Card>
       <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Tipo di conversazione</CardTitle></CardHeader>
@@ -17,7 +16,6 @@ export function ConversationTypes({ data }: { data: ConversationType[] }) {
               <li key={d.post_type} className="space-y-1">
                 <div className="flex items-center gap-2">
                   <span className="w-32 shrink-0 truncate">{postTypeLabel(d.post_type)}</span>
-                  <span className="h-2 rounded-full bg-chart" style={{ width: `${(d.volume / max) * 100}%`, minWidth: 4 }} />
                   <span className="ml-auto shrink-0 text-xs text-muted-foreground">
                     {d.volume.toLocaleString("it-IT")} · {Math.round(d.share * 100)}%
                   </span>

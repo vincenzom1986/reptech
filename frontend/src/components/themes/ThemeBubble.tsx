@@ -1,6 +1,7 @@
 import { ResponsiveContainer, ScatterChart, Scatter, XAxis, YAxis, ZAxis, Tooltip, ReferenceLine } from "recharts";
 import { Theme } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { InfoHint } from "@/components/dashboard/InfoHint";
 
 export function ThemeBubble({ themes }: { themes: Theme[] }) {
   const points = themes
@@ -12,7 +13,10 @@ export function ThemeBubble({ themes }: { themes: Theme[] }) {
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-medium">Temi: volume × sentiment × reach</CardTitle>
+        <CardTitle className="flex items-center gap-1.5 text-sm font-medium">
+          Temi: volume × sentiment × reach
+          <InfoHint text="Ogni bolla è un tema. Orizzontale = volume (n. menzioni); verticale = sentiment medio (−1 negativo … +1 positivo); dimensione = reach totale. In alto a destra: temi molto discussi e positivi; in basso: negativi." />
+        </CardTitle>
       </CardHeader>
       <CardContent>
         <ResponsiveContainer width="100%" height={220}>

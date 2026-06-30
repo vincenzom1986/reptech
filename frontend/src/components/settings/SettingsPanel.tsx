@@ -43,7 +43,7 @@ export function SettingsPanel() {
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            Le chiavi sono cifrate e valgono per tutta l'app. Una chiave salvata qui ha precedenza su quella in <code>.env</code>.
+            Le chiavi sono cifrate e valgono per la tua organizzazione; hanno precedenza su quelle in <code>.env</code>. Possono gestirle solo admin/owner. Il modello si sceglie per funzione (Report/Temi/Ask).
           </p>
           {error && <p className="text-sm text-red-600">Impossibile caricare lo stato delle chiavi. Riprova.</p>}
           {keys.map((k) => (

@@ -134,7 +134,7 @@ export interface AnalyticsFilters {
 }
 
 export interface TrendPoint { date: string; volume: number; avg_sentiment: number | null }
-export interface ChannelPoint { channel: string | null; volume: number }
+export interface ChannelPoint { channel: string | null; volume: number; sentiment: { pos: number; neu: number; neg: number } }
 export interface AuthorRow { author_handle: string | null; volume: number; reach: number }
 export interface PostRow {
   id: number; author_handle: string | null; text: string | null;
