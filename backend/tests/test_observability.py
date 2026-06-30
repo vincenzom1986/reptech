@@ -8,6 +8,8 @@ from app.observability import (
     JsonFormatter, RequestContextMiddleware, install_exception_handlers,
     request_id_var,
 )
+from app.main import app
+from app.db import get_db
 
 
 def test_json_formatter_emits_valid_json_with_fields():
@@ -53,3 +55,32 @@ def test_exception_handler_returns_clean_500_with_request_id():
     assert body.get("request_id")  # non vuoto
     assert "kaboom" not in r.text and "Traceback" not in r.text  # niente stack al client
     assert r.headers.get("X-Request-ID")
+
+
+def test_health_unchanged(client):
+    r = client.get("/health")
+    assert r.status_code == 200 and r.json() == {"status": "ok"}
+
+
+def test_request_id_header_present_and_echoed(client):
+    r1 = client.get("/health")
+    assert r1.headers.get("X-Request-ID")  # generato
+    r2 = client.get("/health", headers={"X-Request-ID": "abc123"})
+    assert r2.headers.get("X-Request-ID") == "abc123"  # riusato
+
+
+def test_ready_ok_with_db(client):
+    r = client.get("/ready")
+    assert r.status_code == 200 and r.json() == {"status": "ready"}
+
+
+def test_ready_503_when_db_ping_fails(client):
+    class BoomSession:
+        def execute(self, *a, **k):
+            raise RuntimeError("db down")
+    app.dependency_overrides[get_db] = lambda: BoomSession()
+    try:
+        r = client.get("/ready")
+        assert r.status_code == 503 and r.json() == {"status": "not ready"}
+    finally:
+        app.dependency_overrides.pop(get_db, None)
