@@ -52,8 +52,11 @@ def generate_themes(
     row = ProjectThemes(project_id=project_id, themes=taxonomy,
                         sample_size=len(sample), model=model or settings.llm_model)
     db.add(row); db.commit(); db.refresh(row)
+    dt = row.created_at
+    if dt is not None and dt.tzinfo is not None:
+        dt = dt.replace(tzinfo=None)
     return {"themes": taxonomy,
-            "generated_at": row.created_at.isoformat() if row.created_at else None,
+            "generated_at": dt.isoformat() if dt is not None else None,
             "model": row.model, "sample_size": row.sample_size}
 
 
@@ -84,8 +87,11 @@ def get_themes(
         prev_rows = _fetch_rows(db, project_id, pf, pt, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
     result = theme_breakdown(rows, prev_rows, tax_row.themes, config)
     result["needs_generation"] = False
+    dt = tax_row.created_at
+    if dt is not None and dt.tzinfo is not None:
+        dt = dt.replace(tzinfo=None)
     result["meta"] = {
-        "generated_at": tax_row.created_at.isoformat() if tax_row.created_at else None,
+        "generated_at": dt.isoformat() if dt is not None else None,
         "model": tax_row.model, "count": len(tax_row.themes),
         "focus": (config.get("weak_signal") or {}).get("focus", "emergent"),
     }

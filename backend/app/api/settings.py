@@ -43,7 +43,10 @@ def _status(db: Session, provider: str, org_id: int) -> dict:
     ).first()
     if row is not None:
         value, source = decrypt(row.encrypted_key), "db"
-        updated = row.updated_at.isoformat() if row.updated_at else None
+        dt = row.updated_at
+        if dt is not None and dt.tzinfo is not None:
+            dt = dt.replace(tzinfo=None)
+        updated = dt.isoformat() if dt is not None else None
     elif os.environ.get(PROVIDER_ENV[provider]):
         value, source, updated = os.environ[PROVIDER_ENV[provider]], "env", None
     else:
