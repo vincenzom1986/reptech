@@ -76,10 +76,13 @@ def install_exception_handlers(app) -> None:
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception):
         rid = getattr(request.state, "request_id", None)
-        request_id_var.set(rid)  # best-effort: arricchisce il log sottostante
-        logger.exception("unhandled error")
-        return JSONResponse(
-            status_code=500,
-            content={"detail": "Errore interno del server", "request_id": rid},
-            headers={"X-Request-ID": rid} if rid else None,
-        )
+        token = request_id_var.set(rid)
+        try:
+            logger.exception("unhandled error")
+            return JSONResponse(
+                status_code=500,
+                content={"detail": "Errore interno del server", "request_id": rid},
+                headers={"X-Request-ID": rid} if rid else None,
+            )
+        finally:
+            request_id_var.reset(token)
