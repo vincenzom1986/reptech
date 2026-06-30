@@ -1,10 +1,11 @@
+import { useState } from "react";
 import { Area, AreaChart, ReferenceDot, ResponsiveContainer, Tooltip, TooltipProps, XAxis, YAxis } from "recharts";
-import { Peak, WeeklyExtremes, WeeklyPoint } from "@/api";
+import { AnalyticsFilters, PeakSummary, Peak, WeeklyExtremes, WeeklyPoint, fetchPeakSummary } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { pctLabel } from "@/lib/peakFormat";
 import { minMax } from "@/lib/extrema";
 
-export function VolumePeaks({ data, peaks, extremes }: { data: WeeklyPoint[]; peaks: Peak[]; extremes: WeeklyExtremes | null }) {
+export function VolumePeaks({ data, peaks, extremes, projectId, filters }: { data: WeeklyPoint[]; peaks: Peak[]; extremes: WeeklyExtremes | null; projectId: number; filters: AnalyticsFilters }) {
   const peakByWeek = new Map(peaks.map((p) => [p.week_start, p]));
   const ext = minMax(data, "volume", "week_start");
   const lastIdx = data.length - 1;
@@ -60,10 +61,12 @@ export function VolumePeaks({ data, peaks, extremes }: { data: WeeklyPoint[]; pe
                 <div className="rounded-lg border border-border p-3">
                   <div className="text-xs font-medium text-pos">▲ Max {extremes.max.week_start} · {extremes.max.volume.toLocaleString("it-IT")}</div>
                   {extremes.max.theme && <div className="mt-1 text-xs text-muted-foreground">Tema: <span className="font-medium text-foreground">{extremes.max.theme}</span></div>}
+                  <PeakSays projectId={projectId} weekStart={extremes.max.week_start} filters={filters} />
                 </div>
                 <div className="rounded-lg border border-border p-3">
                   <div className="text-xs font-medium text-neg">▼ Min {extremes.min.week_start} · {extremes.min.volume.toLocaleString("it-IT")}</div>
                   {extremes.min.theme && <div className="mt-1 text-xs text-muted-foreground">Tema: <span className="font-medium text-foreground">{extremes.min.theme}</span></div>}
+                  <PeakSays projectId={projectId} weekStart={extremes.min.week_start} filters={filters} />
                 </div>
               </>
             )}
@@ -79,11 +82,31 @@ export function VolumePeaks({ data, peaks, extremes }: { data: WeeklyPoint[]; pe
                 {p.top_theme && (
                   <div className="mt-1 text-xs text-muted-foreground">Tema del picco: <span className="font-medium text-foreground">{p.top_theme}</span></div>
                 )}
+                <PeakSays projectId={projectId} weekStart={p.week_start} filters={filters} />
               </div>
             ))}
           </div>
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+function PeakSays({ projectId, weekStart, filters }: { projectId: number; weekStart: string; filters: AnalyticsFilters }) {
+  const [state, setState] = useState<{ loading: boolean; text?: string; error?: boolean }>({ loading: false });
+  function load() {
+    if (state.loading || state.text || state.error) return; // cache: non richiamare
+    setState({ loading: true });
+    fetchPeakSummary(projectId, weekStart, filters)
+      .then((r: PeakSummary) => setState({ loading: false, text: r.summary }))
+      .catch(() => setState({ loading: false, error: true }));
+  }
+  if (state.text) return <div className="mt-1 text-xs text-foreground">{state.text}</div>;
+  if (state.error) return <div className="mt-1 text-xs text-neg">Sintesi non disponibile</div>;
+  return (
+    <button type="button" onClick={load} disabled={state.loading}
+      className="mt-1 text-xs font-medium text-primary hover:underline disabled:opacity-60">
+      {state.loading ? "Sto leggendo…" : "Cosa si dice"}
+    </button>
   );
 }

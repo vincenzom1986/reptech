@@ -242,6 +242,19 @@ export async function getWordCloud(projectId: number, filters: AnalyticsFilters 
   return (await r.json()).terms;
 }
 
+export interface PeakSummary { week_start: string; theme: string | null; summary: string }
+
+export async function fetchPeakSummary(
+  projectId: number, weekStart: string, filters: AnalyticsFilters = {}, model?: string,
+): Promise<PeakSummary> {
+  const base = qs(filters); // "" oppure "?a=b&..."
+  const sep = base ? "&" : "?";
+  const extra = `week_start=${encodeURIComponent(weekStart)}` + (model ? `&model=${encodeURIComponent(model)}` : "");
+  const r = await apiFetch(`/projects/${projectId}/analytics/peak-summary${base}${sep}${extra}`);
+  if (!r.ok) throw new Error(`fetchPeakSummary failed: ${r.status}`);
+  return r.json();
+}
+
 export async function getIndices(projectId: number, filters: AnalyticsFilters = {}): Promise<IndicesResult> {
   const r = await apiFetch(`/projects/${projectId}/analytics/indices${qs(filters)}`);
   if (!r.ok) throw new Error(`getIndices failed: ${r.status}`);

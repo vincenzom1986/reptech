@@ -218,6 +218,33 @@ test("getAnalyticsSummary includes exclude_duplicates=false when disabled", asyn
   expect(spy.mock.calls[0][0]).toContain("exclude_duplicates=false");
 });
 
+import { fetchPeakSummary } from "./api";
+
+test("fetchPeakSummary GETs the peak-summary endpoint with week_start + filters", async () => {
+  const fake = { week_start: "2026-01-05", theme: "Colazione", summary: "Si parla di colazione." };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  const out = await fetchPeakSummary(1, "2026-01-05", { channel: "x" });
+  expect(out.summary).toBe("Si parla di colazione.");
+  const url = spy.mock.calls[0][0] as string;
+  expect(url).toContain("/api/projects/1/analytics/peak-summary");
+  expect(url).toContain("channel=x");
+  expect(url).toContain("week_start=2026-01-05");
+  expect(spy).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ credentials: "include" }));
+});
+
+test("fetchPeakSummary works without filters (week_start uses ? separator) and forwards model", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ week_start: "2026-01-05", theme: null, summary: "ok" }),
+      { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  await fetchPeakSummary(2, "2026-01-05", {}, "openai/gpt-4o");
+  const url = spy.mock.calls[0][0] as string;
+  expect(url).toContain("/api/projects/2/analytics/peak-summary?week_start=2026-01-05");
+  expect(url).toContain("model=openai%2Fgpt-4o");
+});
+
 import { login, getMe } from "./api";
 import type { Me } from "./api";
 
