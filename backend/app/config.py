@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     smtp_password: str | None = None
     smtp_from: str = "no-reply@research.insight"
     app_env: str = "dev"  # "dev" | "prod"
+    log_level: str = "INFO"  # env LOG_LEVEL
 
     @property
     def is_prod(self) -> bool:
