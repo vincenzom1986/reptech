@@ -221,6 +221,7 @@ def peak_summary(
     exclude_spam: bool = Query(True),
     exclude_duplicates: bool = Query(True),
     model: str | None = Query(None),
+    polarity: str | None = Query(None),
     db: Session = Depends(get_db),
     generator: PeakSummaryGenerator = Depends(get_peak_summary_generator),
     ctx: AuthCtx = Depends(get_current_user),
@@ -230,14 +231,16 @@ def peak_summary(
         date.fromisoformat(week_start)
     except ValueError:
         raise HTTPException(status_code=422, detail="week_start non valido (atteso YYYY-MM-DD).")
+    if polarity not in (None, "positive", "negative"):
+        raise HTTPException(status_code=422, detail="polarity deve essere 'positive' o 'negative'")
     theme, rows = peak_context(db, project_id, week_start, frm, to, channel,
-                               exclude_spam, exclude_duplicates)
+                               exclude_spam, exclude_duplicates, polarity=polarity)
     if not rows:
         return {"week_start": week_start, "theme": None,
                 "summary": "Nessuna conversazione nel periodo."}
     try:
         summary = generator.generate(theme=theme, mentions=rows, model=model,
-                                     db=db, org_id=ctx.org_id)
+                                     db=db, org_id=ctx.org_id, polarity=polarity)
     except NoProviderConfiguredError:
         raise
     except Exception:

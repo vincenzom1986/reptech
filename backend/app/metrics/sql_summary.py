@@ -339,11 +339,17 @@ def _weekly_extremes(db: Session, conds: list, weekly_trend: list[dict], taxonom
 
 def peak_context(db: Session, project_id: int, week_start: str,
                  frm: str | None, to: str | None, channel: str | None,
-                 exclude_spam: bool = True, exclude_duplicates: bool = True) -> tuple[str | None, list[dict]]:
+                 exclude_spam: bool = True, exclude_duplicates: bool = True,
+                 polarity: str | None = None) -> tuple[str | None, list[dict]]:
     """Tema dominante + righe campione della settimana del picco (per la sintesi LLM).
-    Riusa gli stessi filtri del summary. Ritorna (None, []) se nessuna riga."""
+    Riusa gli stessi filtri del summary. Con `polarity` filtra alle mention positive
+    (sentiment>0.33) o negative (<-0.33). Ritorna (None, []) se nessuna riga."""
     conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates)
     rows = _peak_week_rows(db, conds, week_start, _week_end(week_start), limit=_THEME_SAMPLE_CAP)
+    if polarity == "positive":
+        rows = [r for r in rows if r.get("sentiment") is not None and r["sentiment"] > 0.33]
+    elif polarity == "negative":
+        rows = [r for r in rows if r.get("sentiment") is not None and r["sentiment"] < -0.33]
     if not rows:
         return None, []
     taxonomy, name_by_id = _load_taxonomy(db, project_id)
