@@ -624,7 +624,9 @@ export async function removeMember(id: number): Promise<void> {
 export interface ThemeNetworkNode { id: string; name: string; volume: number; reach: number; sentiment_score: number | null; media: { label: string; count: number }[]; post_types: { type: string; count: number }[] }
 export interface ThemeNetworkEdge { source: string; target: string; weight: number }
 export interface ThemeNetworkStats { classified: number; multi_theme: number; cross_theme_pct: number; isolated: string[] }
-export interface ThemeNetwork { nodes: ThemeNetworkNode[]; edges: ThemeNetworkEdge[]; stats: ThemeNetworkStats; needs_generation: boolean }
+export interface ThemeNetworkSubNode { id: string; theme_id: string; label: string; volume: number }
+export interface ThemeNetworkSubEdge { source: string; target: string }
+export interface ThemeNetwork { nodes: ThemeNetworkNode[]; edges: ThemeNetworkEdge[]; stats: ThemeNetworkStats; needs_generation: boolean; subnodes: ThemeNetworkSubNode[]; subedges: ThemeNetworkSubEdge[] }
 
 export async function fetchThemeNetwork(projectId: number, filters: AnalyticsFilters = {}): Promise<ThemeNetwork> {
   const r = await apiFetch(`/projects/${projectId}/analytics/theme-network${qs(filters)}`);
