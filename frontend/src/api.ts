@@ -247,10 +247,13 @@ export interface PeakSummary { week_start: string; theme: string | null; summary
 
 export async function fetchPeakSummary(
   projectId: number, weekStart: string, filters: AnalyticsFilters = {}, model?: string,
+  polarity?: "positive" | "negative",
 ): Promise<PeakSummary> {
   const base = qs(filters); // "" oppure "?a=b&..."
   const sep = base ? "&" : "?";
-  const extra = `week_start=${encodeURIComponent(weekStart)}` + (model ? `&model=${encodeURIComponent(model)}` : "");
+  const extra = `week_start=${encodeURIComponent(weekStart)}`
+    + (model ? `&model=${encodeURIComponent(model)}` : "")
+    + (polarity ? `&polarity=${polarity}` : "");
   const r = await apiFetch(`/projects/${projectId}/analytics/peak-summary${base}${sep}${extra}`);
   if (!r.ok) throw new Error(`fetchPeakSummary failed: ${r.status}`);
   return r.json();

@@ -1,8 +1,9 @@
 import { Area, AreaChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { SentimentExtremes, SentimentWeekPoint } from "@/api";
+import { AnalyticsFilters, SentimentExtremes, SentimentWeekPoint } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PeakSays } from "./PeakSays";
 
-export function SentimentOverTime({ data, extremes }: { data: SentimentWeekPoint[]; extremes: SentimentExtremes | null }) {
+export function SentimentOverTime({ data, extremes, projectId, filters }: { data: SentimentWeekPoint[]; extremes: SentimentExtremes | null; projectId: number; filters: AnalyticsFilters }) {
   return (
     <Card>
       <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Sentiment nel tempo</CardTitle></CardHeader>
@@ -47,6 +48,20 @@ export function SentimentOverTime({ data, extremes }: { data: SentimentWeekPoint
             {extremes && <ReferenceDot x={extremes.negative.week_start} y={extremes.negative.count} r={6} fill="hsl(var(--neg))" stroke="white" strokeWidth={2} />}
           </AreaChart>
         </ResponsiveContainer>
+        {extremes && (
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <div className="rounded-lg border border-border p-3">
+              <div className="text-xs font-medium text-pos">▲ Più positiva · {extremes.positive.week_start}</div>
+              {extremes.positive.theme && <div className="mt-1 text-xs text-muted-foreground">Tema: <span className="font-medium text-foreground">{extremes.positive.theme}</span></div>}
+              <PeakSays projectId={projectId} weekStart={extremes.positive.week_start} filters={filters} polarity="positive" />
+            </div>
+            <div className="rounded-lg border border-border p-3">
+              <div className="text-xs font-medium text-neg">▼ Più negativa · {extremes.negative.week_start}</div>
+              {extremes.negative.theme && <div className="mt-1 text-xs text-muted-foreground">Tema: <span className="font-medium text-foreground">{extremes.negative.theme}</span></div>}
+              <PeakSays projectId={projectId} weekStart={extremes.negative.week_start} filters={filters} polarity="negative" />
+            </div>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

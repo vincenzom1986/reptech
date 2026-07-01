@@ -286,3 +286,12 @@ test("getMe fetches the current user and org", async () => {
   expect(result.org.name).toBe("Acme");
   expect(spy).toHaveBeenCalledWith("/api/auth/me", expect.objectContaining({ credentials: "include" }));
 });
+
+test("fetchPeakSummary includes polarity when provided", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ week_start: "2026-01-05", theme: null, summary: "ok" }),
+      { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  await fetchPeakSummary(3, "2026-01-05", {}, undefined, "negative");
+  expect(spy.mock.calls[0][0] as string).toContain("polarity=negative");
+});
