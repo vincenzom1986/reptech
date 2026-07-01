@@ -35,6 +35,16 @@ def weekly_volume(rows: list[dict]) -> list[dict]:
     return [{"week_start": w, "volume": v} for w, v in sorted(acc.items())]
 
 
+def weekly_interactions(rows: list[dict]) -> list[dict]:
+    acc: dict[str, float] = defaultdict(float)
+    for r in rows:
+        pub = r.get("published_at")
+        if not pub:
+            continue
+        acc[week_start(pub)] += interactions(r)
+    return [{"week_start": w, "interactions": round(v)} for w, v in sorted(acc.items())]
+
+
 def _peaks_from_weeks(weeks: dict, k: float, top_n: int = 3) -> list[dict]:
     ordered = sorted(weeks.items())
     if len(ordered) < 3:

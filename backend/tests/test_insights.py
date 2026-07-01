@@ -1,4 +1,4 @@
-from app.metrics.insights import detect_peaks, week_start, weekly_volume, sentiment_over_time, enriched_top_authors, word_cloud
+from app.metrics.insights import detect_peaks, week_start, weekly_volume, sentiment_over_time, enriched_top_authors, word_cloud, weekly_interactions
 
 
 def _row(day, channel="x"):
@@ -104,3 +104,21 @@ from app.metrics.insights import previous_window
 def test_previous_window_equal_duration_immediately_before():
     assert previous_window("2026-05-01", "2026-05-10") == ("2026-04-21", "2026-04-30")
     assert previous_window("2026-05-01T12:00:00+00:00", "2026-05-01T23:00:00+00:00") == ("2026-04-30", "2026-04-30")
+
+
+def _irow(day, likes=0, comments=0, shares=0):
+    return {"published_at": f"{day}T00:00:00+00:00", "likes": likes, "comments": comments,
+            "shares": shares, "engagement": None, "text": "", "channel": "x"}
+
+
+def test_weekly_interactions_sums_hybrid_per_week():
+    rows = [
+        _irow("2026-05-04", likes=3, comments=1),   # settimana 05-04 → 4
+        _irow("2026-05-06", shares=2),              # settimana 05-04 → 2
+        _irow("2026-05-11", likes=10),              # settimana 05-11 → 10
+        {"published_at": None, "likes": 999},       # senza published_at → escluso
+    ]
+    assert weekly_interactions(rows) == [
+        {"week_start": "2026-05-04", "interactions": 6},
+        {"week_start": "2026-05-11", "interactions": 10},
+    ]

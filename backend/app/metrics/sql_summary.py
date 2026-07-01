@@ -160,11 +160,13 @@ def temporal(db: Session, conds: list, k: float) -> dict:
             func.coalesce(func.sum(case((Mention.sentiment.isnot(None), Mention.sentiment), else_=0.0)), 0.0).label("sent_sum"),
             func.sum(case((Mention.sentiment.isnot(None), 1), else_=0)).label("sent_cnt"),
             pos.label("pos"), neg.label("neg"), neu.label("neu"),
+            func.coalesce(func.sum(_INTERACTIONS), 0).label("inter"),
         ).where(*conds, Mention.published_at.isnot(None)).group_by(day)
     ).all()
     # ordina per giorno (parità con sorted(...) delle funzioni pure)
     daily = sorted(({"date": r.day, "vol": int(r.vol), "sent_sum": float(r.sent_sum),
-                     "sent_cnt": int(r.sent_cnt), "pos": int(r.pos), "neg": int(r.neg), "neu": int(r.neu)}
+                     "sent_cnt": int(r.sent_cnt), "pos": int(r.pos), "neg": int(r.neg), "neu": int(r.neu),
+                     "inter": float(r.inter)}
                     for r in rows), key=lambda d: d["date"])
 
     trend = [
@@ -176,9 +178,11 @@ def temporal(db: Session, conds: list, k: float) -> dict:
     # rollup a settimana (lunedì) in Python
     wk_vol: dict[str, int] = {}
     wk_sent: dict[str, dict] = {}
+    wk_inter: dict[str, float] = {}
     for d in daily:
         w = week_start(d["date"])
         wk_vol[w] = wk_vol.get(w, 0) + d["vol"]
+        wk_inter[w] = wk_inter.get(w, 0.0) + d["inter"]
         acc = wk_sent.setdefault(w, {"positive": 0, "negative": 0, "neutral": 0})
         acc["positive"] += d["pos"]; acc["negative"] += d["neg"]; acc["neutral"] += d["neu"]
     weekly_trend = [{"week_start": w, "volume": v} for w, v in sorted(wk_vol.items())]
@@ -187,9 +191,12 @@ def temporal(db: Session, conds: list, k: float) -> dict:
         if (wk_sent[w]["positive"] or wk_sent[w]["negative"] or wk_sent[w]["neutral"])
     ]
 
+    weekly_interactions = [{"week_start": w, "interactions": round(v)} for w, v in sorted(wk_inter.items())]
+
     peaks = _peaks_from_db(db, conds, k)
     return {"trend": trend, "weekly_trend": weekly_trend,
-            "sentiment_over_time": sentiment_over_time, "peaks": peaks}
+            "sentiment_over_time": sentiment_over_time, "peaks": peaks,
+            "weekly_interactions": weekly_interactions}
 
 
 def enriched_top_authors(db: Session, conds: list, top_n: int = 10) -> list:
@@ -483,6 +490,7 @@ def sql_summary(db: Session, project_id: int, frm: str | None, to: str | None,
         "top_authors": top_authors(db, conds),
         "top_posts": top_posts(db, conds),
         "weekly_trend": temp["weekly_trend"],
+        "weekly_interactions": temp["weekly_interactions"],
         "peaks": peaks,
         "sentiment_over_time": temp["sentiment_over_time"],
         "top_authors_enriched": enriched_top_authors(db, conds),
