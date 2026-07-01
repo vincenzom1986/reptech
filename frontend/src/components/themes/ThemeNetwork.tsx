@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { forceSimulation, forceManyBody, forceLink, forceCenter, forceCollide } from "d3-force";
 import { AnalyticsFilters, ThemeNetwork as TN, fetchThemeNetwork } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoHint } from "@/components/dashboard/InfoHint";
 import { sentimentColor } from "@/lib/sentimentColor";
 import { postTypeLabel } from "@/lib/postTypeLabel";
+import { zoomAt, ZoomView } from "@/lib/graphZoom";
 
 const W = 640, H = 440;
 const radius = (v: number, vmax: number) => 5 + Math.sqrt(v) / Math.sqrt(Math.max(1, vmax)) * 26;
@@ -13,6 +14,9 @@ export function ThemeNetwork({ projectId, filters }: { projectId: number; filter
   const [state, setState] = useState<{ loading: boolean; data?: TN; error?: boolean }>({ loading: false });
   const [hover, setHover] = useState<string | null>(null);
   const [showSub, setShowSub] = useState(false);
+  const [view, setView] = useState<ZoomView>({ k: 1, tx: 0, ty: 0 });
+  const svgRef = useRef<SVGSVGElement>(null);
+  const drag = useRef<{ x: number; y: number } | null>(null);
 
   function load() {
     if (state.loading || state.data || state.error) return;
@@ -30,7 +34,6 @@ export function ThemeNetwork({ projectId, filters }: { projectId: number; filter
     const themeColor: Record<string, string> = {};
     const themeName: Record<string, string> = {};
     d.nodes.forEach((t) => { themeColor[t.id] = sentimentColor(t.sentiment_score); themeName[t.id] = t.name; });
-    // "Temi connessi" conta solo gli archi tema-tema (stabile a prescindere dal toggle)
     const degree: Record<string, number> = {};
     d.edges.forEach((e) => { degree[e.source] = (degree[e.source] || 0) + 1; degree[e.target] = (degree[e.target] || 0) + 1; });
     const nodes: any[] = d.nodes.map((n) => ({ ...n, kind: "theme", x: W / 2, y: H / 2 }));
@@ -50,12 +53,41 @@ export function ThemeNetwork({ projectId, filters }: { projectId: number; filter
     return { nodes, links, vmax, wmax, degree, themeColor, themeName };
   }, [state.data, showSub]);
 
+  // wheel-zoom con listener nativo non-passivo (React onWheel può essere passivo → preventDefault ignorato)
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = svg.getBoundingClientRect();
+      const x = ((e.clientX - r.left) / r.width) * W;
+      const y = ((e.clientY - r.top) / r.height) * H;
+      setView((v) => zoomAt(v, e.deltaY < 0 ? 1.1 : 1 / 1.1, x, y));
+    };
+    svg.addEventListener("wheel", onWheel, { passive: false });
+    return () => svg.removeEventListener("wheel", onWheel);
+  }, [layout]);
+
+  function onPointerDown(e: React.PointerEvent) {
+    drag.current = { x: e.clientX, y: e.clientY };
+    svgRef.current?.setPointerCapture(e.pointerId);
+  }
+  function onPointerMove(e: React.PointerEvent) {
+    if (!drag.current || !svgRef.current) return;
+    const r = svgRef.current.getBoundingClientRect();
+    const dx = ((e.clientX - drag.current.x) / r.width) * W;
+    const dy = ((e.clientY - drag.current.y) / r.height) * H;
+    drag.current = { x: e.clientX, y: e.clientY };
+    setView((v) => ({ ...v, tx: v.tx + dx, ty: v.ty + dy }));
+  }
+  function onPointerUp() { drag.current = null; }
+
   return (
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="flex items-center gap-1.5 text-sm font-medium">
           Rete dei temi
-          <InfoHint text="Ogni nodo è un tema (dimensione = volume, colore = sentiment). Un arco collega due temi discussi insieme (spessore = quante discussioni li toccano entrambi). Attiva 'Mostra sottotemi' per vedere le keyword che compongono ciascun tema." />
+          <InfoHint text="Ogni nodo è un tema (dimensione = volume, colore = sentiment). Un arco collega due temi discussi insieme (spessore = quante discussioni li toccano entrambi). Attiva 'Mostra sottotemi' per vedere le keyword che compongono ciascun tema. Usa rotella/bottoni per zoomare e trascina per spostarti." />
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -79,34 +111,45 @@ export function ThemeNetwork({ projectId, filters }: { projectId: number; filter
               </label>
             </div>
             <div className="relative">
-              <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ maxHeight: 460 }}>
-                {layout.links.map((l: any, i: number) => (
-                  <line key={i} x1={l.source.x} y1={l.source.y} x2={l.target.x} y2={l.target.y}
-                    stroke="hsl(var(--muted-foreground))" strokeOpacity={l.sub ? 0.15 : 0.25}
-                    strokeWidth={l.sub ? 1 : 1 + (l.weight / layout.wmax) * 5} />
-                ))}
-                {layout.nodes.map((n: any) => {
-                  if (n.kind === "sub") {
+              <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ maxHeight: 460, touchAction: "none", cursor: drag.current ? "grabbing" : "grab" }}
+                onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={onPointerUp}>
+                <g transform={`translate(${view.tx},${view.ty}) scale(${view.k})`}>
+                  {layout.links.map((l: any, i: number) => (
+                    <line key={i} x1={l.source.x} y1={l.source.y} x2={l.target.x} y2={l.target.y}
+                      stroke="hsl(var(--muted-foreground))" strokeOpacity={l.sub ? 0.15 : 0.25}
+                      strokeWidth={l.sub ? 1 : 1 + (l.weight / layout.wmax) * 5} />
+                  ))}
+                  {layout.nodes.map((n: any) => {
+                    if (n.kind === "sub") {
+                      return (
+                        <g key={n.id} onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)} style={{ cursor: "default" }}>
+                          <circle cx={n.x} cy={n.y} r={4} fill={layout.themeColor[n.theme_id] || "hsl(var(--muted-foreground))"} fillOpacity={0.5} stroke="white" strokeWidth={0.75} />
+                          {hover === n.id && <text x={n.x} y={n.y - 7} textAnchor="middle" fontSize={9} fill="hsl(var(--foreground))">{n.label}</text>}
+                        </g>
+                      );
+                    }
+                    const r = radius(n.volume, layout.vmax);
+                    const iso = state.data!.stats.isolated.includes(n.id);
                     return (
                       <g key={n.id} onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)} style={{ cursor: "default" }}>
-                        <circle cx={n.x} cy={n.y} r={4} fill={layout.themeColor[n.theme_id] || "hsl(var(--muted-foreground))"} fillOpacity={0.5} stroke="white" strokeWidth={0.75} />
-                        {hover === n.id && <text x={n.x} y={n.y - 7} textAnchor="middle" fontSize={9} fill="hsl(var(--foreground))">{n.label}</text>}
+                        <circle cx={n.x} cy={n.y} r={r} fill={sentimentColor(n.sentiment_score)} fillOpacity={0.8}
+                          stroke={iso ? "hsl(var(--muted-foreground))" : "white"} strokeWidth={iso ? 1 : 1.5} strokeDasharray={iso ? "3 2" : undefined} />
+                        {(r > 14 || hover === n.id) && (
+                          <text x={n.x} y={n.y - r - 3} textAnchor="middle" fontSize={10} fill="hsl(var(--foreground))">{n.name}</text>
+                        )}
                       </g>
                     );
-                  }
-                  const r = radius(n.volume, layout.vmax);
-                  const iso = state.data!.stats.isolated.includes(n.id);
-                  return (
-                    <g key={n.id} onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)} style={{ cursor: "default" }}>
-                      <circle cx={n.x} cy={n.y} r={r} fill={sentimentColor(n.sentiment_score)} fillOpacity={0.8}
-                        stroke={iso ? "hsl(var(--muted-foreground))" : "white"} strokeWidth={iso ? 1 : 1.5} strokeDasharray={iso ? "3 2" : undefined} />
-                      {(r > 14 || hover === n.id) && (
-                        <text x={n.x} y={n.y - r - 3} textAnchor="middle" fontSize={10} fill="hsl(var(--foreground))">{n.name}</text>
-                      )}
-                    </g>
-                  );
-                })}
+                  })}
+                </g>
               </svg>
+              <div className="absolute right-2 top-2 flex flex-col gap-1">
+                <button type="button" aria-label="Zoom avanti" onClick={() => setView((v) => zoomAt(v, 1.3, W / 2, H / 2))}
+                  className="grid h-6 w-6 place-items-center rounded border border-border bg-background text-sm hover:bg-muted">+</button>
+                <button type="button" aria-label="Zoom indietro" onClick={() => setView((v) => zoomAt(v, 1 / 1.3, W / 2, H / 2))}
+                  className="grid h-6 w-6 place-items-center rounded border border-border bg-background text-sm hover:bg-muted">−</button>
+                <button type="button" aria-label="Reimposta zoom" onClick={() => setView({ k: 1, tx: 0, ty: 0 })}
+                  className="grid h-6 w-6 place-items-center rounded border border-border bg-background text-[11px] hover:bg-muted">⟳</button>
+              </div>
               {hover && (() => {
                 const n = layout.nodes.find((x: any) => x.id === hover);
                 if (!n) return null;
