@@ -21,6 +21,7 @@ import { IndexSettings } from "./IndexSettings";
 import { ConversationTypes } from "./ConversationTypes";
 import { TopInfluencers } from "./TopInfluencers";
 import { RankedBarList } from "./RankedBarList";
+import { CoveragePanel } from "./CoveragePanel";
 
 function Kpi({ label, value, valueClass, hint, sub }: { label: string; value: string; valueClass?: string; hint?: ReactNode; sub?: string }) {
   return (
@@ -125,6 +126,14 @@ export function Dashboard({
           hint="Tipo di contenuto dei post. Più foto in un post = 'Foto'; post con più tipi diversi = 'Misto'. Volume = numero di post."
           items={(summary.media_type_breakdown ?? []).map((m) => ({ label: m.media_type, volume: m.volume }))}
         />
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <CoveragePanel title="Geo · Paese"
+          hint="Paese dichiarato degli autori (dai metadati). Barre = n° post per paese; '(sconosciuto)' escluso. Sotto il 15% di copertura il dato è considerato non rappresentativo."
+          breakdown={summary.country_breakdown} />
+        <CoveragePanel title="Demografia · Genere"
+          hint="Genere dichiarato degli autori (dai metadati). Barre = n° post per genere; '(sconosciuto)' escluso. Sotto il 15% di copertura il dato è considerato non rappresentativo."
+          breakdown={summary.gender_breakdown} />
       </div>
       <WordCloud terms={cloud ?? []} loading={cloud === null} />
       <IndexSettings projectId={projectId} onSaved={() => setReloadKey((k) => k + 1)} />

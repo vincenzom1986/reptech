@@ -2,8 +2,8 @@ import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoHint } from "./InfoHint";
 
-export function RankedBarList({ title, hint, items }: {
-  title: string; hint: string; items: { label: string; volume: number }[];
+export function RankedBarList({ title, hint, items, caption }: {
+  title: string; hint: string; items: { label: string; volume: number }[]; caption?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
   const max = Math.max(1, ...items.map((i) => i.volume));
@@ -34,6 +34,7 @@ export function RankedBarList({ title, hint, items }: {
             {expanded ? "Mostra meno ▴" : `Mostra altri (${rest}) ▾`}
           </button>
         )}
+        {caption && <p className="mt-2 text-xs text-muted-foreground">{caption}</p>}
       </CardContent>
     </Card>
   );

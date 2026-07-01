@@ -180,6 +180,9 @@ export interface ConversationType {
   interactions_avg: number;
 }
 
+export interface BreakdownItem { label: string; volume: number }
+export interface CoverageBreakdown { items: BreakdownItem[]; known: number; total: number }
+
 export interface AnalyticsSummary {
   total_mentions: number;
   total_reach: number;
@@ -201,6 +204,8 @@ export interface AnalyticsSummary {
   top_influencers: InfluencerRow[];
   domain_breakdown: { domain: string; volume: number }[];
   media_type_breakdown: { media_type: string; volume: number }[];
+  country_breakdown: CoverageBreakdown;
+  gender_breakdown: CoverageBreakdown;
 }
 
 export interface SeriesPoint { date: string; value: number }
