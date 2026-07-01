@@ -14,6 +14,20 @@ export function ThemeNetwork({ projectId, filters }: { projectId: number; filter
   const [state, setState] = useState<{ loading: boolean; data?: TN; error?: boolean }>({ loading: false });
   const [hover, setHover] = useState<string | null>(null);
   const [showSub, setShowSub] = useState(false);
+  const [subLoaded, setSubLoaded] = useState(false);
+  const [subLoading, setSubLoading] = useState(false);
+
+  function onToggleSub(checked: boolean) {
+    setShowSub(checked);
+    if (checked && !subLoaded && !subLoading && state.data && !state.data.needs_generation) {
+      setSubLoading(true);
+      fetchThemeNetwork(projectId, filters, true)
+        .then((d) => { setState({ loading: false, data: d }); setSubLoaded(true); })
+        .catch(() => { /* mantiene il grafo senza subnodes */ })
+        .finally(() => setSubLoading(false));
+    }
+  }
+
   const [view, setView] = useState<ZoomView>({ k: 1, tx: 0, ty: 0 });
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
@@ -106,8 +120,8 @@ export function ThemeNetwork({ projectId, filters }: { projectId: number; filter
                 {state.data.stats.cross_theme_pct}% delle discussioni tocca più temi · {state.data.stats.isolated.length} temi isolati
               </p>
               <label className="flex shrink-0 cursor-pointer items-center gap-1 text-xs text-muted-foreground">
-                <input type="checkbox" checked={showSub} onChange={(e) => setShowSub(e.target.checked)} />
-                Mostra sottotemi
+                <input type="checkbox" checked={showSub} onChange={(e) => onToggleSub(e.target.checked)} />
+                Mostra sottotemi{subLoading ? " …" : ""}
               </label>
             </div>
             <div className="relative">

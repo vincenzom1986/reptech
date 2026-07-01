@@ -245,6 +245,22 @@ test("fetchPeakSummary works without filters (week_start uses ? separator) and f
   expect(url).toContain("model=openai%2Fgpt-4o");
 });
 
+import { fetchThemeNetwork } from "./api";
+
+test("fetchThemeNetwork omits subnodes by default and adds subnodes=1 when requested", async () => {
+  const fake = { nodes: [], edges: [], stats: { classified: 0, multi_theme: 0, cross_theme_pct: 0, isolated: [] },
+                 needs_generation: false, subnodes: [], subedges: [] };
+  const spy = vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+    Promise.resolve(new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } })),
+  );
+  await fetchThemeNetwork(9, {});
+  expect(spy.mock.calls[0][0]).toBe("/api/projects/9/analytics/theme-network");
+  await fetchThemeNetwork(9, {}, true);
+  expect(spy.mock.calls[1][0]).toBe("/api/projects/9/analytics/theme-network?subnodes=1");
+  await fetchThemeNetwork(9, { channel: "x" }, true);
+  expect(spy.mock.calls[2][0]).toBe("/api/projects/9/analytics/theme-network?channel=x&subnodes=1");
+});
+
 import { login, getMe } from "./api";
 import type { Me } from "./api";
 

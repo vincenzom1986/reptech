@@ -628,8 +628,10 @@ export interface ThemeNetworkSubNode { id: string; theme_id: string; label: stri
 export interface ThemeNetworkSubEdge { source: string; target: string }
 export interface ThemeNetwork { nodes: ThemeNetworkNode[]; edges: ThemeNetworkEdge[]; stats: ThemeNetworkStats; needs_generation: boolean; subnodes: ThemeNetworkSubNode[]; subedges: ThemeNetworkSubEdge[] }
 
-export async function fetchThemeNetwork(projectId: number, filters: AnalyticsFilters = {}): Promise<ThemeNetwork> {
-  const r = await apiFetch(`/projects/${projectId}/analytics/theme-network${qs(filters)}`);
+export async function fetchThemeNetwork(projectId: number, filters: AnalyticsFilters = {}, subnodes = false): Promise<ThemeNetwork> {
+  const base = qs(filters);
+  const url = `/projects/${projectId}/analytics/theme-network${base}${subnodes ? `${base ? "&" : "?"}subnodes=1` : ""}`;
+  const r = await apiFetch(url);
   if (!r.ok) throw new Error(`fetchThemeNetwork failed: ${r.status}`);
   return r.json();
 }
