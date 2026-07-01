@@ -103,3 +103,22 @@ def test_theme_network_media_post_types_defaults():
     prezzi = next(n for n in net["nodes"] if n["id"] == "prezzi")
     assert prezzi["media"] == [{"label": "(sconosciuto)", "count": 1}]
     assert prezzi["post_types"] == [{"type": "unknown", "count": 1}]
+
+
+def test_theme_network_subnodes_and_subedges():
+    rows = [
+        {"text": "prezzo troppo caro", "sentiment": 0.0, "reach": 0},   # prezzi: 'prezzo' + 'caro'
+        {"text": "che prezzo assurdo", "sentiment": 0.0, "reach": 0},   # prezzi: solo 'prezzo'
+        {"text": "buono e gustoso", "sentiment": 0.0, "reach": 0},      # gusto: 'buono' + 'gustoso'
+    ]
+    net = theme_network(rows, _TAX, {t["id"]: t["name"] for t in _TAX})
+    subs = {s["id"]: s["volume"] for s in net["subnodes"]}
+    assert subs.get("prezzi::prezzo") == 2   # 2 mention citano 'prezzo'
+    assert subs.get("prezzi::caro") == 1      # 1 cita 'caro'
+    assert subs.get("gusto::buono") == 1 and subs.get("gusto::gustoso") == 1
+    # keyword di 'salute' non citate → nessun sotto-nodo salute
+    assert not any(s["theme_id"] == "salute" for s in net["subnodes"])
+    # subedges padre-figlio coerenti coi subnodes
+    assert {"source": "prezzi", "target": "prezzi::prezzo"} in net["subedges"]
+    ids = {s["id"] for s in net["subnodes"]}
+    assert all(e["target"] in ids and e["source"] == e["target"].split("::")[0] for e in net["subedges"])

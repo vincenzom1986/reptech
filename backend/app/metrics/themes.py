@@ -204,4 +204,21 @@ def theme_network(rows: list[dict], taxonomy: list[dict], name_by_id: dict, min_
         "cross_theme_pct": round(multi / classified * 100, 1) if classified else 0.0,
         "isolated": isolated,
     }
-    return {"nodes": nodes, "edges": edges, "stats": stats}
+    subnodes = []
+    subedges = []
+    for t in taxonomy:
+        tid = t["id"]
+        trows = by_theme.get(tid, [])
+        if not trows:
+            continue
+        for kw in t.get("keywords", []):
+            if not kw:
+                continue
+            pat = re.compile(r"(?<!\w)(?:%s)(?!\w)" % re.escape(kw), re.IGNORECASE | re.UNICODE)
+            vol = sum(1 for r in trows if pat.search(r.get("text") or ""))
+            if vol > 0:
+                sid = f"{tid}::{kw}"
+                subnodes.append({"id": sid, "theme_id": tid, "label": kw, "volume": vol})
+                subedges.append({"source": tid, "target": sid})
+    subnodes.sort(key=lambda s: (s["theme_id"], -s["volume"], s["label"]))
+    return {"nodes": nodes, "edges": edges, "stats": stats, "subnodes": subnodes, "subedges": subedges}
