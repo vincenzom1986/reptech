@@ -69,7 +69,7 @@ def test_theme_network_endpoint(client, db_engine, db_org_id):
     assert r.status_code == 200
     body = r.json()
     assert body["needs_generation"] is False
-    assert {n["id"] for n in body["nodes"]} <= {"prezzi", "gusto", "salute"}
+    assert {n["id"] for n in body["nodes"]} == {"prezzi", "gusto", "salute"}
     assert "stats" in body and "cross_theme_pct" in body["stats"]
 
 
