@@ -9,7 +9,8 @@ from app.api.deps import get_current_user, AuthCtx
 from app.db import get_db
 from app.metrics.insights import word_cloud
 from app.metrics.sql_indices import sql_indices
-from app.metrics.sql_summary import sql_summary, peak_context
+from app.metrics.sql_summary import sql_summary, peak_context, _load_taxonomy
+from app.metrics.themes import theme_network
 from app.ai.peak_summary import PeakSummaryGenerator, get_peak_summary_generator
 from app.metrics.indices import DEFAULT_INDEX_CONFIG
 from app.models import IndexConfig, Mention, Project
@@ -144,6 +145,29 @@ def analytics_wordcloud(
     _require_project(db, project_id, ctx)
     rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
     return {"terms": word_cloud(rows)}
+
+
+@router.get("/projects/{project_id}/analytics/theme-network")
+def analytics_theme_network(
+    project_id: int,
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
+    min_weight: int = Query(1, ge=1),
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+) -> dict:
+    _require_project(db, project_id, ctx)
+    taxonomy, name_by_id = _load_taxonomy(db, project_id)
+    if not taxonomy:
+        return {"nodes": [], "edges": [],
+                "stats": {"classified": 0, "multi_theme": 0, "cross_theme_pct": 0.0, "isolated": []},
+                "needs_generation": True}
+    rows = _fetch_rows(db, project_id, frm, to, channel,
+                       exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
+    return {**theme_network(rows, taxonomy, name_by_id, min_weight), "needs_generation": False}
 
 
 @router.get("/projects/{project_id}/analytics/indices")

@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 import statistics
 from collections import Counter, defaultdict
+from itertools import combinations
 
 from app.metrics.aggregate import _bucket_sentiment, _num
 from app.metrics.insights import week_start
@@ -157,3 +158,46 @@ def mentions_for_theme(rows: list[dict], theme: dict) -> list[dict]:
         return []
     _, pat = matchers[0]
     return [r for r in rows if pat.search(r.get("text") or "")]
+
+
+def theme_network(rows: list[dict], taxonomy: list[dict], name_by_id: dict, min_weight: int = 1) -> dict:
+    by_theme, classified = assign_themes(rows, taxonomy)
+    # set di temi per mention via identità dell'oggetto riga (una riga sta in più by_theme)
+    row_themes: dict[int, set] = defaultdict(set)
+    for tid, rws in by_theme.items():
+        for r in rws:
+            row_themes[id(r)].add(tid)
+    nodes = []
+    for t in taxonomy:
+        tid = t["id"]
+        trows = by_theme.get(tid, [])
+        if not trows:
+            continue
+        sents = [float(r["sentiment"]) for r in trows if r.get("sentiment") is not None]
+        nodes.append({
+            "id": tid,
+            "name": name_by_id.get(tid, tid),
+            "volume": len(trows),
+            "reach": round(sum(_num(r.get("reach")) for r in trows)),
+            "sentiment_score": round(sum(sents) / len(sents), 3) if sents else None,
+        })
+    node_ids = {n["id"] for n in nodes}
+    weights: Counter = Counter()
+    multi = 0
+    for tset in row_themes.values():
+        if len(tset) >= 2:
+            multi += 1
+            for a, b in combinations(sorted(tset), 2):
+                weights[(a, b)] += 1
+    edges = [{"source": a, "target": b, "weight": w}
+             for (a, b), w in weights.items() if w >= min_weight]
+    edges.sort(key=lambda e: (-e["weight"], e["source"], e["target"]))
+    connected = {e["source"] for e in edges} | {e["target"] for e in edges}
+    isolated = sorted(nid for nid in node_ids if nid not in connected)
+    stats = {
+        "classified": classified,
+        "multi_theme": multi,
+        "cross_theme_pct": round(multi / classified * 100, 1) if classified else 0.0,
+        "isolated": isolated,
+    }
+    return {"nodes": nodes, "edges": edges, "stats": stats}
