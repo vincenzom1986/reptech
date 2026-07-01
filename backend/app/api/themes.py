@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.ai.themes import LiteLLMThemeGenerator, ThemeGenerator, sample_for_taxonomy
 from app.api.analytics import _fetch_rows, _get_or_seed_config, _require_project
 from app.api.deps import get_current_user, AuthCtx
+from app.ai.models import resolve_default_model, NoProviderConfiguredError
 from app.config import settings
 from app.db import get_db
 from app.metrics.insights import previous_window
@@ -45,12 +46,18 @@ def generate_themes(
     sample = sample_for_taxonomy(rows)
     try:
         taxonomy = generator.generate(sample, model=model, db=db, org_id=ctx.org_id)
+    except NoProviderConfiguredError:
+        raise
     except Exception:
         raise HTTPException(status_code=502, detail="Generazione temi non riuscita (LLM non disponibile o errore).")
     if not taxonomy:
         raise HTTPException(status_code=502, detail="Nessun tema prodotto dal modello.")
+    try:
+        used_model = model or resolve_default_model(db, ctx.org_id)
+    except NoProviderConfiguredError:
+        used_model = model or settings.llm_model
     row = ProjectThemes(project_id=project_id, themes=taxonomy,
-                        sample_size=len(sample), model=model or settings.llm_model)
+                        sample_size=len(sample), model=used_model)
     db.add(row); db.commit(); db.refresh(row)
     dt = row.created_at
     if dt is not None and dt.tzinfo is not None:

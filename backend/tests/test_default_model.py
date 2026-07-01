@@ -53,3 +53,66 @@ def test_raises_when_no_provider(db_engine, db_org_id, monkeypatch):
     with S() as s:
         with pytest.raises(NoProviderConfiguredError):
             resolve_default_model(s, db_org_id)
+
+
+from types import SimpleNamespace
+from datetime import datetime, timezone
+
+from app.ingest.ai.llm import complete
+from app.models import Project, Mention
+
+
+def _fake_completion(captured):
+    def _c(**kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))])
+    return _c
+
+
+def test_complete_uses_org_default_when_model_none(db_engine, db_org_id, monkeypatch):
+    _base(monkeypatch)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")   # unico provider dell'org (via env)
+    captured = {}
+    monkeypatch.setattr("litellm.completion", _fake_completion(captured))
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        out = complete([{"role": "user", "content": "hi"}], model=None, db=s, org_id=db_org_id)
+    assert out == "ok"
+    assert captured["model"] == "openrouter/deepseek/deepseek-chat"
+
+
+def test_complete_falls_back_to_settings_without_org(monkeypatch):
+    _base(monkeypatch)
+    captured = {}
+    monkeypatch.setattr("litellm.completion", _fake_completion(captured))
+    out = complete([{"role": "user", "content": "hi"}], model=None)   # niente db/org
+    assert out == "ok"
+    assert captured["model"] == "anthropic/claude-sonnet-4-6"
+
+
+def _seed_week(db_engine, org_id):
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        p = Project(name="P409", org_id=org_id); s.add(p); s.flush()
+        for i in range(3):
+            s.add(Mention(project_id=p.id, text=f"colazione {i}", channel="twitter",
+                          published_at=datetime(2026, 1, 7, 12, i, tzinfo=timezone.utc)))
+        s.commit()
+        return p.id
+
+
+def test_peak_summary_no_provider_returns_409(client, db_engine, db_org_id, monkeypatch):
+    # peak-summary usa il generatore REALE (il fixture client non lo sovrascrive);
+    # senza chiavi resolve_default_model solleva PRIMA di litellm → nessuna rete.
+    _base(monkeypatch)
+    pid = _seed_week(db_engine, db_org_id)
+    r = client.get(f"/projects/{pid}/analytics/peak-summary", params={"week_start": "2026-01-05"})
+    assert r.status_code == 409
+    assert "Nessuna chiave LLM" in r.json()["detail"]
+
+
+def test_ai_models_default_reflects_org_provider(client, monkeypatch):
+    _base(monkeypatch)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    body = client.get("/ai/models").json()
+    assert body["default"] == "openrouter/deepseek/deepseek-chat"

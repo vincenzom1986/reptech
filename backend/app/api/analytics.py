@@ -12,6 +12,7 @@ from app.metrics.sql_indices import sql_indices
 from app.metrics.sql_summary import sql_summary, peak_context, _load_taxonomy
 from app.metrics.themes import theme_network
 from app.ai.peak_summary import PeakSummaryGenerator, get_peak_summary_generator
+from app.ai.models import NoProviderConfiguredError
 from app.metrics.indices import DEFAULT_INDEX_CONFIG
 from app.models import IndexConfig, Mention, Project
 from app.schemas.analytics import IndexConfigOut, IndexConfigUpdate
@@ -213,6 +214,8 @@ def peak_summary(
     try:
         summary = generator.generate(theme=theme, mentions=rows, model=model,
                                      db=db, org_id=ctx.org_id)
+    except NoProviderConfiguredError:
+        raise
     except Exception:
         raise HTTPException(status_code=502,
                             detail="Sintesi del picco non riuscita (LLM non disponibile o errore).")

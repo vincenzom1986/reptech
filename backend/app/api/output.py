@@ -3,10 +3,9 @@ from sqlalchemy.orm import Session
 
 from app.ai.digest import build_digest
 from app.ai.insight import InsightGenerator, LiteLLMInsightGenerator
-from app.ai.models import available_models
+from app.ai.models import available_models, resolve_default_model, NoProviderConfiguredError
 from app.api.analytics import _fetch_rows, _get_or_seed_config, _require_project
 from app.api.deps import get_current_user, AuthCtx
-from app.config import settings
 from app.db import get_db
 from app.exports.csv import mentions_csv
 from app.exports.excel import mentions_workbook
@@ -23,7 +22,11 @@ router = APIRouter(tags=["output"])
 @router.get("/ai/models")
 def ai_models(db: Session = Depends(get_db),
               ctx: AuthCtx = Depends(get_current_user)) -> dict:
-    return {"default": settings.llm_model, "models": available_models(db, ctx.org_id)}
+    try:
+        default = resolve_default_model(db, ctx.org_id)
+    except NoProviderConfiguredError:
+        default = None
+    return {"default": default, "models": available_models(db, ctx.org_id)}
 
 
 def get_insight_generator() -> InsightGenerator:
@@ -69,6 +72,8 @@ def generate_insight(
         try:
             content = generator.generate(build_digest(rows, config), model=model,
                                          db=db, org_id=ctx.org_id)
+        except NoProviderConfiguredError:
+            raise
         except Exception:
             raise HTTPException(status_code=502, detail="Generazione insight non riuscita (LLM non disponibile o errore).")
     existing = db.query(AiInsight).filter(AiInsight.project_id == project_id).first()

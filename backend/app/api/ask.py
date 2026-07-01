@@ -6,6 +6,7 @@ from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session
 
 from app.ai.ask import AskGenerator, LiteLLMAskGenerator, build_qa_context
+from app.ai.models import NoProviderConfiguredError
 from app.api.analytics import _fetch_rows, _get_or_seed_config, _require_project
 from app.api.deps import get_current_user, AuthCtx
 from app.api.themes import _latest_taxonomy
@@ -109,6 +110,8 @@ def ask(
     try:
         raw = generator.extract_filter(payload.question, channels, date_min, date_max,
                                        model=payload.model, db=db, org_id=ctx.org_id)
+    except NoProviderConfiguredError:
+        raise
     except Exception:
         raise HTTPException(status_code=502, detail="Estrazione filtro non riuscita (LLM non disponibile o errore).")
     used = validate_filter(raw, channels, date_min, date_max, {"from": frm, "to": to, "channel": channel})
@@ -126,6 +129,8 @@ def ask(
     try:
         answer = generator.answer(payload.question, qa_context, model=payload.model,
                                   db=db, org_id=ctx.org_id)
+    except NoProviderConfiguredError:
+        raise
     except Exception:
         raise HTTPException(status_code=502, detail="Risposta non riuscita (LLM non disponibile o errore).")
     return {"answer": answer, "used_filter": used, "caveats": [], "comparison": comparison}

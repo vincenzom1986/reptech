@@ -21,7 +21,13 @@ def complete(
 
     from app.security.keys import resolve_api_key  # lazy: evita accoppiamento all'avvio
 
-    chosen = model or settings.llm_model
+    chosen = model
+    if chosen is None:
+        if db is not None and org_id is not None:
+            from app.ai.models import resolve_default_model  # lazy: evita ciclo llm <-> models
+            chosen = resolve_default_model(db, org_id)
+        else:
+            chosen = settings.llm_model
     api_key = resolve_api_key(chosen.split("/")[0], db, org_id)
     extra = {"api_key": api_key} if api_key else {}
     response = litellm.completion(

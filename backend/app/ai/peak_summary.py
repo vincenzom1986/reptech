@@ -1,6 +1,5 @@
 from typing import Protocol
 
-from app.config import settings
 from app.ingest.ai.llm import complete
 
 _MAX_SAMPLE = 60      # numero massimo di testi nel prompt
@@ -42,7 +41,7 @@ class LiteLLMPeakSummaryGenerator:
     def generate(self, *, theme: str | None, mentions: list[dict],
                  model: str | None = None, db=None, org_id=None) -> str:
         messages = _build_messages(theme, mentions)
-        out = complete(messages, model=model or settings.llm_model, db=db, org_id=org_id)
+        out = complete(messages, model=model, db=db, org_id=org_id)
         return (out or "").strip()
 
 

@@ -2,8 +2,10 @@ from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+from app.ai.models import NoProviderConfiguredError
 from app.config import settings
 from app.config_check import validate_runtime_config
 from app.db import get_db
@@ -38,6 +40,17 @@ app.include_router(auth.router)
 app.include_router(orgs.router)
 
 install_exception_handlers(app)
+
+
+@app.exception_handler(NoProviderConfiguredError)
+async def _no_provider_configured(request: Request, exc: NoProviderConfiguredError):
+    rid = getattr(request.state, "request_id", None)
+    return JSONResponse(
+        status_code=409,
+        content={"detail": "Nessuna chiave LLM configurata per l'organizzazione: aggiungine una in Impostazioni.",
+                 "request_id": rid},
+        headers={"X-Request-ID": rid} if rid else None,
+    )
 
 
 @app.get("/health")
