@@ -142,6 +142,7 @@ export interface PostRow {
 }
 
 export interface WeeklyPoint { week_start: string; volume: number }
+export interface InteractionWeekPoint { week_start: string; interactions: number }
 export interface WeeklyExtreme { week_start: string; volume: number; theme: string | null }
 export interface WeeklyExtremes { max: WeeklyExtreme; min: WeeklyExtreme }
 export interface Peak {
@@ -190,6 +191,7 @@ export interface AnalyticsSummary {
   top_authors: AuthorRow[];
   top_posts: PostRow[];
   weekly_trend: WeeklyPoint[];
+  weekly_interactions: InteractionWeekPoint[];
   peaks: Peak[];
   sentiment_over_time: SentimentWeekPoint[];
   top_authors_enriched: EnrichedAuthorRow[];
