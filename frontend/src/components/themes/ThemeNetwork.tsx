@@ -4,6 +4,7 @@ import { AnalyticsFilters, ThemeNetwork as TN, fetchThemeNetwork } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoHint } from "@/components/dashboard/InfoHint";
 import { sentimentColor } from "@/lib/sentimentColor";
+import { postTypeLabel } from "@/lib/postTypeLabel";
 
 const W = 640, H = 440;
 const radius = (v: number, vmax: number) => 5 + Math.sqrt(v) / Math.sqrt(Math.max(1, vmax)) * 26;
@@ -89,6 +90,12 @@ export function ThemeNetwork({ projectId, filters }: { projectId: number; filter
                     <div className="font-medium">{n.name}</div>
                     <div className="text-muted-foreground">Volume: {n.volume.toLocaleString("it-IT")} · Reach: {n.reach.toLocaleString("it-IT")}</div>
                     <div className="text-muted-foreground">Temi connessi: {layout.degree[n.id] || 0}</div>
+                    {n.media?.length > 0 && (
+                      <div className="text-muted-foreground">Formati: {n.media.slice(0, 3).map((m: any) => `${m.label} ${Math.round((m.count / n.volume) * 100)}%`).join(" · ")}</div>
+                    )}
+                    {n.post_types?.length > 0 && (
+                      <div className="text-muted-foreground">Tipi: {n.post_types.slice(0, 3).map((p: any) => `${postTypeLabel(p.type)} ${Math.round((p.count / n.volume) * 100)}%`).join(" · ")}</div>
+                    )}
                   </div>
                 );
               })()}

@@ -621,7 +621,7 @@ export async function removeMember(id: number): Promise<void> {
   if (!r.ok) throw Object.assign(new Error(`removeMember failed: ${r.status}`), { status: r.status });
 }
 
-export interface ThemeNetworkNode { id: string; name: string; volume: number; reach: number; sentiment_score: number | null }
+export interface ThemeNetworkNode { id: string; name: string; volume: number; reach: number; sentiment_score: number | null; media: { label: string; count: number }[]; post_types: { type: string; count: number }[] }
 export interface ThemeNetworkEdge { source: string; target: string; weight: number }
 export interface ThemeNetworkStats { classified: number; multi_theme: number; cross_theme_pct: number; isolated: string[] }
 export interface ThemeNetwork { nodes: ThemeNetworkNode[]; edges: ThemeNetworkEdge[]; stats: ThemeNetworkStats; needs_generation: boolean }
