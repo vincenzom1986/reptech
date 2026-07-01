@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 from itertools import combinations
 
 from app.metrics.aggregate import _bucket_sentiment, _num
-from app.metrics.insights import week_start
+from app.metrics.insights import week_start, normalize_media_type
 
 _WEAK_DEFAULTS = {"max_share": 0.05, "growth_threshold": 50, "neg_threshold": -0.4, "focus": "emergent"}
 
@@ -174,12 +174,16 @@ def theme_network(rows: list[dict], taxonomy: list[dict], name_by_id: dict, min_
         if not trows:
             continue
         sents = [float(r["sentiment"]) for r in trows if r.get("sentiment") is not None]
+        media_c = Counter(normalize_media_type(r.get("media_type")) for r in trows)
+        pt_c = Counter((r.get("post_type") or "").strip() or "unknown" for r in trows)
         nodes.append({
             "id": tid,
             "name": name_by_id.get(tid, tid),
             "volume": len(trows),
             "reach": round(sum(_num(r.get("reach")) for r in trows)),
             "sentiment_score": round(sum(sents) / len(sents), 3) if sents else None,
+            "media": [{"label": k, "count": v} for k, v in media_c.most_common(3)],
+            "post_types": [{"type": k, "count": v} for k, v in pt_c.most_common(3)],
         })
     node_ids = {n["id"] for n in nodes}
     weights: Counter = Counter()

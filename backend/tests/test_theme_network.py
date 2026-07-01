@@ -81,3 +81,25 @@ def test_theme_network_endpoint_no_taxonomy(client, db_engine, db_org_id):
     r = client.get(f"/projects/{pid}/analytics/theme-network")
     assert r.status_code == 200 and r.json()["needs_generation"] is True
     assert r.json()["nodes"] == []
+
+
+def test_theme_network_node_media_and_post_types():
+    rows = [
+        {"text": "prezzo caro", "sentiment": 0.0, "reach": 0, "media_type": "PHOTO", "post_type": "post"},
+        {"text": "prezzo caro", "sentiment": 0.0, "reach": 0, "media_type": "VIDEO,LINK", "post_type": "repost"},
+        {"text": "prezzo caro", "sentiment": 0.0, "reach": 0, "media_type": "PHOTO", "post_type": "post"},
+    ]
+    net = theme_network(rows, _TAX, {t["id"]: t["name"] for t in _TAX})
+    prezzi = next(n for n in net["nodes"] if n["id"] == "prezzi")
+    assert {m["label"]: m["count"] for m in prezzi["media"]} == {"Foto": 2, "Misto": 1}
+    assert prezzi["media"][0]["label"] == "Foto"  # ordinato per count desc
+    assert {p["type"]: p["count"] for p in prezzi["post_types"]} == {"post": 2, "repost": 1}
+    assert prezzi["post_types"][0]["type"] == "post"
+
+
+def test_theme_network_media_post_types_defaults():
+    rows = [{"text": "prezzo caro", "sentiment": 0.0, "reach": 0, "media_type": None, "post_type": ""}]
+    net = theme_network(rows, _TAX, {t["id"]: t["name"] for t in _TAX})
+    prezzi = next(n for n in net["nodes"] if n["id"] == "prezzi")
+    assert prezzi["media"] == [{"label": "(sconosciuto)", "count": 1}]
+    assert prezzi["post_types"] == [{"type": "unknown", "count": 1}]
