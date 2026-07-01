@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ModelCustomInput, ModelHelp, ModelSelect, useModelSelect } from "@/components/ai/ModelSelect";
 import { ThemeBubble } from "./ThemeBubble";
 import { ThemeCard } from "./ThemeCard";
+import { ThemeNetwork } from "./ThemeNetwork";
 import { WeakSignals } from "./WeakSignals";
 
 export function ThemesPanel({ projectId, filters }: { projectId: number; filters: AnalyticsFilters }) {
@@ -72,6 +73,7 @@ export function ThemesPanel({ projectId, filters }: { projectId: number; filters
         projectId={projectId} filters={filters}
         openId={open?.source === "weak" ? open.id : null} onToggle={(id) => toggle(id, "weak")} />
       <ThemeBubble themes={data.themes} />
+      <ThemeNetwork projectId={projectId} filters={filters} />
       <div className="grid gap-4 md:grid-cols-2">
         {[...data.themes].sort((a, b) => Number(a.low_diversity ?? false) - Number(b.low_diversity ?? false)).map((t) => (
           <ThemeCard key={t.id} theme={t} projectId={projectId} filters={filters}
