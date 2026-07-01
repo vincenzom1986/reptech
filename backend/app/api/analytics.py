@@ -2,7 +2,7 @@ import copy
 from datetime import date, datetime, time, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, AuthCtx
@@ -14,7 +14,8 @@ from app.metrics.themes import theme_network
 from app.ai.peak_summary import PeakSummaryGenerator, get_peak_summary_generator
 from app.ai.models import NoProviderConfiguredError
 from app.metrics.indices import DEFAULT_INDEX_CONFIG
-from app.models import IndexConfig, Mention, Project
+from app.metrics import graph_cache
+from app.models import IndexConfig, Mention, Project, ProjectThemes
 from app.schemas.analytics import IndexConfigOut, IndexConfigUpdate
 
 _MENTION_COLUMNS = (
@@ -23,6 +24,9 @@ _MENTION_COLUMNS = (
     "author_followers", "published_at", "language", "media_type", "post_type", "country", "url", "spam",
     "influencer_score", "domain", "is_duplicate",
 )
+
+# theme_network usa solo queste 5 colonne → fetch snello (evita di caricare le altre 18)
+_NETWORK_COLUMNS = ("text", "sentiment", "reach", "media_type", "post_type")
 
 router = APIRouter(tags=["analytics"])
 
@@ -89,8 +93,8 @@ def put_index_config(project_id: int, payload: IndexConfigUpdate, db: Session = 
     return IndexConfigOut(project_id=project_id, config=cfg.config)
 
 
-def _fetch_rows(db: Session, project_id: int, frm: str | None, to: str | None, channel: str | None, exclude_spam: bool = True, exclude_duplicates: bool = True) -> list[dict]:
-    cols = [getattr(Mention, c) for c in _MENTION_COLUMNS]
+def _fetch_rows(db: Session, project_id: int, frm: str | None, to: str | None, channel: str | None, exclude_spam: bool = True, exclude_duplicates: bool = True, columns: tuple = _MENTION_COLUMNS) -> list[dict]:
+    cols = [getattr(Mention, c) for c in columns]
     stmt = select(*cols).where(Mention.project_id == project_id)
     if frm:
         stmt = stmt.where(Mention.published_at >= datetime.combine(date.fromisoformat(frm), time.min, tzinfo=timezone.utc))
@@ -104,8 +108,8 @@ def _fetch_rows(db: Session, project_id: int, frm: str | None, to: str | None, c
         stmt = stmt.where(Mention.is_duplicate.isnot(True))
     rows: list[dict] = []
     for record in db.execute(stmt):
-        row = dict(zip(_MENTION_COLUMNS, record))
-        if row["published_at"] is not None:
+        row = dict(zip(columns, record))
+        if "published_at" in row and row["published_at"] is not None:
             dt = row["published_at"]
             # Strip tzinfo so isoformat() is always naive-UTC (no +00:00 suffix),
             # consistent across SQLite (returns naive) and Postgres (returns tz-aware UTC).
@@ -157,6 +161,7 @@ def analytics_theme_network(
     exclude_spam: bool = Query(True),
     exclude_duplicates: bool = Query(True),
     min_weight: int = Query(1, ge=1),
+    subnodes: bool = Query(False),
     db: Session = Depends(get_db),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
@@ -166,9 +171,17 @@ def analytics_theme_network(
         return {"nodes": [], "edges": [],
                 "stats": {"classified": 0, "multi_theme": 0, "cross_theme_pct": 0.0, "isolated": []},
                 "needs_generation": True}
-    rows = _fetch_rows(db, project_id, frm, to, channel,
-                       exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
-    return {**theme_network(rows, taxonomy, name_by_id, min_weight), "needs_generation": False}
+    tax_ver = db.query(func.max(ProjectThemes.id)).filter(ProjectThemes.project_id == project_id).scalar()
+    data_ver = db.query(func.count(Mention.id)).filter(Mention.project_id == project_id).scalar()
+    key = (project_id, frm, to, channel, exclude_spam, exclude_duplicates, min_weight, subnodes, tax_ver, data_ver)
+    cached = graph_cache.get(key)
+    if cached is not None:
+        return {**cached, "needs_generation": False}
+    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam,
+                       exclude_duplicates=exclude_duplicates, columns=_NETWORK_COLUMNS)
+    result = theme_network(rows, taxonomy, name_by_id, min_weight, include_subnodes=subnodes)
+    graph_cache.put(key, result)
+    return {**result, "needs_generation": False}
 
 
 @router.get("/projects/{project_id}/analytics/indices")
