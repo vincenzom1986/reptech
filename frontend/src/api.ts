@@ -216,6 +216,7 @@ export interface IndexConfigData {
   authority_weighting: boolean;
   engagement_weighting?: boolean;
   peak_sensitivity?: number;
+  influencer_weights?: { followers: number; interactions: number };
   weak_signal?: { max_share: number; growth_threshold: number; neg_threshold: number; focus: "emergent" | "brand" };
 }
 

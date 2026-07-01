@@ -43,6 +43,21 @@ export function IndexSettings({ projectId, onSaved }: { projectId: number; onSav
         <p className="text-xs text-muted-foreground">
           I pesi definiscono quanto ogni fattore conta nell'Indice di Visibilità: <b>reach</b> (persone raggiunte), <b>volume</b> (n° di mention), <b>audience</b> (follower degli autori), <b>amplification</b> (condivisioni). Più alto il peso, più quel fattore pesa.
         </p>
+        <div className="space-y-1">
+          <label className="flex items-center justify-between gap-2 text-sm">
+            <span className="text-muted-foreground">Impatto influencer</span>
+            <span className="text-xs text-muted-foreground">
+              Follower {Math.round((config.influencer_weights?.followers ?? 0.6) * 100)}% · Interazioni {Math.round((config.influencer_weights?.interactions ?? 0.4) * 100)}%
+            </span>
+          </label>
+          <input type="range" min={0} max={100} step={5} className="w-full"
+            value={Math.round((config.influencer_weights?.followers ?? 0.6) * 100)}
+            onChange={(e) => {
+              const f = Number(e.target.value) / 100;
+              setConfig((c) => c && ({ ...c, influencer_weights: { followers: f, interactions: Math.round((1 - f) * 100) / 100 } }));
+            }} />
+          <p className="text-xs text-muted-foreground">Sposta verso destra per dare più peso ai <b>follower</b> (reach potenziale), verso sinistra per premiare le <b>interazioni</b> (coinvolgimento reale).</p>
+        </div>
         <label className="flex items-center justify-between gap-2 text-sm">
           <span className="text-muted-foreground">Sensibilità picchi</span>
           <select className="h-8 rounded-md border border-input bg-background px-2 text-sm"
