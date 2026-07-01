@@ -70,6 +70,17 @@ def _validate_config(config: dict) -> None:
                 raise HTTPException(status_code=422, detail=f"weak_signal.{k} deve essere numerico")
         if "focus" in ws and ws["focus"] not in ("emergent", "brand"):
             raise HTTPException(status_code=422, detail="weak_signal.focus deve essere 'emergent' o 'brand'")
+    iw = config.get("influencer_weights")
+    if iw is not None:
+        if not isinstance(iw, dict):
+            raise HTTPException(status_code=422, detail="influencer_weights deve essere un oggetto")
+        for k in ("followers", "interactions"):
+            v = iw.get(k)
+            if not isinstance(v, (int, float)) or isinstance(v, bool):
+                raise HTTPException(status_code=422, detail=f"influencer_weights.{k} deve essere numerico")
+        tot = float(iw["followers"]) + float(iw["interactions"])
+        if abs(tot - 1.0) > 0.01:
+            raise HTTPException(status_code=422, detail=f"i pesi influencer devono sommare a 1.0 (ora {tot:.2f})")
 
 
 @router.get("/projects/{project_id}/index-config", response_model=IndexConfigOut)

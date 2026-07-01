@@ -463,6 +463,9 @@ def sql_summary(db: Session, project_id: int, frm: str | None, to: str | None,
     temp = temporal(db, conds, k=float(config.get("peak_sensitivity", 2.0)))
     peaks = _enrich_peaks_with_theme(db, project_id, temp["peaks"], conds)
     taxonomy, name_by_id = _load_taxonomy(db, project_id)
+    iw = config.get("influencer_weights") or {}
+    w_aud_i = float(iw.get("followers", 0.6))
+    w_res_i = float(iw.get("interactions", 0.4))
     out = {
         "total_mentions": base["total_mentions"],
         "total_reach": base["total_reach"],
@@ -480,7 +483,7 @@ def sql_summary(db: Session, project_id: int, frm: str | None, to: str | None,
         "conversation_types": conversation_types(db, conds),
         "weekly_extremes": _weekly_extremes(db, conds, temp["weekly_trend"], taxonomy, name_by_id),
         "sentiment_extremes": _sentiment_extremes(db, conds, temp["sentiment_over_time"], taxonomy, name_by_id),
-        "top_influencers": sql_top_influencers(db, conds, top_n=25),
+        "top_influencers": sql_top_influencers(db, conds, top_n=25, w_aud=w_aud_i, w_res=w_res_i),
         "domain_breakdown": sql_domain_breakdown(db, conds, top_n=25),
         "media_type_breakdown": sql_media_type_breakdown(db, conds),
     }

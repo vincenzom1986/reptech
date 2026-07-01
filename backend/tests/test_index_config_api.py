@@ -40,3 +40,22 @@ def test_index_config_rejects_bad_peak_sensitivity(client, db_engine, db_org_id)
         "use_engagement_fallback": True, "authority_weighting": True, "peak_sensitivity": -1,
     }})
     assert r.status_code == 422
+
+
+def test_index_config_accepts_influencer_weights(client):
+    project = client.post("/projects", json={"name": "P"}).json()
+    cfg = {"visibility_weights": {"reach": 0.4, "volume": 0.25, "audience": 0.2, "amplification": 0.15},
+           "use_engagement_fallback": True, "authority_weighting": True,
+           "influencer_weights": {"followers": 0.7, "interactions": 0.3}}
+    r = client.put(f"/projects/{project['id']}/index-config", json={"config": cfg})
+    assert r.status_code == 200
+    assert r.json()["config"]["influencer_weights"]["followers"] == 0.7
+
+
+def test_index_config_rejects_bad_influencer_weights(client):
+    project = client.post("/projects", json={"name": "P"}).json()
+    cfg = {"visibility_weights": {"reach": 0.4, "volume": 0.25, "audience": 0.2, "amplification": 0.15},
+           "use_engagement_fallback": True, "authority_weighting": True,
+           "influencer_weights": {"followers": 0.7, "interactions": 0.7}}  # somma 1.4
+    r = client.put(f"/projects/{project['id']}/index-config", json={"config": cfg})
+    assert r.status_code == 422
