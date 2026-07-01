@@ -7,7 +7,7 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Mention, ProjectThemes
-from app.metrics.insights import week_start, _peaks_from_weeks, _POST_TYPE_ORDER, word_cloud, is_placeholder_handle, normalize_media_type
+from app.metrics.insights import week_start, _peaks_from_weeks, _POST_TYPE_ORDER, word_cloud, is_placeholder_handle, normalize_media_type, normalize_country, normalize_gender
 from app.metrics.indices import normalize_series
 from app.metrics.themes import assign_themes
 
@@ -459,6 +459,46 @@ def sql_media_type_breakdown(db: Session, conds: list) -> list:
     return out
 
 
+def sql_country_breakdown(db: Session, conds: list, top_n: int = 10) -> dict:
+    rows = db.execute(
+        select(Mention.country, func.count().label("vol")).where(*conds).group_by(Mention.country)
+    ).all()
+    c: dict[str, int] = {}
+    total = 0
+    known = 0
+    for country, vol in rows:
+        v = int(vol)
+        total += v
+        cat = normalize_country(country)
+        if cat == "(sconosciuto)":
+            continue
+        known += v
+        c[cat] = c.get(cat, 0) + v
+    items = sorted(({"label": k, "volume": v} for k, v in c.items()),
+                   key=lambda x: (-x["volume"], x["label"]))[:top_n]
+    return {"items": items, "known": known, "total": total}
+
+
+def sql_gender_breakdown(db: Session, conds: list) -> dict:
+    rows = db.execute(
+        select(Mention.gender, func.count().label("vol")).where(*conds).group_by(Mention.gender)
+    ).all()
+    c: dict[str, int] = {}
+    total = 0
+    known = 0
+    for gender, vol in rows:
+        v = int(vol)
+        total += v
+        cat = normalize_gender(gender)
+        if cat == "(sconosciuto)":
+            continue
+        known += v
+        c[cat] = c.get(cat, 0) + v
+    items = sorted(({"label": k, "volume": v} for k, v in c.items()),
+                   key=lambda x: (-x["volume"], x["label"]))
+    return {"items": items, "known": known, "total": total}
+
+
 def _enrich_peaks_with_theme(db: Session, project_id: int, peaks: list, conds: list) -> list:
     if not peaks:
         return peaks
@@ -500,5 +540,7 @@ def sql_summary(db: Session, project_id: int, frm: str | None, to: str | None,
         "top_influencers": sql_top_influencers(db, conds, top_n=25, w_aud=w_aud_i, w_res=w_res_i),
         "domain_breakdown": sql_domain_breakdown(db, conds, top_n=25),
         "media_type_breakdown": sql_media_type_breakdown(db, conds),
+        "country_breakdown": sql_country_breakdown(db, conds),
+        "gender_breakdown": sql_gender_breakdown(db, conds),
     }
     return out

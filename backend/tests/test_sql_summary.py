@@ -126,7 +126,7 @@ def _oracle_full(db, pid, frm, to, channel, config):
     from app.metrics.aggregate import summarize
     from app.metrics.insights import (weekly_volume, detect_peaks, sentiment_over_time,
                                        enriched_top_authors as e, post_type_breakdown,
-                                       top_influencers, domain_breakdown, media_type_breakdown,
+                                       top_influencers, domain_breakdown, media_type_breakdown, country_breakdown, gender_breakdown,
                                        weekly_interactions)
     from app.metrics.sql_summary import _load_taxonomy, _weekly_extremes, _sentiment_extremes, _summary_where
     rows = _fetch_rows(db, pid, frm, to, channel)
@@ -144,6 +144,8 @@ def _oracle_full(db, pid, frm, to, channel, config):
     s["top_influencers"] = top_influencers(rows)
     s["domain_breakdown"] = domain_breakdown(rows)
     s["media_type_breakdown"] = media_type_breakdown(rows)
+    s["country_breakdown"] = country_breakdown(rows)
+    s["gender_breakdown"] = gender_breakdown(rows)
     return s
 
 

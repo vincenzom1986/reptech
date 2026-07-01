@@ -306,6 +306,53 @@ def media_type_breakdown(rows):
     return out
 
 
+def normalize_country(raw: str | None) -> str:
+    s = (raw or "").strip()
+    if not s or s.lower() == "unknown":
+        return "(sconosciuto)"
+    return s
+
+
+_GENDER_MAP = {"M": "M", "MALE": "M", "F": "F", "FEMALE": "F", "OTHER": "Altro"}
+
+
+def normalize_gender(raw: str | None) -> str:
+    s = (raw or "").strip().upper()
+    if not s:
+        return "(sconosciuto)"
+    return _GENDER_MAP.get(s, "Altro")
+
+
+def country_breakdown(rows, top_n: int = 10):
+    c: dict[str, int] = {}
+    total = len(rows)
+    known = 0
+    for r in rows:
+        cat = normalize_country(r.get("country"))
+        if cat == "(sconosciuto)":
+            continue
+        known += 1
+        c[cat] = c.get(cat, 0) + 1
+    items = sorted(({"label": k, "volume": v} for k, v in c.items()),
+                   key=lambda x: (-x["volume"], x["label"]))[:top_n]
+    return {"items": items, "known": known, "total": total}
+
+
+def gender_breakdown(rows):
+    c: dict[str, int] = {}
+    total = len(rows)
+    known = 0
+    for r in rows:
+        cat = normalize_gender(r.get("gender"))
+        if cat == "(sconosciuto)":
+            continue
+        known += 1
+        c[cat] = c.get(cat, 0) + 1
+    items = sorted(({"label": k, "volume": v} for k, v in c.items()),
+                   key=lambda x: (-x["volume"], x["label"]))
+    return {"items": items, "known": known, "total": total}
+
+
 def previous_window(start_iso: str, end_iso: str) -> tuple[str, str]:
     s = date.fromisoformat(start_iso[:10])
     e = date.fromisoformat(end_iso[:10])
