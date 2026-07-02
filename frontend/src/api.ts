@@ -675,3 +675,13 @@ export async function fetchThemeNetwork(projectId: number, filters: AnalyticsFil
   if (!r.ok) throw new Error(`fetchThemeNetwork failed: ${r.status}`);
   return r.json();
 }
+
+export interface MomentumKpi { key: string; label: string; kind: "count" | "share"; current: number; previous: number | null; delta: number | null }
+export interface ThemeMover { id: string; name: string; volume: number; delta_volume_pct: number; sentiment_score: number | null }
+export interface Momentum { kpis: MomentumKpi[]; movers: { rising: ThemeMover[]; falling: ThemeMover[] }; needs_generation: boolean }
+
+export async function fetchMomentum(projectId: number, filters: AnalyticsFilters = {}): Promise<Momentum> {
+  const r = await apiFetch(`/projects/${projectId}/analytics/momentum${qs(filters)}`);
+  if (!r.ok) throw new Error(`fetchMomentum failed: ${r.status}`);
+  return r.json();
+}

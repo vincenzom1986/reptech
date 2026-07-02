@@ -22,6 +22,7 @@ import { ConversationTypes } from "./ConversationTypes";
 import { TopInfluencers } from "./TopInfluencers";
 import { RankedBarList } from "./RankedBarList";
 import { CoveragePanel } from "./CoveragePanel";
+import { WhatsChanging } from "./WhatsChanging";
 
 function Kpi({ label, value, valueClass, hint, sub }: { label: string; value: string; valueClass?: string; hint?: ReactNode; sub?: string }) {
   return (
@@ -83,6 +84,7 @@ export function Dashboard({
         <Kpi label="Negativi" value={String(summary.sentiment_breakdown.negative)} valueClass="text-neg"
           sub={pct(summary.sentiment_breakdown.negative, summary.total_mentions)} />
       </div>
+      <WhatsChanging projectId={projectId} filters={filters} />
       <div className="grid gap-4 md:grid-cols-2">
         {indices === null ? (
           <>

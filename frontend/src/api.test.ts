@@ -323,3 +323,17 @@ test("fetchInteractionPeak builds the interaction-peak URL with week_start + fil
   expect(url).toContain("channel=x");
   expect(url).toContain("week_start=2026-01-05");
 });
+
+import { fetchMomentum } from "./api";
+
+test("fetchMomentum builds URL with filters", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ kpis: [], movers: { rising: [], falling: [] }, needs_generation: true }),
+      { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  await fetchMomentum(7, { channel: "x" });
+  const url = String(spy.mock.calls[0][0]);
+  expect(url).toContain("/projects/7/analytics/momentum");
+  expect(url).toContain("channel=x");
+  spy.mockRestore();
+});
