@@ -296,7 +296,21 @@ test("fetchPeakSummary includes polarity when provided", async () => {
   expect(spy.mock.calls[0][0] as string).toContain("polarity=negative");
 });
 
-import { fetchInteractionPeak } from "./api";
+import { fetchInteractionPeak, fetchSentimentPeak } from "./api";
+
+test("fetchSentimentPeak builds URL with week_start, polarity and filters", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ week_start: "2026-02-02", polarity: "negative", top_post: null, theme: null, subtheme: null }),
+      { status: 200 }),
+  );
+  await fetchSentimentPeak(7, "2026-02-02", "negative", { channel: "x" });
+  const url = String(spy.mock.calls[0][0]);
+  expect(url).toContain("/projects/7/analytics/sentiment-peak");
+  expect(url).toContain("channel=x");
+  expect(url).toContain("week_start=2026-02-02");
+  expect(url).toContain("polarity=negative");
+  spy.mockRestore();
+});
 
 test("fetchInteractionPeak builds the interaction-peak URL with week_start + filters", async () => {
   const fake = { week_start: "2026-01-05", total: 0, likes: 0, comments: 0, shares: 0, top_post: null, theme: null, subtheme: null };

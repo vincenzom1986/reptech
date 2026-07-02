@@ -266,6 +266,21 @@ export async function fetchInteractionPeak(projectId: number, weekStart: string,
   return r.json();
 }
 
+export interface SentimentPeak {
+  week_start: string; polarity: "positive" | "negative";
+  theme: string | null; subtheme: string | null; top_post: InteractionTopPost | null;
+}
+
+export async function fetchSentimentPeak(
+  projectId: number, weekStart: string, polarity: "positive" | "negative", filters: AnalyticsFilters = {},
+): Promise<SentimentPeak> {
+  const base = qs(filters);
+  const sep = base ? "&" : "?";
+  const r = await apiFetch(`/projects/${projectId}/analytics/sentiment-peak${base}${sep}week_start=${encodeURIComponent(weekStart)}&polarity=${polarity}`);
+  if (!r.ok) throw new Error(`fetchSentimentPeak failed: ${r.status}`);
+  return r.json();
+}
+
 export async function fetchPeakSummary(
   projectId: number, weekStart: string, filters: AnalyticsFilters = {}, model?: string,
   polarity?: "positive" | "negative",

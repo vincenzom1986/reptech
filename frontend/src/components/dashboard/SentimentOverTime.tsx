@@ -1,7 +1,40 @@
+import { useEffect, useState } from "react";
 import { Area, AreaChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { AnalyticsFilters, SentimentExtremes, SentimentWeekPoint } from "@/api";
+import { AnalyticsFilters, SentimentExtremes, SentimentWeekPoint, SentimentPeak, fetchSentimentPeak } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PeakSays } from "./PeakSays";
+import { PeakTopPost } from "./PeakTopPost";
+
+function SentimentPeakCard({ polarity, weekStart, fallbackTheme, projectId, filters }: {
+  polarity: "positive" | "negative"; weekStart: string;
+  fallbackTheme: string | null; projectId: number; filters: AnalyticsFilters;
+}) {
+  const [peak, setPeak] = useState<SentimentPeak | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetchSentimentPeak(projectId, weekStart, polarity, filters)
+      .then((p) => { if (alive) setPeak(p); })
+      .catch(() => { if (alive) setPeak(null); });
+    return () => { alive = false; };
+  }, [projectId, weekStart, polarity, JSON.stringify(filters)]);
+  const isPos = polarity === "positive";
+  const theme = peak?.theme ?? fallbackTheme;
+  return (
+    <div className="rounded-lg border border-border p-3">
+      <div className={`text-xs font-medium ${isPos ? "text-pos" : "text-neg"}`}>
+        {isPos ? "▲ Più positiva" : "▼ Più negativa"} · {weekStart}
+      </div>
+      {theme && (
+        <div className="mt-1 text-xs text-muted-foreground">
+          Tema: <span className="font-medium text-foreground">{theme}</span>
+          {peak?.subtheme && <> · Sottotema: <span className="font-medium text-foreground">{peak.subtheme}</span></>}
+        </div>
+      )}
+      {peak && <div className="text-xs"><PeakTopPost post={peak.top_post} /></div>}
+      <PeakSays projectId={projectId} weekStart={weekStart} filters={filters} polarity={polarity} />
+    </div>
+  );
+}
 
 export function SentimentOverTime({ data, extremes, projectId, filters }: { data: SentimentWeekPoint[]; extremes: SentimentExtremes | null; projectId: number; filters: AnalyticsFilters }) {
   return (
@@ -50,16 +83,10 @@ export function SentimentOverTime({ data, extremes, projectId, filters }: { data
         </ResponsiveContainer>
         {extremes && (
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            <div className="rounded-lg border border-border p-3">
-              <div className="text-xs font-medium text-pos">▲ Più positiva · {extremes.positive.week_start}</div>
-              {extremes.positive.theme && <div className="mt-1 text-xs text-muted-foreground">Tema: <span className="font-medium text-foreground">{extremes.positive.theme}</span></div>}
-              <PeakSays projectId={projectId} weekStart={extremes.positive.week_start} filters={filters} polarity="positive" />
-            </div>
-            <div className="rounded-lg border border-border p-3">
-              <div className="text-xs font-medium text-neg">▼ Più negativa · {extremes.negative.week_start}</div>
-              {extremes.negative.theme && <div className="mt-1 text-xs text-muted-foreground">Tema: <span className="font-medium text-foreground">{extremes.negative.theme}</span></div>}
-              <PeakSays projectId={projectId} weekStart={extremes.negative.week_start} filters={filters} polarity="negative" />
-            </div>
+            <SentimentPeakCard polarity="positive" weekStart={extremes.positive.week_start}
+              fallbackTheme={extremes.positive.theme} projectId={projectId} filters={filters} />
+            <SentimentPeakCard polarity="negative" weekStart={extremes.negative.week_start}
+              fallbackTheme={extremes.negative.theme} projectId={projectId} filters={filters} />
           </div>
         )}
       </CardContent>

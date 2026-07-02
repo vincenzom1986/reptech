@@ -3,6 +3,7 @@ import { Area, AreaChart, ReferenceDot, ResponsiveContainer, Tooltip, TooltipPro
 import { AnalyticsFilters, InteractionPeak, InteractionWeekPoint, fetchInteractionPeak } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { minMax } from "@/lib/extrema";
+import { PeakTopPost } from "./PeakTopPost";
 
 export function InteractionsOverTime({ data, projectId, filters }: { data: InteractionWeekPoint[]; projectId: number; filters: AnalyticsFilters }) {
   const ext = minMax(data, "interactions", "week_start");
@@ -56,18 +57,7 @@ export function InteractionsOverTime({ data, projectId, filters }: { data: Inter
                 <div className="mt-1 text-muted-foreground">
                   Like {peak.likes.toLocaleString("it-IT")} · Commenti {peak.comments.toLocaleString("it-IT")} · Condivisioni {peak.shares.toLocaleString("it-IT")}
                 </div>
-                {peak.top_post ? (
-                  <div className="mt-1">
-                    Post più interagito: <span className="font-medium">{peak.top_post.author_handle}</span> — «{peak.top_post.text}» · {peak.top_post.interactions.toLocaleString("it-IT")} interazioni ({peak.top_post.share_pct}% del totale)
-                    {peak.top_post.url && (
-                      <> · <a href={peak.top_post.url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary hover:underline">apri</a></>
-                    )}
-                  </div>
-                ) : (
-                  <div className="mt-1 text-sm text-muted-foreground">
-                    Nessun post interagito nel picco
-                  </div>
-                )}
+                <PeakTopPost post={peak.top_post} />
                 {peak.theme && (
                   <div className="mt-1 text-muted-foreground">
                     Tema: <span className="font-medium text-foreground">{peak.theme}</span>
