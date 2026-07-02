@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.models import Mention, ProjectThemes
 from app.metrics.insights import week_start, _peaks_from_weeks, _POST_TYPE_ORDER, word_cloud, is_placeholder_handle, normalize_media_type, normalize_country, normalize_gender
 from app.metrics.indices import normalize_series
-from app.metrics.themes import assign_themes
+from app.metrics.themes import assign_themes, interaction_peak
 
 # Ibrido interazioni (Onda 4), come app.metrics.aggregate.interactions ma in SQL:
 _INTERACTIONS = case(
@@ -361,6 +361,35 @@ def peak_context(db: Session, project_id: int, week_start: str,
         return None, []
     taxonomy, name_by_id = _load_taxonomy(db, project_id)
     return _top_theme(rows, taxonomy, name_by_id), rows
+
+
+def _interaction_peak_rows(db: Session, conds: list, week_start_str: str, week_end: str) -> list[dict]:
+    frm = datetime.combine(date.fromisoformat(week_start_str), time.min, tzinfo=timezone.utc)
+    to = datetime.combine(date.fromisoformat(week_end), time.max, tzinfo=timezone.utc)
+    stmt = (
+        select(Mention.text, Mention.sentiment, Mention.published_at, Mention.likes,
+               Mention.comments, Mention.shares, Mention.author_handle, Mention.url)
+        .where(*conds, Mention.published_at >= frm, Mention.published_at <= to)
+    )
+    result = []
+    for r in db.execute(stmt).all():
+        dt = r.published_at
+        if dt is not None and dt.tzinfo is not None:
+            dt = dt.replace(tzinfo=None)
+        result.append({"text": r.text, "sentiment": r.sentiment,
+                       "published_at": dt.isoformat() if dt is not None else None,
+                       "likes": r.likes, "comments": r.comments, "shares": r.shares,
+                       "author_handle": r.author_handle, "url": r.url})
+    return result
+
+
+def interaction_peak_context(db: Session, project_id: int, week_start: str,
+                             frm: str | None, to: str | None, channel: str | None,
+                             exclude_spam: bool = True, exclude_duplicates: bool = True) -> dict:
+    conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates)
+    rows = _interaction_peak_rows(db, conds, week_start, _week_end(week_start))
+    taxonomy, name_by_id = _load_taxonomy(db, project_id)
+    return interaction_peak(rows, taxonomy, name_by_id)
 
 
 def _sentiment_extremes(db: Session, conds: list, sot: list[dict], taxonomy, name_by_id) -> dict | None:

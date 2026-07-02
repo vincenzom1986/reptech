@@ -5,8 +5,8 @@ import statistics
 from collections import Counter, defaultdict
 from itertools import combinations
 
-from app.metrics.aggregate import _bucket_sentiment, _num
-from app.metrics.insights import week_start, normalize_media_type
+from app.metrics.aggregate import _bucket_sentiment, _num, interactions
+from app.metrics.insights import week_start, normalize_media_type, word_cloud
 
 _WEAK_DEFAULTS = {"max_share": 0.05, "growth_threshold": 50, "neg_threshold": -0.4, "focus": "emergent"}
 
@@ -223,3 +223,44 @@ def theme_network(rows: list[dict], taxonomy: list[dict], name_by_id: dict, min_
                     subedges.append({"source": tid, "target": sid})
         subnodes.sort(key=lambda s: (s["theme_id"], -s["volume"], s["label"]))
     return {"nodes": nodes, "edges": edges, "stats": stats, "subnodes": subnodes, "subedges": subedges}
+
+
+def interaction_peak(rows: list[dict], taxonomy, name_by_id) -> dict:
+    if not rows:
+        return {"total": 0, "likes": 0, "comments": 0, "shares": 0, "top_post": None, "theme": None, "subtheme": None}
+    likes = round(sum(_num(r.get("likes")) for r in rows))
+    comments = round(sum(_num(r.get("comments")) for r in rows))
+    shares = round(sum(_num(r.get("shares")) for r in rows))
+    total = round(sum(interactions(r) for r in rows))
+    top = max(rows, key=lambda r: interactions(r))
+    top_int = round(interactions(top))
+    top_post = {
+        "author_handle": top.get("author_handle") or "(sconosciuto)",
+        "text": (top.get("text") or "")[:140],
+        "url": top.get("url"),
+        "interactions": top_int,
+        "share_pct": round(top_int / total * 100, 1) if total else 0.0,
+    }
+    theme = None
+    subtheme = None
+    if taxonomy:
+        by_theme, _ = assign_themes(rows, taxonomy)
+        best = max(by_theme, key=lambda tid: len(by_theme[tid])) if by_theme else None
+        if best is not None and by_theme.get(best):
+            theme = name_by_id.get(best, best)
+            t = next((x for x in taxonomy if x["id"] == best), None)
+            trows = by_theme[best]
+            best_cnt = 0
+            for kw in (t.get("keywords") or []) if t else []:
+                if not kw:
+                    continue
+                pat = re.compile(r"(?<!\w)(?:%s)(?!\w)" % re.escape(kw), re.IGNORECASE | re.UNICODE)
+                c = sum(1 for r in trows if pat.search(r.get("text") or ""))
+                if c > best_cnt:
+                    best_cnt = c
+                    subtheme = kw
+    if theme is None:
+        wc = word_cloud(rows, top_n=1)
+        theme = wc[0]["term"] if wc else None
+    return {"total": total, "likes": likes, "comments": comments, "shares": shares,
+            "top_post": top_post, "theme": theme, "subtheme": subtheme}

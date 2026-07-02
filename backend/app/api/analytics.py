@@ -9,7 +9,7 @@ from app.api.deps import get_current_user, AuthCtx
 from app.db import get_db
 from app.metrics.insights import word_cloud
 from app.metrics.sql_indices import sql_indices
-from app.metrics.sql_summary import sql_summary, peak_context, _load_taxonomy
+from app.metrics.sql_summary import sql_summary, peak_context, interaction_peak_context, _load_taxonomy
 from app.metrics.themes import theme_network
 from app.ai.peak_summary import PeakSummaryGenerator, get_peak_summary_generator
 from app.ai.models import NoProviderConfiguredError
@@ -247,3 +247,24 @@ def peak_summary(
         raise HTTPException(status_code=502,
                             detail="Sintesi del picco non riuscita (LLM non disponibile o errore).")
     return {"week_start": week_start, "theme": theme, "summary": summary}
+
+
+@router.get("/projects/{project_id}/analytics/interaction-peak")
+def interaction_peak_summary(
+    project_id: int,
+    week_start: str = Query(...),
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+) -> dict:
+    _require_project(db, project_id, ctx)
+    try:
+        date.fromisoformat(week_start)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="week_start non valido (atteso YYYY-MM-DD).")
+    return {"week_start": week_start,
+            **interaction_peak_context(db, project_id, week_start, frm, to, channel, exclude_spam, exclude_duplicates)}

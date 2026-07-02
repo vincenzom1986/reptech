@@ -1,0 +1,67 @@
+from datetime import datetime, timezone
+
+from sqlalchemy.orm import sessionmaker
+
+from app.metrics.themes import interaction_peak
+from app.models import Project, Mention, Organization
+
+
+def test_interaction_peak_pure():
+    rows = [
+        {"text": "caffè buono", "author_handle": "@a", "url": "http://x/1", "likes": 100, "comments": 10, "shares": 5, "sentiment": 0.5},
+        {"text": "colazione top", "author_handle": "@b", "url": "http://x/2", "likes": 3, "comments": 0, "shares": 0, "sentiment": 0.2},
+    ]
+    tax = [{"id": "colazione", "name": "Colazione", "keywords": ["colazione", "caffè"]}]
+    r = interaction_peak(rows, tax, {"colazione": "Colazione"})
+    assert r["likes"] == 103 and r["comments"] == 10 and r["shares"] == 5
+    assert r["total"] == 118
+    tp = r["top_post"]
+    assert tp["author_handle"] == "@a" and tp["url"] == "http://x/1"
+    assert tp["interactions"] == 115 and tp["share_pct"] == round(115 / 118 * 100, 1)
+    assert r["theme"] == "Colazione"
+    assert r["subtheme"] == "colazione"   # 1ª keyword che raggiunge il max conteggio (tie-break d'ordine)
+
+
+def test_interaction_peak_empty():
+    r = interaction_peak([], None, {})
+    assert r["total"] == 0 and r["top_post"] is None and r["theme"] is None and r["subtheme"] is None
+
+
+def _seed(db_engine, org_id):
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        p = Project(name="IP", org_id=org_id); s.add(p); s.flush()
+        s.add(Mention(project_id=p.id, text="caffè buono", author_handle="@a", url="http://x/1",
+                      likes=100, comments=10, shares=5, sentiment=0.5, channel="tw",
+                      published_at=datetime(2026, 1, 7, 12, 0, tzinfo=timezone.utc)))
+        s.add(Mention(project_id=p.id, text="colazione", author_handle="@b", url="http://x/2",
+                      likes=3, sentiment=0.2, channel="tw",
+                      published_at=datetime(2026, 1, 8, 12, 0, tzinfo=timezone.utc)))
+        s.commit()
+        return p.id
+
+
+def test_interaction_peak_endpoint(client, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
+    r = client.get(f"/projects/{pid}/analytics/interaction-peak", params={"week_start": "2026-01-05"})
+    assert r.status_code == 200
+    b = r.json()
+    assert b["week_start"] == "2026-01-05"
+    assert b["likes"] == 103 and b["total"] == 118
+    assert b["top_post"]["author_handle"] == "@a" and b["top_post"]["url"] == "http://x/1"
+
+
+def test_interaction_peak_bad_week_422(client, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
+    r = client.get(f"/projects/{pid}/analytics/interaction-peak", params={"week_start": "nope"})
+    assert r.status_code == 422
+
+
+def test_interaction_peak_cross_org_404(client, db_engine, db_org_id):
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        o = Organization(name="Other"); s.add(o); s.flush()
+        p = Project(name="X", org_id=o.id); s.add(p); s.flush(); other_pid = p.id
+        s.commit()
+    r = client.get(f"/projects/{other_pid}/analytics/interaction-peak", params={"week_start": "2026-01-05"})
+    assert r.status_code == 404
