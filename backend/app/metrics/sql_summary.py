@@ -368,7 +368,7 @@ def _interaction_peak_rows(db: Session, conds: list, week_start_str: str, week_e
     to = datetime.combine(date.fromisoformat(week_end), time.max, tzinfo=timezone.utc)
     stmt = (
         select(Mention.text, Mention.sentiment, Mention.published_at, Mention.likes,
-               Mention.comments, Mention.shares, Mention.author_handle, Mention.url)
+               Mention.comments, Mention.shares, Mention.engagement, Mention.author_handle, Mention.url)
         .where(*conds, Mention.published_at >= frm, Mention.published_at <= to)
     )
     result = []
@@ -379,7 +379,7 @@ def _interaction_peak_rows(db: Session, conds: list, week_start_str: str, week_e
         result.append({"text": r.text, "sentiment": r.sentiment,
                        "published_at": dt.isoformat() if dt is not None else None,
                        "likes": r.likes, "comments": r.comments, "shares": r.shares,
-                       "author_handle": r.author_handle, "url": r.url})
+                       "engagement": r.engagement, "author_handle": r.author_handle, "url": r.url})
     return result
 
 

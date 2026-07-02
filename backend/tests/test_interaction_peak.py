@@ -27,6 +27,23 @@ def test_interaction_peak_empty():
     assert r["total"] == 0 and r["top_post"] is None and r["theme"] is None and r["subtheme"] is None
 
 
+def test_interaction_peak_engagement_fallback():
+    """Row con likes/comments/shares=None ma engagement>0: deve usare il fallback engagement.
+    Il post engagement-only (50) batte il post con likes=3, vincendo come top_post."""
+    rows = [
+        {"text": "engagement only", "author_handle": "@eng", "url": "http://x/3",
+         "likes": None, "comments": None, "shares": None, "engagement": 50.0, "sentiment": 0.1},
+        {"text": "small likes", "author_handle": "@small", "url": "http://x/4",
+         "likes": 3, "comments": 0, "shares": 0, "engagement": None, "sentiment": 0.0},
+    ]
+    r = interaction_peak(rows, None, {})
+    # fallback: primo row usa engagement=50, secondo usa likes+comments+shares=3
+    assert r["total"] == 53
+    tp = r["top_post"]
+    assert tp["author_handle"] == "@eng" and tp["url"] == "http://x/3"
+    assert tp["interactions"] == 50
+
+
 def _seed(db_engine, org_id):
     S = sessionmaker(bind=db_engine)
     with S() as s:
