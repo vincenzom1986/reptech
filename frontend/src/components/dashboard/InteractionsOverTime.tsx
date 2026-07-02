@@ -57,7 +57,7 @@ export function InteractionsOverTime({ data, projectId, filters }: { data: Inter
                 <div className="mt-1 text-muted-foreground">
                   Like {peak.likes.toLocaleString("it-IT")} · Commenti {peak.comments.toLocaleString("it-IT")} · Condivisioni {peak.shares.toLocaleString("it-IT")}
                 </div>
-                <PeakTopPost post={peak.top_post} />
+                <PeakTopPost post={peak.top_post} nPosts={peak.n_posts} />
                 {peak.theme && (
                   <div className="mt-1 text-muted-foreground">
                     Tema: <span className="font-medium text-foreground">{peak.theme}</span>

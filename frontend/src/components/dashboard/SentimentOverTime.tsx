@@ -30,7 +30,7 @@ function SentimentPeakCard({ polarity, weekStart, fallbackTheme, projectId, filt
           {peak?.subtheme && <> · Sottotema: <span className="font-medium text-foreground">{peak.subtheme}</span></>}
         </div>
       )}
-      {peak && <div className="text-xs"><PeakTopPost post={peak.top_post} /></div>}
+      {peak && <div className="text-xs"><PeakTopPost post={peak.top_post} nPosts={peak.n_posts} /></div>}
       <PeakSays projectId={projectId} weekStart={weekStart} filters={filters} polarity={polarity} />
     </div>
   );

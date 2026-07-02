@@ -252,10 +252,10 @@ export async function getWordCloud(projectId: number, filters: AnalyticsFilters 
 
 export interface PeakSummary { week_start: string; theme: string | null; summary: string }
 
-export interface InteractionTopPost { author_handle: string; text: string; url: string | null; interactions: number; share_pct: number }
+export interface InteractionTopPost { author_handle: string; text: string; url: string | null; interactions: number; share_pct: number; media_type: string }
 export interface InteractionPeak {
   week_start: string; total: number; likes: number; comments: number; shares: number;
-  top_post: InteractionTopPost | null; theme: string | null; subtheme: string | null;
+  top_post: InteractionTopPost | null; theme: string | null; subtheme: string | null; n_posts: number;
 }
 
 export async function fetchInteractionPeak(projectId: number, weekStart: string, filters: AnalyticsFilters = {}): Promise<InteractionPeak> {
@@ -268,7 +268,7 @@ export async function fetchInteractionPeak(projectId: number, weekStart: string,
 
 export interface SentimentPeak {
   week_start: string; polarity: "positive" | "negative";
-  theme: string | null; subtheme: string | null; top_post: InteractionTopPost | null;
+  theme: string | null; subtheme: string | null; top_post: InteractionTopPost | null; n_posts: number;
 }
 
 export async function fetchSentimentPeak(
