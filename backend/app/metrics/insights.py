@@ -375,7 +375,9 @@ def momentum_kpis(rows: list[dict], prev_rows: list[dict] | None) -> list[dict]:
                 "positive_pct": round(pos / n * 100, 1) if n else 0.0,
                 "negative_pct": round(neg / n * 100, 1) if n else 0.0}
     cur = block(rows)
-    prev = block(prev_rows) if prev_rows is not None else None
+    # Finestra precedente ASSENTE o VUOTA → nessun periodo confrontabile → delta None per TUTTI i KPI
+    # (una prev vuota darebbe altrimenti quote come "+53,4 pp" fuorvianti, confrontando con 0%).
+    prev = block(prev_rows) if prev_rows else None
 
     def ratio_delta(c, p):
         if p is None or p == 0:

@@ -33,10 +33,13 @@ def test_momentum_kpis_no_prev():
     assert k["mentions"]["previous"] is None and k["mentions"]["delta"] is None
 
 
-def test_momentum_kpis_prev_zero_count():
-    # prev vuoto (0 mentions) → delta None (niente divisione per zero)
+def test_momentum_kpis_prev_empty_window():
+    # Finestra precedente VUOTA (nessun dato) → nessun confronto → previous/delta None per TUTTI
+    # i KPI, incluse le quote (altrimenti % Positivi mostrerebbe un "+X pp" fuorviante vs 0%).
     k = {d["key"]: d for d in momentum_kpis([_row(0.9)], [])}
-    assert k["mentions"]["previous"] == 0 and k["mentions"]["delta"] is None
+    for key in ("mentions", "interactions", "positive_pct", "negative_pct"):
+        assert k[key]["previous"] is None, key
+        assert k[key]["delta"] is None, key
 
 
 def test_momentum_kpis_interactions_count_delta():
