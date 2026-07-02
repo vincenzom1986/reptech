@@ -225,12 +225,11 @@ def theme_network(rows: list[dict], taxonomy: list[dict], name_by_id: dict, min_
     return {"nodes": nodes, "edges": edges, "stats": stats, "subnodes": subnodes, "subedges": subedges}
 
 
-def interaction_peak(rows: list[dict], taxonomy, name_by_id) -> dict:
+def peak_detail(rows: list[dict], taxonomy, name_by_id) -> dict:
+    """top_post (ranked by interactions) + tema dominante + sottotema keyword.
+    Ritorna {"top_post": {...}|None, "theme": str|None, "subtheme": str|None}."""
     if not rows:
-        return {"total": 0, "likes": 0, "comments": 0, "shares": 0, "top_post": None, "theme": None, "subtheme": None}
-    likes = round(sum(_num(r.get("likes")) for r in rows))
-    comments = round(sum(_num(r.get("comments")) for r in rows))
-    shares = round(sum(_num(r.get("shares")) for r in rows))
+        return {"top_post": None, "theme": None, "subtheme": None}
     total = round(sum(interactions(r) for r in rows))
     top = max(rows, key=lambda r: interactions(r))
     top_int = round(interactions(top))
@@ -262,5 +261,16 @@ def interaction_peak(rows: list[dict], taxonomy, name_by_id) -> dict:
     if theme is None:
         wc = word_cloud(rows, top_n=1)
         theme = wc[0]["term"] if wc else None
+    return {"top_post": top_post, "theme": theme, "subtheme": subtheme}
+
+
+def interaction_peak(rows: list[dict], taxonomy, name_by_id) -> dict:
+    if not rows:
+        return {"total": 0, "likes": 0, "comments": 0, "shares": 0, "top_post": None, "theme": None, "subtheme": None}
+    likes = round(sum(_num(r.get("likes")) for r in rows))
+    comments = round(sum(_num(r.get("comments")) for r in rows))
+    shares = round(sum(_num(r.get("shares")) for r in rows))
+    total = round(sum(interactions(r) for r in rows))
+    d = peak_detail(rows, taxonomy, name_by_id)
     return {"total": total, "likes": likes, "comments": comments, "shares": shares,
-            "top_post": top_post, "theme": theme, "subtheme": subtheme}
+            "top_post": d["top_post"], "theme": d["theme"], "subtheme": d["subtheme"]}
