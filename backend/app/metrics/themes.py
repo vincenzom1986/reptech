@@ -226,10 +226,10 @@ def theme_network(rows: list[dict], taxonomy: list[dict], name_by_id: dict, min_
 
 
 def peak_detail(rows: list[dict], taxonomy, name_by_id) -> dict:
-    """top_post (ranked by interactions) + tema dominante + sottotema keyword.
-    Ritorna {"top_post": {...}|None, "theme": str|None, "subtheme": str|None}."""
+    """top_post (ranked by interactions) + tema dominante + sottotema keyword + n_posts.
+    Ritorna {"top_post": {...}|None, "theme": str|None, "subtheme": str|None, "n_posts": int}."""
     if not rows:
-        return {"top_post": None, "theme": None, "subtheme": None}
+        return {"top_post": None, "theme": None, "subtheme": None, "n_posts": 0}
     total = round(sum(interactions(r) for r in rows))
     top = max(rows, key=lambda r: interactions(r))
     top_int = round(interactions(top))
@@ -239,6 +239,7 @@ def peak_detail(rows: list[dict], taxonomy, name_by_id) -> dict:
         "url": top.get("url"),
         "interactions": top_int,
         "share_pct": round(top_int / total * 100, 1) if total else 0.0,
+        "media_type": normalize_media_type(top.get("media_type")),
     }
     theme = None
     subtheme = None
@@ -261,16 +262,16 @@ def peak_detail(rows: list[dict], taxonomy, name_by_id) -> dict:
     if theme is None:
         wc = word_cloud(rows, top_n=1)
         theme = wc[0]["term"] if wc else None
-    return {"top_post": top_post, "theme": theme, "subtheme": subtheme}
+    return {"top_post": top_post, "theme": theme, "subtheme": subtheme, "n_posts": len(rows)}
 
 
 def interaction_peak(rows: list[dict], taxonomy, name_by_id) -> dict:
     if not rows:
-        return {"total": 0, "likes": 0, "comments": 0, "shares": 0, "top_post": None, "theme": None, "subtheme": None}
+        return {"total": 0, "likes": 0, "comments": 0, "shares": 0, "top_post": None, "theme": None, "subtheme": None, "n_posts": 0}
     likes = round(sum(_num(r.get("likes")) for r in rows))
     comments = round(sum(_num(r.get("comments")) for r in rows))
     shares = round(sum(_num(r.get("shares")) for r in rows))
     total = round(sum(interactions(r) for r in rows))
     d = peak_detail(rows, taxonomy, name_by_id)
     return {"total": total, "likes": likes, "comments": comments, "shares": shares,
-            "top_post": d["top_post"], "theme": d["theme"], "subtheme": d["subtheme"]}
+            "top_post": d["top_post"], "theme": d["theme"], "subtheme": d["subtheme"], "n_posts": d["n_posts"]}

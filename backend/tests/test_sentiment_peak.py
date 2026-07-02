@@ -28,7 +28,7 @@ def test_peak_detail_picks_top_and_subtheme():
 
 
 def test_peak_detail_empty_rows():
-    assert peak_detail([], _tax(), {}) == {"top_post": None, "theme": None, "subtheme": None}
+    assert peak_detail([], _tax(), {}) == {"top_post": None, "theme": None, "subtheme": None, "n_posts": 0}
 
 
 # ─── Seed helpers ────────────────────────────────────────────────────────────
@@ -100,6 +100,8 @@ def test_sentiment_peak_endpoint_negative(client, db_engine, db_org_id):
     assert body["top_post"]["author_handle"] == "ang"
     assert body["top_post"]["interactions"] == 40
     assert body["theme"] is not None
+    assert body["n_posts"] >= 1
+    assert "media_type" in body["top_post"]
 
 
 def test_sentiment_peak_endpoint_positive_differs(client, db_engine, db_org_id):

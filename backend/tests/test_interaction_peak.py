@@ -24,7 +24,30 @@ def test_interaction_peak_pure():
 
 def test_interaction_peak_empty():
     r = interaction_peak([], None, {})
-    assert r["total"] == 0 and r["top_post"] is None and r["theme"] is None and r["subtheme"] is None
+    assert r["total"] == 0 and r["top_post"] is None and r["theme"] is None and r["subtheme"] is None and r["n_posts"] == 0
+
+
+def test_interaction_peak_media_type_and_nposts():
+    rows = [
+        {"text": "foto colazione", "author_handle": "@a", "url": "http://x/1",
+         "likes": 30, "comments": 10, "shares": 0, "engagement": None,
+         "media_type": "CAROUSEL", "sentiment": 0.5},
+        {"text": "un video", "author_handle": "@b", "url": None,
+         "likes": 1, "comments": 0, "shares": 0, "engagement": None,
+         "media_type": "VIDEO", "sentiment": 0.1},
+    ]
+    r = interaction_peak(rows, None, {})
+    assert r["n_posts"] == 2
+    assert r["top_post"]["media_type"] == "Carosello"   # CAROUSEL → Carosello (top_post è @a)
+
+
+def test_interaction_peak_media_type_missing_and_empty_nposts():
+    r = interaction_peak([], None, {})
+    assert r["n_posts"] == 0 and r["top_post"] is None
+    r2 = interaction_peak(
+        [{"text": "x", "author_handle": "@a", "url": None, "likes": 1, "comments": 0,
+          "shares": 0, "engagement": None, "media_type": None, "sentiment": 0.0}], None, {})
+    assert r2["top_post"]["media_type"] == "(sconosciuto)" and r2["n_posts"] == 1
 
 
 def test_interaction_peak_engagement_fallback():
