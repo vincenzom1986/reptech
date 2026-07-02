@@ -62,7 +62,7 @@ Il fetch della settimana-picco include ora `media_type` → `peak_detail` etiche
 - `media_type` assente/NULL sul top post → `normalize_media_type` → "(sconosciuto)" (mostrato come "Formato: (sconosciuto)").
 - `n_posts == 0` (nessun post nella finestra/polarità) → `top_post None` → `PeakTopPost` mostra solo `emptyLabel` (niente formato/concentrazione).
 - `n_posts == 1` → "· da 1 post soltanto".
-- `media_type` multi-tipo (es. `PHOTO,VIDEO`) → "Misto"; carosello (`PHOTO,PHOTO,…`) → "Carosello".
+- `media_type` multi-tipo DISTINTO (es. `PHOTO,VIDEO`) → "Misto"; carosello = token letterale `CAROUSEL` → "Carosello". NB: `normalize_media_type` usa `set()` → `PHOTO,PHOTO,PHOTO` collassa a 1 tipo distinto → "Foto" (NON "Carosello").
 
 ## Testing
 - **Backend puro** (`tests/test_interaction_peak.py` aggiornato + eventuale nuovo caso in `tests/test_sentiment_peak.py`): `peak_detail`/`interaction_peak` ritornano `top_post.media_type` normalizzato e `n_posts=len(rows)`; caso media_type carosello/misto/assente; caso `n_posts` corretto; rows vuote → `n_posts=0, top_post None`.
