@@ -360,3 +360,41 @@ def previous_window(start_iso: str, end_iso: str) -> tuple[str, str]:
     prev_end = s - timedelta(days=1)
     prev_start = prev_end - timedelta(days=duration - 1)
     return prev_start.isoformat(), prev_end.isoformat()
+
+
+def momentum_kpis(rows: list[dict], prev_rows: list[dict] | None) -> list[dict]:
+    """KPI window-over-window. mentions/interactions (kind 'count') → delta variazione %;
+    positive_pct/negative_pct (kind 'share') → delta in punti percentuali. delta None se prev
+    assente o (per i count) prev==0."""
+    def block(rs):
+        n = len(rs)
+        inter = round(sum(interactions(r) for r in rs))
+        pos = sum(1 for r in rs if r.get("sentiment") is not None and r["sentiment"] > 0.33)
+        neg = sum(1 for r in rs if r.get("sentiment") is not None and r["sentiment"] < -0.33)
+        return {"mentions": n, "interactions": inter,
+                "positive_pct": round(pos / n * 100, 1) if n else 0.0,
+                "negative_pct": round(neg / n * 100, 1) if n else 0.0}
+    cur = block(rows)
+    prev = block(prev_rows) if prev_rows is not None else None
+
+    def ratio_delta(c, p):
+        if p is None or p == 0:
+            return None
+        return round((c - p) / p * 100, 1)
+
+    def point_delta(c, p):
+        if p is None:
+            return None
+        return round(c - p, 1)
+
+    def entry(key, label, kind, fn):
+        p = prev[key] if prev is not None else None
+        return {"key": key, "label": label, "kind": kind,
+                "current": cur[key], "previous": p, "delta": fn(cur[key], p)}
+
+    return [
+        entry("mentions", "Mentions", "count", ratio_delta),
+        entry("interactions", "Interazioni", "count", ratio_delta),
+        entry("positive_pct", "% Positivi", "share", point_delta),
+        entry("negative_pct", "% Negativi", "share", point_delta),
+    ]

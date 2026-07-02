@@ -7,10 +7,10 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, AuthCtx
 from app.db import get_db
-from app.metrics.insights import word_cloud
+from app.metrics.insights import word_cloud, momentum_kpis, previous_window
 from app.metrics.sql_indices import sql_indices
 from app.metrics.sql_summary import sql_summary, peak_context, interaction_peak_context, sentiment_peak_context, _load_taxonomy
-from app.metrics.themes import theme_network
+from app.metrics.themes import theme_network, theme_breakdown, theme_movers
 from app.ai.peak_summary import PeakSummaryGenerator, get_peak_summary_generator
 from app.ai.models import NoProviderConfiguredError
 from app.metrics.indices import DEFAULT_INDEX_CONFIG
@@ -193,6 +193,35 @@ def analytics_theme_network(
     result = theme_network(rows, taxonomy, name_by_id, min_weight, include_subnodes=subnodes)
     graph_cache.put(key, result)
     return {**result, "needs_generation": False}
+
+
+@router.get("/projects/{project_id}/analytics/momentum")
+def analytics_momentum(
+    project_id: int,
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+) -> dict:
+    _require_project(db, project_id, ctx)
+    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
+    days = [r["published_at"][:10] for r in rows if r.get("published_at")]
+    eff_start = frm or (min(days) if days else None)
+    eff_end = to or (max(days) if days else None)
+    prev_rows = None
+    if eff_start and eff_end:
+        pf, pt = previous_window(eff_start, eff_end)
+        prev_rows = _fetch_rows(db, project_id, pf, pt, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
+    kpis = momentum_kpis(rows, prev_rows)
+    taxonomy, _ = _load_taxonomy(db, project_id)
+    if not taxonomy:
+        return {"kpis": kpis, "movers": {"rising": [], "falling": []}, "needs_generation": True}
+    config = _get_or_seed_config(db, project_id).config
+    bd = theme_breakdown(rows, prev_rows, taxonomy, config)
+    return {"kpis": kpis, "movers": theme_movers(bd), "needs_generation": False}
 
 
 @router.get("/projects/{project_id}/analytics/indices")

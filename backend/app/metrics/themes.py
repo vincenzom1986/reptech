@@ -160,6 +160,23 @@ def mentions_for_theme(rows: list[dict], theme: dict) -> list[dict]:
     return [r for r in rows if pat.search(r.get("text") or "")]
 
 
+def theme_movers(breakdown: dict, top_n: int = 5) -> dict:
+    """Temi in crescita/calo dall'output di theme_breakdown (delta_volume_pct già calcolato).
+    Esclude i temi con delta_volume_pct None (prev assente/base zero) e con delta == 0."""
+    scored = [t for t in breakdown.get("themes", []) if t.get("delta_volume_pct") is not None]
+
+    def view(t):
+        return {"id": t.get("id"), "name": t.get("name"), "volume": t.get("volume"),
+                "delta_volume_pct": t.get("delta_volume_pct"),
+                "sentiment_score": t.get("sentiment_score")}
+
+    rising = sorted([t for t in scored if t["delta_volume_pct"] > 0],
+                    key=lambda t: -t["delta_volume_pct"])[:top_n]
+    falling = sorted([t for t in scored if t["delta_volume_pct"] < 0],
+                     key=lambda t: t["delta_volume_pct"])[:top_n]
+    return {"rising": [view(t) for t in rising], "falling": [view(t) for t in falling]}
+
+
 def theme_network(rows: list[dict], taxonomy: list[dict], name_by_id: dict, min_weight: int = 1, include_subnodes: bool = True) -> dict:
     by_theme, classified = assign_themes(rows, taxonomy)
     # set di temi per mention via identità dell'oggetto riga (una riga sta in più by_theme)
