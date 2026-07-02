@@ -252,6 +252,20 @@ export async function getWordCloud(projectId: number, filters: AnalyticsFilters 
 
 export interface PeakSummary { week_start: string; theme: string | null; summary: string }
 
+export interface InteractionTopPost { author_handle: string; text: string; url: string | null; interactions: number; share_pct: number }
+export interface InteractionPeak {
+  week_start: string; total: number; likes: number; comments: number; shares: number;
+  top_post: InteractionTopPost | null; theme: string | null; subtheme: string | null;
+}
+
+export async function fetchInteractionPeak(projectId: number, weekStart: string, filters: AnalyticsFilters = {}): Promise<InteractionPeak> {
+  const base = qs(filters);
+  const sep = base ? "&" : "?";
+  const r = await apiFetch(`/projects/${projectId}/analytics/interaction-peak${base}${sep}week_start=${encodeURIComponent(weekStart)}`);
+  if (!r.ok) throw new Error(`fetchInteractionPeak failed: ${r.status}`);
+  return r.json();
+}
+
 export async function fetchPeakSummary(
   projectId: number, weekStart: string, filters: AnalyticsFilters = {}, model?: string,
   polarity?: "positive" | "negative",

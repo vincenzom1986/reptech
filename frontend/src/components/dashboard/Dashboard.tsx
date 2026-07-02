@@ -106,7 +106,7 @@ export function Dashboard({
         )}
       </div>
       <VolumePeaks data={summary.weekly_trend} peaks={summary.peaks} extremes={summary.weekly_extremes} projectId={projectId} filters={filters} />
-      <InteractionsOverTime data={summary.weekly_interactions} />
+      <InteractionsOverTime data={summary.weekly_interactions} projectId={projectId} filters={filters} />
       <div className="grid gap-4 md:grid-cols-2">
         <SentimentChart summary={summary} />
         <SentimentOverTime data={summary.sentiment_over_time} extremes={summary.sentiment_extremes} projectId={projectId} filters={filters} />
