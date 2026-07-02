@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.models import Mention, ProjectThemes
 from app.metrics.insights import week_start, _peaks_from_weeks, _POST_TYPE_ORDER, word_cloud, is_placeholder_handle, normalize_media_type, normalize_country, normalize_gender
 from app.metrics.indices import normalize_series
-from app.metrics.themes import assign_themes, interaction_peak
+from app.metrics.themes import assign_themes, interaction_peak, peak_detail
 
 # Ibrido interazioni (Onda 4), come app.metrics.aggregate.interactions ma in SQL:
 _INTERACTIONS = case(
@@ -390,6 +390,19 @@ def interaction_peak_context(db: Session, project_id: int, week_start: str,
     rows = _interaction_peak_rows(db, conds, week_start, _week_end(week_start))
     taxonomy, name_by_id = _load_taxonomy(db, project_id)
     return interaction_peak(rows, taxonomy, name_by_id)
+
+
+def sentiment_peak_context(db: Session, project_id: int, week_start: str, polarity: str,
+                           frm: str | None, to: str | None, channel: str | None,
+                           exclude_spam: bool = True, exclude_duplicates: bool = True) -> dict:
+    conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates)
+    rows = _interaction_peak_rows(db, conds, week_start, _week_end(week_start))
+    if polarity == "positive":
+        rows = [r for r in rows if r.get("sentiment") is not None and r["sentiment"] > 0.33]
+    elif polarity == "negative":
+        rows = [r for r in rows if r.get("sentiment") is not None and r["sentiment"] < -0.33]
+    taxonomy, name_by_id = _load_taxonomy(db, project_id)
+    return peak_detail(rows, taxonomy, name_by_id)
 
 
 def _sentiment_extremes(db: Session, conds: list, sot: list[dict], taxonomy, name_by_id) -> dict | None:
