@@ -155,14 +155,37 @@ def read_dataframe(ef: ExtractedFile) -> pl.DataFrame:
             sum(1 for c in row if c is not None and str(c).strip())
             for row in peek_rows
         ]
-        h = _header_row_index(counts)
-        if h == 0:
+        h_peek = _header_row_index(counts)
+        if h_peek == 0:
             df = pl.read_excel(ef.staging_path)  # percorso attuale: file normali invariati (singola lettura integrale)
         else:
+            # openpyxl (il peek) e calamine (pl.read_excel) NON concordano sul
+            # row-model: calamine scarta le righe completamente vuote del
+            # foglio, openpyxl no. Un indice calcolato SOLO sul peek puo' quindi
+            # disindicizzare nel frame calamine (riga sbagliata scambiata per
+            # header, una riga dati persa in silenzio). Percio' il peek serve
+            # solo a decidere SE vale la pena rileggere per intero; l'indice
+            # usato per tagliare/rinominare viene sempre RICALCOLATO sullo
+            # stesso frame (`raw`) che verra' effettivamente usato: unica fonte
+            # di verita' per l'indicizzazione.
             raw = pl.read_excel(ef.staging_path, has_header=False)
-            df = raw.slice(h + 1)
-            df.columns = _clean_header_names(list(raw.row(h)))
-            ef.warnings.append(f"Rilevato preambolo: saltate {h} righe di intestazione")
+            n = min(20, raw.height)
+            counts2 = [
+                sum(1 for c in row if c is not None and str(c).strip())
+                for row in raw.head(n).rows()
+            ]
+            h2 = _header_row_index(counts2)
+            if h2 == 0:
+                # Falso allarme: il peek openpyxl aveva sospettato un
+                # preambolo (es. una riga vuota iniziale) che calamine ha gia'
+                # scartato da solo -> nel frame che verra' letto non c'e' un
+                # preambolo reale. Rilettura normale (raro, seconda lettura
+                # accettabile): stesso comportamento di oggi per questo caso.
+                df = pl.read_excel(ef.staging_path)
+            else:
+                df = raw.slice(h2 + 1)
+                df.columns = _clean_header_names(list(raw.row(h2)))
+                ef.warnings.append(f"Rilevato preambolo: saltate {h2} righe di intestazione")
         return df.with_columns(pl.all().cast(pl.Utf8, strict=False))
     raw_bytes = Path(ef.staging_path).read_bytes()
     text = raw_bytes.decode(ef.encoding or "utf-8", errors="replace")
@@ -182,6 +205,14 @@ def read_dataframe(ef: ExtractedFile) -> pl.DataFrame:
         # che _clean_header_names giri, disallineando csv da xlsx sugli stessi
         # dati. Usando le celle grezze della riga h, la dedup passa da un unico
         # posto (_clean_header_names) per entrambi i formati.
-        df.columns = _clean_header_names(parsed[h])
+        # Guardia: se csv.reader e polars disaccordano sul numero di campi
+        # della riga header (newline incorporato in una cella quotata,
+        # delimitatori finali), i nomi grezzi di parsed[h] avrebbero una
+        # lunghezza diversa da df.width e assegnarli solleverebbe un
+        # length-error di polars. Fallback: i nomi gia' assegnati da
+        # polars, comunque passati per _clean_header_names per restare
+        # coerenti su vuoti/duplicati.
+        header_cells = parsed[h] if h < len(parsed) and len(parsed[h]) == df.width else list(df.columns)
+        df.columns = _clean_header_names(header_cells)
         ef.warnings.append(f"Rilevato preambolo: saltate {h} righe di intestazione")
     return df

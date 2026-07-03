@@ -348,3 +348,43 @@ def test_read_excel_peek_uses_first_sheet_not_active(tmp_path):
     assert df.columns == ["__UNNAMED__0", "Date", "Full Text", "Sentiment"]
     assert df.height == 2
     assert any("saltate 7 righe" in w for w in ef.warnings)
+
+
+_BW_XLSX_ROWS_BLANK = [
+    ["Mention Data Export"],
+    ["Project Id", "123"],
+    [],
+    [None, "Date", "Full Text", "Sentiment"],
+    ["1", "2026-07-03", "ciao mondo", "positive"],
+    ["2", "2026-07-03", "altro post", "negative"],
+]
+
+
+def test_read_excel_preamble_with_blank_row(tmp_path):
+    # Calamine (pl.read_excel) scarta le righe completamente vuote del foglio;
+    # openpyxl (il peek) no. Con una riga vuota nel preambolo, un indice header
+    # calcolato SOLO sul peek disindicizza nel frame calamine (header scambiato
+    # per una riga dati, una riga dati persa). Il fix ricalcola l'indice sul
+    # frame calamine stesso prima di tagliare/rinominare.
+    xlsx_path = str(tmp_path / "bw_blank.xlsx")
+    _make_xlsx_grid(xlsx_path, _BW_XLSX_ROWS_BLANK)
+    ef = ExtractedFile("bw_blank.xlsx", "xlsx", None, None, xlsx_path)
+    df = read_dataframe(ef)
+    assert df.columns == ["__UNNAMED__0", "Date", "Full Text", "Sentiment"]
+    assert df.height == 2
+    assert df.to_dicts()[0]["Full Text"] == "ciao mondo"
+    assert any("Rilevato preambolo" in w for w in ef.warnings)
+
+
+def test_read_excel_leading_blank_row_normal_file(tmp_path):
+    # Una riga vuota in testa a un file altrimenti NORMALE (nessun vero
+    # preambolo) non deve corrompere l'header: calamine la scarta gia' da
+    # sola, quindi il "sospetto" del peek openpyxl e' un falso allarme che va
+    # riverificato sul frame calamine prima di tagliare qualcosa.
+    xlsx_path = str(tmp_path / "leading_blank.xlsx")
+    _make_xlsx_grid(xlsx_path, [[], ["Author", "Message"], ["@joe", "hi"]])
+    ef = ExtractedFile("leading_blank.xlsx", "xlsx", None, None, xlsx_path)
+    df = read_dataframe(ef)
+    assert df.columns == ["Author", "Message"]
+    assert df.height == 1
+    assert df.to_dicts()[0] == {"Author": "@joe", "Message": "hi"}
