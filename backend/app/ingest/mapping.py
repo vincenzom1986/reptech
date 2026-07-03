@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections import defaultdict
 from dataclasses import dataclass
 
 from rapidfuzz import fuzz
@@ -54,6 +55,13 @@ FIELD_ALIASES: dict[str, set[str]] = {
 
 # rapidfuzz ratio (0-100); >=88 ~ near-exact header match, avoids false positives on short tokens
 _FUZZY_THRESHOLD = 88
+# Alias piu' corti di cosi' matchano SOLO in modo esatto: il fuzzy su token corti
+# produce falsi positivi reali ("poste" ~ "post" = 88.9 -> text azzerato, caso ADM).
+_FUZZY_MIN_ALIAS_LEN = 5
+# Campi che rendono un file "utilizzabile": se coperti, l'AI di mapping non serve.
+KEY_FIELDS = ("published_at", "text", "channel", "author_handle", "sentiment")
+# Cap colonne inviate al suggester (prompt piccoli = risposte rapide).
+_AI_MAX_COLUMNS = 40
 
 
 @dataclass
@@ -61,7 +69,8 @@ class ColumnProposal:
     column: str
     canonical_field: str | None
     confidence: float
-    source: str  # template | heuristic | ai | unmapped
+    source: str  # template | heuristic | ai | demoted | unmapped
+    demoted_for: str | None = None
 
 
 # Inserisce uno spazio ai confini camelCase (es. "SenderScreenName" -> "Sender Screen Name")
@@ -86,12 +95,60 @@ def _heuristic_match(header: str) -> tuple[str | None, float]:
     best_score = 0.0
     for field, aliases in FIELD_ALIASES.items():
         for alias in aliases | {field}:
+            if len(alias.strip()) < _FUZZY_MIN_ALIAS_LEN:
+                continue  # alias corti: solo match esatto
             score = fuzz.ratio(nh, _match_normalize(alias))
             if score > best_score:
                 best_field, best_score = field, score
     if best_score >= _FUZZY_THRESHOLD:
         return best_field, round(best_score / 100.0, 3)
     return None, 0.0
+
+
+def _column_coverage(column: str, sample_rows: list[dict]) -> tuple[int, float]:
+    """(#valori non vuoti nei sample, lunghezza media dei non vuoti)."""
+    values = [
+        str(r.get(column)).strip()
+        for r in sample_rows
+        if r.get(column) is not None and str(r.get(column)).strip()
+    ]
+    if not values:
+        return 0, 0.0
+    return len(values), sum(len(v) for v in values) / len(values)
+
+
+def _demote_duplicate_candidates(proposals: list[ColumnProposal], sample_rows: list[dict]) -> None:
+    """Se piu' colonne puntano allo stesso campo, ne resta UNA sola.
+
+    Il template (scelta umana) non viene mai declassato; tra le proposte
+    automatiche vince la copertura nei sample, poi la lunghezza media dei
+    valori, poi l'ordine file. Le perdenti diventano canonical_field=None con
+    source="demoted" e demoted_for=<campo>: il wizard le mostra come
+    alternative senza mapparle (fix del caso reale 'poste' vs 'Full Text')."""
+    by_field: dict[str, list[tuple[int, ColumnProposal]]] = defaultdict(list)
+    for i, p in enumerate(proposals):
+        if p.canonical_field:
+            by_field[p.canonical_field].append((i, p))
+    for field, cands in by_field.items():
+        if len(cands) < 2:
+            continue
+        if any(p.source == "template" for _, p in cands):
+            losers = [p for _, p in cands if p.source != "template"]
+        else:
+            ranked = sorted(
+                cands,
+                key=lambda ip: (
+                    -_column_coverage(ip[1].column, sample_rows)[0],
+                    -_column_coverage(ip[1].column, sample_rows)[1],
+                    ip[0],
+                ),
+            )
+            losers = [p for _, p in ranked[1:]]
+        for p in losers:
+            p.demoted_for = p.canonical_field
+            p.canonical_field = None
+            p.confidence = 0.0
+            p.source = "demoted"
 
 
 def propose_mapping(
@@ -118,9 +175,13 @@ def propose_mapping(
             proposals.append(ColumnProposal(header, None, 0.0, "unmapped"))
             unresolved.append(header)
 
-    if unresolved and suggester is not None:
+    covered = {p.canonical_field for p in proposals if p.canonical_field}
+    key_missing = any(k not in covered for k in KEY_FIELDS)
+    if unresolved and suggester is not None and template is None and key_missing:
         try:
-            ai_map = suggester.suggest(headers, sample_rows, unresolved, db=db, org_id=org_id)
+            ai_map = suggester.suggest(
+                headers, sample_rows, unresolved[:_AI_MAX_COLUMNS], db=db, org_id=org_id,
+            )
         except Exception:
             ai_map = {}
         index = {p.column: p for p in proposals}
@@ -130,4 +191,6 @@ def propose_mapping(
                 proposal.canonical_field = field
                 proposal.confidence = 0.6
                 proposal.source = "ai"
+
+    _demote_duplicate_candidates(proposals, sample_rows)
     return proposals

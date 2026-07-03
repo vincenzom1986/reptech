@@ -6,6 +6,7 @@ class ColumnProposalOut(BaseModel):
     canonical_field: str | None
     confidence: float
     source: str
+    demoted_for: str | None = None
 
 
 class FilePreview(BaseModel):

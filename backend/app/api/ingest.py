@@ -103,7 +103,8 @@ def ingest_preview(
             fingerprint=fp, source_tool=source_tool, will_skip=will_skip,
             proposed_mapping=[
                 ColumnProposalOut(column=p.column, canonical_field=p.canonical_field,
-                                  confidence=p.confidence, source=p.source)
+                                  confidence=p.confidence, source=p.source,
+                                  demoted_for=p.demoted_for)
                 for p in proposals
             ],
             sample_rows=sample_rows, warnings=warnings,

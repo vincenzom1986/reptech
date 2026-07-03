@@ -167,7 +167,10 @@ def normalize_dataframe(df: pl.DataFrame, mapping: dict[str, str]) -> list[dict]
         for source_col, canonical_field in mapping.items():
             if canonical_field not in FIELD_TYPES:
                 continue
-            record[canonical_field] = coerce_value(canonical_field, row.get(source_col))
+            value = coerce_value(canonical_field, row.get(source_col))
+            if value in (None, "") and record.get(canonical_field) not in (None, ""):
+                continue  # un vuoto non sovrascrive mai un valore pieno
+            record[canonical_field] = value
         record["post_type"] = classify_post_type(row, channel=record.get("channel"))
         result.append(record)
     return result

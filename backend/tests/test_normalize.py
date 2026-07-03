@@ -52,3 +52,17 @@ def test_normalize_maps_columns_and_preserves_raw():
     # Unmapped source column is not promoted to a canonical field but is kept in raw.
     assert "Ignore me" not in rows[0]
     assert rows[0]["raw"]["Ignore me"] == "x"
+
+
+def test_empty_value_does_not_overwrite_filled():
+    # due colonne mappate allo stesso campo: quella vuota (dopo) non azzera la piena
+    df = pl.DataFrame({"Full Text": ["testo pieno"], "Snippet": [""]})
+    records = normalize_dataframe(df, {"Full Text": "text", "Snippet": "text"})
+    assert records[0]["text"] == "testo pieno"
+
+
+def test_filled_value_still_overwrites_filled_last_wins():
+    # comportamento attuale pinnato: pieno-su-pieno vince l'ultima colonna
+    df = pl.DataFrame({"A": ["primo"], "B": ["secondo"]})
+    records = normalize_dataframe(df, {"A": "text", "B": "text"})
+    assert records[0]["text"] == "secondo"
