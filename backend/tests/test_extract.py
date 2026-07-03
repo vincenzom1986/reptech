@@ -388,3 +388,41 @@ def test_read_excel_leading_blank_row_normal_file(tmp_path):
     assert df.columns == ["Author", "Message"]
     assert df.height == 1
     assert df.to_dicts()[0] == {"Author": "@joe", "Message": "hi"}
+
+
+def test_read_excel_peek_failure_falls_back_to_calamine(tmp_path, monkeypatch):
+    # Alcuni export reali (Brandwatch "Mention Data Export") hanno uno stylesheet
+    # non standard che manda in IndexError openpyxl STESSO, mentre calamine li
+    # legge senza problemi. Se il peek fallisce, il preambolo deve comunque
+    # essere rilevato dal percorso calamine (h_peek=1 "sospetto" -> h2 dal raw).
+    import app.ingest.extract as extract_mod
+
+    def _boom(*args, **kwargs):
+        raise IndexError("0 is out of range")
+
+    monkeypatch.setattr(extract_mod, "load_workbook", _boom)
+    xlsx_path = str(tmp_path / "bw.xlsx")
+    _make_xlsx_grid(xlsx_path, _BW_XLSX_ROWS)
+    ef = ExtractedFile("bw.xlsx", "xlsx", None, None, xlsx_path)
+    df = read_dataframe(ef)
+    assert df.columns == ["__UNNAMED__0", "Date", "Full Text", "Sentiment", "Page Type", "Reach", "Reach_2"]
+    assert df.height == 2
+    assert any("saltate 7 righe" in w for w in ef.warnings)
+
+
+def test_read_excel_peek_failure_normal_file_still_reads(tmp_path, monkeypatch):
+    # Peek rotto su file NORMALE (senza preambolo): h2==0 sul frame calamine ->
+    # rilettura normale, nessun warning, dati intatti.
+    import app.ingest.extract as extract_mod
+
+    def _boom(*args, **kwargs):
+        raise IndexError("0 is out of range")
+
+    monkeypatch.setattr(extract_mod, "load_workbook", _boom)
+    xlsx_path = str(tmp_path / "plain.xlsx")
+    _make_xlsx_grid(xlsx_path, [["Author", "Message"], ["@joe", "hi"]])
+    ef = ExtractedFile("plain.xlsx", "xlsx", None, None, xlsx_path)
+    df = read_dataframe(ef)
+    assert df.columns == ["Author", "Message"]
+    assert df.height == 1
+    assert ef.warnings == []

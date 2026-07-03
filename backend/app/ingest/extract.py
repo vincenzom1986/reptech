@@ -144,18 +144,29 @@ def read_dataframe(ef: ExtractedFile) -> pl.DataFrame:
         # l'estensione del PATH ("mentions (2).csv" -> InvalidFileException anche
         # se il contenuto e' xlsx reale, caso dello sniffing csv-travestito-da-xlsx
         # sopra) ma bypassa quel controllo quando riceve un oggetto file-like.
-        with open(ef.staging_path, "rb") as fh:
-            wb = load_workbook(fh, read_only=True)
-            try:
-                ws = wb.worksheets[0]  # stesso foglio che leggera' pl.read_excel (primo, non la tab attiva)
-                peek_rows = list(ws.iter_rows(max_row=20, values_only=True))
-            finally:
-                wb.close()
-        counts = [
-            sum(1 for c in row if c is not None and str(c).strip())
-            for row in peek_rows
-        ]
-        h_peek = _header_row_index(counts)
+        # NB: alcuni export reali (Brandwatch "Mention Data Export") hanno uno
+        # stylesheet non standard che manda in IndexError openpyxl stesso,
+        # mentre calamine li legge senza problemi. Se il peek fallisce per
+        # QUALSIASI motivo, non possiamo escludere un preambolo a buon mercato:
+        # trattiamo come "sospetto" (h_peek=1) e lasciamo decidere al percorso
+        # calamine sottostante, che ricalcola l'indice sul proprio frame e per
+        # h2==0 ricade nella lettura normale (costo: una lettura in piu' solo
+        # per questi file anomali).
+        try:
+            with open(ef.staging_path, "rb") as fh:
+                wb = load_workbook(fh, read_only=True)
+                try:
+                    ws = wb.worksheets[0]  # stesso foglio che leggera' pl.read_excel (primo, non la tab attiva)
+                    peek_rows = list(ws.iter_rows(max_row=20, values_only=True))
+                finally:
+                    wb.close()
+            counts = [
+                sum(1 for c in row if c is not None and str(c).strip())
+                for row in peek_rows
+            ]
+            h_peek = _header_row_index(counts)
+        except Exception:  # noqa: BLE001 - peek best-effort: mai bloccare la lettura
+            h_peek = 1
         if h_peek == 0:
             df = pl.read_excel(ef.staging_path)  # percorso attuale: file normali invariati (singola lettura integrale)
         else:
