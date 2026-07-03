@@ -25,7 +25,7 @@ FIELD_ALIASES: dict[str, set[str]] = {
         "id", "post id", "external id", "tweet id", "mention id", "uid", "guid",
         "universal message id", "message id", "global id",
     },
-    "channel": {"channel", "canale", "platform", "piattaforma", "source", "network", "social network", "media provider"},
+    "channel": {"channel", "canale", "platform", "piattaforma", "source", "network", "social network", "media provider", "page type"},
     "source_tool": {"tool", "source tool", "strumento"},
     "published_at": {
         "date", "data", "datetime", "published", "published at", "publish date", "post date", "post time",
