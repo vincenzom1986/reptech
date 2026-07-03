@@ -97,7 +97,7 @@ Expected: PASS, nessuna regressione.
 
 ```bash
 git add backend/app/ingest/mapping.py backend/tests/test_mapping.py
-git commit -m "$(printf 'feat(ingest): riconosci \"Page Type\" come canale (Brandwatch Mention Export)\n\nCo-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>')"
+git commit -m 'feat(ingest): riconosci "Page Type" come canale (Brandwatch Mention Export)' -m 'Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>'
 ```
 
 ---
@@ -188,7 +188,7 @@ Expected: vitest verde (incl. i due nuovi `reviewHintText`), `npm run build` (ts
 
 ```bash
 git add frontend/src/lib/coverage.ts frontend/src/lib/coverage.test.ts frontend/src/components/ingest/FileMappingCard.tsx
-git commit -m "$(printf 'feat(ingest): riga guida \"da rivedere\" che nomina i campi chiave mancanti\n\nCo-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>')"
+git commit -m 'feat(ingest): riga guida "da rivedere" che nomina i campi chiave mancanti' -m 'Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>'
 ```
 
 ---
