@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, AuthCtx
 from app.db import get_db
-from app.metrics.insights import word_cloud, momentum_kpis, previous_window
+from app.metrics.insights import word_cloud, entity_breakdown, momentum_kpis, previous_window
 from app.metrics.sql_indices import sql_indices
 from app.metrics.sql_summary import sql_summary, peak_context, interaction_peak_context, sentiment_peak_context, _load_taxonomy
 from app.metrics.themes import theme_network, theme_breakdown, theme_movers
@@ -161,6 +161,22 @@ def analytics_wordcloud(
     _require_project(db, project_id, ctx)
     rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
     return {"terms": word_cloud(rows)}
+
+
+@router.get("/projects/{project_id}/analytics/entities")
+def analytics_entities(
+    project_id: int,
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+) -> dict:
+    _require_project(db, project_id, ctx)
+    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
+    return entity_breakdown(rows)
 
 
 @router.get("/projects/{project_id}/analytics/theme-network")

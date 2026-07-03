@@ -165,6 +165,7 @@ _EMOJI_RE = re.compile(
 )
 _URL_RE = re.compile(r"https?://\S+")
 _MENTION_RE = re.compile(r"@\w+")
+_HASHTAG_RE = re.compile(r"#\w+", re.UNICODE)
 
 
 def word_cloud(rows: list[dict], top_n: int = 80) -> list[dict]:
@@ -196,6 +197,30 @@ def word_cloud(rows: list[dict], top_n: int = 80) -> list[dict]:
             sentiment = "unknown"
         out.append({"term": term, "count": count, "sentiment": sentiment})
     return out
+
+
+def entity_breakdown(rows: list[dict], top_n: int = 25, min_volume: int = 2) -> dict:
+    """Hashtag e @menzioni ricorrenti dal testo, con volume (post distinti) e sentiment.
+    Normalizzazione lowercase; NULL sentiment escluso dai bucket."""
+    def collect(pattern):
+        vol: Counter = Counter()
+        sent: dict[str, dict] = defaultdict(lambda: {"pos": 0, "neu": 0, "neg": 0})
+        for r in rows:
+            text = r.get("text") or ""
+            found = {m.lower() for m in pattern.findall(text)}
+            if not found:
+                continue
+            s = r.get("sentiment")
+            bucket = None
+            if s is not None:
+                bucket = "pos" if s > 0.33 else "neg" if s < -0.33 else "neu"
+            for e in found:
+                vol[e] += 1
+                if bucket:
+                    sent[e][bucket] += 1
+        ranked = [(e, v) for e, v in vol.most_common() if v >= min_volume][:top_n]
+        return [{"entity": e, "volume": v, "sentiment": sent[e]} for e, v in ranked]
+    return {"hashtags": collect(_HASHTAG_RE), "mentions": collect(_MENTION_RE)}
 
 
 _POST_TYPE_ORDER = ["post", "reply", "repost", "news", "unknown"]
