@@ -81,6 +81,23 @@ def _validate_config(config: dict) -> None:
         tot = float(iw["followers"]) + float(iw["interactions"])
         if abs(tot - 1.0) > 0.01:
             raise HTTPException(status_code=422, detail=f"i pesi influencer devono sommare a 1.0 (ora {tot:.2f})")
+    tb = config.get("tracked_brands")
+    if tb is not None:
+        if not isinstance(tb, list) or len(tb) > 10:
+            raise HTTPException(status_code=422, detail="tracked_brands deve essere una lista di massimo 10 brand")
+        seen: set[str] = set()
+        for b in tb:
+            if not isinstance(b, dict):
+                raise HTTPException(status_code=422, detail="ogni brand deve essere un oggetto {name, keywords}")
+            name, kws = b.get("name"), b.get("keywords")
+            if not isinstance(name, str) or not name.strip():
+                raise HTTPException(status_code=422, detail="ogni brand deve avere un nome non vuoto")
+            if name.strip().lower() in seen:
+                raise HTTPException(status_code=422, detail=f"brand duplicato: {name}")
+            seen.add(name.strip().lower())
+            if (not isinstance(kws, list) or not kws or len(kws) > 20
+                    or any(not isinstance(k, str) or not k.strip() for k in kws)):
+                raise HTTPException(status_code=422, detail=f"brand {name}: keywords deve essere una lista di 1-20 stringhe non vuote")
 
 
 @router.get("/projects/{project_id}/index-config", response_model=IndexConfigOut)

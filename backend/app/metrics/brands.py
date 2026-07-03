@@ -32,13 +32,26 @@ def _drivers_and_examples(brand_rows: list[dict], brand_name: str) -> tuple[dict
     return drivers, examples
 
 
-def brand_comparison(rows: list[dict], brands: list[str]) -> list[dict]:
+def _as_entries(brands: list) -> list[dict]:
+    """Normalizza l'input in entries per assign_themes: un nome semplice diventa
+    un brand con quella sola keyword; un dict {name, keywords} passa com'e'."""
+    entries: list[dict] = []
+    for i, b in enumerate(brands):
+        if isinstance(b, dict):
+            entries.append({"id": f"brand{i}", "name": b["name"], "keywords": list(b["keywords"])})
+        else:
+            entries.append({"id": f"brand{i}", "name": b, "keywords": [b]})
+    return entries
+
+
+def brand_comparison(rows: list[dict], brands: list) -> list[dict]:
     """Confronto per brand: volume, share of voice, sentiment, driver e post di esempio del sentiment.
     Match a confine di parola sul testo (riuso assign_themes); un post che cita più brand
-    conta per ognuno. La SoV è la quota sul totale dei volumi dei brand (somma 100%)."""
+    conta per ognuno. La SoV è la quota sul totale dei volumi dei brand (somma 100%).
+    `brands` accetta sia nomi semplici (list[str]) sia oggetti {name, keywords}."""
     if not brands:
         return []
-    entries = [{"id": f"brand{i}", "name": b, "keywords": [b]} for i, b in enumerate(brands)]
+    entries = _as_entries(brands)
     by_brand, _ = assign_themes(rows, entries)
     out: list[dict] = []
     for e in entries:
