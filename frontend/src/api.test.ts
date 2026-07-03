@@ -337,3 +337,17 @@ test("fetchMomentum builds URL with filters", async () => {
   expect(url).toContain("channel=x");
   spy.mockRestore();
 });
+
+import { fetchEntities } from "./api";
+
+test("fetchEntities builds URL with filters", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ hashtags: [], mentions: [] }),
+      { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  await fetchEntities(7, { channel: "x" });
+  const url = String(spy.mock.calls[0][0]);
+  expect(url).toContain("/projects/7/analytics/entities");
+  expect(url).toContain("channel=x");
+  spy.mockRestore();
+});

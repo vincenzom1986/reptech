@@ -685,3 +685,13 @@ export async function fetchMomentum(projectId: number, filters: AnalyticsFilters
   if (!r.ok) throw new Error(`fetchMomentum failed: ${r.status}`);
   return r.json();
 }
+
+export interface EntitySentiment { pos: number; neu: number; neg: number }
+export interface EntityItem { entity: string; volume: number; sentiment: EntitySentiment }
+export interface Entities { hashtags: EntityItem[]; mentions: EntityItem[] }
+
+export async function fetchEntities(projectId: number, filters: AnalyticsFilters = {}): Promise<Entities> {
+  const r = await apiFetch(`/projects/${projectId}/analytics/entities${qs(filters)}`);
+  if (!r.ok) throw new Error(`fetchEntities failed: ${r.status}`);
+  return r.json();
+}

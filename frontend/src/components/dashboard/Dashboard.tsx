@@ -23,6 +23,7 @@ import { TopInfluencers } from "./TopInfluencers";
 import { RankedBarList } from "./RankedBarList";
 import { CoveragePanel } from "./CoveragePanel";
 import { WhatsChanging } from "./WhatsChanging";
+import { EntityPanel } from "./EntityPanel";
 
 function Kpi({ label, value, valueClass, hint, sub }: { label: string; value: string; valueClass?: string; hint?: ReactNode; sub?: string }) {
   return (
@@ -138,6 +139,7 @@ export function Dashboard({
           breakdown={summary.gender_breakdown} />
       </div>
       <WordCloud terms={cloud ?? []} loading={cloud === null} />
+      <EntityPanel projectId={projectId} filters={filters} />
       <IndexSettings projectId={projectId} onSaved={() => setReloadKey((k) => k + 1)} />
     </div>
   );
