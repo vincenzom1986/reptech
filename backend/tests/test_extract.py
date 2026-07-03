@@ -312,3 +312,39 @@ def test_read_csv_skips_preamble_with_semicolon_delimiter(tmp_path):
     assert df.height == 2
     assert df.to_dicts()[0]["Full Text"] == "ciao"
     assert any("saltate 7 righe" in w for w in ef.warnings)
+
+
+def test_read_excel_peek_uses_first_sheet_not_active(tmp_path):
+    # Workbook multi-foglio: la tab ATTIVA non e' il primo foglio (stato normale
+    # dopo un salvataggio da Excel). polars legge sempre il PRIMO foglio; il peek
+    # deve guardare lo stesso foglio, altrimenti il preambolo sul primo foglio
+    # non viene rilevato (h=0 silenzioso, header corrotto senza warning).
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    ws1 = wb.active  # primo foglio: preambolo BW + header vero
+    for row in [
+        ["Mention Data Export"],
+        ["Mentions", "1 to 5000 of 15546"],
+        ["Project Id", "123"],
+        ["Query Id", "[1, 2]"],
+        ["Start Date", "Thu Jul 03"],
+        ["End Date", "Fri Jul 03"],
+        ["Xpage Type", "[news]"],
+        [None, "Date", "Full Text", "Sentiment"],
+        ["1", "2026-07-03", "ciao mondo", "positive"],
+        ["2", "2026-07-03", "altro post", "negative"],
+    ]:
+        ws1.append(row)
+    ws2 = wb.create_sheet("Note")  # secondo foglio SENZA preambolo
+    ws2.append(["A", "B"])
+    ws2.append(["1", "2"])
+    wb.active = 1  # tab selezionata = secondo foglio
+    path = str(tmp_path / "multi.xlsx")
+    wb.save(path)
+
+    ef = ExtractedFile("multi.xlsx", "xlsx", None, None, path)
+    df = read_dataframe(ef)
+    assert df.columns == ["__UNNAMED__0", "Date", "Full Text", "Sentiment"]
+    assert df.height == 2
+    assert any("saltate 7 righe" in w for w in ef.warnings)

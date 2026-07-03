@@ -147,7 +147,7 @@ def read_dataframe(ef: ExtractedFile) -> pl.DataFrame:
         with open(ef.staging_path, "rb") as fh:
             wb = load_workbook(fh, read_only=True)
             try:
-                ws = wb.active
+                ws = wb.worksheets[0]  # stesso foglio che leggera' pl.read_excel (primo, non la tab attiva)
                 peek_rows = list(ws.iter_rows(max_row=20, values_only=True))
             finally:
                 wb.close()
