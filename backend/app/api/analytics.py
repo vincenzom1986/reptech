@@ -341,13 +341,13 @@ def peak_summary(
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
-    ids = _resolve_brand_ids(db, project_id, brand)
     try:
         date.fromisoformat(week_start)
     except ValueError:
         raise HTTPException(status_code=422, detail="week_start non valido (atteso YYYY-MM-DD).")
     if polarity not in (None, "positive", "negative"):
         raise HTTPException(status_code=422, detail="polarity deve essere 'positive' o 'negative'")
+    ids = _resolve_brand_ids(db, project_id, brand)
     theme, rows = peak_context(db, project_id, week_start, frm, to, channel,
                                exclude_spam, exclude_duplicates, polarity=polarity, ids=ids)
     if not rows:
@@ -378,11 +378,11 @@ def interaction_peak_summary(
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
-    ids = _resolve_brand_ids(db, project_id, brand)
     try:
         date.fromisoformat(week_start)
     except ValueError:
         raise HTTPException(status_code=422, detail="week_start non valido (atteso YYYY-MM-DD).")
+    ids = _resolve_brand_ids(db, project_id, brand)
     return {"week_start": week_start,
             **interaction_peak_context(db, project_id, week_start, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)}
 
@@ -402,13 +402,13 @@ def sentiment_peak_summary(
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
-    ids = _resolve_brand_ids(db, project_id, brand)
     try:
         date.fromisoformat(week_start)
     except ValueError:
         raise HTTPException(status_code=422, detail="week_start non valido (atteso YYYY-MM-DD).")
     if polarity not in ("positive", "negative"):
         raise HTTPException(status_code=422, detail="polarity deve essere 'positive' o 'negative'")
+    ids = _resolve_brand_ids(db, project_id, brand)
     return {"week_start": week_start, "polarity": polarity,
             **sentiment_peak_context(db, project_id, week_start, polarity, frm, to, channel,
                                      exclude_spam, exclude_duplicates, ids=ids)}

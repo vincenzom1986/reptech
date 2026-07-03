@@ -316,7 +316,11 @@ export async function updateIndexConfig(projectId: number, config: IndexConfigDa
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ config }),
   });
-  if (!r.ok) throw new Error(`updateIndexConfig failed: ${r.status}`);
+  if (!r.ok) {
+    let detail = "";
+    try { detail = (await r.json()).detail ?? ""; } catch { /* body non-JSON */ }
+    throw new Error(detail || `updateIndexConfig failed: ${r.status}`);
+  }
   return (await r.json()).config;
 }
 

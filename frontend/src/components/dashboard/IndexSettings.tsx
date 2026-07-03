@@ -32,7 +32,10 @@ export function IndexSettings({ projectId, onSaved }: { projectId: number; onSav
       await updateIndexConfig(projectId, clean);
       onSaved();
     }
-    catch { setError("Salvataggio fallito: i pesi devono sommare a 1.0"); }
+    catch (e) {
+      const msg = e instanceof Error && e.message && !e.message.startsWith("updateIndexConfig failed") ? e.message : "controlla pesi e brand tracciati";
+      setError(`Salvataggio fallito: ${msg}`);
+    }
   }
   const total = Object.values(config.visibility_weights).reduce((a, b) => a + b, 0);
 
