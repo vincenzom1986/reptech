@@ -37,6 +37,24 @@ def _detect_delimiter(text: str) -> str:
         return ","
 
 
+def _header_row_index(counts: list[int]) -> int:
+    """Indice della prima riga "larga" (>= 60% del massimo di celle piene).
+
+    Gli export con preambolo (Brandwatch "Mention Data Export" e simili) hanno
+    righe di metadati con 1-2 celle prima della riga header vera; senza
+    preambolo la riga 0 e' gia' la piu' larga -> ritorna 0 (percorso invariato).
+    """
+    if not counts:
+        return 0
+    mx = max(counts)
+    if mx <= 0:
+        return 0
+    for i, c in enumerate(counts):
+        if c >= 0.6 * mx:
+            return i
+    return 0
+
+
 def _stage_one(filename: str, data: bytes, staging: Path) -> ExtractedFile | None:
     ext = Path(filename).suffix.lower()
     base = Path(filename).name

@@ -3,7 +3,7 @@ import zipfile
 
 import polars as pl
 
-from app.ingest.extract import ExtractedFile, extract_files, read_dataframe
+from app.ingest.extract import ExtractedFile, extract_files, read_dataframe, _header_row_index
 
 
 def _make_xlsx(path: str) -> None:
@@ -118,3 +118,23 @@ def test_read_excel_returns_string_columns(tmp_path):
     assert all(dtype == pl.Utf8 for dtype in df.dtypes), (
         f"Expected all Utf8, got {df.dtypes}"
     )
+
+
+def test_header_row_index_normal_file_is_zero():
+    # File normale: header in riga 0 (stesse celle dei dati) -> nessun salto.
+    assert _header_row_index([50, 50, 50]) == 0
+
+
+def test_header_row_index_brandwatch_xlsx_preamble():
+    # BW xlsx: 7 righe meta (1-2 celle), header riga 7 (147), dati ~51.
+    assert _header_row_index([1, 2, 2, 2, 2, 2, 2, 147, 51, 52]) == 7
+
+
+def test_header_row_index_brandwatch_csv_preamble():
+    # BW csv: 8 righe meta + 1 vuota, header riga 9 (136 campi).
+    assert _header_row_index([1, 2, 2, 2, 2, 2, 2, 2, 0, 136, 136]) == 9
+
+
+def test_header_row_index_empty_and_zero():
+    assert _header_row_index([]) == 0
+    assert _header_row_index([0, 0]) == 0
