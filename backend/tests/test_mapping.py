@@ -56,3 +56,31 @@ def test_heuristic_maps_brandwatch_camelcase_columns():
     assert props["Permalink"].canonical_field == "url"
     assert props["Retweets"].canonical_field == "shares"
     assert props["Favorites"].canonical_field == "likes"
+
+
+def test_heuristic_maps_brandwatch_mention_export_title_case():
+    # Real Brandwatch "Mention Data Export" (Title Case) column names.
+    # Prima del fix "Page Type" non era riconosciuto -> il canale restava vuoto
+    # e il file finiva in "da rivedere". Deve mappare a channel.
+    headers = [
+        "Query Id", "Query Name", "Date", "Title", "Snippet", "Full Text", "Url",
+        "Domain", "Sentiment", "Emotion", "Page Type", "Language", "Country Code",
+        "Author", "Avatar", "Checked",
+    ]
+    props = _by_col(propose_mapping(headers, []))
+    assert props["Page Type"].canonical_field == "channel"
+    assert props["Page Type"].source == "heuristic"
+    assert props["Page Type"].confidence == 1.0
+    # gli altri campi chiave restano mappati come prima
+    assert props["Date"].canonical_field == "published_at"
+    assert props["Full Text"].canonical_field == "text"
+    assert props["Sentiment"].canonical_field == "sentiment"
+    assert props["Author"].canonical_field == "author_handle"
+
+
+def test_page_type_alias_does_not_swallow_neighbors():
+    # Guardia anti-regressione: "page type" NON deve fare falso-positivo fuzzy
+    # su colonne vicine. "Media Type" resta media_type; "Post Type" non finisce su channel.
+    props = _by_col(propose_mapping(["Media Type", "Post Type"], []))
+    assert props["Media Type"].canonical_field == "media_type"
+    assert props["Post Type"].canonical_field is None
