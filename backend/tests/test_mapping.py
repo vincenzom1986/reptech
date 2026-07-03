@@ -83,4 +83,4 @@ def test_page_type_alias_does_not_swallow_neighbors():
     # su colonne vicine. "Media Type" resta media_type; "Post Type" non finisce su channel.
     props = _by_col(propose_mapping(["Media Type", "Post Type"], []))
     assert props["Media Type"].canonical_field == "media_type"
-    assert props["Post Type"].canonical_field != "channel"
+    assert props["Post Type"].canonical_field is None

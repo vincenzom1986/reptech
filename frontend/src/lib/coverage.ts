@@ -13,6 +13,7 @@ export function fieldCoverage(mapping: Record<string, string>): { field: string;
 
 export function reviewHintText(missingLabels: string[]): string {
   const n = missingLabels.length;
+  if (n === 0) return "";
   const list = missingLabels.join(", ");
   if (n === 1) {
     return `Manca 1 campo chiave: ${list}. Assegnalo nella colonna "Campo canonico" qui sotto, oppure importa comunque se è voluto.`;
