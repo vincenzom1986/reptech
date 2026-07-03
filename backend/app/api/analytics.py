@@ -10,7 +10,8 @@ from app.db import get_db
 from app.metrics.insights import word_cloud, entity_breakdown, momentum_kpis, previous_window
 from app.metrics.sql_indices import sql_indices
 from app.metrics.sql_summary import sql_summary, peak_context, interaction_peak_context, sentiment_peak_context, _load_taxonomy
-from app.metrics.themes import theme_network, theme_breakdown, theme_movers
+from app.metrics.themes import theme_network, theme_breakdown, theme_movers, assign_themes
+from app.metrics.brands import brand_comparison
 from app.ai.peak_summary import PeakSummaryGenerator, get_peak_summary_generator
 from app.ai.models import NoProviderConfiguredError
 from app.metrics.indices import DEFAULT_INDEX_CONFIG
@@ -46,6 +47,24 @@ def _get_or_seed_config(db: Session, project_id: int) -> IndexConfig:
         db.commit()
         db.refresh(cfg)
     return cfg
+
+
+def _resolve_brand_ids(db: Session, project_id: int, brand: str | None) -> list[int] | None:
+    """Risolve il filtro brand in lista di mention id (None = nessun filtro).
+
+    Match con lo STESSO motore dei temi (assign_themes: parola intera,
+    case-insensitive) cosi' filtro, confronto e temi contano gli stessi post."""
+    if not brand:
+        return None
+    config = _get_or_seed_config(db, project_id).config or {}
+    entry = next((b for b in (config.get("tracked_brands") or [])
+                  if isinstance(b, dict) and str(b.get("name", "")).strip().lower() == brand.strip().lower()), None)
+    if entry is None:
+        raise HTTPException(status_code=422, detail="Brand non configurato")
+    rows = [{"id": i, "text": t} for i, t in db.execute(
+        select(Mention.id, Mention.text).where(Mention.project_id == project_id))]
+    by_brand, _ = assign_themes(rows, [{"id": "b0", "name": entry["name"], "keywords": entry["keywords"]}])
+    return [r["id"] for r in by_brand.get("b0", [])]
 
 
 def _validate_config(config: dict) -> None:
@@ -121,7 +140,7 @@ def put_index_config(project_id: int, payload: IndexConfigUpdate, db: Session = 
     return IndexConfigOut(project_id=project_id, config=cfg.config)
 
 
-def _fetch_rows(db: Session, project_id: int, frm: str | None, to: str | None, channel: str | None, exclude_spam: bool = True, exclude_duplicates: bool = True, columns: tuple = _MENTION_COLUMNS) -> list[dict]:
+def _fetch_rows(db: Session, project_id: int, frm: str | None, to: str | None, channel: str | None, exclude_spam: bool = True, exclude_duplicates: bool = True, columns: tuple = _MENTION_COLUMNS, ids: list[int] | None = None) -> list[dict]:
     cols = [getattr(Mention, c) for c in columns]
     stmt = select(*cols).where(Mention.project_id == project_id)
     if frm:
@@ -134,6 +153,8 @@ def _fetch_rows(db: Session, project_id: int, frm: str | None, to: str | None, c
         stmt = stmt.where(Mention.spam.isnot(True))
     if exclude_duplicates:
         stmt = stmt.where(Mention.is_duplicate.isnot(True))
+    if ids is not None:
+        stmt = stmt.where(Mention.id.in_(ids))
     rows: list[dict] = []
     for record in db.execute(stmt):
         row = dict(zip(columns, record))
@@ -156,12 +177,14 @@ def analytics_summary(
     channel: str | None = Query(None),
     exclude_spam: bool = Query(True),
     exclude_duplicates: bool = Query(True),
+    brand: str | None = Query(None),
     db: Session = Depends(get_db),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
+    ids = _resolve_brand_ids(db, project_id, brand)
     config = _get_or_seed_config(db, project_id).config
-    return sql_summary(db, project_id, frm, to, channel, config, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
+    return sql_summary(db, project_id, frm, to, channel, config, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, ids=ids)
 
 
 @router.get("/projects/{project_id}/analytics/wordcloud")
@@ -172,11 +195,13 @@ def analytics_wordcloud(
     channel: str | None = Query(None),
     exclude_spam: bool = Query(True),
     exclude_duplicates: bool = Query(True),
+    brand: str | None = Query(None),
     db: Session = Depends(get_db),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
-    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
+    ids = _resolve_brand_ids(db, project_id, brand)
+    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, ids=ids)
     return {"terms": word_cloud(rows)}
 
 
@@ -188,12 +213,34 @@ def analytics_entities(
     channel: str | None = Query(None),
     exclude_spam: bool = Query(True),
     exclude_duplicates: bool = Query(True),
+    brand: str | None = Query(None),
     db: Session = Depends(get_db),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
-    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
+    ids = _resolve_brand_ids(db, project_id, brand)
+    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, ids=ids)
     return entity_breakdown(rows)
+
+
+@router.get("/projects/{project_id}/analytics/brand-comparison")
+def analytics_brand_comparison(
+    project_id: int,
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+) -> dict:
+    _require_project(db, project_id, ctx)
+    tracked = (_get_or_seed_config(db, project_id).config or {}).get("tracked_brands") or []
+    if not tracked:
+        raise HTTPException(status_code=422, detail="Nessun brand tracciato: configurali in Impostazioni indici")
+    rows = _fetch_rows(db, project_id, frm, to, channel,
+                       exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
+    return {"brands": brand_comparison(rows, tracked)}
 
 
 @router.get("/projects/{project_id}/analytics/theme-network")
@@ -236,18 +283,20 @@ def analytics_momentum(
     channel: str | None = Query(None),
     exclude_spam: bool = Query(True),
     exclude_duplicates: bool = Query(True),
+    brand: str | None = Query(None),
     db: Session = Depends(get_db),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
-    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
+    ids = _resolve_brand_ids(db, project_id, brand)
+    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, ids=ids)
     days = [r["published_at"][:10] for r in rows if r.get("published_at")]
     eff_start = frm or (min(days) if days else None)
     eff_end = to or (max(days) if days else None)
     prev_rows = None
     if eff_start and eff_end:
         pf, pt = previous_window(eff_start, eff_end)
-        prev_rows = _fetch_rows(db, project_id, pf, pt, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
+        prev_rows = _fetch_rows(db, project_id, pf, pt, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, ids=ids)
     kpis = momentum_kpis(rows, prev_rows)
     taxonomy, _ = _load_taxonomy(db, project_id)
     if not taxonomy:
@@ -265,12 +314,14 @@ def analytics_indices(
     channel: str | None = Query(None),
     exclude_spam: bool = Query(True),
     exclude_duplicates: bool = Query(True),
+    brand: str | None = Query(None),
     db: Session = Depends(get_db),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
+    ids = _resolve_brand_ids(db, project_id, brand)
     config = _get_or_seed_config(db, project_id).config
-    return sql_indices(db, project_id, frm, to, channel, config, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
+    return sql_indices(db, project_id, frm, to, channel, config, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, ids=ids)
 
 
 @router.get("/projects/{project_id}/analytics/peak-summary")
@@ -284,11 +335,13 @@ def peak_summary(
     exclude_duplicates: bool = Query(True),
     model: str | None = Query(None),
     polarity: str | None = Query(None),
+    brand: str | None = Query(None),
     db: Session = Depends(get_db),
     generator: PeakSummaryGenerator = Depends(get_peak_summary_generator),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
+    ids = _resolve_brand_ids(db, project_id, brand)
     try:
         date.fromisoformat(week_start)
     except ValueError:
@@ -296,7 +349,7 @@ def peak_summary(
     if polarity not in (None, "positive", "negative"):
         raise HTTPException(status_code=422, detail="polarity deve essere 'positive' o 'negative'")
     theme, rows = peak_context(db, project_id, week_start, frm, to, channel,
-                               exclude_spam, exclude_duplicates, polarity=polarity)
+                               exclude_spam, exclude_duplicates, polarity=polarity, ids=ids)
     if not rows:
         return {"week_start": week_start, "theme": None,
                 "summary": "Nessuna conversazione nel periodo."}
@@ -320,16 +373,18 @@ def interaction_peak_summary(
     channel: str | None = Query(None),
     exclude_spam: bool = Query(True),
     exclude_duplicates: bool = Query(True),
+    brand: str | None = Query(None),
     db: Session = Depends(get_db),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
+    ids = _resolve_brand_ids(db, project_id, brand)
     try:
         date.fromisoformat(week_start)
     except ValueError:
         raise HTTPException(status_code=422, detail="week_start non valido (atteso YYYY-MM-DD).")
     return {"week_start": week_start,
-            **interaction_peak_context(db, project_id, week_start, frm, to, channel, exclude_spam, exclude_duplicates)}
+            **interaction_peak_context(db, project_id, week_start, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)}
 
 
 @router.get("/projects/{project_id}/analytics/sentiment-peak")
@@ -342,10 +397,12 @@ def sentiment_peak_summary(
     channel: str | None = Query(None),
     exclude_spam: bool = Query(True),
     exclude_duplicates: bool = Query(True),
+    brand: str | None = Query(None),
     db: Session = Depends(get_db),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
+    ids = _resolve_brand_ids(db, project_id, brand)
     try:
         date.fromisoformat(week_start)
     except ValueError:
@@ -354,4 +411,4 @@ def sentiment_peak_summary(
         raise HTTPException(status_code=422, detail="polarity deve essere 'positive' o 'negative'")
     return {"week_start": week_start, "polarity": polarity,
             **sentiment_peak_context(db, project_id, week_start, polarity, frm, to, channel,
-                                     exclude_spam, exclude_duplicates)}
+                                     exclude_spam, exclude_duplicates, ids=ids)}

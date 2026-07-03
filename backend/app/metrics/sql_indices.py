@@ -138,9 +138,10 @@ _EMPTY_REP = {"value": 0.0, "series": [], "coverage": 0.0, "fallbacks": [], "del
 
 
 def sql_indices(db: Session, project_id: int, frm: str | None, to: str | None,
-                channel: str | None, config: dict, exclude_spam: bool = True, exclude_duplicates: bool = True) -> dict:
+                channel: str | None, config: dict, exclude_spam: bool = True, exclude_duplicates: bool = True,
+                ids: list[int] | None = None) -> dict:
     weights = config["visibility_weights"]
-    conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates)
+    conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
     total = db.execute(select(func.count()).where(*conds)).scalar_one()
     if total == 0:
         return {
@@ -160,7 +161,7 @@ def sql_indices(db: Session, project_id: int, frm: str | None, to: str | None,
     eff_end = to or (components[-1]["date"] if components else None)
     if eff_start and eff_end:
         pf, pt = previous_window(eff_start, eff_end)
-        prev_conds = _summary_where(project_id, pf, pt, channel, exclude_spam, exclude_duplicates)
+        prev_conds = _summary_where(project_id, pf, pt, channel, exclude_spam, exclude_duplicates, ids=ids)
         if db.execute(select(func.count()).where(*prev_conds)).scalar_one() > 0:
             prev_comps = visibility_components(db, prev_conds)
             if prev_comps:

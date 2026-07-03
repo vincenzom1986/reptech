@@ -21,7 +21,9 @@ _INTERACTIONS = case(
 )
 
 
-def _summary_where(project_id: int, frm: str | None, to: str | None, channel: str | None, exclude_spam: bool = True, exclude_duplicates: bool = True) -> list:
+def _summary_where(project_id: int, frm: str | None, to: str | None, channel: str | None,
+                   exclude_spam: bool = True, exclude_duplicates: bool = True,
+                   ids: list[int] | None = None) -> list:
     conds = [Mention.project_id == project_id]
     if frm:
         conds.append(Mention.published_at >= datetime.combine(date.fromisoformat(frm), time.min, tzinfo=timezone.utc))
@@ -33,6 +35,8 @@ def _summary_where(project_id: int, frm: str | None, to: str | None, channel: st
         conds.append(Mention.spam.isnot(True))
     if exclude_duplicates:
         conds.append(Mention.is_duplicate.isnot(True))
+    if ids is not None:
+        conds.append(Mention.id.in_(ids))
     return conds
 
 
@@ -347,11 +351,11 @@ def _weekly_extremes(db: Session, conds: list, weekly_trend: list[dict], taxonom
 def peak_context(db: Session, project_id: int, week_start: str,
                  frm: str | None, to: str | None, channel: str | None,
                  exclude_spam: bool = True, exclude_duplicates: bool = True,
-                 polarity: str | None = None) -> tuple[str | None, list[dict]]:
+                 polarity: str | None = None, ids: list[int] | None = None) -> tuple[str | None, list[dict]]:
     """Tema dominante + righe campione della settimana del picco (per la sintesi LLM).
     Riusa gli stessi filtri del summary. Con `polarity` filtra alle mention positive
     (sentiment>0.33) o negative (<-0.33). Ritorna (None, []) se nessuna riga."""
-    conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates)
+    conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
     rows = _peak_week_rows(db, conds, week_start, _week_end(week_start), limit=_THEME_SAMPLE_CAP)
     if polarity == "positive":
         rows = [r for r in rows if r.get("sentiment") is not None and r["sentiment"] > 0.33]
@@ -387,8 +391,9 @@ def _interaction_peak_rows(db: Session, conds: list, week_start_str: str, week_e
 
 def interaction_peak_context(db: Session, project_id: int, week_start: str,
                              frm: str | None, to: str | None, channel: str | None,
-                             exclude_spam: bool = True, exclude_duplicates: bool = True) -> dict:
-    conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates)
+                             exclude_spam: bool = True, exclude_duplicates: bool = True,
+                             ids: list[int] | None = None) -> dict:
+    conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
     rows = _interaction_peak_rows(db, conds, week_start, _week_end(week_start))
     taxonomy, name_by_id = _load_taxonomy(db, project_id)
     return interaction_peak(rows, taxonomy, name_by_id)
@@ -396,8 +401,9 @@ def interaction_peak_context(db: Session, project_id: int, week_start: str,
 
 def sentiment_peak_context(db: Session, project_id: int, week_start: str, polarity: str,
                            frm: str | None, to: str | None, channel: str | None,
-                           exclude_spam: bool = True, exclude_duplicates: bool = True) -> dict:
-    conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates)
+                           exclude_spam: bool = True, exclude_duplicates: bool = True,
+                           ids: list[int] | None = None) -> dict:
+    conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
     rows = _interaction_peak_rows(db, conds, week_start, _week_end(week_start))
     if polarity == "positive":
         rows = [r for r in rows if r.get("sentiment") is not None and r["sentiment"] > 0.33]
@@ -554,8 +560,9 @@ def _enrich_peaks_with_theme(db: Session, project_id: int, peaks: list, conds: l
 
 
 def sql_summary(db: Session, project_id: int, frm: str | None, to: str | None,
-                channel: str | None, config: dict, exclude_spam: bool = True, exclude_duplicates: bool = True) -> dict:
-    conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates)
+                channel: str | None, config: dict, exclude_spam: bool = True, exclude_duplicates: bool = True,
+                ids: list[int] | None = None) -> dict:
+    conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
     base = scalars_and_sentiment(db, conds)
     temp = temporal(db, conds, k=float(config.get("peak_sensitivity", 2.0)))
     peaks = _enrich_peaks_with_theme(db, project_id, temp["peaks"], conds)
