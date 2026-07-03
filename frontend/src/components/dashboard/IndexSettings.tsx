@@ -13,15 +13,25 @@ const PEAK_OPTIONS: { label: string; value: number }[] = [
 export function IndexSettings({ projectId, onSaved }: { projectId: number; onSaved: () => void }) {
   const [config, setConfig] = useState<IndexConfigData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [kwText, setKwText] = useState<Record<number, string>>({});
   useEffect(() => { getIndexConfig(projectId).then(setConfig).catch((e) => setError(String(e))); }, [projectId]);
   if (!config) return <Card><CardContent className="p-5 text-sm text-muted-foreground">Caricamento impostazioni…</CardContent></Card>;
 
   function setWeight(k: keyof IndexConfigData["visibility_weights"], v: number) {
     setConfig((c) => c && ({ ...c, visibility_weights: { ...c.visibility_weights, [k]: v } }));
   }
+  function onKwChange(i: number, text: string) {
+    setKwText((m) => ({ ...m, [i]: text }));
+    const kws = text.split(",").map((t) => t.trim()).filter(Boolean);
+    setConfig((c) => c && ({ ...c, tracked_brands: (c.tracked_brands ?? []).map((b, j) => (j === i ? { ...b, keywords: kws } : b)) }));
+  }
   async function save() {
     if (!config) return; setError(null);
-    try { await updateIndexConfig(projectId, config); onSaved(); }
+    try {
+      const clean = { ...config, tracked_brands: (config.tracked_brands ?? []).filter((b) => b.name.trim() && b.keywords.length > 0) };
+      await updateIndexConfig(projectId, clean);
+      onSaved();
+    }
     catch { setError("Salvataggio fallito: i pesi devono sommare a 1.0"); }
   }
   const total = Object.values(config.visibility_weights).reduce((a, b) => a + b, 0);
@@ -83,6 +93,34 @@ export function IndexSettings({ projectId, onSaved }: { projectId: number; onSav
             onChange={(e) => setConfig((c) => c && ({ ...c, use_engagement_fallback: e.target.checked }))} />
           Usa engagement se reach manca
         </label>
+        {/* Brand tracciati */}
+        <div className="space-y-2 border-t border-border pt-3">
+          <div className="text-sm font-medium">Brand tracciati</div>
+          <p className="text-xs text-muted-foreground">
+            I post che citano una keyword (parola intera, maiuscole ignorate) contano per il brand.
+            I brand compaiono come filtri nella Dashboard.
+          </p>
+          {(config.tracked_brands ?? []).map((b, i) => (
+            <div key={i} className="flex items-center gap-2">
+              <input className="h-8 w-32 rounded-md border border-input bg-background px-2 text-sm" placeholder="Nome"
+                value={b.name}
+                onChange={(e) => setConfig((c) => c && ({ ...c, tracked_brands: (c.tracked_brands ?? []).map((x, j) => j === i ? { ...x, name: e.target.value } : x) }))} />
+              <input className="h-8 flex-1 rounded-md border border-input bg-background px-2 text-sm" placeholder="keyword, separate, da virgola"
+                value={kwText[i] ?? b.keywords.join(", ")}
+                onChange={(e) => onKwChange(i, e.target.value)} />
+              <button type="button" className="text-xs text-muted-foreground hover:text-destructive"
+                onClick={() => { setKwText({}); setConfig((c) => c && ({ ...c, tracked_brands: (c.tracked_brands ?? []).filter((_, j) => j !== i) })); }}>
+                Rimuovi
+              </button>
+            </div>
+          ))}
+          {(config.tracked_brands ?? []).length < 10 && (
+            <button type="button" className="text-xs font-medium text-primary hover:underline"
+              onClick={() => setConfig((c) => c && ({ ...c, tracked_brands: [...(c.tracked_brands ?? []), { name: "", keywords: [] }] }))}>
+              + Aggiungi brand
+            </button>
+          )}
+        </div>
         {error && <p className="text-xs text-destructive">{error}</p>}
         <Button size="sm" onClick={save}>Salva e ricalcola</Button>
       </CardContent>

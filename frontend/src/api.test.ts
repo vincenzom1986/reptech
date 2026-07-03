@@ -351,3 +351,31 @@ test("fetchEntities builds URL with filters", async () => {
   expect(url).toContain("channel=x");
   spy.mockRestore();
 });
+
+import { fetchBrandComparison } from "./api";
+
+test("qs includes brand filter", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ hashtags: [], mentions: [] }),
+      { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  const { fetchEntities } = await import("./api");
+  await fetchEntities(7, { channel: "x", brand: "ADM" });
+  const url = String(spy.mock.calls[0][0]);
+  expect(url).toContain("brand=ADM");
+  expect(url).toContain("channel=x");
+  spy.mockRestore();
+});
+
+test("fetchBrandComparison builds URL and unwraps brands", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ brands: [{ brand: "ADM", volume: 2 }] }),
+      { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  const out = await fetchBrandComparison(7, { from: "2026-01-01" });
+  const url = String(spy.mock.calls[0][0]);
+  expect(url).toContain("/projects/7/analytics/brand-comparison");
+  expect(url).toContain("from=2026-01-01");
+  expect(out[0].brand).toBe("ADM");
+  spy.mockRestore();
+});

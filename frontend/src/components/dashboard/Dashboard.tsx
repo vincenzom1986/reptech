@@ -3,7 +3,7 @@ import { Info } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   AnalyticsFilters, AnalyticsSummary, IndicesResult, WordCloudTerm,
-  getAnalyticsSummary, getIndices, getWordCloud,
+  getAnalyticsSummary, getIndices, getIndexConfig, getWordCloud,
 } from "@/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,6 +24,7 @@ import { RankedBarList } from "./RankedBarList";
 import { CoveragePanel } from "./CoveragePanel";
 import { WhatsChanging } from "./WhatsChanging";
 import { EntityPanel } from "./EntityPanel";
+import { TrackedBrands } from "./TrackedBrands";
 
 function Kpi({ label, value, valueClass, hint, sub }: { label: string; value: string; valueClass?: string; hint?: ReactNode; sub?: string }) {
   return (
@@ -42,6 +43,7 @@ export function Dashboard({
   const [indices, setIndices] = useState<IndicesResult | null>(null);
   const [cloud, setCloud] = useState<WordCloudTerm[] | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [brandNames, setBrandNames] = useState<string[]>([]);
 
   useEffect(() => {
     getAnalyticsSummary(projectId, filters).then(setSummary).catch(() => setSummary(null));
@@ -49,6 +51,12 @@ export function Dashboard({
     setCloud(null);
     getWordCloud(projectId, filters).then(setCloud).catch(() => setCloud([]));
   }, [projectId, filters, reloadKey]);
+
+  useEffect(() => {
+    getIndexConfig(projectId)
+      .then((c) => setBrandNames((c.tracked_brands ?? []).map((b) => b.name)))
+      .catch(() => setBrandNames([]));
+  }, [projectId, reloadKey]);
 
   const channels = useMemo(
     () => (summary?.channel_breakdown ?? []).map((c) => c.channel).filter((c): c is string => !!c),
@@ -59,7 +67,7 @@ export function Dashboard({
   if (summary.total_mentions === 0) {
     return (
       <div className="space-y-4">
-        <Filters value={filters} channels={channels} onChange={onFilters} />
+        <Filters value={filters} channels={channels} brands={brandNames} onChange={onFilters} />
         <Card><CardContent className="grid place-items-center p-12 text-center text-sm text-muted-foreground">Nessun dato per i filtri selezionati.</CardContent></Card>
       </div>
     );
@@ -86,6 +94,7 @@ export function Dashboard({
           sub={pct(summary.sentiment_breakdown.negative, summary.total_mentions)} />
       </div>
       <WhatsChanging projectId={projectId} filters={filters} />
+      <TrackedBrands projectId={projectId} filters={filters} />
       <div className="grid gap-4 md:grid-cols-2">
         {indices === null ? (
           <>

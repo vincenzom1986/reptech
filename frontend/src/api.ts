@@ -131,6 +131,7 @@ export interface AnalyticsFilters {
   channel?: string;
   exclude_spam?: boolean;
   exclude_duplicates?: boolean;
+  brand?: string;
 }
 
 export interface TrendPoint { date: string; volume: number; avg_sentiment: number | null }
@@ -225,6 +226,7 @@ export interface IndexConfigData {
   peak_sensitivity?: number;
   influencer_weights?: { followers: number; interactions: number };
   weak_signal?: { max_share: number; growth_threshold: number; neg_threshold: number; focus: "emergent" | "brand" };
+  tracked_brands?: { name: string; keywords: string[] }[];
 }
 
 function qs(filters: AnalyticsFilters): string {
@@ -232,6 +234,7 @@ function qs(filters: AnalyticsFilters): string {
   if (filters.from) p.set("from", filters.from);
   if (filters.to) p.set("to", filters.to);
   if (filters.channel) p.set("channel", filters.channel);
+  if (filters.brand) p.set("brand", filters.brand);
   if (filters.exclude_spam === false) p.set("exclude_spam", "false");
   if (filters.exclude_duplicates === false) p.set("exclude_duplicates", "false");
   const s = p.toString();
@@ -684,6 +687,12 @@ export async function fetchMomentum(projectId: number, filters: AnalyticsFilters
   const r = await apiFetch(`/projects/${projectId}/analytics/momentum${qs(filters)}`);
   if (!r.ok) throw new Error(`fetchMomentum failed: ${r.status}`);
   return r.json();
+}
+
+export async function fetchBrandComparison(projectId: number, filters: AnalyticsFilters = {}): Promise<BrandComparisonRow[]> {
+  const r = await apiFetch(`/projects/${projectId}/analytics/brand-comparison${qs(filters)}`);
+  if (!r.ok) throw new Error(`fetchBrandComparison failed: ${r.status}`);
+  return (await r.json()).brands;
 }
 
 export interface EntitySentiment { pos: number; neu: number; neg: number }

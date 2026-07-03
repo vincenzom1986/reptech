@@ -2,8 +2,8 @@ import { AnalyticsFilters } from "@/api";
 import { Input } from "@/components/ui/input";
 
 export function Filters({
-  value, channels, onChange,
-}: { value: AnalyticsFilters; channels: string[]; onChange: (f: AnalyticsFilters) => void }) {
+  value, channels, brands = [], onChange,
+}: { value: AnalyticsFilters; channels: string[]; brands?: string[]; onChange: (f: AnalyticsFilters) => void }) {
   return (
     <div className="flex flex-wrap items-end gap-3">
       <label className="text-xs font-medium text-muted-foreground">
@@ -42,6 +42,23 @@ export function Filters({
         />
         Escludi promo/duplicati
       </label>
+      {brands.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">Brand:</span>
+          {["Tutti", ...brands].map((b, i) => {
+            const val = i === 0 ? undefined : b;
+            const active = (value.brand ?? undefined) === val;
+            return (
+              <button key={`${i}-${b}`} type="button" onClick={() => onChange({ ...value, brand: val })}
+                className={`rounded-full border px-2.5 py-0.5 text-xs ${active
+                  ? "border-primary bg-primary/10 font-medium text-primary"
+                  : "border-border text-muted-foreground hover:bg-muted"}`}>
+                {b}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
