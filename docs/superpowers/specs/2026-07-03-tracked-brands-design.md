@@ -30,15 +30,8 @@ La lista entra come **condizione aggiuntiva `Mention.id.in_(ids)`** nei due chok
 
 ## Componenti
 
-### 1. Matcher puro — `app/metrics/brands.py`
-```python
-def brand_matcher(keywords: list[str]):
-    """Ritorna predicate(text)->bool: True se il testo contiene UNA keyword a parola
-    intera, case-insensitive. Multi-parola letterale; sicuro per @handle/#tag
-    (usa lookaround (?<!\\w)kw(?!\\w), non \\b, così '@adm' matcha a inizio stringa
-    e 'adm' NON matcha 'admin')."""
-```
-Implementazione: `re.compile("|".join(f"(?<!\\w){re.escape(kw.strip())}(?!\\w)" for kw in keywords), re.IGNORECASE)`, predicate = `bool(rx.search(text or ""))`. Keyword vuote scartate. (Riusabile da `brand_comparison`.)
+### 1. Motore di match — RIUSO di `assign_themes` (nessun matcher nuovo)
+Verificato sul codice: `themes.assign_themes` compila già `(?<!\w)(?:kw|…)(?!\w)` con `re.IGNORECASE|re.UNICODE` ed `re.escape` (themes.py:46-49) — ESATTAMENTE la semantica voluta (parola intera, "adm"≠"admin", @handle ok, multi-parola letterale). E `brand_comparison` già matcha via `assign_themes` trattando ogni brand come "tema" a 1 keyword. Quindi: **un solo motore di match** per temi, confronto e filtro brand — coerenza per costruzione. In `brands.py` si aggiunge solo `_as_entries(brands)` (normalizza `list[str] | list[{name,keywords}]` in entries per assign_themes).
 
 ### 2. Config — `tracked_brands` in index-config (nessuna migrazione)
 Campo nuovo nel blob di progetto già esistente (dove vivono `peak_sensitivity`, `influencer_weights`, `weak_signal`):
@@ -52,8 +45,11 @@ Campo nuovo nel blob di progetto già esistente (dove vivono `peak_sensitivity`,
 - Param `brand: str | None = Query(None)` sugli endpoint Dashboard: `analytics_summary`, `analytics_indices`, `analytics_wordcloud`, `analytics_entities`, `analytics_momentum`, `interaction-peak`, `sentiment-peak`, `peak-summary`. Ognuno: risolve ids → passa la condizione al proprio where-builder (`_summary_where`/`conds`/`_fetch_rows` guadagnano un param opzionale `ids: list[int] | None`).
 - `theme-network`/temi, export, ask: NON toccati (fuori scope MVP; il param non esiste lì).
 
-### 4. Confronto brand precompilato
-`brand_comparison(rows, brands)` esteso ad accettare anche `[{name, keywords}]` (match via `brand_matcher` invece dei token del nome; input di soli nomi = comportamento attuale, retro-compat). L'endpoint di confronto guadagna `tracked: bool = Query(False)`: se true carica i brand dalla config (422 se vuota) e ignora l'input manuale. Frontend: se esistono brand tracciati, il pannello parte in modalità "tracciati" (bottone/li mostra subito), con possibilità di passare al manuale.
+### 4. Confronto brand tracciati — NUOVO pannello deterministico (correzione dal codice)
+Realtà verificata: oggi il confronto brand vive SOLO dentro "Chiedi ai dati" (i brand li estrae l'LLM dalla domanda libera in `POST /ask`; NESSUN input manuale). Per mantenere la promessa ("SoV/sentiment a colpo d'occhio senza digitare") si aggiunge:
+- `brand_comparison(rows, brands)` esteso ad accettare anche `[{name, keywords}]` via `_as_entries` (input di soli nomi = comportamento attuale, retro-compat per ask.py).
+- **Nuovo endpoint lazy deterministico** `GET /projects/{id}/analytics/brand-comparison` (filtri standard, NIENTE LLM): carica `tracked_brands` dalla config (vuota → 422 "Nessun brand tracciato"), `_fetch_rows` → `brand_comparison` → `{"brands": [...]}`.
+- **Frontend**: markup del confronto ESTRATTO da `AskPanel` (blocco righe 73-106) in componente riusabile `BrandComparisonTable` (AskPanel lo riusa, zero duplicazione) + nuovo pannello lazy `TrackedBrands` in Dashboard (bottone, pattern WhatsChanging) che chiama il nuovo endpoint. Ask resta invariato nel comportamento.
 
 ### 5. Frontend
 - `AnalyticsFilters` guadagna `brand?: string`; `qs()` appende `&brand=` (encodeURIComponent). Stato a livello App come gli altri filtri.
