@@ -1,7 +1,7 @@
 import { FilePreview, SchemaField } from "@/api";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { fieldCoverage } from "@/lib/coverage";
+import { fieldCoverage, reviewHintText } from "@/lib/coverage";
 import { ColumnRow } from "./ColumnRow";
 
 function sampleFor(samples: Record<string, unknown>[], column: string): string {
@@ -39,6 +39,12 @@ export function FileMappingCard({
         {statusChip}
       </CardHeader>
       <CardContent>
+        {status === "review" && (
+          <p className="mb-2 flex items-start gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-700">
+            <span aria-hidden>⚠</span>
+            <span>{reviewHintText(coverage.filter((c) => !c.covered).map((c) => c.label))}</span>
+          </p>
+        )}
         {file.warnings.map((w, i) => <p key={i} className="mb-1 text-xs text-amber-600">{w}</p>)}
         {!file.will_skip && (
           <>
