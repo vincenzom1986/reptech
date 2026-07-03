@@ -59,9 +59,11 @@ def test_fuzzy_guard_short_aliases_only_exact():
     props = _by_col(propose_mapping(["Post", "Url"], []))
     assert props["Post"].canonical_field == "text"
     assert props["Url"].canonical_field == "url"
-    # ...e i match lunghi (esatti e fuzzy) non cambiano
-    props = _by_col(propose_mapping(["Page Type", "PageType"], []))
+    # ...e i match lunghi (esatti e fuzzy) non cambiano — chiamate SEPARATE:
+    # nello stesso file la demotion ne terrebbe uno solo (una colonna per campo)
+    props = _by_col(propose_mapping(["Page Type"], []))
     assert props["Page Type"].canonical_field == "channel"
+    props = _by_col(propose_mapping(["PageType"], []))
     assert props["PageType"].canonical_field == "channel"
 
 
@@ -290,7 +292,7 @@ def _demote_duplicate_candidates(proposals: list[ColumnProposal], sample_rows: l
 - [ ] **Step 5: Run tests + full suite**
 
 Run: `cd backend && .venv/bin/python -m pytest tests/test_mapping.py tests/test_normalize.py -o addopts="" -q` → PASS.
-Poi: `.venv/bin/python -m pytest -o addopts="" -q` → PASS. NB: i test esistenti `test_ai_fallback_for_unresolved_columns` (nessun template, key fields scoperti → AI parte ancora) e `test_heuristic_maps_brandwatch_*` devono restare verdi; se un test esistente presuppone il vecchio comportamento multi-colonna, fermati e segnala (non "aggiustarlo" in silenzio).
+Poi: `.venv/bin/python -m pytest -o addopts="" -q` → PASS. NB: `test_ai_fallback_for_unresolved_columns` resta verde (nessun template, key scoperti → AI parte). **ADJUDICATO dal controller (design approvato dall'utente: "Full Text → testo; Snippet → ignora")**: `test_heuristic_maps_brandwatch_mention_export_title_case` asseriva Snippet E Full Text entrambi→text (vecchio comportamento) → AGGIORNATO con sample_rows realistici (Full Text più pieno/lungo) e assert nuovi: Full Text→text, Snippet demoted (demoted_for=="text"); tutte le altre assertion invariate.
 
 - [ ] **Step 6: Commit**
 
