@@ -58,7 +58,7 @@ def ingest_preview(
                 project_id=project_id, filename=ef.filename, status="failed",
                 upload_id=upload_id, staging_path=ef.staging_path,
                 file_format=ef.file_format, encoding=ef.encoding, delimiter=ef.delimiter,
-                warnings=[f"Lettura fallita: {exc}"],
+                warnings=[*ef.warnings, f"Lettura fallita: {exc}"],
             )
             db.add(ds)
             db.flush()
@@ -84,7 +84,9 @@ def ingest_preview(
         proposals = propose_mapping(headers, sample_rows, template=template, suggester=suggester,
                                     db=db, org_id=project.org_id)
         will_skip = granularity == "aggregate"
-        warnings = [] if not will_skip else [f"File aggregato ({reason}) — supportato in M3"]
+        warnings = list(ef.warnings)
+        if will_skip:
+            warnings.append(f"File aggregato ({reason}) — supportato in M3")
 
         ds = Dataset(
             project_id=project_id, filename=ef.filename,

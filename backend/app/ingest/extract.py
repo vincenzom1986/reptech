@@ -55,6 +55,32 @@ def _header_row_index(counts: list[int]) -> int:
     return 0
 
 
+def _clean_header_names(cells: list) -> list[str]:
+    """Nomi colonna dalla riga header: vuoti -> __UNNAMED__{j}, duplicati -> suffisso _2/_3."""
+    names: list[str] = []
+    used: set[str] = set()
+    for j, c in enumerate(cells):
+        name = str(c).strip() if c is not None and str(c).strip() else f"__UNNAMED__{j}"
+        base, k = name, 1
+        while name in used:
+            k += 1
+            name = f"{base}_{k}"
+        used.add(name)
+        names.append(name)
+    return names
+
+
+def _looks_like_xlsx(data: bytes) -> bool:
+    """True se i bytes sono un contenitore OOXML spreadsheet (xlsx travestito)."""
+    if data[:4] != b"PK\x03\x04":
+        return False
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            return any(n.startswith("xl/") for n in zf.namelist())
+    except zipfile.BadZipFile:
+        return False
+
+
 def _stage_one(filename: str, data: bytes, staging: Path) -> ExtractedFile | None:
     ext = Path(filename).suffix.lower()
     base = Path(filename).name
@@ -63,6 +89,11 @@ def _stage_one(filename: str, data: bytes, staging: Path) -> ExtractedFile | Non
     if ext in _EXCEL:
         return ExtractedFile(base, "xlsx", None, None, str(target))
     if ext in _DELIMITED:
+        if _looks_like_xlsx(data):
+            return ExtractedFile(
+                base, "xlsx", None, None, str(target),
+                warnings=[f"Estensione {ext} ma contenuto Excel: letto come xlsx"],
+            )
         encoding = _detect_encoding(data)
         text = data.decode(encoding, errors="replace")
         delimiter = "\t" if ext == ".tsv" else _detect_delimiter(text)
@@ -103,12 +134,34 @@ def extract_files(uploads: list[tuple[str, bytes]], staging_dir: str) -> list[Ex
 
 def read_dataframe(ef: ExtractedFile) -> pl.DataFrame:
     if ef.file_format == "xlsx":
-        df = pl.read_excel(ef.staging_path)
+        raw = pl.read_excel(ef.staging_path, has_header=False)
+        counts = [
+            sum(1 for c in raw.row(i) if c is not None and str(c).strip())
+            for i in range(min(20, raw.height))
+        ]
+        h = _header_row_index(counts)
+        if h == 0:
+            df = pl.read_excel(ef.staging_path)  # percorso attuale: file normali invariati
+        else:
+            df = raw.slice(h + 1)
+            df.columns = _clean_header_names(list(raw.row(h)))
+            ef.warnings.append(f"Rilevato preambolo: saltate {h} righe di intestazione")
         return df.with_columns(pl.all().cast(pl.Utf8, strict=False))
-    raw = Path(ef.staging_path).read_bytes()
-    text = raw.decode(ef.encoding or "utf-8", errors="replace")
-    return pl.read_csv(
+    raw_bytes = Path(ef.staging_path).read_bytes()
+    text = raw_bytes.decode(ef.encoding or "utf-8", errors="replace")
+    delimiter = ef.delimiter or ","
+    counts = [
+        sum(1 for cell in next(csvmod.reader([line], delimiter=delimiter), []) if cell.strip())
+        for line in text.splitlines()[:20]
+    ]
+    h = _header_row_index(counts)
+    df = pl.read_csv(
         io.BytesIO(text.encode("utf-8")),
-        separator=ef.delimiter or ",",
+        separator=delimiter,
         infer_schema_length=0,
+        skip_rows=h,
     )
+    if h > 0:
+        df.columns = _clean_header_names(df.columns)
+        ef.warnings.append(f"Rilevato preambolo: saltate {h} righe di intestazione")
+    return df
