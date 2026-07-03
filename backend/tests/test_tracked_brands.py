@@ -186,3 +186,113 @@ def test_brand_comparison_cross_org_404(client, db_engine, db_org_id):
         opid = p.id
         s.commit()
     assert client.get(f"/projects/{opid}/analytics/brand-comparison").status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Fix round (coverage): pin del forward di `ids` alla finestra precedente in
+# sql_indices, threading brand su momentum + i 3 endpoint "picco", validazioni
+# residue di tracked_brands.
+# ---------------------------------------------------------------------------
+
+def test_indices_brand_delta_uses_filtered_previous_window(client, db_engine, db_org_id):
+    # Finestra corrente: righe ADM. Finestra precedente: SOLO righe non-ADM.
+    # Con brand=ADM la finestra precedente FILTRATA e' vuota -> delta None per
+    # visibilita' e reputazionale. Se il forward di ids alla seconda chiamata a
+    # _summary_where (sql_indices.py:164) venisse perso, la prev conterrebbe le
+    # righe non-ADM (count>0) -> delta verrebbe calcolato (non-None) -> il test
+    # sotto fallirebbe.
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        p = Project(name="IdxBrand", org_id=db_org_id)
+        s.add(p)
+        s.flush()
+        # prev window (query from=01-11: durata 10g -> prev = 01-01..01-10): solo non-ADM
+        for i in range(2):
+            s.add(Mention(project_id=p.id, text="giornata di sole", author_handle=f"@p{i}",
+                          url=f"http://x/p{i}", sentiment=0.5, channel="tw", reach=100,
+                          published_at=datetime(2026, 1, 2 + i, tzinfo=timezone.utc)))
+        # current window (01-11..01-20): ADM
+        for i in range(2):
+            s.add(Mention(project_id=p.id, text="controlli agenzia dogane", author_handle=f"@c{i}",
+                          url=f"http://x/c{i}", sentiment=0.5, channel="tw", reach=100,
+                          published_at=datetime(2026, 1, 12 + i, tzinfo=timezone.utc)))
+        s.commit()
+        pid = p.id
+    _set_brands(client, pid, [ADM])
+    q = "from=2026-01-11&to=2026-01-20"
+    with_brand = client.get(f"/projects/{pid}/analytics/indices?{q}&brand=ADM").json()
+    without = client.get(f"/projects/{pid}/analytics/indices?{q}").json()
+    # senza brand: la prev window (le 2 righe "sole") non e' vuota -> delta valorizzato
+    assert without["visibility"]["delta"] is not None
+    assert without["reputational_impact"]["delta"] is not None
+    # con brand: la prev window filtrata su ADM e' vuota -> delta None (per costruzione:
+    # count(prev_conds)==0 -> il branch che calcola i delta non viene eseguito)
+    assert with_brand["visibility"]["delta"] is None
+    assert with_brand["reputational_impact"]["delta"] is None
+
+
+def test_momentum_brand_filters_both_windows(client, db_engine, db_org_id):
+    pid = _seed_brand_project(db_engine, db_org_id)
+    _set_brands(client, pid, [ADM])
+    r = client.get(f"/projects/{pid}/analytics/momentum?brand=ADM")
+    assert r.status_code == 200
+    kmap = {k["key"]: k for k in r.json()["kpis"]}
+    assert kmap["mentions"]["current"] == 2   # solo le 2 righe ADM (senza filtro data: finestra = tutto il dataset)
+
+
+def test_momentum_unknown_brand_422(client, db_engine, db_org_id):
+    pid = _seed_brand_project(db_engine, db_org_id)
+    _set_brands(client, pid, [ADM])
+    assert client.get(f"/projects/{pid}/analytics/momentum?brand=Boh").status_code == 422
+
+
+def test_peak_endpoints_accept_brand(client, db_engine, db_org_id):
+    pid = _seed_brand_project(db_engine, db_org_id)
+    _set_brands(client, pid, [ADM])
+    # le 2 righe ADM seedate cadono il 2026-01-10 e 2026-01-11 -> settimana ISO
+    # 2026-01-05..2026-01-11 (lunedi 2026-01-05)
+    wk = "2026-01-05"
+    r1 = client.get(f"/projects/{pid}/analytics/interaction-peak?week_start={wk}&brand=ADM")
+    assert r1.status_code == 200
+    r2 = client.get(f"/projects/{pid}/analytics/sentiment-peak?week_start={wk}&polarity=negative&brand=ADM")
+    assert r2.status_code == 200
+    # brand sconosciuto -> 422 anche sui peak (choke-point condiviso _resolve_brand_ids)
+    assert client.get(f"/projects/{pid}/analytics/interaction-peak?week_start={wk}&brand=Boh").status_code == 422
+    assert client.get(
+        f"/projects/{pid}/analytics/sentiment-peak?week_start={wk}&polarity=negative&brand=Boh"
+    ).status_code == 422
+
+
+def test_peak_summary_accepts_brand(client, db_engine, db_org_id):
+    # peak-summary usa un generatore LLM iniettato via DI (get_peak_summary_generator);
+    # nei test lo si sovrascrive con il Fake per evitare qualunque chiamata rete
+    # (stesso pattern di tests/test_peak_summary_api.py).
+    from app.main import app
+    from app.api.analytics import get_peak_summary_generator
+    from app.ai.peak_summary import FakePeakSummaryGenerator
+
+    app.dependency_overrides[get_peak_summary_generator] = lambda: FakePeakSummaryGenerator()
+    try:
+        pid = _seed_brand_project(db_engine, db_org_id)
+        _set_brands(client, pid, [ADM])
+        wk = "2026-01-05"
+        r = client.get(f"/projects/{pid}/analytics/peak-summary?week_start={wk}&brand=ADM")
+        assert r.status_code == 200
+        assert client.get(
+            f"/projects/{pid}/analytics/peak-summary?week_start={wk}&brand=Boh"
+        ).status_code == 422
+    finally:
+        app.dependency_overrides.pop(get_peak_summary_generator, None)
+
+
+def test_config_tracked_brands_more_rejections(client):
+    pid = _mk_project(client, "BrandCfg2")
+    cfg = client.get(f"/projects/{pid}/index-config").json()["config"]
+    for bad_tb in (
+        {"name": "X"},                                            # non-list
+        ["ADM"],                                                   # entry non-dict
+        [{"name": "X", "keywords": [123]}],                        # keyword non-str
+        [{"name": "X", "keywords": ["k"] * 21}],                   # >20 keywords
+    ):
+        r = client.put(f"/projects/{pid}/index-config", json={"config": {**cfg, "tracked_brands": bad_tb}})
+        assert r.status_code == 422, bad_tb
