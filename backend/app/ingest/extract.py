@@ -8,6 +8,7 @@ from pathlib import Path
 
 import polars as pl
 from charset_normalizer import from_bytes
+from openpyxl import load_workbook
 
 _DELIMITED = {".csv", ".tsv", ".txt"}
 _EXCEL = {".xlsx"}
@@ -134,15 +135,31 @@ def extract_files(uploads: list[tuple[str, bytes]], staging_dir: str) -> list[Ex
 
 def read_dataframe(ef: ExtractedFile) -> pl.DataFrame:
     if ef.file_format == "xlsx":
-        raw = pl.read_excel(ef.staging_path, has_header=False)
+        # Peek economico via openpyxl in streaming (read_only): legge SOLO le prime
+        # 20 righe senza materializzare l'intero foglio. `pl.read_excel(...,
+        # read_options={"n_rows": 20})` e' stato verificato empiricamente e NON
+        # e' piu' economico (il motore calamine fa comunque un parse completo del
+        # foglio: tempo ~identico a una lettura integrale su file grandi).
+        # Apriamo un file-object binario (non il path-stringa): openpyxl valida
+        # l'estensione del PATH ("mentions (2).csv" -> InvalidFileException anche
+        # se il contenuto e' xlsx reale, caso dello sniffing csv-travestito-da-xlsx
+        # sopra) ma bypassa quel controllo quando riceve un oggetto file-like.
+        with open(ef.staging_path, "rb") as fh:
+            wb = load_workbook(fh, read_only=True)
+            try:
+                ws = wb.active
+                peek_rows = list(ws.iter_rows(max_row=20, values_only=True))
+            finally:
+                wb.close()
         counts = [
-            sum(1 for c in raw.row(i) if c is not None and str(c).strip())
-            for i in range(min(20, raw.height))
+            sum(1 for c in row if c is not None and str(c).strip())
+            for row in peek_rows
         ]
         h = _header_row_index(counts)
         if h == 0:
-            df = pl.read_excel(ef.staging_path)  # percorso attuale: file normali invariati
+            df = pl.read_excel(ef.staging_path)  # percorso attuale: file normali invariati (singola lettura integrale)
         else:
+            raw = pl.read_excel(ef.staging_path, has_header=False)
             df = raw.slice(h + 1)
             df.columns = _clean_header_names(list(raw.row(h)))
             ef.warnings.append(f"Rilevato preambolo: saltate {h} righe di intestazione")
@@ -150,10 +167,8 @@ def read_dataframe(ef: ExtractedFile) -> pl.DataFrame:
     raw_bytes = Path(ef.staging_path).read_bytes()
     text = raw_bytes.decode(ef.encoding or "utf-8", errors="replace")
     delimiter = ef.delimiter or ","
-    counts = [
-        sum(1 for cell in next(csvmod.reader([line], delimiter=delimiter), []) if cell.strip())
-        for line in text.splitlines()[:20]
-    ]
+    parsed = [next(csvmod.reader([line], delimiter=delimiter), []) for line in text.splitlines()[:20]]
+    counts = [sum(1 for cell in row if cell.strip()) for row in parsed]
     h = _header_row_index(counts)
     df = pl.read_csv(
         io.BytesIO(text.encode("utf-8")),
@@ -162,6 +177,11 @@ def read_dataframe(ef: ExtractedFile) -> pl.DataFrame:
         skip_rows=h,
     )
     if h > 0:
-        df.columns = _clean_header_names(df.columns)
+        # Nomi dalla riga header ORIGINALE (non da df.columns): pl.read_csv
+        # risolve i duplicati con la propria convenzione (`_duplicated_N`) PRIMA
+        # che _clean_header_names giri, disallineando csv da xlsx sugli stessi
+        # dati. Usando le celle grezze della riga h, la dedup passa da un unico
+        # posto (_clean_header_names) per entrambi i formati.
+        df.columns = _clean_header_names(parsed[h])
         ef.warnings.append(f"Rilevato preambolo: saltate {h} righe di intestazione")
     return df

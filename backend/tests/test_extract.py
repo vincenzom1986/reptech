@@ -244,3 +244,71 @@ def test_zip_of_csv_named_csv_not_sniffed_as_xlsx(tmp_path):
     files = extract_files([("weird.csv", buf.getvalue())], str(tmp_path))
     assert len(files) == 1
     assert files[0].file_format != "xlsx"
+
+
+_BW_CSV_DUP_HEADER = (
+    '"Mention Data Export"\n'
+    '"Mentions","1 to 5000 of 15546"\n'
+    '"Project Id","123"\n'
+    '"Query Id","[1, 2]"\n'
+    '"Start Date","Thu Jul 03"\n'
+    '"End Date","Fri Jul 03"\n'
+    '"Xpage Type","[news]"\n'
+    '"Extra","meta"\n'
+    "\n"
+    '"","Date","Full Text","Sentiment","Reach","Reach"\n'
+    '"1","2026-07-03","ciao","positive","10","20"\n'
+    '"2","2026-07-03","altro","negative","5","7"\n'
+)
+
+
+def test_read_csv_duplicate_header_names_match_xlsx_convention(tmp_path):
+    # La riga header ha "Reach" ripetuto: il csv deve dedup con la STESSA
+    # convenzione dell'xlsx (Reach_2), non con quella interna di pl.read_csv
+    # (Reach_duplicated_0), altrimenti mapping/fingerprint divergono per formato.
+    files = extract_files([("bw_dup.csv", _BW_CSV_DUP_HEADER.encode("utf-8"))], str(tmp_path))
+    assert len(files) == 1
+    ef = files[0]
+    df = read_dataframe(ef)
+    assert df.columns == ["__UNNAMED__0", "Date", "Full Text", "Sentiment", "Reach", "Reach_2"]
+    assert df.height == 2
+
+
+def test_extract_bad_zip_pk_bytes_as_csv_falls_back_to_delimited(tmp_path):
+    # Bytes che iniziano con la firma PK ma non sono uno zip valido: _looks_like_xlsx
+    # deve intercettare BadZipFile e restituire False, non far esplodere lo staging.
+    data = b"PK\x03\x04garbage-not-a-zip"
+    files = extract_files([("broken.csv", data)], str(tmp_path))
+    assert len(files) == 1
+    ef = files[0]
+    assert ef.file_format != "xlsx"
+    df = read_dataframe(ef)
+    assert df is not None
+
+
+_BW_CSV_SEMICOLON_PREAMBLE = (
+    '"Mention Data Export";""\n'
+    '"Mentions";"1 to 5000 of 15546"\n'
+    '"Project Id";"123"\n'
+    '"Query Id";"[1, 2]"\n'
+    '"Start Date";"Thu Jul 03"\n'
+    '"End Date";"Fri Jul 03"\n'
+    "\n"
+    '"";"Date";"Full Text";"Sentiment"\n'
+    '"1";"2026-07-03";"ciao";"positive"\n'
+    '"2";"2026-07-03";"altro";"negative"\n'
+)
+
+
+def test_read_csv_skips_preamble_with_semicolon_delimiter(tmp_path):
+    # Verifica che il conteggio-celle per il rilevamento header usi ef.delimiter
+    # (non "," hardcoded): preambolo + header + dati tutti a ";".
+    files = extract_files([("bw_semicolon.csv", _BW_CSV_SEMICOLON_PREAMBLE.encode("utf-8"))], str(tmp_path))
+    assert len(files) == 1
+    ef = files[0]
+    assert ef.delimiter == ";"
+    df = read_dataframe(ef)
+    assert df.columns == ["__UNNAMED__0", "Date", "Full Text", "Sentiment"]
+    assert df.height == 2
+    assert df.to_dicts()[0]["Full Text"] == "ciao"
+    assert any("saltate 7 righe" in w for w in ef.warnings)
