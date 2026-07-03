@@ -75,7 +75,7 @@ export function Dashboard({
 
   return (
     <div className="space-y-4">
-      <Filters value={filters} channels={channels} onChange={onFilters} />
+      <Filters value={filters} channels={channels} brands={brandNames} onChange={onFilters} />
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
         <Kpi label="Mentions" value={String(summary.total_mentions)} />
         <Kpi label="Reach totale" value={summary.total_reach.toLocaleString("it-IT")} />
