@@ -138,3 +138,26 @@ def test_confirm_failed_file_when_staging_missing(client, db_engine):
     assert resp.status_code == 200
     result = resp.json()["results"][0]
     assert result["status"] == "failed"
+
+
+def test_confirm_bulk_inserts_over_1000_rows(client):
+    # >1000 righe -> esercita il multi-batch; conteggi e dati identici al percorso storico
+    project = client.post("/projects", json={"name": "Bulk"}).json()
+    body = "\n".join(f"@u{i},testo numero {i},2026-05-01" for i in range(1200))
+    csv = ("Author,Message,Date\n" + body + "\n").encode()
+    preview = _preview(client, project["id"], "big.csv", csv)
+    fp = preview["files"][0]
+    mapping = {c["column"]: c["canonical_field"] for c in fp["proposed_mapping"] if c["canonical_field"]}
+    resp = client.post(
+        f"/projects/{project['id']}/ingest/confirm",
+        json={"upload_id": preview["upload_id"],
+              "files": [{"dataset_id": fp["dataset_id"], "mapping": mapping, "source_tool": None}]},
+    )
+    assert resp.status_code == 200
+    result = resp.json()["results"][0]
+    assert result["rows_ok"] == 1200
+    assert result["rows_skipped"] == 0
+    # spot-check dati reali in DB (il GET /mentions e' paginato a 500 max)
+    page = client.get(f"/projects/{project['id']}/mentions?limit=5").json()
+    assert len(page) == 5
+    assert all(m["text"].startswith("testo numero") for m in page)
