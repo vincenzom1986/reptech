@@ -52,3 +52,21 @@ def test_preview_surfaces_extract_warnings(client):
     fp = resp.json()["files"][0]
     assert fp["file_format"] == "xlsx"
     assert any("contenuto Excel" in w for w in fp["warnings"])
+
+
+def test_preview_keeps_order_and_isolates_broken_file(client):
+    # 3 file: il secondo e' un .xlsx corrotto -> deve fallire DA SOLO,
+    # gli altri due restano ok e l'ordine dell'output e' quello di upload.
+    project = client.post("/projects", json={"name": "Par"}).json()
+    files = [
+        ("files", ("a.csv", io.BytesIO(b"Author,Message\n@a,ciao\n"), "text/csv")),
+        ("files", ("b.xlsx", io.BytesIO(b"PK\x03\x04garbage-non-xlsx"), "application/octet-stream")),
+        ("files", ("c.csv", io.BytesIO(b"Author,Message\n@b,hola\n"), "text/csv")),
+    ]
+    r = client.post(f"/projects/{project['id']}/ingest/preview", files=files)
+    assert r.status_code == 200
+    out = r.json()["files"]
+    assert [f["filename"] for f in out] == ["a.csv", "b.xlsx", "c.csv"]
+    assert out[0]["will_skip"] is False and out[2]["will_skip"] is False
+    assert out[1]["will_skip"] is True
+    assert any("Lettura fallita" in w for w in out[1]["warnings"])

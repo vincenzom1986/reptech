@@ -1,5 +1,6 @@
 import shutil
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -31,9 +32,33 @@ router = APIRouter(tags=["ingest"])
 
 _INSERT_BATCH = 1000
 
+# Parse del preview in parallelo: calamine (Rust) rilascia il GIL -> i file di
+# un batch si parsano davvero in parallelo. Cap conservativo: la memoria di
+# picco e' ~N DataFrame simultanei e il container ha 4GB.
+_PREVIEW_WORKERS = 3
+
 
 def get_mapping_suggester() -> MappingSuggester:
     return LiteLLMMappingSuggester()
+
+
+def _parse_preview_file(ef: ExtractedFile) -> dict:
+    """Fase PURA del preview (niente db): parse + classificazione + fingerprint.
+
+    Il DataFrame muore qui dentro: tornano solo dati piccoli, cosi' la memoria
+    di picco resta bounded dai worker e non dalla dimensione del batch."""
+    try:
+        df = read_dataframe(ef)
+    except Exception as exc:  # noqa: BLE001 - file rotto: non bloccare gli altri
+        return {"error": str(exc)}
+    headers = df.columns
+    sample_rows = df.head(5).to_dicts()
+    granularity, reason = classify(headers, sample_rows)
+    return {
+        "headers": headers, "sample_rows": sample_rows,
+        "granularity": granularity, "reason": reason,
+        "fingerprint": compute_fingerprint(headers),
+    }
 
 
 @router.post("/projects/{project_id}/ingest/preview", response_model=IngestPreview)
@@ -51,16 +76,17 @@ def ingest_preview(
     uploads = [(f.filename or "upload", f.file.read()) for f in files]
     extracted = extract_files(uploads, staging_dir)
 
+    with ThreadPoolExecutor(max_workers=_PREVIEW_WORKERS) as pool:
+        parsed = list(pool.map(_parse_preview_file, extracted))  # ordine preservato
+
     previews: list[FilePreview] = []
-    for ef in extracted:
-        try:
-            df = read_dataframe(ef)
-        except Exception as exc:  # noqa: BLE001 - file rotto: non bloccare gli altri
+    for ef, res in zip(extracted, parsed):
+        if "error" in res:
             ds = Dataset(
                 project_id=project_id, filename=ef.filename, status="failed",
                 upload_id=upload_id, staging_path=ef.staging_path,
                 file_format=ef.file_format, encoding=ef.encoding, delimiter=ef.delimiter,
-                warnings=[*ef.warnings, f"Lettura fallita: {exc}"],
+                warnings=[*ef.warnings, f"Lettura fallita: {res['error']}"],
             )
             db.add(ds)
             db.flush()
@@ -72,10 +98,10 @@ def ingest_preview(
             ))
             continue
 
-        headers = df.columns
-        sample_rows = df.head(5).to_dicts()
-        granularity, reason = classify(headers, sample_rows)
-        fp = compute_fingerprint(headers)
+        headers = res["headers"]
+        sample_rows = res["sample_rows"]
+        granularity, reason = res["granularity"], res["reason"]
+        fp = res["fingerprint"]
         template_row = (
             db.query(MappingTemplate)
             .filter(MappingTemplate.org_id == project.org_id, MappingTemplate.fingerprint == fp)
