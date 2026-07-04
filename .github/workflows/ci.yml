@@ -1,5 +1,8 @@
 name: CI
-"on":
+# NB: "on" senza virgolette: l'estensione VSCode GitHub Actions segna errore
+# sulla chiave quotata; il language-server YAML con schema github-workflow
+# accetta la forma standard (niente scambio booleano YAML 1.1 con lo schema).
+on:
   push:
     branches: [main]
   pull_request:
