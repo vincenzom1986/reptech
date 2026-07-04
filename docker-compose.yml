@@ -32,13 +32,14 @@ services:
       - "8000:8000"
 
   frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile.dev
+    # Build di produzione (vite build + nginx): UI su :5200, /api proxato al
+    # backend interno. restart automatico: il link funziona sempre.
+    build: ./frontend
     depends_on:
       - backend
+    restart: unless-stopped
     ports:
-      - "5173:5173"
+      - "5200:80"
 
 volumes:
   pgdata:
