@@ -28,6 +28,13 @@ export function FileMappingCard({
     review: <Badge variant="outline" className="border-amber-500/40 text-amber-600">⚠ da rivedere</Badge>,
     skip: <Badge variant="outline">saltato</Badge>,
   }[status];
+  const demotedByField = new Map<string, string[]>();
+  for (const p of file.proposed_mapping) {
+    if (p.source === "demoted" && p.demoted_for) {
+      demotedByField.set(p.demoted_for, [...(demotedByField.get(p.demoted_for) ?? []), p.column]);
+    }
+  }
+  const fieldLabel = (f: string) => f;
 
   return (
     <Card>
@@ -44,6 +51,15 @@ export function FileMappingCard({
             <span aria-hidden>⚠</span>
             <span>{reviewHintText(coverage.filter((c) => !c.covered).map((c) => c.label))}</span>
           </p>
+        )}
+        {demotedByField.size > 0 && (
+          <div className="mb-2 rounded-md border border-border bg-muted/40 p-2 text-xs text-muted-foreground">
+            {[...demotedByField.entries()].map(([field, cols]) => (
+              <p key={field}>
+                Anche {cols.join(", ")} {cols.length > 1 ? "potevano" : "poteva"} essere «{fieldLabel(field)}» — cambia dal menu se preferisci.
+              </p>
+            ))}
+          </div>
         )}
         {file.warnings.map((w, i) => <p key={i} className="mb-1 text-xs text-amber-600">{w}</p>)}
         {!file.will_skip && (

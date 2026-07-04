@@ -59,6 +59,7 @@ export interface ColumnProposal {
   canonical_field: string | null;
   confidence: number;
   source: string;
+  demoted_for?: string | null;
 }
 
 export interface FilePreview {
