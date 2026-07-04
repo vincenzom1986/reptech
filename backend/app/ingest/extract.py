@@ -8,7 +8,6 @@ from pathlib import Path
 
 import polars as pl
 from charset_normalizer import from_bytes
-from openpyxl import load_workbook
 
 _DELIMITED = {".csv", ".tsv", ".txt"}
 _EXCEL = {".xlsx"}
@@ -135,68 +134,25 @@ def extract_files(uploads: list[tuple[str, bytes]], staging_dir: str) -> list[Ex
 
 def read_dataframe(ef: ExtractedFile) -> pl.DataFrame:
     if ef.file_format == "xlsx":
-        # Peek economico via openpyxl in streaming (read_only): legge SOLO le prime
-        # 20 righe senza materializzare l'intero foglio. `pl.read_excel(...,
-        # read_options={"n_rows": 20})` e' stato verificato empiricamente e NON
-        # e' piu' economico (il motore calamine fa comunque un parse completo del
-        # foglio: tempo ~identico a una lettura integrale su file grandi).
-        # Apriamo un file-object binario (non il path-stringa): openpyxl valida
-        # l'estensione del PATH ("mentions (2).csv" -> InvalidFileException anche
-        # se il contenuto e' xlsx reale, caso dello sniffing csv-travestito-da-xlsx
-        # sopra) ma bypassa quel controllo quando riceve un oggetto file-like.
-        # NB: alcuni export reali (Brandwatch "Mention Data Export") hanno uno
-        # stylesheet non standard che manda in IndexError openpyxl stesso,
-        # mentre calamine li legge senza problemi. Se il peek fallisce per
-        # QUALSIASI motivo, non possiamo escludere un preambolo a buon mercato:
-        # trattiamo come "sospetto" (h_peek=1) e lasciamo decidere al percorso
-        # calamine sottostante, che ricalcola l'indice sul proprio frame e per
-        # h2==0 ricade nella lettura normale (costo: una lettura in piu' solo
-        # per questi file anomali).
-        try:
-            with open(ef.staging_path, "rb") as fh:
-                wb = load_workbook(fh, read_only=True)
-                try:
-                    ws = wb.worksheets[0]  # stesso foglio che leggera' pl.read_excel (primo, non la tab attiva)
-                    peek_rows = list(ws.iter_rows(max_row=20, values_only=True))
-                finally:
-                    wb.close()
-            counts = [
-                sum(1 for c in row if c is not None and str(c).strip())
-                for row in peek_rows
-            ]
-            h_peek = _header_row_index(counts)
-        except Exception:  # noqa: BLE001 - peek best-effort: mai bloccare la lettura
-            h_peek = 1
-        if h_peek == 0:
-            df = pl.read_excel(ef.staging_path)  # percorso attuale: file normali invariati (singola lettura integrale)
+        # SOLO calamine: l'indice del preambolo si calcola sullo STESSO frame
+        # (`raw`) da cui poi si taglia -> unica semantica righe per costruzione.
+        # (Il vecchio peek openpyxl era lento sui file reali - sharedStrings
+        # caricate per intero anche in read_only, GIL bloccato durante gli
+        # upload - e crashava sugli stylesheet Brandwatch; calamine legge
+        # quei file nativamente e rilascia il GIL.)
+        raw = pl.read_excel(ef.staging_path, has_header=False)
+        n = min(20, raw.height)
+        counts = [
+            sum(1 for c in row if c is not None and str(c).strip())
+            for row in raw.head(n).rows()
+        ]
+        h = _header_row_index(counts)
+        if h == 0:
+            df = pl.read_excel(ef.staging_path)  # percorso normale: nomi header byte-identici a oggi
         else:
-            # openpyxl (il peek) e calamine (pl.read_excel) NON concordano sul
-            # row-model: calamine scarta le righe completamente vuote del
-            # foglio, openpyxl no. Un indice calcolato SOLO sul peek puo' quindi
-            # disindicizzare nel frame calamine (riga sbagliata scambiata per
-            # header, una riga dati persa in silenzio). Percio' il peek serve
-            # solo a decidere SE vale la pena rileggere per intero; l'indice
-            # usato per tagliare/rinominare viene sempre RICALCOLATO sullo
-            # stesso frame (`raw`) che verra' effettivamente usato: unica fonte
-            # di verita' per l'indicizzazione.
-            raw = pl.read_excel(ef.staging_path, has_header=False)
-            n = min(20, raw.height)
-            counts2 = [
-                sum(1 for c in row if c is not None and str(c).strip())
-                for row in raw.head(n).rows()
-            ]
-            h2 = _header_row_index(counts2)
-            if h2 == 0:
-                # Falso allarme: il peek openpyxl aveva sospettato un
-                # preambolo (es. una riga vuota iniziale) che calamine ha gia'
-                # scartato da solo -> nel frame che verra' letto non c'e' un
-                # preambolo reale. Rilettura normale (raro, seconda lettura
-                # accettabile): stesso comportamento di oggi per questo caso.
-                df = pl.read_excel(ef.staging_path)
-            else:
-                df = raw.slice(h2 + 1)
-                df.columns = _clean_header_names(list(raw.row(h2)))
-                ef.warnings.append(f"Rilevato preambolo: saltate {h2} righe di intestazione")
+            df = raw.slice(h + 1)
+            df.columns = _clean_header_names(list(raw.row(h)))
+            ef.warnings.append(f"Rilevato preambolo: saltate {h} righe di intestazione")
         return df.with_columns(pl.all().cast(pl.Utf8, strict=False))
     raw_bytes = Path(ef.staging_path).read_bytes()
     text = raw_bytes.decode(ef.encoding or "utf-8", errors="replace")
