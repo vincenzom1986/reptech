@@ -1,5 +1,7 @@
 # Dashboard cache: navigazione quasi in tempo reale — Design
 
+> **STATO (agg. 2026-07-05, post-integrazione split):** nel frattempo è stato integrato lo SPLIT progressivo del summary fatto fuori sessione (`lite` + `/analytics/overview` + `/analytics/audience`, indici DB, paginazione Dati — vedi commit di integrazione). QUESTA SPEC VA RIDISEGNATA sopra la nuova struttura prima dell'implementazione: l'elenco endpoint e le chiavi cambiano (overview/audience/summary-lite/summary-full da cacheare; il fix cache brand-ids resta valido e URGENTE — con lo split una dashboard brand-filtrata paga il resolve 3× al primo paint: overview+summary+indices).
+
 **Data:** 2026-07-05
 **Branch:** `dashboard-cache` (off `main` @3bb0520)
 **Contesto:** valutazione perf richiesta dall'utente, decisa la direzione "A+B ora, C (metrics_daily) come milestone successiva". Numeri misurati: summary ~21s su 47-57k (ricalcolo di ~20 pannelli a ogni apertura), sentiment-peak 6-31s a card (auto-load), wordcloud ~10s, brand filter +~15s A OGNI request (`_resolve_brand_ids` riscandisce i testi). Il pattern cache esiste già in casa: `graph_cache` (LRU in-memory, chiave con data_ver/tax_ver, hit 0,3s sulla rete dei temi, in produzione da giorni).
