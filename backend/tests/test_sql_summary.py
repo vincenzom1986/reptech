@@ -121,6 +121,23 @@ def test_temporal_parity_multiweek(db_engine, db_org_id):
     db.close()
 
 
+def test_temporal_does_not_run_second_peak_query(monkeypatch, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
+    db = _sessionmaker(db_engine)
+    from app.metrics import sql_summary as mod
+
+    def fail(*args, **kwargs):
+        raise AssertionError("temporal should compute peaks from the grouped temporal query")
+
+    monkeypatch.setattr(mod, "_peaks_from_db", fail)
+
+    got = mod.temporal(db, mod._summary_where(pid, None, None, None), k=2.0)
+
+    assert got["trend"]
+    assert "peaks" in got
+    db.close()
+
+
 def _oracle_full(db, pid, frm, to, channel, config):
     from app.api.analytics import _fetch_rows
     from app.metrics.aggregate import summarize
@@ -160,4 +177,74 @@ def test_sql_summary_full_parity(db_engine, db_org_id):
     assert sql_summary(db, pid, None, None, "x", cfg) == _oracle_full(db, pid, None, None, "x", cfg)
     # 0 righe
     assert sql_summary(db, pid, "2030-01-01", "2030-01-02", None, cfg) == _oracle_full(db, pid, "2030-01-01", "2030-01-02", None, cfg)
+    db.close()
+
+
+def test_peak_theme_enrichment_uses_capped_sample(monkeypatch):
+    from app.metrics import sql_summary as mod
+
+    calls = []
+
+    def fake_load_taxonomy(db, project_id):
+        return [{"id": "picco", "name": "Picco", "keywords": ["picco"]}], {"picco": "Picco"}
+
+    def fake_peak_week_rows(db, conds, week_start, week_end, limit=None):
+        calls.append(limit)
+        return [{"text": "picco importante"}]
+
+    monkeypatch.setattr(mod, "_load_taxonomy", fake_load_taxonomy)
+    monkeypatch.setattr(mod, "_peak_week_rows", fake_peak_week_rows)
+
+    peaks = [{"week_start": "2026-05-04", "week_end": "2026-05-10", "volume": 1000}]
+    out = mod._enrich_peaks_with_theme(object(), 1, peaks, [])
+
+    assert calls == [mod._THEME_SAMPLE_CAP]
+    assert out[0]["top_theme"] == "Picco"
+
+
+def test_sql_summary_lite_skips_audience_breakdowns(monkeypatch, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
+    db = _sessionmaker(db_engine)
+    from app.metrics import sql_summary as mod
+
+    def fail(*args, **kwargs):
+        raise AssertionError("audience breakdown should not run in lite mode")
+
+    for name in (
+        "top_authors", "top_posts", "enriched_top_authors", "sql_top_influencers",
+        "sql_domain_breakdown", "sql_media_type_breakdown",
+        "sql_country_breakdown", "sql_gender_breakdown",
+    ):
+        monkeypatch.setattr(mod, name, fail)
+
+    out = mod.sql_summary(db, pid, None, None, None, {"peak_sensitivity": 2.0}, include_audience=False)
+
+    assert out["total_mentions"] == 4
+    assert out["top_authors"] == []
+    assert out["top_posts"] == []
+    assert out["top_authors_enriched"] == []
+    assert out["top_influencers"] == []
+    assert out["domain_breakdown"] == []
+    assert out["media_type_breakdown"] == []
+    assert out["country_breakdown"] == {"items": [], "known": 0, "total": 0}
+    assert out["gender_breakdown"] == {"items": [], "known": 0, "total": 0}
+    db.close()
+
+
+def test_sql_summary_lite_skips_theme_context(monkeypatch, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
+    db = _sessionmaker(db_engine)
+    from app.metrics import sql_summary as mod
+
+    def fail(*args, **kwargs):
+        raise AssertionError("theme context should not run in lite mode")
+
+    monkeypatch.setattr(mod, "_enrich_peaks_with_theme", fail)
+    monkeypatch.setattr(mod, "_weekly_extremes", fail)
+    monkeypatch.setattr(mod, "_sentiment_extremes", fail)
+
+    out = mod.sql_summary(db, pid, None, None, None, {"peak_sensitivity": 2.0}, include_audience=False)
+
+    assert out["weekly_extremes"] is None or out["weekly_extremes"]["max"]["theme"] is None
+    assert out["sentiment_extremes"] is None or out["sentiment_extremes"]["positive"]["theme"] is None
     db.close()

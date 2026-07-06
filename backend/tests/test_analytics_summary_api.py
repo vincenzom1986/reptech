@@ -44,6 +44,17 @@ def test_summary_filters_by_channel_and_date(client, db_engine, db_org_id):
     assert may1["total_mentions"] == 2
 
 
+def test_overview_returns_fast_first_paint_payload(client, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
+    body = client.get(f"/projects/{pid}/analytics/overview").json()
+    assert body["total_mentions"] == 3
+    assert body["total_reach"] == 160
+    assert body["sentiment_breakdown"] == {"positive": 1, "neutral": 1, "negative": 1, "unknown": 0}
+    assert body["channel_breakdown"][0]["channel"] == "instagram"
+    assert "weekly_trend" not in body
+    assert "peaks" not in body
+
+
 def test_summary_includes_new_panels(client, db_engine, db_org_id):
     pid = _seed(db_engine, db_org_id)
     body = client.get(f"/projects/{pid}/analytics/summary").json()
@@ -54,6 +65,31 @@ def test_summary_includes_new_panels(client, db_engine, db_org_id):
     # ordinamento per neg desc (come Brandwatch): @ann ha la mention negativa, @joe no
     assert body["top_authors_enriched"][0]["author_handle"] == "@ann"
     assert "mentions" in body["top_authors_enriched"][0]
+
+
+def test_summary_lite_omits_audience_panels(client, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
+    body = client.get(f"/projects/{pid}/analytics/summary?lite=true").json()
+    assert body["total_mentions"] == 3
+    assert body["channel_breakdown"]
+    assert body["top_authors"] == []
+    assert body["top_posts"] == []
+    assert body["top_authors_enriched"] == []
+    assert body["top_influencers"] == []
+    assert body["domain_breakdown"] == []
+    assert body["media_type_breakdown"] == []
+    assert body["country_breakdown"] == {"items": [], "known": 0, "total": 0}
+    assert body["gender_breakdown"] == {"items": [], "known": 0, "total": 0}
+
+
+def test_audience_endpoint_returns_lazy_panels(client, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
+    body = client.get(f"/projects/{pid}/analytics/audience").json()
+    assert body["top_authors_enriched"][0]["author_handle"] == "@ann"
+    assert body["top_influencers"]
+    assert "domain_breakdown" in body
+    assert "media_type_breakdown" in body
+    assert body["country_breakdown"]["total"] == 3
 
 
 def _seed_spike(db_engine, db_org_id):

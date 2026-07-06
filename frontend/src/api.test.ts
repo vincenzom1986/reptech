@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { createProject, previewIngest, getIndices, generateInsight, exportUrl, getWordCloud, getAiModels } from "./api";
+import { createProject, previewIngest, listMentions, getAnalyticsOverview, getAnalyticsSummary, getAnalyticsAudience, getIndices, generateInsight, exportUrl, getWordCloud, getAiModels } from "./api";
 import type { Project, IngestPreview, IndicesResult } from "./api";
 import type { Insight } from "./api";
 
@@ -26,6 +26,27 @@ test("previewIngest posts files and returns a preview", async () => {
   expect(spy).toHaveBeenCalledWith("/api/projects/7/ingest/preview", expect.objectContaining({ method: "POST", credentials: "include" }));
 });
 
+test("listMentions requests a page and reads the total count header", async () => {
+  const row = {
+    id: 1, project_id: 3, channel: "x", author_handle: "@joe",
+    text: "ciao", sentiment: 0, likes: 2, published_at: null,
+  };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify([row]), {
+      status: 200,
+      headers: { "Content-Type": "application/json", "X-Total-Count": "123" },
+    }),
+  );
+
+  const out = await listMentions(3, { limit: 25, offset: 50 });
+
+  expect(out.items).toEqual([row]);
+  expect(out.total).toBe(123);
+  expect(out.limit).toBe(25);
+  expect(out.offset).toBe(50);
+  expect(spy).toHaveBeenCalledWith("/api/projects/3/mentions?limit=25&offset=50", expect.objectContaining({ credentials: "include" }));
+});
+
 test("getIndices fetches the indices endpoint", async () => {
   const fake: IndicesResult = {
     visibility: { value: 50, series: [], weights: {}, basis: "x", delta: null, extremes: null },
@@ -38,6 +59,38 @@ test("getIndices fetches the indices endpoint", async () => {
   const result = await getIndices(3, { channel: "x" });
   expect(result.visibility.value).toBe(50);
   expect(spy).toHaveBeenCalledWith("/api/projects/3/analytics/indices?channel=x", expect.objectContaining({ credentials: "include" }));
+});
+
+test("getAnalyticsSummary can request lite mode", async () => {
+  const fake = { total_mentions: 0 };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  await getAnalyticsSummary(3, { channel: "x" }, { lite: true });
+  expect(spy).toHaveBeenCalledWith("/api/projects/3/analytics/summary?channel=x&lite=true", expect.objectContaining({ credentials: "include" }));
+});
+
+test("getAnalyticsOverview fetches the first-paint payload", async () => {
+  const fake = { total_mentions: 1, channel_breakdown: [] };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  await getAnalyticsOverview(3, { channel: "x" });
+  expect(spy).toHaveBeenCalledWith("/api/projects/3/analytics/overview?channel=x", expect.objectContaining({ credentials: "include" }));
+});
+
+test("getAnalyticsAudience fetches the lazy audience endpoint", async () => {
+  const fake = {
+    top_authors: [], top_posts: [], top_authors_enriched: [], top_influencers: [],
+    domain_breakdown: [], media_type_breakdown: [],
+    country_breakdown: { items: [], known: 0, total: 0 },
+    gender_breakdown: { items: [], known: 0, total: 0 },
+  };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  await getAnalyticsAudience(3, { channel: "x" });
+  expect(spy).toHaveBeenCalledWith("/api/projects/3/analytics/audience?channel=x", expect.objectContaining({ credentials: "include" }));
 });
 
 test("generateInsight POSTs and returns content", async () => {
@@ -199,8 +252,6 @@ test("getThemeMentions GETs the theme mentions endpoint with filters", async () 
   expect(out.total).toBe(3);
   expect(spy).toHaveBeenCalledWith("/api/projects/7/themes/energia/mentions?channel=x", expect.objectContaining({ credentials: "include" }));
 });
-
-import { getAnalyticsSummary } from "./api";
 
 test("getAnalyticsSummary includes exclude_spam=false when disabled", async () => {
   const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(

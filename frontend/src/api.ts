@@ -26,6 +26,13 @@ export interface Mention {
   published_at: string | null;
 }
 
+export interface MentionPage {
+  items: Mention[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 export async function listProjects(): Promise<Project[]> {
   const r = await apiFetch("/projects");
   if (!r.ok) throw new Error(`listProjects failed: ${r.status}`);
@@ -42,10 +49,19 @@ export async function createProject(name: string, description?: string): Promise
   return r.json();
 }
 
-export async function listMentions(projectId: number): Promise<Mention[]> {
-  const r = await apiFetch(`/projects/${projectId}/mentions`);
+export async function listMentions(
+  projectId: number,
+  page: { limit?: number; offset?: number } = {},
+): Promise<MentionPage> {
+  const limit = page.limit ?? 50;
+  const offset = page.offset ?? 0;
+  const p = new URLSearchParams();
+  p.set("limit", String(limit));
+  p.set("offset", String(offset));
+  const r = await apiFetch(`/projects/${projectId}/mentions?${p.toString()}`);
   if (!r.ok) throw new Error(`listMentions failed: ${r.status}`);
-  return r.json();
+  const total = Number(r.headers.get("X-Total-Count") ?? "0");
+  return { items: await r.json(), total: Number.isFinite(total) ? total : 0, limit, offset };
 }
 
 export interface SchemaField {
@@ -185,30 +201,38 @@ export interface ConversationType {
 export interface BreakdownItem { label: string; volume: number }
 export interface CoverageBreakdown { items: BreakdownItem[]; known: number; total: number }
 
-export interface AnalyticsSummary {
-  total_mentions: number;
-  total_reach: number;
-  total_engagement: number;
-  total_interactions: number;
-  sentiment_breakdown: { positive: number; neutral: number; negative: number; unknown: number };
-  trend: TrendPoint[];
-  channel_breakdown: ChannelPoint[];
+export interface AnalyticsAudience {
   top_authors: AuthorRow[];
   top_posts: PostRow[];
-  weekly_trend: WeeklyPoint[];
-  weekly_interactions: InteractionWeekPoint[];
-  peaks: Peak[];
-  sentiment_over_time: SentimentWeekPoint[];
   top_authors_enriched: EnrichedAuthorRow[];
-  conversation_types: ConversationType[];
-  weekly_extremes: WeeklyExtremes | null;
-  sentiment_extremes: SentimentExtremes | null;
   top_influencers: InfluencerRow[];
   domain_breakdown: { domain: string; volume: number }[];
   media_type_breakdown: { media_type: string; volume: number }[];
   country_breakdown: CoverageBreakdown;
   gender_breakdown: CoverageBreakdown;
 }
+
+export interface AnalyticsOverview {
+  total_mentions: number;
+  total_reach: number;
+  total_engagement: number;
+  total_interactions: number;
+  sentiment_breakdown: { positive: number; neutral: number; negative: number; unknown: number };
+  channel_breakdown: ChannelPoint[];
+}
+
+export interface AnalyticsSummary extends AnalyticsAudience, AnalyticsOverview {
+  trend: TrendPoint[];
+  weekly_trend: WeeklyPoint[];
+  weekly_interactions: InteractionWeekPoint[];
+  peaks: Peak[];
+  sentiment_over_time: SentimentWeekPoint[];
+  conversation_types: ConversationType[];
+  weekly_extremes: WeeklyExtremes | null;
+  sentiment_extremes: SentimentExtremes | null;
+}
+
+export interface AnalyticsSummaryOptions { lite?: boolean }
 
 export interface SeriesPoint { date: string; value: number }
 export interface IndexExtreme { date: string; driver: string; theme: string | null }
@@ -242,9 +266,31 @@ function qs(filters: AnalyticsFilters): string {
   return s ? `?${s}` : "";
 }
 
-export async function getAnalyticsSummary(projectId: number, filters: AnalyticsFilters = {}): Promise<AnalyticsSummary> {
-  const r = await apiFetch(`/projects/${projectId}/analytics/summary${qs(filters)}`);
+function addQueryParam(query: string, key: string, value: string): string {
+  return `${query ? `${query}&` : "?"}${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
+}
+
+export async function getAnalyticsOverview(projectId: number, filters: AnalyticsFilters = {}): Promise<AnalyticsOverview> {
+  const r = await apiFetch(`/projects/${projectId}/analytics/overview${qs(filters)}`);
+  if (!r.ok) throw new Error(`getAnalyticsOverview failed: ${r.status}`);
+  return r.json();
+}
+
+export async function getAnalyticsSummary(
+  projectId: number,
+  filters: AnalyticsFilters = {},
+  options: AnalyticsSummaryOptions = {},
+): Promise<AnalyticsSummary> {
+  let query = qs(filters);
+  if (options.lite) query = addQueryParam(query, "lite", "true");
+  const r = await apiFetch(`/projects/${projectId}/analytics/summary${query}`);
   if (!r.ok) throw new Error(`getAnalyticsSummary failed: ${r.status}`);
+  return r.json();
+}
+
+export async function getAnalyticsAudience(projectId: number, filters: AnalyticsFilters = {}): Promise<AnalyticsAudience> {
+  const r = await apiFetch(`/projects/${projectId}/analytics/audience${qs(filters)}`);
+  if (!r.ok) throw new Error(`getAnalyticsAudience failed: ${r.status}`);
   return r.json();
 }
 

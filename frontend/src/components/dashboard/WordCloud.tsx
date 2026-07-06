@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import cloud from "d3-cloud";
-import { WordCloudTerm } from "@/api";
+import { AnalyticsFilters, getWordCloud, WordCloudTerm } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 const COLOR: Record<string, string> = {
@@ -12,33 +11,62 @@ interface Placed { text: string; size: number; x: number; y: number; rotate: num
 
 const W = 720, H = 320;
 
-export function WordCloud({ terms, loading }: { terms: WordCloudTerm[]; loading: boolean }) {
+export function WordCloud({ projectId, filters }: { projectId: number; filters: AnalyticsFilters }) {
+  const [terms, setTerms] = useState<WordCloudTerm[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
   const [placed, setPlaced] = useState<Placed[]>([]);
   const sentByTerm = useRef<Record<string, string>>({});
 
   useEffect(() => {
-    if (terms.length === 0) { setPlaced([]); return; }
+    setTerms(null);
+    setPlaced([]);
+    setError(false);
+    setLoading(false);
+  }, [projectId, filters]);
+
+  function load() {
+    if (loading || terms !== null) return;
+    setLoading(true);
+    setError(false);
+    getWordCloud(projectId, filters)
+      .then((data) => setTerms(data))
+      .catch(() => {
+        setTerms([]);
+        setError(true);
+      })
+      .finally(() => setLoading(false));
+  }
+
+  useEffect(() => {
+    if (!terms || terms.length === 0) { setPlaced([]); return; }
     const max = Math.max(1, ...terms.map((t) => t.count));
     sentByTerm.current = Object.fromEntries(terms.map((t) => [t.term, t.sentiment]));
     type Word = { text: string; size: number; x?: number; y?: number; rotate?: number };
     const words: Word[] = terms.map((t) => ({ text: t.term, size: 12 + (t.count / max) * 52 }));
     let cancelled = false;
-    const layout = cloud<Word>()
-      .size([W, H])
-      .words(words)
-      .padding(2)
-      .rotate(() => (Math.random() < 0.5 ? 0 : 90))
-      .font("sans-serif")
-      .fontSize((d) => d.size)
-      .on("end", (out) => {
-        if (cancelled) return;
-        setPlaced(out.map((d) => ({
-          text: d.text!, size: d.size!, x: d.x!, y: d.y!, rotate: d.rotate!,
-          sentiment: sentByTerm.current[d.text!] ?? "unknown",
-        })));
-      });
-    layout.start();
-    return () => { cancelled = true; layout.stop(); };
+    let layout: { start: () => void; stop: () => void } | null = null;
+    import("d3-cloud").then(({ default: cloud }) => {
+      if (cancelled) return;
+      layout = cloud<Word>()
+        .size([W, H])
+        .words(words)
+        .padding(2)
+        .rotate(() => (Math.random() < 0.5 ? 0 : 90))
+        .font("sans-serif")
+        .fontSize((d) => d.size)
+        .on("end", (out) => {
+          if (cancelled) return;
+          setPlaced(out.map((d) => ({
+            text: d.text!, size: d.size!, x: d.x!, y: d.y!, rotate: d.rotate!,
+            sentiment: sentByTerm.current[d.text!] ?? "unknown",
+          })));
+        });
+      layout.start();
+    }).catch(() => {
+      if (!cancelled) setPlaced([]);
+    });
+    return () => { cancelled = true; layout?.stop(); };
   }, [terms]);
 
   return (
@@ -47,6 +75,13 @@ export function WordCloud({ terms, loading }: { terms: WordCloudTerm[]; loading:
       <CardContent>
         {loading ? (
           <p className="text-sm text-muted-foreground">Caricamento termini…</p>
+        ) : terms === null ? (
+          <button type="button" onClick={load}
+            className="text-xs font-medium text-primary hover:underline">
+            Mostra word cloud
+          </button>
+        ) : error ? (
+          <p className="text-sm text-muted-foreground">Word cloud non disponibile.</p>
         ) : terms.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nessun termine nel periodo.</p>
         ) : (

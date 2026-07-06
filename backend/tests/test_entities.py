@@ -81,6 +81,25 @@ def test_entities_endpoint(client, db_engine, db_org_id):
     assert any(m["entity"] == "@brand" for m in body["mentions"])
 
 
+def test_entities_endpoint_fetches_only_needed_columns(client, monkeypatch):
+    from app.api import analytics
+
+    pid = client.post("/projects", json={"name": "P"}).json()["id"]
+    captured = {}
+
+    def fake_fetch_rows(db, project_id, frm, to, channel, exclude_spam=True,
+                        exclude_duplicates=True, columns=(), ids=None):
+        captured["columns"] = columns
+        return [{"text": "#promo @brand", "sentiment": 1.0}]
+
+    monkeypatch.setattr(analytics, "_fetch_rows", fake_fetch_rows)
+
+    body = client.get(f"/projects/{pid}/analytics/entities").json()
+
+    assert captured["columns"] == ("text", "sentiment")
+    assert "hashtags" in body
+
+
 def test_entities_cross_org_404(client, db_engine, db_org_id):
     """Progetto di un'altra org → 404."""
     S = sessionmaker(bind=db_engine)

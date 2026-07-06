@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 
+from sqlalchemy import event
 from sqlalchemy.orm import sessionmaker
 
 from app.models import Mention, Project
@@ -54,6 +55,29 @@ def test_reputational_parity_default(db_engine, db_org_id):
     conds = _summary_where(pid, None, None, None)
     assert reputational(db, conds, DEFAULT_INDEX_CONFIG) == _rep_oracle(db, pid, None, None, None, DEFAULT_INDEX_CONFIG)
     db.close()
+
+
+def test_reputational_uses_compact_query_plan(db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
+    db = _session(db_engine)
+    from app.metrics.indices import DEFAULT_INDEX_CONFIG
+    from app.metrics.sql_indices import reputational
+
+    count = 0
+
+    def before_cursor_execute(*args, **kwargs):
+        nonlocal count
+        count += 1
+
+    bind = db.get_bind()
+    event.listen(bind, "before_cursor_execute", before_cursor_execute)
+    try:
+        reputational(db, _summary_where(pid, None, None, None), DEFAULT_INDEX_CONFIG)
+    finally:
+        event.remove(bind, "before_cursor_execute", before_cursor_execute)
+        db.close()
+
+    assert count <= 2
 
 
 def test_reputational_parity_no_authority_no_engagement(db_engine, db_org_id):
@@ -148,6 +172,38 @@ def test_sql_indices_full_parity(db_engine, db_org_id):
         # peak escluso dal confronto: ha una sola impl (sql_indices), coperto da test_index_peaks.py
         assert _without_peak(sql_indices(db, pid, frm, to, ch, C)) == _full_oracle(db, pid, frm, to, ch, C)
     db.close()
+
+
+def test_sql_indices_caps_extreme_theme_sample(monkeypatch, db_engine, db_org_id):
+    from app.metrics.indices import DEFAULT_INDEX_CONFIG
+    from app.metrics import sql_indices as mod
+
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="EXTCAP", org_id=db_org_id); s.add(p); s.flush()
+        s.add_all([
+            Mention(project_id=p.id, channel="x", sentiment=1.0, reach=100, author_followers=10,
+                    published_at=datetime(2026, 5, 1, tzinfo=timezone.utc)),
+            Mention(project_id=p.id, channel="x", sentiment=-1.0, reach=10, author_followers=2,
+                    published_at=datetime(2026, 5, 2, tzinfo=timezone.utc)),
+        ])
+        s.commit(); pid = p.id
+
+    limits = []
+
+    def fake_peak_rows(db, conds, week_start_str, week_end, limit=None):
+        limits.append(limit)
+        return [{"text": "tema prova", "sentiment": 0.0, "published_at": f"{week_start_str}T00:00:00"}]
+
+    monkeypatch.setattr(mod, "_peak_week_rows", fake_peak_rows)
+    db = _session(db_engine)
+    try:
+        mod.sql_indices(db, pid, None, None, None, DEFAULT_INDEX_CONFIG)
+    finally:
+        db.close()
+
+    assert limits
+    assert all(limit == 400 for limit in limits)
 
 
 def test_reputational_engagement_parity_on_off(db_engine, db_org_id):

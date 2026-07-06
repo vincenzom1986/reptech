@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Mention, listMentions } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { sentimentTone } from "@/lib/sentimentTone";
 
 const TONE: Record<string, string> = {
@@ -10,25 +11,61 @@ const TONE: Record<string, string> = {
   na: "text-muted-foreground",
 };
 
+const PAGE_SIZE = 50;
+
 export function MentionsTable({ projectId, reloadKey }: { projectId: number; reloadKey: number }) {
   const [mentions, setMentions] = useState<Mention[]>([]);
+  const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setOffset(0);
+  }, [projectId, reloadKey]);
 
   useEffect(() => {
     let cancelled = false;
     setError(null);
-    listMentions(projectId)
-      .then((data) => { if (!cancelled) setMentions(data); })
-      .catch((e) => { if (!cancelled) setError(String(e)); });
+    setLoading(true);
+    listMentions(projectId, { limit: PAGE_SIZE, offset })
+      .then((data) => {
+        if (!cancelled) {
+          setMentions(data.items);
+          setTotal(data.total);
+        }
+      })
+      .catch((e) => { if (!cancelled) setError(String(e)); })
+      .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [projectId, reloadKey]);
+  }, [projectId, reloadKey, offset]);
+
+  const pageStart = total === 0 ? 0 : offset + 1;
+  const pageEnd = Math.min(offset + mentions.length, total);
+  const canPrev = offset > 0;
+  const canNext = offset + PAGE_SIZE < total;
 
   return (
     <Card>
-      <CardHeader><CardTitle className="text-sm">Mentions ({mentions.length})</CardTitle></CardHeader>
+      <CardHeader className="flex flex-row items-center justify-between gap-3">
+        <CardTitle className="text-sm">Mentions ({total})</CardTitle>
+        {total > 0 && (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span>{pageStart}-{pageEnd} di {total}</span>
+            <Button variant="outline" size="sm" disabled={!canPrev || loading} onClick={() => setOffset((v) => Math.max(0, v - PAGE_SIZE))}>
+              Precedente
+            </Button>
+            <Button variant="outline" size="sm" disabled={!canNext || loading} onClick={() => setOffset((v) => v + PAGE_SIZE)}>
+              Avanti
+            </Button>
+          </div>
+        )}
+      </CardHeader>
       <CardContent>
         {error && <p className="mb-2 text-sm text-destructive">{error}</p>}
-        {mentions.length === 0 && !error ? (
+        {loading && mentions.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Caricamento mentions...</p>
+        ) : mentions.length === 0 && !error ? (
           <p className="text-sm text-muted-foreground">Nessuna mention ancora. Carica e importa un file.</p>
         ) : (
           <div className="max-h-[480px] overflow-auto">

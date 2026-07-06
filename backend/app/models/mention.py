@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import JSON
 
@@ -9,6 +9,21 @@ from app.db import Base
 
 class Mention(Base):
     __tablename__ = "mentions"
+    __table_args__ = (
+        Index("ix_mentions_project_published_id", "project_id", "published_at", "id"),
+        Index("ix_mentions_project_channel_published_id", "project_id", "channel", "published_at", "id"),
+        Index(
+            "ix_mentions_project_analytics_cover",
+            "project_id",
+            "published_at",
+            "channel",
+            postgresql_include=[
+                "sentiment", "reach", "engagement", "likes", "comments", "shares",
+                "author_followers", "post_type",
+            ],
+            postgresql_where=text("spam IS NOT TRUE AND is_duplicate IS NOT TRUE AND published_at IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)

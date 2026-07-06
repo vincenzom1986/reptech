@@ -9,7 +9,7 @@ from app.api.deps import get_current_user, AuthCtx
 from app.db import get_db
 from app.metrics.insights import word_cloud, entity_breakdown, momentum_kpis, previous_window
 from app.metrics.sql_indices import sql_indices
-from app.metrics.sql_summary import sql_summary, peak_context, interaction_peak_context, sentiment_peak_context, _load_taxonomy
+from app.metrics.sql_summary import sql_summary, sql_overview, sql_audience_breakdowns, peak_context, interaction_peak_context, sentiment_peak_context, _load_taxonomy
 from app.metrics.themes import theme_network, theme_breakdown, theme_movers, assign_themes
 from app.metrics.brands import brand_comparison
 from app.ai.peak_summary import PeakSummaryGenerator, get_peak_summary_generator
@@ -28,6 +28,7 @@ _MENTION_COLUMNS = (
 
 # theme_network usa solo queste 5 colonne → fetch snello (evita di caricare le altre 18)
 _NETWORK_COLUMNS = ("text", "sentiment", "reach", "media_type", "post_type")
+_TEXT_SENTIMENT_COLUMNS = ("text", "sentiment")
 
 router = APIRouter(tags=["analytics"])
 
@@ -178,13 +179,57 @@ def analytics_summary(
     exclude_spam: bool = Query(True),
     exclude_duplicates: bool = Query(True),
     brand: str | None = Query(None),
+    lite: bool = Query(False),
     db: Session = Depends(get_db),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
     ids = _resolve_brand_ids(db, project_id, brand)
     config = _get_or_seed_config(db, project_id).config
-    return sql_summary(db, project_id, frm, to, channel, config, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, ids=ids)
+    return sql_summary(db, project_id, frm, to, channel, config,
+                       exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates,
+                       ids=ids, include_audience=not lite, include_theme_context=not lite)
+
+
+@router.get("/projects/{project_id}/analytics/overview")
+def analytics_overview(
+    project_id: int,
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
+    brand: str | None = Query(None),
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+) -> dict:
+    _require_project(db, project_id, ctx)
+    ids = _resolve_brand_ids(db, project_id, brand)
+    return sql_overview(db, project_id, frm, to, channel,
+                        exclude_spam=exclude_spam,
+                        exclude_duplicates=exclude_duplicates,
+                        ids=ids)
+
+
+@router.get("/projects/{project_id}/analytics/audience")
+def analytics_audience(
+    project_id: int,
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
+    brand: str | None = Query(None),
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+) -> dict:
+    _require_project(db, project_id, ctx)
+    ids = _resolve_brand_ids(db, project_id, brand)
+    config = _get_or_seed_config(db, project_id).config
+    return sql_audience_breakdowns(db, project_id, frm, to, channel, config,
+                                   exclude_spam=exclude_spam,
+                                   exclude_duplicates=exclude_duplicates,
+                                   ids=ids)
 
 
 @router.get("/projects/{project_id}/analytics/wordcloud")
@@ -201,7 +246,8 @@ def analytics_wordcloud(
 ) -> dict:
     _require_project(db, project_id, ctx)
     ids = _resolve_brand_ids(db, project_id, brand)
-    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, ids=ids)
+    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam,
+                       exclude_duplicates=exclude_duplicates, columns=_TEXT_SENTIMENT_COLUMNS, ids=ids)
     return {"terms": word_cloud(rows)}
 
 
@@ -219,7 +265,8 @@ def analytics_entities(
 ) -> dict:
     _require_project(db, project_id, ctx)
     ids = _resolve_brand_ids(db, project_id, brand)
-    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, ids=ids)
+    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam,
+                       exclude_duplicates=exclude_duplicates, columns=_TEXT_SENTIMENT_COLUMNS, ids=ids)
     return entity_breakdown(rows)
 
 

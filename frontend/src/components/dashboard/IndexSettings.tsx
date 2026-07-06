@@ -11,10 +11,32 @@ const PEAK_OPTIONS: { label: string; value: number }[] = [
 ];
 
 export function IndexSettings({ projectId, onSaved }: { projectId: number; onSaved: () => void }) {
+  const [open, setOpen] = useState(false);
   const [config, setConfig] = useState<IndexConfigData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [kwText, setKwText] = useState<Record<number, string>>({});
-  useEffect(() => { getIndexConfig(projectId).then(setConfig).catch((e) => setError(String(e))); }, [projectId]);
+  useEffect(() => {
+    if (!open) return;
+    setConfig(null);
+    setError(null);
+    setKwText({});
+    getIndexConfig(projectId).then(setConfig).catch((e) => setError(String(e)));
+  }, [projectId, open]);
+
+  if (!open) {
+    return (
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-3 pb-2">
+          <CardTitle className="text-sm font-medium">Impostazioni indici</CardTitle>
+          <Button variant="outline" size="sm" onClick={() => setOpen(true)}>Modifica impostazioni</Button>
+        </CardHeader>
+        <CardContent className="text-xs text-muted-foreground">
+          Pesi, sensibilità picchi e brand tracciati sono caricati solo quando servono.
+        </CardContent>
+      </Card>
+    );
+  }
+
   if (!config) return <Card><CardContent className="p-5 text-sm text-muted-foreground">Caricamento impostazioni…</CardContent></Card>;
 
   function setWeight(k: keyof IndexConfigData["visibility_weights"], v: number) {
@@ -41,7 +63,10 @@ export function IndexSettings({ projectId, onSaved }: { projectId: number; onSav
 
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Impostazioni indici</CardTitle></CardHeader>
+      <CardHeader className="flex flex-row items-center justify-between gap-3 pb-2">
+        <CardTitle className="text-sm font-medium">Impostazioni indici</CardTitle>
+        <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>Chiudi</Button>
+      </CardHeader>
       <CardContent className="space-y-3">
         <div className="grid grid-cols-2 gap-2 text-sm">
           {(["reach", "volume", "audience", "amplification"] as const).map((k) => (

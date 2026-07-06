@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Area, AreaChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AnalyticsFilters, SentimentExtremes, SentimentWeekPoint, SentimentPeak, fetchSentimentPeak } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,15 +10,30 @@ function SentimentPeakCard({ polarity, weekStart, fallbackTheme, projectId, filt
   fallbackTheme: string | null; projectId: number; filters: AnalyticsFilters;
 }) {
   const [peak, setPeak] = useState<SentimentPeak | null>(null);
-  useEffect(() => {
-    let alive = true;
-    fetchSentimentPeak(projectId, weekStart, polarity, filters)
-      .then((p) => { if (alive) setPeak(p); })
-      .catch(() => { if (alive) setPeak(null); });
-    return () => { alive = false; };
-  }, [projectId, weekStart, polarity, JSON.stringify(filters)]);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
   const isPos = polarity === "positive";
-  const theme = peak?.theme ?? fallbackTheme;
+  const peakKey = `${projectId}:${weekStart}:${polarity}:${JSON.stringify(filters)}`;
+  const visiblePeak = loadedKey === peakKey ? peak : null;
+  const theme = visiblePeak?.theme ?? fallbackTheme;
+
+  function loadPeak() {
+    setLoading(true);
+    setError(false);
+    fetchSentimentPeak(projectId, weekStart, polarity, filters)
+      .then((p) => {
+        setPeak(p);
+        setLoadedKey(peakKey);
+      })
+      .catch(() => {
+        setPeak(null);
+        setLoadedKey(peakKey);
+        setError(true);
+      })
+      .finally(() => setLoading(false));
+  }
+
   return (
     <div className="rounded-lg border border-border p-3">
       <div className={`text-xs font-medium ${isPos ? "text-pos" : "text-neg"}`}>
@@ -27,10 +42,20 @@ function SentimentPeakCard({ polarity, weekStart, fallbackTheme, projectId, filt
       {theme && (
         <div className="mt-1 text-xs text-muted-foreground">
           Tema: <span className="font-medium text-foreground">{theme}</span>
-          {peak?.subtheme && <> · Sottotema: <span className="font-medium text-foreground">{peak.subtheme}</span></>}
+          {visiblePeak?.subtheme && <> · Sottotema: <span className="font-medium text-foreground">{visiblePeak.subtheme}</span></>}
         </div>
       )}
-      {peak && <div className="text-xs"><PeakTopPost post={peak.top_post} nPosts={peak.n_posts} /></div>}
+      {!visiblePeak && (
+        <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+          <span className="text-muted-foreground">Post rappresentativo caricato solo su richiesta.</span>
+          <button onClick={loadPeak} disabled={loading}
+            className="shrink-0 rounded-md border border-border px-2 py-1 font-medium hover:bg-muted disabled:opacity-50">
+            {loading ? "Carico..." : "Mostra post rappresentativo"}
+          </button>
+        </div>
+      )}
+      {error && <div className="mt-1 text-xs text-destructive">Dettaglio non disponibile.</div>}
+      {visiblePeak && <div className="text-xs"><PeakTopPost post={visiblePeak.top_post} nPosts={visiblePeak.n_posts} /></div>}
       <PeakSays projectId={projectId} weekStart={weekStart} filters={filters} polarity={polarity} />
     </div>
   );

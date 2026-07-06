@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 
+from sqlalchemy import inspect
 from sqlalchemy.orm import sessionmaker
 
 from app.models import Project, Dataset, Mention
@@ -35,3 +36,11 @@ def test_can_persist_project_dataset_and_mention(db_engine, db_org_id):
         assert loaded.sentiment == 1.0
         assert loaded.raw == {"Author": "@joe"}
         assert dataset.status == "done"
+
+
+def test_mention_has_dashboard_query_indexes(db_engine):
+    indexes = {idx["name"] for idx in inspect(db_engine).get_indexes("mentions")}
+
+    assert "ix_mentions_project_published_id" in indexes
+    assert "ix_mentions_project_channel_published_id" in indexes
+    assert "ix_mentions_project_analytics_cover" in indexes

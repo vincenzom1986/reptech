@@ -1,5 +1,5 @@
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
-import { AnalyticsSummary } from "@/api";
+import { AnalyticsOverview } from "@/api";
 import { sentimentChartData } from "@/dashboardData";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -7,7 +7,7 @@ const COLORS: Record<string, string> = {
   Positivo: "hsl(var(--pos))", Neutro: "hsl(var(--neu))", Negativo: "hsl(var(--neg))", "N/D": "hsl(var(--muted))",
 };
 
-export function SentimentChart({ summary }: { summary: AnalyticsSummary }) {
+export function SentimentChart({ summary }: { summary: Pick<AnalyticsOverview, "sentiment_breakdown"> }) {
   const data = sentimentChartData(summary);
   return (
     <Card>

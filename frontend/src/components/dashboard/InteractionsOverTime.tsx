@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Area, AreaChart, ReferenceDot, ResponsiveContainer, Tooltip, TooltipProps, XAxis, YAxis } from "recharts";
 import { AnalyticsFilters, InteractionPeak, InteractionWeekPoint, fetchInteractionPeak } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,14 +9,29 @@ export function InteractionsOverTime({ data, projectId, filters }: { data: Inter
   const ext = minMax(data, "interactions", "week_start");
   const peakWeek = ext.max?.label ?? null;
   const [peak, setPeak] = useState<InteractionPeak | null>(null);
-  useEffect(() => {
-    if (!peakWeek) { setPeak(null); return; }
-    let alive = true;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
+  const peakKey = peakWeek ? `${projectId}:${peakWeek}:${JSON.stringify(filters)}` : null;
+  const visiblePeak = loadedKey === peakKey ? peak : null;
+
+  function loadPeak() {
+    if (!peakWeek || !peakKey) return;
+    setLoading(true);
+    setError(false);
     fetchInteractionPeak(projectId, peakWeek, filters)
-      .then((p) => { if (alive) setPeak(p); })
-      .catch(() => { if (alive) setPeak(null); });
-    return () => { alive = false; };
-  }, [projectId, peakWeek, JSON.stringify(filters)]);
+      .then((p) => {
+        setPeak(p);
+        setLoadedKey(peakKey);
+      })
+      .catch(() => {
+        setPeak(null);
+        setLoadedKey(peakKey);
+        setError(true);
+      })
+      .finally(() => setLoading(false));
+  }
+
   return (
     <Card>
       <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Interazioni nel tempo</CardTitle></CardHeader>
@@ -51,17 +66,30 @@ export function InteractionsOverTime({ data, projectId, filters }: { data: Inter
                 )}
               </AreaChart>
             </ResponsiveContainer>
-            {peak && peakWeek && (
-              <div className="mt-3 rounded-lg border border-border p-3 text-xs">
-                <div className="font-medium">Picco: {peakWeek} · {peak.total.toLocaleString("it-IT")} interazioni</div>
-                <div className="mt-1 text-muted-foreground">
-                  Like {peak.likes.toLocaleString("it-IT")} · Commenti {peak.comments.toLocaleString("it-IT")} · Condivisioni {peak.shares.toLocaleString("it-IT")}
+            {peakWeek && !visiblePeak && (
+              <div className="mt-3 flex items-center justify-between rounded-lg border border-border p-3 text-xs">
+                <div>
+                  <div className="font-medium">Picco interazioni: {peakWeek}</div>
+                  <div className="text-muted-foreground">Il post rappresentativo viene caricato solo su richiesta.</div>
+                  {error && <div className="mt-1 text-destructive">Dettaglio non disponibile.</div>}
                 </div>
-                <PeakTopPost post={peak.top_post} nPosts={peak.n_posts} />
-                {peak.theme && (
+                <button onClick={loadPeak} disabled={loading}
+                  className="rounded-md border border-border px-2 py-1 font-medium hover:bg-muted disabled:opacity-50">
+                  {loading ? "Carico..." : "Mostra post del picco"}
+                </button>
+              </div>
+            )}
+            {visiblePeak && peakWeek && (
+              <div className="mt-3 rounded-lg border border-border p-3 text-xs">
+                <div className="font-medium">Picco: {peakWeek} · {visiblePeak.total.toLocaleString("it-IT")} interazioni</div>
+                <div className="mt-1 text-muted-foreground">
+                  Like {visiblePeak.likes.toLocaleString("it-IT")} · Commenti {visiblePeak.comments.toLocaleString("it-IT")} · Condivisioni {visiblePeak.shares.toLocaleString("it-IT")}
+                </div>
+                <PeakTopPost post={visiblePeak.top_post} nPosts={visiblePeak.n_posts} />
+                {visiblePeak.theme && (
                   <div className="mt-1 text-muted-foreground">
-                    Tema: <span className="font-medium text-foreground">{peak.theme}</span>
-                    {peak.subtheme && <> · Sottotema: <span className="font-medium text-foreground">{peak.subtheme}</span></>}
+                    Tema: <span className="font-medium text-foreground">{visiblePeak.theme}</span>
+                    {visiblePeak.subtheme && <> · Sottotema: <span className="font-medium text-foreground">{visiblePeak.subtheme}</span></>}
                   </div>
                 )}
               </div>

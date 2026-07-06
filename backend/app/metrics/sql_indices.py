@@ -1,11 +1,18 @@
 from __future__ import annotations
 
-from sqlalchemy import case, func, select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.orm import Session
 
 from app.metrics.indices import series_peak_date, series_trough_date, visibility_index, visibility_peak_driver
 from app.metrics.insights import previous_window
-from app.metrics.sql_summary import _peak_week_rows, _summary_where, _top_theme, _utc_day_expr, _INTERACTIONS
+from app.metrics.sql_summary import (
+    _INTERACTIONS,
+    _THEME_SAMPLE_CAP,
+    _peak_week_rows,
+    _summary_where,
+    _top_theme,
+    _utc_day_expr,
+)
 from app.models import Mention, ProjectThemes
 
 
@@ -20,7 +27,8 @@ def _load_taxonomy(db: Session, project_id: int):
 
 
 def _peak_theme(db: Session, conds: list, day: str, taxonomy, name_by_id) -> str | None:
-    return _top_theme(_peak_week_rows(db, conds, day, day), taxonomy, name_by_id)  # finestra 1 giorno UTC
+    rows = _peak_week_rows(db, conds, day, day, limit=_THEME_SAMPLE_CAP)  # finestra 1 giorno UTC
+    return _top_theme(rows, taxonomy, name_by_id)
 
 
 def _vis_extreme(components, weights, date, db, conds, taxonomy, name_by_id) -> dict:
@@ -57,23 +65,32 @@ def reputational(db: Session, conds: list, config: dict) -> dict:
     authority_on = config.get("authority_weighting", True)
     engagement_on = config.get("engagement_weighting", True)
 
-    total = db.execute(select(func.count()).where(*conds)).scalar_one()
-    sent_conds = [*conds, Mention.sentiment.isnot(None)]
-    n_sent = db.execute(select(func.count()).where(*sent_conds)).scalar_one()
+    followers_nn = case(
+        (func.coalesce(Mention.author_followers, 0) < 0, 0),
+        else_=func.coalesce(Mention.author_followers, 0),
+    )
+    inter_nn = case((_INTERACTIONS < 0, 0), else_=_INTERACTIONS)  # greatest(0,·), Postgres-safe (ln su >=1)
+    stats = db.execute(
+        select(
+            func.count().label("total"),
+            func.sum(case((Mention.sentiment.isnot(None), 1), else_=0)).label("n_sent"),
+            func.max(case((Mention.sentiment.isnot(None), func.ln(1 + followers_nn)), else_=None)).label("max_logf"),
+            func.max(case((Mention.sentiment.isnot(None), func.ln(1 + inter_nn)), else_=None)).label("max_logi"),
+            func.sum(case((
+                and_(Mention.sentiment.isnot(None), Mention.reach.is_(None), Mention.engagement.isnot(None)),
+                1,
+            ), else_=0)).label("eng_fb"),
+        ).where(*conds)
+    ).one()
+    total = int(stats.total or 0)
+    n_sent = int(stats.n_sent or 0)
     coverage = round(n_sent / total, 4) if total else 0.0
     if n_sent == 0:
         return {"value": 0.0, "series": [], "coverage": coverage,
                 "fallbacks": ["nessuna mention con sentiment"]}
 
-    # follower negativi (alcuni export usano -1 = "sconosciuto") trattati come 0 → evita ln(0)
-    followers_nn = case(
-        (func.coalesce(Mention.author_followers, 0) < 0, 0),
-        else_=func.coalesce(Mention.author_followers, 0),
-    )
-    # max_log_follower = MAX(ln(1+follower)) sulle righe con sentiment
-    max_logf = db.execute(
-        select(func.max(func.ln(1 + followers_nn))).where(*sent_conds)
-    ).scalar() or 0.0
+    sent_conds = [*conds, Mention.sentiment.isnot(None)]
+    max_logf = float(stats.max_logf or 0.0)
 
     # base = reach → (engagement se abilitato) → 1.0   (espressioni costruite secondo i flag, noti a build-time)
     if use_engagement:
@@ -88,8 +105,7 @@ def reputational(db: Session, conds: list, config: dict) -> dict:
     else:
         authority = 1.0
 
-    inter_nn = case((_INTERACTIONS < 0, 0), else_=_INTERACTIONS)  # greatest(0,·), Postgres-safe (ln su >=1)
-    max_logi = db.execute(select(func.max(func.ln(1 + inter_nn))).where(*sent_conds)).scalar() or 0.0
+    max_logi = float(stats.max_logi or 0.0)
     if engagement_on and max_logi > 0:
         eng = func.ln(1 + inter_nn) / max_logi
     else:
@@ -98,31 +114,20 @@ def reputational(db: Session, conds: list, config: dict) -> dict:
     weight = base * authority * eng
     day = _utc_day_expr(db)
 
-    agg = db.execute(
-        select(func.sum(Mention.sentiment * weight).label("num"), func.sum(weight).label("den"))
-        .where(*sent_conds)
-    ).one()
-
     perday = db.execute(
         select(day.label("day"),
                func.sum(Mention.sentiment * weight).label("n"),
                func.sum(weight).label("d"))
-        .where(*sent_conds, Mention.published_at.isnot(None)).group_by(day)
+        .where(*sent_conds).group_by(day)
     ).all()
 
-    # engagement-fallback count: righe con sentiment, reach NULL, engagement non-NULL — solo se use_engagement
-    eng_fb = 0
-    if use_engagement:
-        eng_fb = db.execute(
-            select(func.count()).where(*sent_conds, Mention.reach.is_(None), Mention.engagement.isnot(None))
-        ).scalar_one()
-
-    num = float(agg.num or 0.0)
-    den = float(agg.den or 0.0)
+    eng_fb = int(stats.eng_fb or 0) if use_engagement else 0
+    num = sum(float(r.n or 0.0) for r in perday)
+    den = sum(float(r.d or 0.0) for r in perday)
     value = round(100.0 * num / den, 2) if den else 0.0
     series = [
         {"date": r.day, "value": round(100.0 * float(r.n) / float(r.d), 2) if r.d else 0.0}
-        for r in sorted(perday, key=lambda x: x.day)
+        for r in sorted((r for r in perday if r.day is not None), key=lambda x: x.day)
     ]
     fallbacks: list[str] = []
     if eng_fb:

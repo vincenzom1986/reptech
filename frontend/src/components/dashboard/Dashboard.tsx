@@ -2,8 +2,8 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Info } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
-  AnalyticsFilters, AnalyticsSummary, IndicesResult, WordCloudTerm,
-  getAnalyticsSummary, getIndices, getIndexConfig, getWordCloud,
+  AnalyticsFilters, AnalyticsOverview, AnalyticsSummary, IndicesResult,
+  getAnalyticsOverview, getAnalyticsSummary, getIndices, getIndexConfig,
 } from "@/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,16 +15,13 @@ import { SentimentOverTime } from "./SentimentOverTime";
 import { VolumePeaks } from "./VolumePeaks";
 import { InteractionsOverTime } from "./InteractionsOverTime";
 import { ChannelList } from "./ChannelList";
-import { TopAuthorsTable } from "./TopAuthorsTable";
 import { WordCloud } from "./WordCloud";
 import { IndexSettings } from "./IndexSettings";
 import { ConversationTypes } from "./ConversationTypes";
-import { TopInfluencers } from "./TopInfluencers";
-import { RankedBarList } from "./RankedBarList";
-import { CoveragePanel } from "./CoveragePanel";
 import { WhatsChanging } from "./WhatsChanging";
 import { EntityPanel } from "./EntityPanel";
 import { TrackedBrands } from "./TrackedBrands";
+import { AudienceDetails } from "./AudienceDetails";
 
 function Kpi({ label, value, valueClass, hint, sub }: { label: string; value: string; valueClass?: string; hint?: ReactNode; sub?: string }) {
   return (
@@ -36,20 +33,43 @@ function Kpi({ label, value, valueClass, hint, sub }: { label: string; value: st
   );
 }
 
+function SectionSkeleton({ className = "h-64" }: { className?: string }) {
+  return <Skeleton className={`${className} rounded-xl`} />;
+}
+
 export function Dashboard({
   projectId, filters, onFilters,
 }: { projectId: number; filters: AnalyticsFilters; onFilters: (f: AnalyticsFilters) => void }) {
+  const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
   const [indices, setIndices] = useState<IndicesResult | null>(null);
-  const [cloud, setCloud] = useState<WordCloudTerm[] | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [brandNames, setBrandNames] = useState<string[]>([]);
 
   useEffect(() => {
-    getAnalyticsSummary(projectId, filters).then(setSummary).catch(() => setSummary(null));
-    getIndices(projectId, filters).then(setIndices).catch(() => setIndices(null));
-    setCloud(null);
-    getWordCloud(projectId, filters).then(setCloud).catch(() => setCloud([]));
+    let cancelled = false;
+    setOverview(null);
+    setSummary(null);
+    setIndices(null);
+    getAnalyticsOverview(projectId, filters)
+      .then((data) => { if (!cancelled) setOverview(data); })
+      .catch(() => { if (!cancelled) setOverview(null); });
+    getAnalyticsSummary(projectId, filters, { lite: true })
+      .then((data) => {
+        if (cancelled) return;
+        setSummary(data);
+        // Idratazione in background: il summary completo riporta le etichette
+        // tema di picchi/estremi (in lite sono null); arriva dopo il primo
+        // paint senza bloccarlo.
+        getAnalyticsSummary(projectId, filters)
+          .then((full) => { if (!cancelled) setSummary(full); })
+          .catch(() => { /* si resta sul lite: dashboard comunque completa nei numeri */ });
+      })
+      .catch(() => { if (!cancelled) setSummary(null); });
+    getIndices(projectId, filters)
+      .then((data) => { if (!cancelled) setIndices(data); })
+      .catch(() => { if (!cancelled) setIndices(null); });
+    return () => { cancelled = true; };
   }, [projectId, filters, reloadKey]);
 
   useEffect(() => {
@@ -58,13 +78,24 @@ export function Dashboard({
       .catch(() => setBrandNames([]));
   }, [projectId, reloadKey]);
 
+  const base = overview ?? summary;
   const channels = useMemo(
-    () => (summary?.channel_breakdown ?? []).map((c) => c.channel).filter((c): c is string => !!c),
-    [summary],
+    () => (base?.channel_breakdown ?? []).map((c) => c.channel).filter((c): c is string => !!c),
+    [base],
   );
 
-  if (!summary) return <div className="grid grid-cols-2 gap-4 md:grid-cols-4">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-24 rounded-xl" />)}</div>;
-  if (summary.total_mentions === 0) {
+  if (!base) {
+    return (
+      <div className="space-y-4">
+        <Filters value={filters} channels={channels} brands={brandNames} onChange={onFilters} />
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-24 rounded-xl" />)}
+        </div>
+      </div>
+    );
+  }
+
+  if (base.total_mentions === 0) {
     return (
       <div className="space-y-4">
         <Filters value={filters} channels={channels} brands={brandNames} onChange={onFilters} />
@@ -77,21 +108,21 @@ export function Dashboard({
     <div className="space-y-4">
       <Filters value={filters} channels={channels} brands={brandNames} onChange={onFilters} />
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
-        <Kpi label="Mentions" value={String(summary.total_mentions)} />
-        <Kpi label="Reach totale" value={summary.total_reach.toLocaleString("it-IT")} />
-        <Kpi label="Interazioni" value={summary.total_interactions.toLocaleString("it-IT")}
+        <Kpi label="Mentions" value={String(base.total_mentions)} />
+        <Kpi label="Reach totale" value={base.total_reach.toLocaleString("it-IT")} />
+        <Kpi label="Interazioni" value={base.total_interactions.toLocaleString("it-IT")}
           hint={
             <TooltipProvider><Tooltip>
               <TooltipTrigger asChild><Info className="h-3 w-3 cursor-help opacity-60" /></TooltipTrigger>
               <TooltipContent className="max-w-xs">Somma di like + commenti + condivisioni quando presenti nei dati; altrimenti il campo «engagement» dell'export.</TooltipContent>
             </Tooltip></TooltipProvider>
           } />
-        <Kpi label="Positivi" value={String(summary.sentiment_breakdown.positive)} valueClass="text-pos"
-          sub={pct(summary.sentiment_breakdown.positive, summary.total_mentions)} />
-        <Kpi label="Neutri" value={String(summary.sentiment_breakdown.neutral)} valueClass="text-muted-foreground"
-          sub={pct(summary.sentiment_breakdown.neutral, summary.total_mentions)} />
-        <Kpi label="Negativi" value={String(summary.sentiment_breakdown.negative)} valueClass="text-neg"
-          sub={pct(summary.sentiment_breakdown.negative, summary.total_mentions)} />
+        <Kpi label="Positivi" value={String(base.sentiment_breakdown.positive)} valueClass="text-pos"
+          sub={pct(base.sentiment_breakdown.positive, base.total_mentions)} />
+        <Kpi label="Neutri" value={String(base.sentiment_breakdown.neutral)} valueClass="text-muted-foreground"
+          sub={pct(base.sentiment_breakdown.neutral, base.total_mentions)} />
+        <Kpi label="Negativi" value={String(base.sentiment_breakdown.negative)} valueClass="text-neg"
+          sub={pct(base.sentiment_breakdown.negative, base.total_mentions)} />
       </div>
       <WhatsChanging projectId={projectId} filters={filters} />
       <TrackedBrands projectId={projectId} filters={filters} />
@@ -117,37 +148,22 @@ export function Dashboard({
           <Card className="md:col-span-2"><CardContent className="p-8 text-center text-sm text-muted-foreground">Indici: dati insufficienti (serve più di un giorno di dati).</CardContent></Card>
         )}
       </div>
-      <VolumePeaks data={summary.weekly_trend} peaks={summary.peaks} extremes={summary.weekly_extremes} projectId={projectId} filters={filters} />
-      <InteractionsOverTime data={summary.weekly_interactions} projectId={projectId} filters={filters} />
+      {summary ? (
+        <VolumePeaks data={summary.weekly_trend} peaks={summary.peaks} extremes={summary.weekly_extremes} projectId={projectId} filters={filters} />
+      ) : <SectionSkeleton className="h-80" />}
+      {summary ? (
+        <InteractionsOverTime data={summary.weekly_interactions} projectId={projectId} filters={filters} />
+      ) : <SectionSkeleton className="h-80" />}
       <div className="grid gap-4 md:grid-cols-2">
-        <SentimentChart summary={summary} />
-        <SentimentOverTime data={summary.sentiment_over_time} extremes={summary.sentiment_extremes} projectId={projectId} filters={filters} />
-        <ChannelList data={summary.channel_breakdown} />
-        <ConversationTypes data={summary.conversation_types} />
+        <SentimentChart summary={base} />
+        {summary ? (
+          <SentimentOverTime data={summary.sentiment_over_time} extremes={summary.sentiment_extremes} projectId={projectId} filters={filters} />
+        ) : <SectionSkeleton />}
+        <ChannelList data={base.channel_breakdown} />
+        {summary ? <ConversationTypes data={summary.conversation_types} /> : <SectionSkeleton />}
       </div>
-      <TopAuthorsTable rows={summary.top_authors_enriched} />
-      <TopInfluencers data={summary.top_influencers ?? []} />
-      <div className="grid gap-4 md:grid-cols-2">
-        <RankedBarList
-          title="Domini"
-          hint="I domini web più citati nelle conversazioni (dai link condivisi). Volume = numero di menzioni."
-          items={(summary.domain_breakdown ?? []).map((d) => ({ label: d.domain, volume: d.volume }))}
-        />
-        <RankedBarList
-          title="Tipo media"
-          hint="Tipo di contenuto dei post. Più foto in un post = 'Foto'; post con più tipi diversi = 'Misto'. Volume = numero di post."
-          items={(summary.media_type_breakdown ?? []).map((m) => ({ label: m.media_type, volume: m.volume }))}
-        />
-      </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        <CoveragePanel title="Geo · Paese"
-          hint="Paese dichiarato degli autori (dai metadati). Barre = n° post per paese; '(sconosciuto)' escluso. Sotto il 15% di copertura il dato è considerato non rappresentativo."
-          breakdown={summary.country_breakdown} />
-        <CoveragePanel title="Demografia · Genere"
-          hint="Genere dichiarato degli autori (dai metadati). Barre = n° post per genere; '(sconosciuto)' escluso. Sotto il 15% di copertura il dato è considerato non rappresentativo."
-          breakdown={summary.gender_breakdown} />
-      </div>
-      <WordCloud terms={cloud ?? []} loading={cloud === null} />
+      <AudienceDetails projectId={projectId} filters={filters} />
+      <WordCloud projectId={projectId} filters={filters} />
       <EntityPanel projectId={projectId} filters={filters} />
       <IndexSettings projectId={projectId} onSaved={() => setReloadKey((k) => k + 1)} />
     </div>

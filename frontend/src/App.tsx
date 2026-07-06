@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { AnalyticsFilters, IngestPreview, Project, listProjects } from "@/api";
 import { AppShell } from "@/components/layout/AppShell";
 import { Sidebar, Section } from "@/components/layout/Sidebar";
@@ -7,14 +7,16 @@ import { DatasetList } from "@/components/DatasetList";
 import { UploadPanel } from "@/components/UploadPanel";
 import { MappingReview } from "@/components/MappingReview";
 import { MentionsTable } from "@/components/MentionsTable";
-import { Dashboard } from "@/components/dashboard/Dashboard";
-import { ThemesPanel } from "@/components/themes/ThemesPanel";
-import { AskPanel } from "@/components/ask/AskPanel";
-import { Report } from "@/components/report/Report";
-import { SettingsPanel } from "@/components/settings/SettingsPanel";
 import { AuthGate } from "@/components/auth/AuthGate";
 import { useAuthContext } from "@/auth";
 import { Button } from "@/components/ui/button";
+import { nextProjectIdAfterRefresh } from "@/appState";
+
+const Dashboard = lazy(() => import("@/components/dashboard/Dashboard").then((m) => ({ default: m.Dashboard })));
+const ThemesPanel = lazy(() => import("@/components/themes/ThemesPanel").then((m) => ({ default: m.ThemesPanel })));
+const AskPanel = lazy(() => import("@/components/ask/AskPanel").then((m) => ({ default: m.AskPanel })));
+const Report = lazy(() => import("@/components/report/Report").then((m) => ({ default: m.Report })));
+const SettingsPanel = lazy(() => import("@/components/settings/SettingsPanel").then((m) => ({ default: m.SettingsPanel })));
 
 const TITLES: Record<Section, string> = {
   dati: "Dati",
@@ -24,6 +26,10 @@ const TITLES: Record<Section, string> = {
   report: "Report",
   settings: "Impostazioni",
 };
+
+function SectionFallback() {
+  return <div className="rounded-lg border border-border p-6 text-sm text-muted-foreground">Caricamento sezione...</div>;
+}
 
 function AppInner() {
   const { me, logout } = useAuthContext();
@@ -37,7 +43,7 @@ function AppInner() {
   async function refreshProjects() {
     const list = await listProjects();
     setProjects(list);
-    setProjectId((cur) => (cur != null && !list.some((p) => p.id === cur) ? null : cur));
+    setProjectId((cur) => nextProjectIdAfterRefresh(cur, list));
   }
   useEffect(() => {
     refreshProjects();
@@ -81,41 +87,43 @@ function AppInner() {
         )}
       </Topbar>
       <div className="flex-1 overflow-y-auto p-6">
-        {section === "settings" ? (
-          <SettingsPanel />
-        ) : projectId === null ? (
-          <div className="grid h-full place-items-center text-center">
-            <div>
-              <p className="text-lg font-medium">Nessun progetto selezionato</p>
-              <p className="mt-1 text-sm text-muted-foreground">Crea o scegli un progetto dalla sidebar per iniziare.</p>
+        <Suspense fallback={<SectionFallback />}>
+          {section === "settings" ? (
+            <SettingsPanel />
+          ) : projectId === null ? (
+            <div className="grid h-full place-items-center text-center">
+              <div>
+                <p className="text-lg font-medium">Nessun progetto selezionato</p>
+                <p className="mt-1 text-sm text-muted-foreground">Crea o scegli un progetto dalla sidebar per iniziare.</p>
+              </div>
             </div>
-          </div>
-        ) : section === "dati" ? (
-          preview ? (
-            <MappingReview
-              projectId={projectId}
-              preview={preview}
-              onDone={() => {
-                setPreview(null);
-                setReloadKey((k) => k + 1);
-              }}
-            />
+          ) : section === "dati" ? (
+            preview ? (
+              <MappingReview
+                projectId={projectId}
+                preview={preview}
+                onDone={() => {
+                  setPreview(null);
+                  setReloadKey((k) => k + 1);
+                }}
+              />
+            ) : (
+              <div className="space-y-4">
+                <UploadPanel projectId={projectId} onPreview={setPreview} />
+                <DatasetList projectId={projectId} reloadKey={reloadKey} onChanged={() => setReloadKey((k) => k + 1)} />
+                <MentionsTable projectId={projectId} reloadKey={reloadKey} />
+              </div>
+            )
+          ) : section === "dashboard" ? (
+            <Dashboard projectId={projectId} filters={filters} onFilters={setFilters} />
+          ) : section === "temi" ? (
+            <ThemesPanel projectId={projectId} filters={filters} />
+          ) : section === "ask" ? (
+            <AskPanel projectId={projectId} filters={filters} />
           ) : (
-            <div className="space-y-4">
-              <UploadPanel projectId={projectId} onPreview={setPreview} />
-              <DatasetList projectId={projectId} reloadKey={reloadKey} onChanged={() => setReloadKey((k) => k + 1)} />
-              <MentionsTable projectId={projectId} reloadKey={reloadKey} />
-            </div>
-          )
-        ) : section === "dashboard" ? (
-          <Dashboard projectId={projectId} filters={filters} onFilters={setFilters} />
-        ) : section === "temi" ? (
-          <ThemesPanel projectId={projectId} filters={filters} />
-        ) : section === "ask" ? (
-          <AskPanel projectId={projectId} filters={filters} />
-        ) : (
-          <Report projectId={projectId} filters={filters} onFilters={setFilters} channels={[]} />
-        )}
+            <Report projectId={projectId} filters={filters} onFilters={setFilters} channels={[]} />
+          )}
+        </Suspense>
       </div>
     </AppShell>
   );

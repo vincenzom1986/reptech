@@ -113,6 +113,53 @@ def channel_breakdown(db: Session, conds: list) -> list:
     return items
 
 
+def sql_overview(db: Session, project_id: int, frm: str | None, to: str | None,
+                 channel: str | None, exclude_spam: bool = True, exclude_duplicates: bool = True,
+                 ids: list[int] | None = None) -> dict:
+    conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
+    pos = func.sum(case((Mention.sentiment > 0.33, 1), else_=0))
+    neg = func.sum(case((Mention.sentiment < -0.33, 1), else_=0))
+    unknown = func.sum(case((Mention.sentiment.is_(None), 1), else_=0))
+    neu = func.sum(case(
+        (and_(Mention.sentiment.isnot(None), Mention.sentiment <= 0.33, Mention.sentiment >= -0.33), 1),
+        else_=0,
+    ))
+    rows = db.execute(
+        select(
+            Mention.channel.label("ch"),
+            func.count().label("n"),
+            func.coalesce(func.sum(func.coalesce(Mention.reach, 0)), 0).label("reach"),
+            func.coalesce(func.sum(func.coalesce(Mention.engagement, 0.0)), 0.0).label("eng"),
+            func.coalesce(func.sum(_INTERACTIONS), 0.0).label("inter"),
+            pos.label("pos"), neg.label("neg"), neu.label("neu"), unknown.label("unk"),
+        ).where(*conds).group_by(Mention.channel)
+    ).all()
+    total_mentions = sum(int(r.n or 0) for r in rows)
+    total_reach = sum(int(r.reach or 0) for r in rows)
+    total_engagement = round(sum(float(r.eng or 0.0) for r in rows), 4)
+    total_interactions = round(sum(float(r.inter or 0.0) for r in rows))
+    sentiment_breakdown = {
+        "positive": sum(int(r.pos or 0) for r in rows),
+        "neutral": sum(int(r.neu or 0) for r in rows),
+        "negative": sum(int(r.neg or 0) for r in rows),
+        "unknown": sum(int(r.unk or 0) for r in rows),
+    }
+    channels = [
+        {"channel": r.ch, "volume": int(r.n or 0),
+         "sentiment": {"pos": int(r.pos or 0), "neu": int(r.neu or 0), "neg": int(r.neg or 0)}}
+        for r in rows
+    ]
+    channels.sort(key=lambda x: (-x["volume"], str(x["channel"])))
+    return {
+        "total_mentions": total_mentions,
+        "total_reach": total_reach,
+        "total_engagement": total_engagement,
+        "total_interactions": total_interactions,
+        "sentiment_breakdown": sentiment_breakdown,
+        "channel_breakdown": channels,
+    }
+
+
 def top_authors(db: Session, conds: list, top_n: int = 10) -> list:
     rows = db.execute(
         select(
@@ -160,18 +207,39 @@ def temporal(db: Session, conds: list, k: float) -> dict:
     rows = db.execute(
         select(
             day.label("day"),
+            Mention.channel.label("ch"),
             func.count().label("vol"),
             func.coalesce(func.sum(case((Mention.sentiment.isnot(None), Mention.sentiment), else_=0.0)), 0.0).label("sent_sum"),
             func.sum(case((Mention.sentiment.isnot(None), 1), else_=0)).label("sent_cnt"),
             pos.label("pos"), neg.label("neg"), neu.label("neu"),
             func.coalesce(func.sum(_INTERACTIONS), 0).label("inter"),
-        ).where(*conds, Mention.published_at.isnot(None)).group_by(day)
+        ).where(*conds, Mention.published_at.isnot(None)).group_by(day, Mention.channel)
+        .order_by(day, Mention.channel)
     ).all()
+    daily_by_day: dict[str, dict] = {}
+    weeks: dict[str, dict] = {}
+    for r in rows:
+        d = daily_by_day.setdefault(r.day, {
+            "date": r.day, "vol": 0, "sent_sum": 0.0, "sent_cnt": 0,
+            "pos": 0, "neg": 0, "neu": 0, "inter": 0.0,
+        })
+        vol = int(r.vol)
+        d["vol"] += vol
+        d["sent_sum"] += float(r.sent_sum)
+        d["sent_cnt"] += int(r.sent_cnt)
+        d["pos"] += int(r.pos or 0)
+        d["neg"] += int(r.neg or 0)
+        d["neu"] += int(r.neu or 0)
+        d["inter"] += float(r.inter or 0.0)
+
+        w = week_start(r.day)
+        b = weeks.setdefault(w, {"volume": 0, "channels": Counter()})
+        b["volume"] += vol
+        if r.ch:
+            b["channels"][r.ch] += vol
+
     # ordina per giorno (parità con sorted(...) delle funzioni pure)
-    daily = sorted(({"date": r.day, "vol": int(r.vol), "sent_sum": float(r.sent_sum),
-                     "sent_cnt": int(r.sent_cnt), "pos": int(r.pos), "neg": int(r.neg), "neu": int(r.neu),
-                     "inter": float(r.inter)}
-                    for r in rows), key=lambda d: d["date"])
+    daily = sorted(daily_by_day.values(), key=lambda d: d["date"])
 
     trend = [
         {"date": d["date"], "volume": d["vol"],
@@ -197,7 +265,7 @@ def temporal(db: Session, conds: list, k: float) -> dict:
 
     weekly_interactions = [{"week_start": w, "interactions": round(v)} for w, v in sorted(wk_inter.items())]
 
-    peaks = _peaks_from_db(db, conds, k)
+    peaks = _peaks_from_weeks(weeks, k)
     return {"trend": trend, "weekly_trend": weekly_trend,
             "sentiment_over_time": sentiment_over_time, "peaks": peaks,
             "weekly_interactions": weekly_interactions}
@@ -424,6 +492,30 @@ def _sentiment_extremes(db: Session, conds: list, sot: list[dict], taxonomy, nam
     return {"positive": block(pos, "positive"), "negative": block(neg, "negative")}
 
 
+def _peaks_without_theme(peaks: list) -> list:
+    return [{**p, "top_theme": None} for p in peaks]
+
+
+def _weekly_extremes_without_theme(weekly_trend: list[dict]) -> dict | None:
+    if not weekly_trend:
+        return None
+    def block(w: dict) -> dict:
+        return {"week_start": w["week_start"], "volume": w["volume"], "theme": None}
+    mx = max(weekly_trend, key=lambda w: (w["volume"], w["week_start"]))
+    mn = min(weekly_trend, key=lambda w: (w["volume"], w["week_start"]))
+    return {"max": block(mx), "min": block(mn)}
+
+
+def _sentiment_extremes_without_theme(sot: list[dict]) -> dict | None:
+    if not sot:
+        return None
+    def block(w: dict, key: str) -> dict:
+        return {"week_start": w["week_start"], "count": w[key], "theme": None}
+    pos = max(sot, key=lambda w: (w["positive"], w["week_start"]))
+    neg = max(sot, key=lambda w: (w["negative"], w["week_start"]))
+    return {"positive": block(pos, "positive"), "negative": block(neg, "negative")}
+
+
 def sql_top_influencers(db: Session, conds: list, top_n: int = 10, w_aud: float = 0.6, w_res: float = 0.4) -> list:
     # GROUP BY sulla COLONNA PIANA author_handle (Postgres-valido).
     # followers: MAX clampato a 0 (NULL → 0, negativo → 0).
@@ -554,22 +646,62 @@ def _enrich_peaks_with_theme(db: Session, project_id: int, peaks: list, conds: l
         return peaks
     taxonomy, name_by_id = _load_taxonomy(db, project_id)
     for p in peaks:
-        week_rows = _peak_week_rows(db, conds, p["week_start"], p["week_end"])
+        week_rows = _peak_week_rows(db, conds, p["week_start"], p["week_end"], limit=_THEME_SAMPLE_CAP)
         p["top_theme"] = _top_theme(week_rows, taxonomy, name_by_id)
     return peaks
 
 
-def sql_summary(db: Session, project_id: int, frm: str | None, to: str | None,
-                channel: str | None, config: dict, exclude_spam: bool = True, exclude_duplicates: bool = True,
-                ids: list[int] | None = None) -> dict:
-    conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
-    base = scalars_and_sentiment(db, conds)
-    temp = temporal(db, conds, k=float(config.get("peak_sensitivity", 2.0)))
-    peaks = _enrich_peaks_with_theme(db, project_id, temp["peaks"], conds)
-    taxonomy, name_by_id = _load_taxonomy(db, project_id)
+def _empty_audience_breakdowns() -> dict:
+    return {
+        "top_authors": [],
+        "top_posts": [],
+        "top_authors_enriched": [],
+        "top_influencers": [],
+        "domain_breakdown": [],
+        "media_type_breakdown": [],
+        "country_breakdown": {"items": [], "known": 0, "total": 0},
+        "gender_breakdown": {"items": [], "known": 0, "total": 0},
+    }
+
+
+def _audience_breakdowns(db: Session, conds: list, config: dict) -> dict:
     iw = config.get("influencer_weights") or {}
     w_aud_i = float(iw.get("followers", 0.6))
     w_res_i = float(iw.get("interactions", 0.4))
+    return {
+        "top_authors": top_authors(db, conds),
+        "top_posts": top_posts(db, conds),
+        "top_authors_enriched": enriched_top_authors(db, conds),
+        "top_influencers": sql_top_influencers(db, conds, top_n=25, w_aud=w_aud_i, w_res=w_res_i),
+        "domain_breakdown": sql_domain_breakdown(db, conds, top_n=25),
+        "media_type_breakdown": sql_media_type_breakdown(db, conds),
+        "country_breakdown": sql_country_breakdown(db, conds),
+        "gender_breakdown": sql_gender_breakdown(db, conds),
+    }
+
+
+def sql_audience_breakdowns(db: Session, project_id: int, frm: str | None, to: str | None,
+                            channel: str | None, config: dict,
+                            exclude_spam: bool = True, exclude_duplicates: bool = True,
+                            ids: list[int] | None = None) -> dict:
+    conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
+    return _audience_breakdowns(db, conds, config)
+
+
+def sql_summary(db: Session, project_id: int, frm: str | None, to: str | None,
+                channel: str | None, config: dict, exclude_spam: bool = True, exclude_duplicates: bool = True,
+                ids: list[int] | None = None, include_audience: bool = True,
+                include_theme_context: bool | None = None) -> dict:
+    if include_theme_context is None:
+        include_theme_context = include_audience
+    conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
+    base = scalars_and_sentiment(db, conds)
+    temp = temporal(db, conds, k=float(config.get("peak_sensitivity", 2.0)))
+    peaks = (_enrich_peaks_with_theme(db, project_id, temp["peaks"], conds)
+             if include_theme_context else _peaks_without_theme(temp["peaks"]))
+    taxonomy = name_by_id = None
+    if include_theme_context:
+        taxonomy, name_by_id = _load_taxonomy(db, project_id)
     out = {
         "total_mentions": base["total_mentions"],
         "total_reach": base["total_reach"],
@@ -578,20 +710,15 @@ def sql_summary(db: Session, project_id: int, frm: str | None, to: str | None,
         "sentiment_breakdown": base["sentiment_breakdown"],
         "trend": temp["trend"],
         "channel_breakdown": channel_breakdown(db, conds),
-        "top_authors": top_authors(db, conds),
-        "top_posts": top_posts(db, conds),
         "weekly_trend": temp["weekly_trend"],
         "weekly_interactions": temp["weekly_interactions"],
         "peaks": peaks,
         "sentiment_over_time": temp["sentiment_over_time"],
-        "top_authors_enriched": enriched_top_authors(db, conds),
         "conversation_types": conversation_types(db, conds),
-        "weekly_extremes": _weekly_extremes(db, conds, temp["weekly_trend"], taxonomy, name_by_id),
-        "sentiment_extremes": _sentiment_extremes(db, conds, temp["sentiment_over_time"], taxonomy, name_by_id),
-        "top_influencers": sql_top_influencers(db, conds, top_n=25, w_aud=w_aud_i, w_res=w_res_i),
-        "domain_breakdown": sql_domain_breakdown(db, conds, top_n=25),
-        "media_type_breakdown": sql_media_type_breakdown(db, conds),
-        "country_breakdown": sql_country_breakdown(db, conds),
-        "gender_breakdown": sql_gender_breakdown(db, conds),
+        "weekly_extremes": (_weekly_extremes(db, conds, temp["weekly_trend"], taxonomy, name_by_id)
+                            if include_theme_context else _weekly_extremes_without_theme(temp["weekly_trend"])),
+        "sentiment_extremes": (_sentiment_extremes(db, conds, temp["sentiment_over_time"], taxonomy, name_by_id)
+                               if include_theme_context else _sentiment_extremes_without_theme(temp["sentiment_over_time"])),
     }
+    out.update(_audience_breakdowns(db, conds, config) if include_audience else _empty_audience_breakdowns())
     return out
