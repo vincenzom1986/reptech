@@ -1,4 +1,6 @@
 import copy
+import hashlib
+import json
 from datetime import date, datetime, time, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -50,6 +52,20 @@ def _get_or_seed_config(db: Session, project_id: int) -> IndexConfig:
     return cfg
 
 
+def _panel_cache_key(db: Session, endpoint: str, project_id: int, config: dict | None, *extra) -> tuple:
+    """Chiave cache pannello: filtri espliciti + versioni implicite.
+
+    data_ver (count mention) invalida sugli import; tax_ver (max ProjectThemes.id)
+    sulla rigenerazione temi; config_hash su ogni modifica di index-config
+    (pesi, soglie, brand tracciati). Stesso schema del theme-network."""
+    data_ver = db.query(func.count(Mention.id)).filter(Mention.project_id == project_id).scalar()
+    tax_ver = db.query(func.max(ProjectThemes.id)).filter(ProjectThemes.project_id == project_id).scalar() or 0
+    config_hash = hashlib.sha1(
+        json.dumps(config or {}, sort_keys=True, default=str).encode()
+    ).hexdigest()[:12]
+    return (endpoint, project_id, *extra, data_ver, tax_ver, config_hash)
+
+
 def _resolve_brand_ids(db: Session, project_id: int, brand: str | None) -> list[int] | None:
     """Risolve il filtro brand in lista di mention id (None = nessun filtro).
 
@@ -62,10 +78,17 @@ def _resolve_brand_ids(db: Session, project_id: int, brand: str | None) -> list[
                   if isinstance(b, dict) and str(b.get("name", "")).strip().lower() == brand.strip().lower()), None)
     if entry is None:
         raise HTTPException(status_code=422, detail="Brand non configurato")
+    data_ver = db.query(func.count(Mention.id)).filter(Mention.project_id == project_id).scalar()
+    bkey = (project_id, brand.strip().lower(), data_ver, tuple(entry["keywords"]))
+    hit = graph_cache.brand_ids.get(bkey)
+    if hit is not None:
+        return list(hit["ids"])
     rows = [{"id": i, "text": t} for i, t in db.execute(
         select(Mention.id, Mention.text).where(Mention.project_id == project_id))]
     by_brand, _ = assign_themes(rows, [{"id": "b0", "name": entry["name"], "keywords": entry["keywords"]}])
-    return [r["id"] for r in by_brand.get("b0", [])]
+    result = [r["id"] for r in by_brand.get("b0", [])]
+    graph_cache.brand_ids.put(bkey, {"ids": result})
+    return result
 
 
 def _validate_config(config: dict) -> None:
@@ -184,11 +207,18 @@ def analytics_summary(
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
-    ids = _resolve_brand_ids(db, project_id, brand)
     config = _get_or_seed_config(db, project_id).config
-    return sql_summary(db, project_id, frm, to, channel, config,
-                       exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates,
-                       ids=ids, include_audience=not lite, include_theme_context=not lite)
+    key = _panel_cache_key(db, "summary", project_id, config,
+                           frm, to, channel, exclude_spam, exclude_duplicates, brand, lite)
+    cached = graph_cache.panels.get(key)
+    if cached is not None:
+        return {**cached}
+    ids = _resolve_brand_ids(db, project_id, brand)
+    result = sql_summary(db, project_id, frm, to, channel, config,
+                         exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates,
+                         ids=ids, include_audience=not lite, include_theme_context=not lite)
+    graph_cache.panels.put(key, result)
+    return {**result}
 
 
 @router.get("/projects/{project_id}/analytics/overview")
@@ -204,11 +234,19 @@ def analytics_overview(
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
+    config = _get_or_seed_config(db, project_id).config
+    key = _panel_cache_key(db, "overview", project_id, config,
+                           frm, to, channel, exclude_spam, exclude_duplicates, brand)
+    cached = graph_cache.panels.get(key)
+    if cached is not None:
+        return {**cached}
     ids = _resolve_brand_ids(db, project_id, brand)
-    return sql_overview(db, project_id, frm, to, channel,
-                        exclude_spam=exclude_spam,
-                        exclude_duplicates=exclude_duplicates,
-                        ids=ids)
+    result = sql_overview(db, project_id, frm, to, channel,
+                          exclude_spam=exclude_spam,
+                          exclude_duplicates=exclude_duplicates,
+                          ids=ids)
+    graph_cache.panels.put(key, result)
+    return {**result}
 
 
 @router.get("/projects/{project_id}/analytics/audience")
@@ -224,12 +262,19 @@ def analytics_audience(
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
-    ids = _resolve_brand_ids(db, project_id, brand)
     config = _get_or_seed_config(db, project_id).config
-    return sql_audience_breakdowns(db, project_id, frm, to, channel, config,
-                                   exclude_spam=exclude_spam,
-                                   exclude_duplicates=exclude_duplicates,
-                                   ids=ids)
+    key = _panel_cache_key(db, "audience", project_id, config,
+                           frm, to, channel, exclude_spam, exclude_duplicates, brand)
+    cached = graph_cache.panels.get(key)
+    if cached is not None:
+        return {**cached}
+    ids = _resolve_brand_ids(db, project_id, brand)
+    result = sql_audience_breakdowns(db, project_id, frm, to, channel, config,
+                                     exclude_spam=exclude_spam,
+                                     exclude_duplicates=exclude_duplicates,
+                                     ids=ids)
+    graph_cache.panels.put(key, result)
+    return {**result}
 
 
 @router.get("/projects/{project_id}/analytics/wordcloud")
@@ -245,10 +290,18 @@ def analytics_wordcloud(
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
+    config = _get_or_seed_config(db, project_id).config
+    key = _panel_cache_key(db, "wordcloud", project_id, config,
+                           frm, to, channel, exclude_spam, exclude_duplicates, brand)
+    cached = graph_cache.panels.get(key)
+    if cached is not None:
+        return {**cached}
     ids = _resolve_brand_ids(db, project_id, brand)
     rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam,
                        exclude_duplicates=exclude_duplicates, columns=_TEXT_SENTIMENT_COLUMNS, ids=ids)
-    return {"terms": word_cloud(rows)}
+    result = {"terms": word_cloud(rows)}
+    graph_cache.panels.put(key, result)
+    return {**result}
 
 
 @router.get("/projects/{project_id}/analytics/entities")
@@ -264,10 +317,18 @@ def analytics_entities(
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
+    config = _get_or_seed_config(db, project_id).config
+    key = _panel_cache_key(db, "entities", project_id, config,
+                           frm, to, channel, exclude_spam, exclude_duplicates, brand)
+    cached = graph_cache.panels.get(key)
+    if cached is not None:
+        return {**cached}
     ids = _resolve_brand_ids(db, project_id, brand)
     rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam,
                        exclude_duplicates=exclude_duplicates, columns=_TEXT_SENTIMENT_COLUMNS, ids=ids)
-    return entity_breakdown(rows)
+    result = entity_breakdown(rows)
+    graph_cache.panels.put(key, result)
+    return {**result}
 
 
 @router.get("/projects/{project_id}/analytics/brand-comparison")
@@ -282,12 +343,20 @@ def analytics_brand_comparison(
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
-    tracked = (_get_or_seed_config(db, project_id).config or {}).get("tracked_brands") or []
+    config = _get_or_seed_config(db, project_id).config or {}
+    tracked = config.get("tracked_brands") or []
     if not tracked:
         raise HTTPException(status_code=422, detail="Nessun brand tracciato: configurali in Impostazioni indici")
+    key = _panel_cache_key(db, "brand-comparison", project_id, config,
+                           frm, to, channel, exclude_spam, exclude_duplicates)
+    cached = graph_cache.panels.get(key)
+    if cached is not None:
+        return {**cached}
     rows = _fetch_rows(db, project_id, frm, to, channel,
                        exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
-    return {"brands": brand_comparison(rows, tracked)}
+    result = {"brands": brand_comparison(rows, tracked)}
+    graph_cache.panels.put(key, result)
+    return {**result}
 
 
 @router.get("/projects/{project_id}/analytics/theme-network")
@@ -335,6 +404,12 @@ def analytics_momentum(
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
+    config = _get_or_seed_config(db, project_id).config
+    key = _panel_cache_key(db, "momentum", project_id, config,
+                           frm, to, channel, exclude_spam, exclude_duplicates, brand)
+    cached = graph_cache.panels.get(key)
+    if cached is not None:
+        return {**cached}
     ids = _resolve_brand_ids(db, project_id, brand)
     rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, ids=ids)
     days = [r["published_at"][:10] for r in rows if r.get("published_at")]
@@ -347,10 +422,13 @@ def analytics_momentum(
     kpis = momentum_kpis(rows, prev_rows)
     taxonomy, _ = _load_taxonomy(db, project_id)
     if not taxonomy:
-        return {"kpis": kpis, "movers": {"rising": [], "falling": []}, "needs_generation": True}
-    config = _get_or_seed_config(db, project_id).config
+        result = {"kpis": kpis, "movers": {"rising": [], "falling": []}, "needs_generation": True}
+        graph_cache.panels.put(key, result)
+        return {**result}
     bd = theme_breakdown(rows, prev_rows, taxonomy, config)
-    return {"kpis": kpis, "movers": theme_movers(bd), "needs_generation": False}
+    result = {"kpis": kpis, "movers": theme_movers(bd), "needs_generation": False}
+    graph_cache.panels.put(key, result)
+    return {**result}
 
 
 @router.get("/projects/{project_id}/analytics/indices")
@@ -366,9 +444,16 @@ def analytics_indices(
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
-    ids = _resolve_brand_ids(db, project_id, brand)
     config = _get_or_seed_config(db, project_id).config
-    return sql_indices(db, project_id, frm, to, channel, config, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, ids=ids)
+    key = _panel_cache_key(db, "indices", project_id, config,
+                           frm, to, channel, exclude_spam, exclude_duplicates, brand)
+    cached = graph_cache.panels.get(key)
+    if cached is not None:
+        return {**cached}
+    ids = _resolve_brand_ids(db, project_id, brand)
+    result = sql_indices(db, project_id, frm, to, channel, config, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, ids=ids)
+    graph_cache.panels.put(key, result)
+    return {**result}
 
 
 @router.get("/projects/{project_id}/analytics/peak-summary")
@@ -429,9 +514,17 @@ def interaction_peak_summary(
         date.fromisoformat(week_start)
     except ValueError:
         raise HTTPException(status_code=422, detail="week_start non valido (atteso YYYY-MM-DD).")
+    config = _get_or_seed_config(db, project_id).config
+    key = _panel_cache_key(db, "interaction-peak", project_id, config,
+                           frm, to, channel, exclude_spam, exclude_duplicates, brand, week_start)
+    cached = graph_cache.panels.get(key)
+    if cached is not None:
+        return {**cached}
     ids = _resolve_brand_ids(db, project_id, brand)
-    return {"week_start": week_start,
-            **interaction_peak_context(db, project_id, week_start, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)}
+    result = {"week_start": week_start,
+             **interaction_peak_context(db, project_id, week_start, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)}
+    graph_cache.panels.put(key, result)
+    return {**result}
 
 
 @router.get("/projects/{project_id}/analytics/sentiment-peak")
@@ -455,7 +548,15 @@ def sentiment_peak_summary(
         raise HTTPException(status_code=422, detail="week_start non valido (atteso YYYY-MM-DD).")
     if polarity not in ("positive", "negative"):
         raise HTTPException(status_code=422, detail="polarity deve essere 'positive' o 'negative'")
+    config = _get_or_seed_config(db, project_id).config
+    key = _panel_cache_key(db, "sentiment-peak", project_id, config,
+                           frm, to, channel, exclude_spam, exclude_duplicates, brand, week_start, polarity)
+    cached = graph_cache.panels.get(key)
+    if cached is not None:
+        return {**cached}
     ids = _resolve_brand_ids(db, project_id, brand)
-    return {"week_start": week_start, "polarity": polarity,
-            **sentiment_peak_context(db, project_id, week_start, polarity, frm, to, channel,
-                                     exclude_spam, exclude_duplicates, ids=ids)}
+    result = {"week_start": week_start, "polarity": polarity,
+             **sentiment_peak_context(db, project_id, week_start, polarity, frm, to, channel,
+                                      exclude_spam, exclude_duplicates, ids=ids)}
+    graph_cache.panels.put(key, result)
+    return {**result}

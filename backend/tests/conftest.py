@@ -83,6 +83,12 @@ def client(db_engine, db_org_id):
         {"id": "prezzi", "name": "Prezzi", "description": "", "keywords": ["prezzo", "costo", "caro"]},
     ])
     app.dependency_overrides[get_ask_generator] = lambda: FakeAskGenerator()
+
+    from app.metrics import graph_cache
+    graph_cache.clear()
+    graph_cache.panels.clear()
+    graph_cache.brand_ids.clear()
+
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
