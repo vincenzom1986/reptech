@@ -36,7 +36,10 @@ def _force_live(monkeypatch):
 
 
 def _both(client, monkeypatch, url):
+    from app.metrics import graph_cache
     fast = client.get(url).json()
+    graph_cache.panels.clear()
+    graph_cache.clear()
     _force_live(monkeypatch)
     live = client.get(url).json()
     return fast, live

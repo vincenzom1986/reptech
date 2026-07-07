@@ -25,6 +25,11 @@ def upgrade() -> None:
     op.create_index("ix_mention_theme_project_id", "mention_theme", ["project_id"])
     op.create_index("ix_mention_theme_mention_id", "mention_theme", ["mention_id"])
     op.create_index("ix_mention_theme_project_theme", "mention_theme", ["project_id", "theme_id"])
+    # Rete di sicurezza anti-doppioni: due self-heal concorrenti su un marker
+    # stantio possono entrambi passare il check e ri-inserire le stesse coppie
+    # (vedi lock+ri-check in theme_store.rebuild_assignments, prima barriera).
+    op.create_unique_constraint("uq_mention_theme_pair", "mention_theme",
+                                ["project_id", "mention_id", "theme_id"])
     op.add_column("project_themes", sa.Column("assignments_data_ver", sa.Integer(), nullable=True))
     # C5: indice per l'ORDER BY della pagina Dati (published_at DESC NULLS LAST, id DESC).
     # Postgres-only: SQLite non supporta NULLS LAST nel DDL degli indici (i test
@@ -40,6 +45,7 @@ def downgrade() -> None:
     if op.get_bind().dialect.name == "postgresql":
         op.execute("DROP INDEX IF EXISTS ix_mentions_project_published_desc")
     op.drop_column("project_themes", "assignments_data_ver")
+    op.drop_constraint("uq_mention_theme_pair", "mention_theme", type_="unique")
     op.drop_index("ix_mention_theme_project_theme", table_name="mention_theme")
     op.drop_index("ix_mention_theme_mention_id", table_name="mention_theme")
     op.drop_index("ix_mention_theme_project_id", table_name="mention_theme")

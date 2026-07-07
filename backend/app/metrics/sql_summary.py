@@ -434,7 +434,9 @@ def peak_context(db: Session, project_id: int, week_start: str,
     if not rows:
         return None, []
     taxonomy, name_by_id = _load_taxonomy(db, project_id)
-    return _top_theme(rows, taxonomy, name_by_id), rows
+    from app.metrics.theme_store import load_theme_assignments
+    assignments = load_theme_assignments(db, project_id)
+    return _top_theme(rows, taxonomy, name_by_id, assignments=assignments), rows
 
 
 def _interaction_peak_rows(db: Session, conds: list, week_start_str: str, week_end: str) -> list[dict]:

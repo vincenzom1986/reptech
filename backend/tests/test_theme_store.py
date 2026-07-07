@@ -87,7 +87,6 @@ def test_stale_marker_triggers_rebuild(client, db_engine, db_org_id, monkeypatch
         load_theme_assignments(s, pid)
     # nuova mention SENZA append -> count cambia -> marker disallineato
     with S() as s:
-        p_count = s.query(func.count(Mention.id)).filter(Mention.project_id == pid).scalar()
         s.add(Mention(project_id=pid, text="altra consegna", author_handle="@z", url="http://x/z",
                       sentiment=0.1, channel="tw",
                       published_at=datetime(2026, 2, 1, tzinfo=timezone.utc)))
@@ -147,3 +146,34 @@ def test_append_skips_when_already_stale(client, db_engine, db_org_id, monkeypat
         ds_ids = [d for (d,) in s.execute(select(Mention.dataset_id).where(Mention.project_id == pid)) if d]
         append_assignments(s, pid, ds_ids or [999])
         assert calls["n"] == 0                 # non appende su stato invalido
+
+
+def test_unique_constraint_blocks_duplicate_pairs(client, db_engine, db_org_id):
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+    pid = _seed(db_engine, db_org_id, ["la consegna tarda"])
+    _add_taxonomy(db_engine, pid)
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        load_theme_assignments(s, pid)  # popola
+    with S() as s:
+        row = s.execute(select(MentionTheme).limit(1)).scalar_one()
+        s.add(MentionTheme(project_id=row.project_id, mention_id=row.mention_id,
+                           theme_id=row.theme_id, tax_ref=row.tax_ref))
+        with pytest.raises(IntegrityError):
+            s.commit()
+
+
+def test_rebuild_recheck_skips_when_already_healed(client, db_engine, db_org_id, monkeypatch):
+    from app.metrics.theme_store import rebuild_assignments, _latest_tax_row
+    pid = _seed(db_engine, db_org_id, ["la consegna tarda"])
+    _add_taxonomy(db_engine, pid)
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        load_theme_assignments(s, pid)          # heal completo (marker valido)
+    calls = _counting_assign(monkeypatch)
+    with S() as s:
+        tax = _latest_tax_row(s, pid)
+        m = rebuild_assignments(s, pid, tax.themes, tax)  # marker gia' valido -> no-op read
+        assert calls["n"] == 0
+        assert len(m) == 1

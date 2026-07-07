@@ -69,12 +69,32 @@ def _write(db: Session, project_id: int, mapping: dict[int, list[str]], tax_ref:
 
 def rebuild_assignments(db: Session, project_id: int, taxonomy: list[dict],
                         tax_row: ProjectThemes) -> dict[int, list[str]]:
-    """Rebuild completo: DELETE + match integrale + marker. Committa."""
+    """Rebuild completo: DELETE + match integrale + marker. Committa.
+
+    Lock sulla riga taxonomy + ri-check del marker: due self-heal concorrenti
+    non possono piu' inserire doppioni (il secondo trova il marker valido e
+    legge; la UNIQUE uq_mention_theme_pair resta come rete di sicurezza).
+    with_for_update e' no-op tollerato su SQLite (single-writer comunque)."""
+    locked = (db.query(ProjectThemes)
+              .filter(ProjectThemes.id == tax_row.id)
+              .with_for_update()
+              .one())
+    current = _mention_count(db, project_id)
+    if locked.assignments_data_ver == current:
+        # un altro healer ha appena ricostruito: leggi e basta
+        pairs = db.execute(
+            select(MentionTheme.mention_id, MentionTheme.theme_id)
+            .where(MentionTheme.project_id == project_id, MentionTheme.tax_ref == locked.id))
+        out: dict[int, list[str]] = {}
+        for mid, tid in pairs:
+            out.setdefault(mid, []).append(tid)
+        db.commit()  # rilascia il lock
+        return out
     db.execute(delete(MentionTheme).where(MentionTheme.project_id == project_id))
     mapping = _match_rows(db, project_id, taxonomy)
-    _write(db, project_id, mapping, tax_row.id)
-    tax_row.assignments_data_ver = _mention_count(db, project_id)
-    db.add(tax_row)
+    _write(db, project_id, mapping, locked.id)
+    locked.assignments_data_ver = current
+    db.add(locked)
     db.commit()
     return mapping
 

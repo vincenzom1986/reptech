@@ -26,6 +26,8 @@ def _load_taxonomy(db: Session, project_id: int):
     return taxonomy, name_by_id
 
 
+# NB: gli estremi indici restano sul match live (campione cap 400, ~s): scelta
+# deliberata, NON un consumer mancato della materializzazione.
 def _peak_theme(db: Session, conds: list, day: str, taxonomy, name_by_id) -> str | None:
     rows = _peak_week_rows(db, conds, day, day, limit=_THEME_SAMPLE_CAP)  # finestra 1 giorno UTC
     return _top_theme(rows, taxonomy, name_by_id)
