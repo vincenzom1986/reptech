@@ -51,7 +51,7 @@ Chiave `(project_id, brand.strip().lower(), data_ver, tuple(keywords))` → list
 ## Error handling / edge cases
 - Cache-hit → copia shallow `{**cached}` (mai mutare il valore cacheato; i consumer non mutano — pattern theme-network).
 - Corsa concorrente → doppio calcolo, ultimo put vince (idempotente; Lock già nel modulo).
-- Edge NOTO ereditato: update in-place che non tocca `count(Mention.id)` né config non invalida (es. backfill SQL manuale) → riavvio container/import successivo; identico ai temi, documentato.
+- Edge NOTO ereditato: update in-place che non tocca `count(Mention.id)` né config non invalida (es. backfill SQL manuale) → riavvio container/import successivo; identico ai temi, documentato. **NB (post-review): con questa ondata il raggio dell'edge si allarga da theme-network a TUTTI i 10 pannelli + brand-ids — se in futuro arriva una feature di mutazione in-place (es. "segna come spam" senza righe nuove), il fix invalidazione (colonna versione o clear esplicito) va scopato INSIEME a quella feature.**
 - Niente TTL: invalidazione solo per versione.
 
 ## Testing
