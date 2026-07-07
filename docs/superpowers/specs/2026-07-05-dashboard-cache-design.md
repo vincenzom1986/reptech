@@ -1,71 +1,69 @@
-# Dashboard cache: navigazione quasi in tempo reale — Design
+# Dashboard cache: navigazione quasi in tempo reale — Design (RIDISEGNATO sopra lo split)
 
-> **STATO (agg. 2026-07-05, post-integrazione split):** nel frattempo è stato integrato lo SPLIT progressivo del summary fatto fuori sessione (`lite` + `/analytics/overview` + `/analytics/audience`, indici DB, paginazione Dati — vedi commit di integrazione). QUESTA SPEC VA RIDISEGNATA sopra la nuova struttura prima dell'implementazione: l'elenco endpoint e le chiavi cambiano (overview/audience/summary-lite/summary-full da cacheare; il fix cache brand-ids resta valido e URGENTE — con lo split una dashboard brand-filtrata paga il resolve 3× al primo paint: overview+summary+indices).
-
-**Data:** 2026-07-05
-**Branch:** `dashboard-cache` (off `main` @3bb0520)
-**Contesto:** valutazione perf richiesta dall'utente, decisa la direzione "A+B ora, C (metrics_daily) come milestone successiva". Numeri misurati: summary ~21s su 47-57k (ricalcolo di ~20 pannelli a ogni apertura), sentiment-peak 6-31s a card (auto-load), wordcloud ~10s, brand filter +~15s A OGNI request (`_resolve_brand_ids` riscandisce i testi). Il pattern cache esiste già in casa: `graph_cache` (LRU in-memory, chiave con data_ver/tax_ver, hit 0,3s sulla rete dei temi, in produzione da giorni).
+**Data:** 2026-07-05 · **Ridisegno:** 2026-07-07 (post-integrazione perf-split @5a53994)
+**Branch:** `dashboard-cache` (off `main` @ead1e44)
+**Contesto:** direzione approvata dall'utente ("A+B ora, C metrics_daily come milestone"). Nel frattempo è stato integrato lo **split progressivo** (summary `lite` + `/overview` + `/audience` + indici DB + lazy frontend): la PRIMA apertura è già migliorata (Test01 77k: overview 6,5s → paint progressivo; lite 1,7s; full-idratazione 9,9s in background). Questa ondata completa il quadro: **le visite successive diventano ~0,3s** cacheando l'output dei pannelli, e il filtro brand smette di pagare lo scan a ogni richiesta. Pattern già in produzione: `graph_cache` della rete dei temi (LRU in-memory, chiave con versioni, hit 0,3s).
 
 ## Obiettivo
-Prima apertura invariata; **ogni consultazione successiva ~0,3s** (cambio tab, ritorno alla dashboard, on/off filtri già visti); il costo del filtro brand pagato una volta per brand, non a ogni richiesta. Zero cambi ai valori calcolati (cache = memorizzazione dell'output esatto, parity-safe per costruzione).
+Prima apertura invariata (già progressiva); **ogni consultazione successiva ~0,3s** (ritorni alla dashboard, cambio tab, on/off di filtri già visti, idratazione ripetuta); brand-ids risolti UNA volta per brand per versione-dati (oggi un primo paint brand-filtrato paga lo scan **4×**: overview + summary lite + summary full [idratazione] + indices). Zero cambi ai valori (la cache memorizza l'output esatto: parity-safe per costruzione).
 
 ## Decisioni
-- Riuso/generalizzazione del modulo esistente, NIENTE dipendenze (no redis: cache per-processo come oggi per i temi; si svuota al riavvio del container — accettato).
-- Endpoint cacheati (8): `summary`, `indices`, `wordcloud`, `entities`, `momentum`, `interaction-peak`, `sentiment-peak`, `brand-comparison`. **Esclusi**: `peak-summary` (LLM: costo per token, già cache per-mount nel frontend), `theme-network` (già cacheato, invariato), tutto il resto (mentions, export, ask, temi).
-- Nessun cambio UX: le card picchi restano auto-load (istantanee dalla 2ª visita).
+- Riuso/generalizzazione del modulo esistente, NIENTE dipendenze (no redis; per-processo, si svuota al riavvio — come oggi per i temi, accettato).
+- **Endpoint cacheati (10):** `overview`, `summary` (con `lite` nella CHIAVE: lite e full sono voci distinte), `audience`, `indices`, `wordcloud`, `entities`, `momentum`, `interaction-peak`, `sentiment-peak`, `brand-comparison`.
+- **Esclusi:** `peak-summary` (LLM: costo per token, cache per-mount frontend già presente), `theme-network` (già cacheato, invariato), mentions/export/ask/temi.
+- Nessun cambio UX né frontend: la cache è interamente lato server.
 
 ## Componenti
 
 ### 1. `app/metrics/graph_cache.py` → classe + tre istanze (retro-compat totale)
-Il modulo diventa:
 ```python
 class LruCache:
-    def __init__(self, maxsize: int) -> None: ...   # OrderedDict + Lock, stessi metodi di oggi
-    def get(self, key: tuple) -> dict | None: ...
+    def __init__(self, maxsize: int) -> None: ...   # OrderedDict + Lock, semantica identica a oggi
+    def get(self, key: tuple) -> dict | None: ...   # move_to_end su hit
     def put(self, key: tuple, value: dict) -> None: ...
     def clear(self) -> None: ...
 
 graph = LruCache(32)       # rete dei temi (comportamento attuale)
-panels = LruCache(64)      # pannelli dashboard (payload ~100-500KB l'uno → ≤ ~30MB)
-brand_ids = LruCache(16)   # liste id per brand (liste int anche grandi → cap piccolo)
+panels = LruCache(64)      # pannelli dashboard (payload 100-500KB → ≤ ~30MB)
+brand_ids = LruCache(16)   # liste id per brand (possono essere grandi → cap piccolo)
 
-# API modulo esistente preservata (call-site e test theme-network INVARIATI):
+# API modulo preservata (call-site e test theme-network INVARIATI):
 def get(key): return graph.get(key)
 def put(key, value): graph.put(key, value)
 def clear(): graph.clear()
 ```
 
-### 2. Chiave dei pannelli (in `app/api/analytics.py`)
-Helper `_panel_cache_key(endpoint: str, project_id, db, config, **params) -> tuple`:
+### 2. Chiave dei pannelli (helper in `app/api/analytics.py`)
+`_panel_cache_key(endpoint: str, project_id, db, config, **params) -> tuple`:
 ```
 (endpoint, project_id, frm, to, channel, exclude_spam, exclude_duplicates, brand,
- <parametri propri: week_start/polarity/...>, data_ver, tax_ver, config_hash)
+ <extra per endpoint: lite | week_start | week_start+polarity | …>,
+ data_ver, tax_ver, config_hash)
 ```
-- `data_ver` = `count(Mention.id)` del progetto (come graph_cache) → un import invalida da solo;
-- `tax_ver` = `max(ProjectThemes.id)` del progetto (i pannelli con tema nei picchi/estremi dipendono dalla tassonomia; uniformare su TUTTI i pannelli: query banale);
-- `config_hash` = hash breve di `json.dumps(config, sort_keys=True)` (l'index-config influenza pesi/soglie/brand → cambi config invalidano da soli; niente colonna versione, niente migrazione).
-Ogni endpoint cacheato: calcola la chiave → `panels.get` → hit: `return {**cached}` (o copia equivalente per shape non-dict) → miss: calcola come oggi + `panels.put`. La cache AVVOLGE il calcolo, non lo tocca.
+- `data_ver` = `count(Mention.id)` del progetto → un import invalida da solo (pattern graph_cache);
+- `tax_ver` = `max(ProjectThemes.id) or 0` → rigenerazione temi invalida (i temi compaiono in picchi/estremi del summary full e nei peak-detail; uniformato su TUTTI i pannelli: query banale);
+- `config_hash` = hash breve di `json.dumps(config, sort_keys=True)` → cambi pesi/soglie/brand invalidano da soli (niente colonna versione, niente migrazione). `summary`/`audience`/`indices` hanno già `config` in mano; gli altri lo caricano via `_get_or_seed_config` (PK query) solo per il hash.
+Pattern per endpoint: chiave → `panels.get` → hit: `return {**cached}` (tutti i 10 ritornano dict) → miss: calcolo INVARIATO + `panels.put`.
 
 ### 3. Cache brand-ids (in `_resolve_brand_ids`)
-Chiave `(project_id, brand.lower(), data_ver, hash(tuple(keywords)))` → lista id. Hit: niente scan. Miss: scan+match come oggi + put. Nota shape: la lista va salvata/riletta senza mutazione (gli endpoint la usano read-only in `in_()`).
+Chiave `(project_id, brand.strip().lower(), data_ver, tuple(keywords))` → lista id (avvolta in dict `{"ids": [...]}` per l'interfaccia LruCache; in lettura si usa la lista senza mutarla). Hit: niente scan/assign_themes. Miss: percorso attuale + put. Il 422 per brand sconosciuto resta PRIMA della cache (si valuta sulla config).
 
 ## Error handling / edge cases
-- Cache-hit ritorna una COPIA shallow (`{**cached}`) come theme-network → nessuna mutazione del valore cacheato.
-- Progetto senza config → `_get_or_seed_config` come oggi (il hash si calcola sul config effettivo).
-- Edge NOTO e documentato (ereditato da graph_cache): un futuro update in-place che non cambia `count(Mention.id)` né config non invaliderebbe (es. backfill SQL manuale) → riavvio container o import successivo risolve; identico al comportamento attuale dei temi.
-- Concorrenza: Lock come oggi; peggio che succede su corsa = doppio calcolo, ultimo put vince (idempotente).
-- Niente TTL: l'invalidazione è per versione, non per tempo.
+- Cache-hit → copia shallow `{**cached}` (mai mutare il valore cacheato; i consumer non mutano — pattern theme-network).
+- Corsa concorrente → doppio calcolo, ultimo put vince (idempotente; Lock già nel modulo).
+- Edge NOTO ereditato: update in-place che non tocca `count(Mention.id)` né config non invalida (es. backfill SQL manuale) → riavvio container/import successivo; identico ai temi, documentato.
+- Niente TTL: invalidazione solo per versione.
 
 ## Testing
-- **Unit LruCache**: get/put/clear/eviction/move_to_end (adattamento dei test graph_cache esistenti alla classe; test theme-network INVARIATI = retro-compat provata).
-- **Per endpoint (campione: summary + entities + sentiment-peak + brand-comparison)**: (a) doppia chiamata → seconda identica full-body E il calcolo sottostante eseguito UNA volta (monkeypatch con contatore su sql_summary/entity_breakdown/...); (b) INSERT di una mention → data_ver cambia → ricalcolo; (c) PUT index-config → config_hash cambia → ricalcolo; (d) parametri diversi (brand/week_start) → chiavi diverse.
-- **Brand-ids**: contatore sul resolve (monkeypatch assign_themes) → 2 richieste filtrate = 1 scan; import → nuovo scan.
-- **SMOKE POSTGRES** (count/max/query invariati ma da esercitare) + suite piena.
-- **Misura live (accettazione)**: su Test01 (~100k): summary 1ª apertura ~Xs → 2ª **<1s**; cambio tab e ritorno <1s; brand attivo 2ª richiesta senza +15s.
+- **Unit LruCache**: istanze indipendenti, get/put/clear/eviction/move_to_end; i test `graph_cache` esistenti passano INVARIATI (retro-compat provata).
+- **Endpoint (campione: overview + summary lite/full + indices + sentiment-peak + brand-comparison)**: (a) doppia chiamata → full-body identico E calcolo sottostante 1 volta (monkeypatch contatore su sql_overview/sql_summary/sql_indices/sentiment_peak_context/brand_comparison); (b) `lite=true` e full → chiavi DIVERSE (2 calcoli, poi 0); (c) INSERT mention → ricalcolo; (d) PUT index-config → ricalcolo; (e) brand/week_start diversi → chiavi diverse; (f) cross-org 404 e brand sconosciuto 422 INVARIATI (la cache sta dopo le guardie).
+- **Brand-ids**: monkeypatch `assign_themes` con contatore → 2 richieste filtrate = 1 scan; dopo INSERT → nuovo scan.
+- **SMOKE POSTGRES** + suite piena.
+- **Misura live (accettazione, Test01 77k)**: 1ª apertura ~come oggi; **2ª apertura: overview+lite+full+indices tutti <1s totali**; brand ADM attivo: 2ª richiesta senza scan (log timing).
 
 ## Scope
-**In:** classe LruCache + 3 istanze (retro-compat modulo) · chiave `_panel_cache_key` · wrap degli 8 endpoint · cache brand-ids · test + smoke + misura live.
-**Fuori:** metrics_daily (milestone C, registrata in roadmap) · cache di peak-summary/ask/export · redis/cache condivisa multi-processo · prefetch frontend · cambi UX.
+**In:** classe LruCache + 3 istanze (retro-compat modulo) · `_panel_cache_key` · wrap dei 10 endpoint · cache brand-ids · test + smoke + misura live.
+**Fuori:** metrics_daily (milestone C in roadmap) · cache peak-summary/ask/export · redis/multi-processo · prefetch frontend · cambi UX.
 
 ## Open questions
-Nessuna (direzione, endpoint inclusi/esclusi, chiavi e invalidazione decisi col pattern esistente).
+Nessuna (endpoint aggiornati allo split; resto ereditato dal design già approvato).
