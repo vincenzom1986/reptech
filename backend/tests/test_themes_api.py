@@ -76,3 +76,23 @@ def test_weak_signal_config_validation_rejects_bad_focus(client, db_engine, db_o
     }
     r = client.put(f"/projects/{pid}/index-config", json={"config": bad})
     assert r.status_code == 422
+
+
+def test_themes_cached_and_invalidated_by_regeneration(client, db_engine, db_org_id, monkeypatch):
+    import app.api.themes as themes_api
+    pid = _seed(db_engine, db_org_id)
+    client.post(f"/projects/{pid}/themes/generate")
+    calls = {"n": 0}
+    real = themes_api.theme_breakdown
+
+    def wrapper(*a, **k):
+        calls["n"] += 1
+        return real(*a, **k)
+
+    monkeypatch.setattr(themes_api, "theme_breakdown", wrapper)
+    b1 = client.get(f"/projects/{pid}/themes").json()
+    b2 = client.get(f"/projects/{pid}/themes").json()
+    assert b1 == b2 and calls["n"] == 1        # seconda dal panel cache
+    client.post(f"/projects/{pid}/themes/generate")  # tax_ver cambia
+    client.get(f"/projects/{pid}/themes")
+    assert calls["n"] == 2                      # invalidata

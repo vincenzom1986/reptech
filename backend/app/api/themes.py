@@ -3,11 +3,12 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.ai.themes import LiteLLMThemeGenerator, ThemeGenerator, sample_for_taxonomy
-from app.api.analytics import _fetch_rows, _get_or_seed_config, _require_project
+from app.api.analytics import _fetch_rows, _get_or_seed_config, _panel_cache_key, _require_project
 from app.api.deps import get_current_user, AuthCtx
 from app.ai.models import resolve_default_model, NoProviderConfiguredError
 from app.config import settings
 from app.db import get_db
+from app.metrics import graph_cache
 from app.metrics.insights import previous_window
 from app.metrics.sql_summary import _summary_where
 from app.metrics.theme_store import load_theme_assignments
@@ -87,6 +88,11 @@ def get_themes(
         return {"needs_generation": True, "themes": [], "classified": 0,
                 "unclassified": 0, "total": 0, "meta": None}
     config = _get_or_seed_config(db, project_id).config
+    key = _panel_cache_key(db, "themes", project_id, config,
+                           frm, to, channel, exclude_spam, exclude_duplicates)
+    cached = graph_cache.panels.get(key)
+    if cached is not None:
+        return {**cached}
     rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
     assignments = load_theme_assignments(db, project_id)
     prev_rows = None
@@ -106,7 +112,8 @@ def get_themes(
         "model": tax_row.model, "count": len(tax_row.themes),
         "focus": (config.get("weak_signal") or {}).get("focus", "emergent"),
     }
-    return result
+    graph_cache.panels.put(key, result)
+    return {**result}
 
 
 _MENTIONS_CAP = 50
