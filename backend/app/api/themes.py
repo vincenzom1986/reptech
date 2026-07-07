@@ -59,6 +59,8 @@ def generate_themes(
     row = ProjectThemes(project_id=project_id, themes=taxonomy,
                         sample_size=len(sample), model=used_model)
     db.add(row); db.commit(); db.refresh(row)
+    from app.metrics.theme_store import rebuild_assignments
+    rebuild_assignments(db, project_id, taxonomy, row)
     dt = row.created_at
     if dt is not None and dt.tzinfo is not None:
         dt = dt.replace(tzinfo=None)

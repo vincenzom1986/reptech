@@ -154,6 +154,7 @@ def ingest_confirm(
 
     canonical_keys = set(FIELD_TYPES)
     results: list[IngestResultItem] = []
+    done_dataset_ids: list[int] = []
 
     # Carica una volta sola le chiavi di dedup già presenti nel progetto; verrà
     # aggiornato in-memory dopo ogni file confermato così il dedup funziona
@@ -218,6 +219,7 @@ def ingest_confirm(
             db.bulk_insert_mappings(Mention, rows_to_insert[i:i + _INSERT_BATCH])
 
         ds.status = "done"
+        done_dataset_ids.append(ds.id)
         ds.mapping = item.mapping
         ds.source_tool = item.source_tool or ds.source_tool
         ds.rows_total = len(records)
@@ -258,6 +260,9 @@ def ingest_confirm(
 
     from app.metrics.dedup import recompute_duplicates
     recompute_duplicates(db, project_id)
+
+    from app.metrics.theme_store import append_assignments
+    append_assignments(db, project_id, done_dataset_ids)
 
     # Cleanup staging dell'upload
     staging_root = Path(settings.staging_dir) / payload.upload_id

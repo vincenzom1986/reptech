@@ -16,3 +16,6 @@ class ProjectThemes(Base):
     sample_size: Mapped[int | None] = mapped_column(Integer, default=None)
     model: Mapped[str | None] = mapped_column(Text, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # count(Mention) del progetto al momento del popolamento assignments (marker
+    # staleness del theme_store; None = assignments mai popolati per questa taxonomy)
+    assignments_data_ver: Mapped[int | None] = mapped_column(Integer, default=None)
