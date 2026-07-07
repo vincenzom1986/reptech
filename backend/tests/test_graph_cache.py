@@ -36,3 +36,32 @@ def test_get_protects_from_eviction():
     graph_cache.put(("new",), {"v": "new"})                    # sfora → evince (1), non (0)
     assert graph_cache.get((0,)) == {"v": 0}
     assert graph_cache.get((1,)) is None
+
+
+def test_instances_are_isolated():
+    graph_cache.panels.clear()
+    graph_cache.brand_ids.clear()
+    graph_cache.clear()
+    graph_cache.panels.put(("k",), {"v": "panel"})
+    graph_cache.brand_ids.put(("k",), {"v": "brand"})
+    assert graph_cache.get(("k",)) is None            # istanza graph non contaminata
+    assert graph_cache.panels.get(("k",)) == {"v": "panel"}
+    assert graph_cache.brand_ids.get(("k",)) == {"v": "brand"}
+
+
+def test_instance_eviction_respects_own_maxsize():
+    graph_cache.brand_ids.clear()
+    for i in range(16 + 3):
+        graph_cache.brand_ids.put((i,), {"v": i})
+    assert graph_cache.brand_ids.get((0,)) is None
+    assert graph_cache.brand_ids.get((18,)) == {"v": 18}
+
+
+def test_instance_get_protects_from_eviction():
+    graph_cache.panels.clear()
+    for i in range(64):
+        graph_cache.panels.put((i,), {"v": i})
+    graph_cache.panels.get((0,))
+    graph_cache.panels.put(("new",), {"v": "new"})
+    assert graph_cache.panels.get((0,)) == {"v": 0}
+    assert graph_cache.panels.get((1,)) is None

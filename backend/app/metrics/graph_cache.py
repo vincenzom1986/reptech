@@ -1,34 +1,56 @@
 """Cache LRU in-memory (per-processo) per risultati analitici costosi.
 
 Zero rischio parity: memorizza l'output esatto; la chiave include versioni di
-tassonomia/dati così ingest o rigenerazione temi la invalidano naturalmente.
+dati/tassonomia/config così ingest, rigenerazione temi o modifiche config la
+invalidano naturalmente. Tre istanze: `graph` (rete dei temi, API modulo
+retro-compat), `panels` (pannelli dashboard), `brand_ids` (liste id brand).
 """
 from __future__ import annotations
 
 from collections import OrderedDict
 from threading import Lock
 
-_CACHE: "OrderedDict[tuple, dict]" = OrderedDict()
-_LOCK = Lock()
-_MAXSIZE = 32
+
+class LruCache:
+    def __init__(self, maxsize: int) -> None:
+        self._cache: "OrderedDict[tuple, dict]" = OrderedDict()
+        self._lock = Lock()
+        self._maxsize = maxsize
+
+    def get(self, key: tuple) -> dict | None:
+        with self._lock:
+            if key in self._cache:
+                self._cache.move_to_end(key)
+                return self._cache[key]
+        return None
+
+    def put(self, key: tuple, value: dict) -> None:
+        with self._lock:
+            self._cache[key] = value
+            self._cache.move_to_end(key)
+            while len(self._cache) > self._maxsize:
+                self._cache.popitem(last=False)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._cache.clear()
 
 
+_MAXSIZE = 32  # preservato: i test esistenti lo referenziano
+
+graph = LruCache(_MAXSIZE)
+panels = LruCache(64)
+brand_ids = LruCache(16)
+
+
+# API modulo storica (rete dei temi): delega all'istanza `graph`.
 def get(key: tuple) -> dict | None:
-    with _LOCK:
-        if key in _CACHE:
-            _CACHE.move_to_end(key)
-            return _CACHE[key]
-    return None
+    return graph.get(key)
 
 
 def put(key: tuple, value: dict) -> None:
-    with _LOCK:
-        _CACHE[key] = value
-        _CACHE.move_to_end(key)
-        while len(_CACHE) > _MAXSIZE:
-            _CACHE.popitem(last=False)
+    graph.put(key, value)
 
 
 def clear() -> None:
-    with _LOCK:
-        _CACHE.clear()
+    graph.clear()
