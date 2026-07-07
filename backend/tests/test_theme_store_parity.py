@@ -49,9 +49,13 @@ def test_parity_themes_section(client, db_engine, db_org_id, monkeypatch):
 
 
 def test_parity_momentum(client, db_engine, db_org_id, monkeypatch):
+    from app.metrics import graph_cache
     pid = _seed_project(client, db_engine, db_org_id)
-    fast, live = _both(client, monkeypatch,
-                       f"/projects/{pid}/analytics/momentum?from=2026-01-08&to=2026-01-11")
+    url = f"/projects/{pid}/analytics/momentum?from=2026-01-08&to=2026-01-11"
+    fast = client.get(url).json()
+    graph_cache.panels.clear()
+    _force_live(monkeypatch)
+    live = client.get(url).json()
     assert fast == live
 
 
