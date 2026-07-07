@@ -128,9 +128,20 @@ def _delta_pct(cur: int, prev: int | None) -> int | None:
     return round((cur - prev) / prev * 100)
 
 
-def theme_breakdown(rows: list[dict], prev_rows: list[dict] | None, taxonomy: list[dict], config: dict) -> dict:
-    by_theme, classified = assign_themes(rows, taxonomy)
-    prev_by_theme = assign_themes(prev_rows, taxonomy)[0] if prev_rows is not None else None
+def _match(rows: list[dict], taxonomy: list[dict],
+           assignments: dict[int, list[str]] | None):
+    """Fast-path dalla tabella materializzata quando disponibile e le righe
+    portano l'id; altrimenti oracolo live. Stesso shape/oggetti/ordine."""
+    if assignments is not None and all("id" in r for r in rows):
+        from app.metrics.theme_store import assign_from_store  # import locale: evita ciclo theme_store->themes
+        return assign_from_store(rows, taxonomy, assignments)
+    return assign_themes(rows, taxonomy)
+
+
+def theme_breakdown(rows: list[dict], prev_rows: list[dict] | None, taxonomy: list[dict], config: dict,
+                    assignments: dict[int, list[str]] | None = None) -> dict:
+    by_theme, classified = _match(rows, taxonomy, assignments)
+    prev_by_theme = _match(prev_rows, taxonomy, assignments)[0] if prev_rows is not None else None
     ws = _weak_cfg(config)
     rows_built: list[tuple[dict, int | None]] = []
     for t in taxonomy:
@@ -177,8 +188,9 @@ def theme_movers(breakdown: dict, top_n: int = 5) -> dict:
     return {"rising": [view(t) for t in rising], "falling": [view(t) for t in falling]}
 
 
-def theme_network(rows: list[dict], taxonomy: list[dict], name_by_id: dict, min_weight: int = 1, include_subnodes: bool = True) -> dict:
-    by_theme, classified = assign_themes(rows, taxonomy)
+def theme_network(rows: list[dict], taxonomy: list[dict], name_by_id: dict, min_weight: int = 1, include_subnodes: bool = True,
+                  assignments: dict[int, list[str]] | None = None) -> dict:
+    by_theme, classified = _match(rows, taxonomy, assignments)
     # set di temi per mention via identità dell'oggetto riga (una riga sta in più by_theme)
     row_themes: dict[int, set] = defaultdict(set)
     for tid, rws in by_theme.items():
@@ -242,7 +254,8 @@ def theme_network(rows: list[dict], taxonomy: list[dict], name_by_id: dict, min_
     return {"nodes": nodes, "edges": edges, "stats": stats, "subnodes": subnodes, "subedges": subedges}
 
 
-def peak_detail(rows: list[dict], taxonomy, name_by_id) -> dict:
+def peak_detail(rows: list[dict], taxonomy, name_by_id,
+                assignments: dict[int, list[str]] | None = None) -> dict:
     """top_post (ranked by interactions) + tema dominante + sottotema keyword + n_posts.
     Ritorna {"top_post": {...}|None, "theme": str|None, "subtheme": str|None, "n_posts": int}."""
     if not rows:
@@ -261,7 +274,7 @@ def peak_detail(rows: list[dict], taxonomy, name_by_id) -> dict:
     theme = None
     subtheme = None
     if taxonomy:
-        by_theme, _ = assign_themes(rows, taxonomy)
+        by_theme, _ = _match(rows, taxonomy, assignments)
         best = max(by_theme, key=lambda tid: len(by_theme[tid])) if by_theme else None
         if best is not None and by_theme.get(best):
             theme = name_by_id.get(best, best)
@@ -282,13 +295,14 @@ def peak_detail(rows: list[dict], taxonomy, name_by_id) -> dict:
     return {"top_post": top_post, "theme": theme, "subtheme": subtheme, "n_posts": len(rows)}
 
 
-def interaction_peak(rows: list[dict], taxonomy, name_by_id) -> dict:
+def interaction_peak(rows: list[dict], taxonomy, name_by_id,
+                     assignments: dict[int, list[str]] | None = None) -> dict:
     if not rows:
         return {"total": 0, "likes": 0, "comments": 0, "shares": 0, "top_post": None, "theme": None, "subtheme": None, "n_posts": 0}
     likes = round(sum(_num(r.get("likes")) for r in rows))
     comments = round(sum(_num(r.get("comments")) for r in rows))
     shares = round(sum(_num(r.get("shares")) for r in rows))
     total = round(sum(interactions(r) for r in rows))
-    d = peak_detail(rows, taxonomy, name_by_id)
+    d = peak_detail(rows, taxonomy, name_by_id, assignments=assignments)
     return {"total": total, "likes": likes, "comments": comments, "shares": shares,
             "top_post": d["top_post"], "theme": d["theme"], "subtheme": d["subtheme"], "n_posts": d["n_posts"]}

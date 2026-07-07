@@ -12,6 +12,7 @@ from app.db import get_db
 from app.metrics.insights import word_cloud, entity_breakdown, momentum_kpis, previous_window
 from app.metrics.sql_indices import sql_indices
 from app.metrics.sql_summary import sql_summary, sql_overview, sql_audience_breakdowns, peak_context, interaction_peak_context, sentiment_peak_context, _load_taxonomy
+from app.metrics.theme_store import load_theme_assignments
 from app.metrics.themes import theme_network, theme_breakdown, theme_movers, assign_themes
 from app.metrics.brands import brand_comparison
 from app.ai.peak_summary import PeakSummaryGenerator, get_peak_summary_generator
@@ -28,8 +29,9 @@ _MENTION_COLUMNS = (
     "influencer_score", "domain", "gender", "is_duplicate",
 )
 
-# theme_network usa solo queste 5 colonne → fetch snello (evita di caricare le altre 18)
-_NETWORK_COLUMNS = ("text", "sentiment", "reach", "media_type", "post_type")
+# theme_network usa solo queste colonne → fetch snello (evita di caricare le altre 18);
+# "id" serve al fast-path dal materializzato (guardia _match: righe senza id → oracolo live)
+_NETWORK_COLUMNS = ("id", "text", "sentiment", "reach", "media_type", "post_type")
 _TEXT_SENTIMENT_COLUMNS = ("text", "sentiment")
 
 router = APIRouter(tags=["analytics"])
@@ -386,7 +388,8 @@ def analytics_theme_network(
         return {**cached, "needs_generation": False}
     rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam,
                        exclude_duplicates=exclude_duplicates, columns=_NETWORK_COLUMNS)
-    result = theme_network(rows, taxonomy, name_by_id, min_weight, include_subnodes=subnodes)
+    result = theme_network(rows, taxonomy, name_by_id, min_weight, include_subnodes=subnodes,
+                           assignments=load_theme_assignments(db, project_id))
     graph_cache.put(key, result)
     return {**result, "needs_generation": False}
 
@@ -425,7 +428,8 @@ def analytics_momentum(
         result = {"kpis": kpis, "movers": {"rising": [], "falling": []}, "needs_generation": True}
         graph_cache.panels.put(key, result)
         return {**result}
-    bd = theme_breakdown(rows, prev_rows, taxonomy, config)
+    bd = theme_breakdown(rows, prev_rows, taxonomy, config,
+                         assignments=load_theme_assignments(db, project_id))
     result = {"kpis": kpis, "movers": theme_movers(bd), "needs_generation": False}
     graph_cache.panels.put(key, result)
     return {**result}

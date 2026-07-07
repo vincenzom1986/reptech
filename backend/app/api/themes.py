@@ -10,6 +10,7 @@ from app.config import settings
 from app.db import get_db
 from app.metrics.insights import previous_window
 from app.metrics.sql_summary import _summary_where
+from app.metrics.theme_store import load_theme_assignments
 from app.metrics.themes import mentions_for_theme, theme_breakdown
 from app.models import Mention, ProjectThemes
 
@@ -87,6 +88,7 @@ def get_themes(
                 "unclassified": 0, "total": 0, "meta": None}
     config = _get_or_seed_config(db, project_id).config
     rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
+    assignments = load_theme_assignments(db, project_id)
     prev_rows = None
     days = [r["published_at"][:10] for r in rows if r.get("published_at")]
     eff_start = frm or (min(days) if days else None)
@@ -94,7 +96,7 @@ def get_themes(
     if eff_start and eff_end:
         pf, pt = previous_window(eff_start, eff_end)
         prev_rows = _fetch_rows(db, project_id, pf, pt, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
-    result = theme_breakdown(rows, prev_rows, tax_row.themes, config)
+    result = theme_breakdown(rows, prev_rows, tax_row.themes, config, assignments=assignments)
     result["needs_generation"] = False
     dt = tax_row.created_at
     if dt is not None and dt.tzinfo is not None:

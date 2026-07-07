@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.models import Mention, ProjectThemes
 from app.metrics.insights import week_start, _peaks_from_weeks, _POST_TYPE_ORDER, word_cloud, is_placeholder_handle, normalize_media_type, normalize_country, normalize_gender
 from app.metrics.indices import normalize_series
-from app.metrics.themes import assign_themes, interaction_peak, peak_detail
+from app.metrics.themes import _match, interaction_peak, peak_detail
 
 # Ibrido interazioni (Onda 4), come app.metrics.aggregate.interactions ma in SQL:
 _INTERACTIONS = case(
@@ -354,11 +354,12 @@ def conversation_types(db: Session, conds: list) -> list:
     return out
 
 
-def _top_theme(rows: list[dict], taxonomy: list[dict] | None, name_by_id: dict) -> str | None:
+def _top_theme(rows: list[dict], taxonomy: list[dict] | None, name_by_id: dict,
+               assignments: dict[int, list[str]] | None = None) -> str | None:
     if not rows:
         return None
     if taxonomy:
-        by_theme, _ = assign_themes(rows, taxonomy)
+        by_theme, _ = _match(rows, taxonomy, assignments)
         best = max(by_theme, key=lambda tid: len(by_theme[tid])) if by_theme else None
         if best is not None and by_theme.get(best):
             return name_by_id.get(best, best)
@@ -370,7 +371,7 @@ def _peak_week_rows(db: Session, conds: list, week_start_str: str, week_end: str
     frm = datetime.combine(date.fromisoformat(week_start_str), time.min, tzinfo=timezone.utc)
     to = datetime.combine(date.fromisoformat(week_end), time.max, tzinfo=timezone.utc)
     stmt = (
-        select(Mention.text, Mention.sentiment, Mention.published_at)
+        select(Mention.id, Mention.text, Mention.sentiment, Mention.published_at)
         .where(*conds, Mention.published_at >= frm, Mention.published_at <= to)
     )
     if limit is not None:
@@ -381,7 +382,7 @@ def _peak_week_rows(db: Session, conds: list, week_start_str: str, week_end: str
         dt = r.published_at
         if dt is not None and dt.tzinfo is not None:
             dt = dt.replace(tzinfo=None)
-        result.append({"text": r.text, "sentiment": r.sentiment,
+        result.append({"id": r.id, "text": r.text, "sentiment": r.sentiment,
                        "published_at": dt.isoformat() if dt is not None else None})
     return result
 
@@ -405,11 +406,12 @@ def _week_end(week_start: str) -> str:
 _THEME_SAMPLE_CAP = 400
 
 
-def _weekly_extremes(db: Session, conds: list, weekly_trend: list[dict], taxonomy, name_by_id) -> dict | None:
+def _weekly_extremes(db: Session, conds: list, weekly_trend: list[dict], taxonomy, name_by_id,
+                     assignments: dict[int, list[str]] | None = None) -> dict | None:
     if not weekly_trend:
         return None
     def block(w: dict) -> dict:
-        theme = _top_theme(_peak_week_rows(db, conds, w["week_start"], _week_end(w["week_start"]), limit=_THEME_SAMPLE_CAP), taxonomy, name_by_id)
+        theme = _top_theme(_peak_week_rows(db, conds, w["week_start"], _week_end(w["week_start"]), limit=_THEME_SAMPLE_CAP), taxonomy, name_by_id, assignments=assignments)
         return {"week_start": w["week_start"], "volume": w["volume"], "theme": theme}
     mx = max(weekly_trend, key=lambda w: (w["volume"], w["week_start"]))
     mn = min(weekly_trend, key=lambda w: (w["volume"], w["week_start"]))
@@ -439,7 +441,7 @@ def _interaction_peak_rows(db: Session, conds: list, week_start_str: str, week_e
     frm = datetime.combine(date.fromisoformat(week_start_str), time.min, tzinfo=timezone.utc)
     to = datetime.combine(date.fromisoformat(week_end), time.max, tzinfo=timezone.utc)
     stmt = (
-        select(Mention.text, Mention.sentiment, Mention.published_at, Mention.likes,
+        select(Mention.id, Mention.text, Mention.sentiment, Mention.published_at, Mention.likes,
                Mention.comments, Mention.shares, Mention.engagement, Mention.author_handle,
                Mention.url, Mention.media_type)
         .where(*conds, Mention.published_at >= frm, Mention.published_at <= to)
@@ -449,7 +451,7 @@ def _interaction_peak_rows(db: Session, conds: list, week_start_str: str, week_e
         dt = r.published_at
         if dt is not None and dt.tzinfo is not None:
             dt = dt.replace(tzinfo=None)
-        result.append({"text": r.text, "sentiment": r.sentiment,
+        result.append({"id": r.id, "text": r.text, "sentiment": r.sentiment,
                        "published_at": dt.isoformat() if dt is not None else None,
                        "likes": r.likes, "comments": r.comments, "shares": r.shares,
                        "engagement": r.engagement, "author_handle": r.author_handle,
@@ -464,7 +466,9 @@ def interaction_peak_context(db: Session, project_id: int, week_start: str,
     conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
     rows = _interaction_peak_rows(db, conds, week_start, _week_end(week_start))
     taxonomy, name_by_id = _load_taxonomy(db, project_id)
-    return interaction_peak(rows, taxonomy, name_by_id)
+    from app.metrics.theme_store import load_theme_assignments
+    assignments = load_theme_assignments(db, project_id)
+    return interaction_peak(rows, taxonomy, name_by_id, assignments=assignments)
 
 
 def sentiment_peak_context(db: Session, project_id: int, week_start: str, polarity: str,
@@ -478,14 +482,17 @@ def sentiment_peak_context(db: Session, project_id: int, week_start: str, polari
     elif polarity == "negative":
         rows = [r for r in rows if r.get("sentiment") is not None and r["sentiment"] < -0.33]
     taxonomy, name_by_id = _load_taxonomy(db, project_id)
-    return peak_detail(rows, taxonomy, name_by_id)
+    from app.metrics.theme_store import load_theme_assignments
+    assignments = load_theme_assignments(db, project_id)
+    return peak_detail(rows, taxonomy, name_by_id, assignments=assignments)
 
 
-def _sentiment_extremes(db: Session, conds: list, sot: list[dict], taxonomy, name_by_id) -> dict | None:
+def _sentiment_extremes(db: Session, conds: list, sot: list[dict], taxonomy, name_by_id,
+                        assignments: dict[int, list[str]] | None = None) -> dict | None:
     if not sot:
         return None
     def block(w: dict, key: str) -> dict:
-        theme = _top_theme(_peak_week_rows(db, conds, w["week_start"], _week_end(w["week_start"]), limit=_THEME_SAMPLE_CAP), taxonomy, name_by_id)
+        theme = _top_theme(_peak_week_rows(db, conds, w["week_start"], _week_end(w["week_start"]), limit=_THEME_SAMPLE_CAP), taxonomy, name_by_id, assignments=assignments)
         return {"week_start": w["week_start"], "count": w[key], "theme": theme}
     pos = max(sot, key=lambda w: (w["positive"], w["week_start"]))
     neg = max(sot, key=lambda w: (w["negative"], w["week_start"]))
@@ -641,13 +648,14 @@ def sql_gender_breakdown(db: Session, conds: list) -> dict:
     return {"items": items, "known": known, "total": total}
 
 
-def _enrich_peaks_with_theme(db: Session, project_id: int, peaks: list, conds: list) -> list:
+def _enrich_peaks_with_theme(db: Session, project_id: int, peaks: list, conds: list,
+                             assignments: dict[int, list[str]] | None = None) -> list:
     if not peaks:
         return peaks
     taxonomy, name_by_id = _load_taxonomy(db, project_id)
     for p in peaks:
         week_rows = _peak_week_rows(db, conds, p["week_start"], p["week_end"], limit=_THEME_SAMPLE_CAP)
-        p["top_theme"] = _top_theme(week_rows, taxonomy, name_by_id)
+        p["top_theme"] = _top_theme(week_rows, taxonomy, name_by_id, assignments=assignments)
     return peaks
 
 
@@ -691,13 +699,17 @@ def sql_audience_breakdowns(db: Session, project_id: int, frm: str | None, to: s
 def sql_summary(db: Session, project_id: int, frm: str | None, to: str | None,
                 channel: str | None, config: dict, exclude_spam: bool = True, exclude_duplicates: bool = True,
                 ids: list[int] | None = None, include_audience: bool = True,
-                include_theme_context: bool | None = None) -> dict:
+                include_theme_context: bool | None = None,
+                assignments: dict[int, list[str]] | None = None) -> dict:
     if include_theme_context is None:
         include_theme_context = include_audience
     conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
     base = scalars_and_sentiment(db, conds)
     temp = temporal(db, conds, k=float(config.get("peak_sensitivity", 2.0)))
-    peaks = (_enrich_peaks_with_theme(db, project_id, temp["peaks"], conds)
+    if include_theme_context:
+        from app.metrics.theme_store import load_theme_assignments
+        assignments = assignments if assignments is not None else load_theme_assignments(db, project_id)
+    peaks = (_enrich_peaks_with_theme(db, project_id, temp["peaks"], conds, assignments=assignments)
              if include_theme_context else _peaks_without_theme(temp["peaks"]))
     taxonomy = name_by_id = None
     if include_theme_context:
@@ -715,9 +727,9 @@ def sql_summary(db: Session, project_id: int, frm: str | None, to: str | None,
         "peaks": peaks,
         "sentiment_over_time": temp["sentiment_over_time"],
         "conversation_types": conversation_types(db, conds),
-        "weekly_extremes": (_weekly_extremes(db, conds, temp["weekly_trend"], taxonomy, name_by_id)
+        "weekly_extremes": (_weekly_extremes(db, conds, temp["weekly_trend"], taxonomy, name_by_id, assignments=assignments)
                             if include_theme_context else _weekly_extremes_without_theme(temp["weekly_trend"])),
-        "sentiment_extremes": (_sentiment_extremes(db, conds, temp["sentiment_over_time"], taxonomy, name_by_id)
+        "sentiment_extremes": (_sentiment_extremes(db, conds, temp["sentiment_over_time"], taxonomy, name_by_id, assignments=assignments)
                                if include_theme_context else _sentiment_extremes_without_theme(temp["sentiment_over_time"])),
     }
     out.update(_audience_breakdowns(db, conds, config) if include_audience else _empty_audience_breakdowns())
