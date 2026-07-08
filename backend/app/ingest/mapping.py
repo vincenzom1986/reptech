@@ -73,7 +73,9 @@ _FUZZY_THRESHOLD = 88
 # produce falsi positivi reali ("poste" ~ "post" = 88.9 -> text azzerato, caso ADM).
 _FUZZY_MIN_ALIAS_LEN = 5
 # Campi che rendono un file "utilizzabile": se coperti, l'AI di mapping non serve.
-KEY_FIELDS = ("published_at", "text", "channel", "author_handle", "sentiment")
+# Il sentiment e' escluso: puo' essere calcolato dopo l'import. Anche il canale
+# puo' mancare se c'e' un URL, perche' normalize_dataframe lo deduce dal dominio.
+AI_REQUIRED_FIELDS = ("published_at", "text", "author_handle")
 # Cap colonne inviate al suggester (prompt piccoli = risposte rapide).
 _AI_MAX_COLUMNS = 40
 
@@ -193,6 +195,12 @@ def _demote_duplicate_candidates(proposals: list[ColumnProposal], sample_rows: l
             p.source = "demoted"
 
 
+def _needs_ai_mapping(covered: set[str]) -> bool:
+    if any(k not in covered for k in AI_REQUIRED_FIELDS):
+        return True
+    return "channel" not in covered and "url" not in covered
+
+
 def propose_mapping(
     headers: list[str],
     sample_rows: list[dict],
@@ -218,7 +226,7 @@ def propose_mapping(
             unresolved.append(header)
 
     covered = {p.canonical_field for p in proposals if p.canonical_field}
-    key_missing = any(k not in covered for k in KEY_FIELDS)
+    key_missing = _needs_ai_mapping(covered)
     if unresolved and suggester is not None and template is None and key_missing:
         try:
             ai_map = suggester.suggest(

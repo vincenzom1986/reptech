@@ -81,6 +81,46 @@ def test_linkedin_normalize_merges_post_and_comment_rows():
     assert all(r.get("published_at") is not None for r in rows)
 
 
+def test_apify_url_channel_and_missing_sentiment_do_not_trigger_ai_mapping():
+    class RecordingSuggester:
+        def __init__(self):
+            self.called = False
+
+        def suggest(self, headers, sample_rows, unresolved, *, db=None, org_id=None):
+            self.called = True
+            return {"author.type": "channel"}
+
+    records = [
+        {
+            "type": "post",
+            "content": "post aziendale",
+            "author": {"name": "Azienda", "universalName": "azienda-x", "type": "Company"},
+            "postedAt": {"date": "2026-07-04T10:00:06.000Z"},
+            "engagement": {"likes": 29, "comments": 0, "shares": 3},
+            "linkedinUrl": "https://www.linkedin.com/posts/azienda-x_1",
+        },
+        {
+            "type": "comment",
+            "commentary": "bel post!",
+            "actor": {"name": "Mario Rossi"},
+            "createdAt": "2026-07-05T09:00:00.000Z",
+            "engagement": {"likes": 1, "comments": 0, "shares": 0},
+            "linkedinUrl": "https://www.linkedin.com/feed/update/2",
+        },
+    ]
+    df = flatten_json_records(records)
+    sample = df.head(5).to_dicts()
+    suggester = RecordingSuggester()
+
+    result = propose_mapping(list(df.columns), sample, template=None, suggester=suggester)
+
+    assert suggester.called is False
+    assert not any(p.column == "author.type" and p.canonical_field == "channel" for p in result)
+    mapping = {p.column: p.canonical_field for p in result if p.canonical_field}
+    rows = normalize_dataframe(df, mapping)
+    assert all(r.get("channel") == "LinkedIn" for r in rows)
+
+
 def test_channel_from_url():
     assert channel_from_url("https://www.tiktok.com/@u/video/1") == "TikTok"
     assert channel_from_url("https://www.linkedin.com/posts/x") == "LinkedIn"
