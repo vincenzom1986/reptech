@@ -11,6 +11,7 @@ from charset_normalizer import from_bytes
 
 _DELIMITED = {".csv", ".tsv", ".txt"}
 _EXCEL = {".xlsx"}
+_JSON = {".json", ".ndjson"}
 
 
 @dataclass
@@ -81,6 +82,11 @@ def _looks_like_xlsx(data: bytes) -> bool:
         return False
 
 
+def _looks_like_json(data: bytes) -> bool:
+    head = data[:256].lstrip(b"\xef\xbb\xbf \t\r\n")
+    return head[:1] in (b"[", b"{")
+
+
 def _stage_one(filename: str, data: bytes, staging: Path) -> ExtractedFile | None:
     ext = Path(filename).suffix.lower()
     base = Path(filename).name
@@ -88,6 +94,9 @@ def _stage_one(filename: str, data: bytes, staging: Path) -> ExtractedFile | Non
     target.write_bytes(data)
     if ext in _EXCEL:
         return ExtractedFile(base, "xlsx", None, None, str(target))
+    if ext in _JSON or _looks_like_json(data):
+        warns = [] if ext in _JSON else [f"Estensione {ext or '(nessuna)'} ma contenuto JSON: letto come json"]
+        return ExtractedFile(base, "json", "utf-8", None, str(target), warnings=warns)
     if ext in _DELIMITED:
         if _looks_like_xlsx(data):
             return ExtractedFile(
@@ -133,6 +142,14 @@ def extract_files(uploads: list[tuple[str, bytes]], staging_dir: str) -> list[Ex
 
 
 def read_dataframe(ef: ExtractedFile) -> pl.DataFrame:
+    if ef.file_format == "json":
+        from app.ingest.jsonsrc import flatten_json_records, parse_json_records
+        text = Path(ef.staging_path).read_bytes().decode("utf-8-sig", errors="replace")
+        records, warns = parse_json_records(text)   # ValueError -> gestito dal chiamante come oggi
+        ef.warnings.extend(warns)
+        df = flatten_json_records(records)
+        df.columns = _clean_header_names(list(df.columns))
+        return df
     if ef.file_format == "xlsx":
         # SOLO calamine: l'indice del preambolo si calcola sullo STESSO frame
         # (`raw`) da cui poi si taglia -> unica semantica righe per costruzione.
