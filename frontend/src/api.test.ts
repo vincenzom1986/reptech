@@ -430,3 +430,30 @@ test("fetchBrandComparison builds URL and unwraps brands", async () => {
   expect(out[0].brand).toBe("ADM");
   spy.mockRestore();
 });
+
+import { getSentimentEnrichStatus, startSentimentEnrich } from "./api";
+
+test("getSentimentEnrichStatus fetches status endpoint and returns the payload", async () => {
+  const fake = { status: "running", total: 175, done: 40, failed: 2, remaining: 133 };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  const out = await getSentimentEnrichStatus(9);
+  const url = String(spy.mock.calls[0][0]);
+  expect(url).toContain("/api/projects/9/sentiment/enrich/status");
+  expect(spy).toHaveBeenCalledWith(url, expect.objectContaining({ credentials: "include" }));
+  expect(out).toEqual(fake);
+  spy.mockRestore();
+});
+
+test("startSentimentEnrich posts to the enrich endpoint and returns total", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ total: 175 }), { status: 202, headers: { "Content-Type": "application/json" } }),
+  );
+  const out = await startSentimentEnrich(9);
+  const url = String(spy.mock.calls[0][0]);
+  expect(url).toContain("/api/projects/9/sentiment/enrich");
+  expect(spy).toHaveBeenCalledWith(url, expect.objectContaining({ method: "POST", credentials: "include" }));
+  expect(out.total).toBe(175);
+  spy.mockRestore();
+});

@@ -755,3 +755,23 @@ export async function fetchEntities(projectId: number, filters: AnalyticsFilters
   if (!r.ok) throw new Error(`fetchEntities failed: ${r.status}`);
   return r.json();
 }
+
+export interface SentimentEnrichStatus {
+  status: "idle" | "running" | "done" | "error";
+  total: number;
+  done: number;
+  failed: number;
+  remaining: number;
+}
+
+export async function getSentimentEnrichStatus(projectId: number): Promise<SentimentEnrichStatus> {
+  const r = await apiFetch(`/projects/${projectId}/sentiment/enrich/status`);
+  if (!r.ok) throw new Error(`getSentimentEnrichStatus failed: ${r.status}`);
+  return r.json();
+}
+
+export async function startSentimentEnrich(projectId: number): Promise<{ total: number }> {
+  const r = await apiFetch(`/projects/${projectId}/sentiment/enrich`, { method: "POST" });
+  if (!r.ok) throw new Error(`startSentimentEnrich failed: ${r.status}`);
+  return r.json();
+}
