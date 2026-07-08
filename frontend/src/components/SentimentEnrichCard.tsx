@@ -9,7 +9,9 @@ export function SentimentEnrichCard({ projectId, reloadKey = 0 }: { projectId: n
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const refresh = useCallback(() => {
-    getSentimentEnrichStatus(projectId).then(setSt).catch(() => setErr("Stato non disponibile"));
+    getSentimentEnrichStatus(projectId)
+      .then((s) => { setSt(s); setErr(null); })
+      .catch(() => setErr("Stato non disponibile"));
   }, [projectId]);
 
   useEffect(() => { refresh(); }, [refresh, reloadKey]);
@@ -30,7 +32,18 @@ export function SentimentEnrichCard({ projectId, reloadKey = 0 }: { projectId: n
     catch { setErr("Avvio non riuscito (job già in corso o chiave LLM mancante)"); }
   };
 
-  if (!st) return null;
+  if (!st) {
+    if (!err) return null;
+    return (
+      <Card>
+        <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Sentiment AI</CardTitle></CardHeader>
+        <CardContent className="space-y-2 text-sm">
+          <div className="text-neg">{err}</div>
+          <Button size="sm" variant="outline" onClick={refresh}>Riprova</Button>
+        </CardContent>
+      </Card>
+    );
+  }
   const pct = st.total > 0 ? Math.round(((st.done + st.failed) / st.total) * 100) : 0;
   return (
     <Card>
@@ -45,15 +58,20 @@ export function SentimentEnrichCard({ projectId, reloadKey = 0 }: { projectId: n
           </>
         ) : (
           <>
+            {st.status === "error" && (
+              <div className="text-neg">Ultimo tentativo non riuscito — puoi riprovare.</div>
+            )}
             <div className="text-muted-foreground">
               {st.remaining > 0
                 ? `${st.remaining.toLocaleString("it-IT")} post senza sentiment`
                 : "Tutti i post hanno un sentiment"}
               {st.status === "done" && ` · ultimo giro: ${st.done} calcolati${st.failed ? `, ${st.failed} falliti` : ""}`}
             </div>
-            <Button size="sm" disabled={st.remaining === 0} onClick={start}>
-              Calcola sentiment mancante ({st.remaining.toLocaleString("it-IT")})
-            </Button>
+            {st.remaining > 0 && (
+              <Button size="sm" onClick={start}>
+                Calcola sentiment mancante ({st.remaining.toLocaleString("it-IT")})
+              </Button>
+            )}
           </>
         )}
         {err && <div className="text-neg">{err}</div>}
