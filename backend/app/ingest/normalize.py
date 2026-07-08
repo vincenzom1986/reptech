@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from urllib.parse import urlparse
 
 import polars as pl
 from dateutil import parser as dateparser
@@ -66,6 +67,25 @@ _SENTIMENT_LABELS: dict[str, float] = {
     "neutral": 0.0, "neu": 0.0, "neutro": 0.0,
     "negative": -1.0, "neg": -1.0, "negativo": -1.0,
 }
+
+# Dominio -> canale, per dedurre il channel dall'url quando la sorgente (es.
+# export Apify) non ha una colonna canale dedicata.
+_CHANNEL_DOMAINS: dict[str, str] = {
+    "tiktok.com": "TikTok", "linkedin.com": "LinkedIn", "instagram.com": "Instagram",
+    "facebook.com": "Facebook", "twitter.com": "Twitter", "x.com": "Twitter",
+    "youtube.com": "YouTube", "youtu.be": "YouTube", "reddit.com": "Reddit",
+}
+
+
+def channel_from_url(url: str | None) -> str | None:
+    """Canale dedotto dal dominio dell'url (fallback quando la sorgente non ha la colonna)."""
+    if not url:
+        return None
+    netloc = (urlparse(str(url).strip()).netloc or "").lower().split(":")[0]
+    for domain, channel in _CHANNEL_DOMAINS.items():
+        if netloc == domain or netloc.endswith("." + domain):
+            return channel
+    return None
 
 
 def _is_blank(value: object) -> bool:
@@ -171,6 +191,8 @@ def normalize_dataframe(df: pl.DataFrame, mapping: dict[str, str]) -> list[dict]
             if value in (None, "") and record.get(canonical_field) not in (None, ""):
                 continue  # un vuoto non sovrascrive mai un valore pieno
             record[canonical_field] = value
+        if not record.get("channel") and record.get("url"):
+            record["channel"] = channel_from_url(record.get("url"))
         record["post_type"] = classify_post_type(row, channel=record.get("channel"))
         result.append(record)
     return result

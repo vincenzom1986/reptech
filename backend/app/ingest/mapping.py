@@ -18,10 +18,14 @@ FIELD_ALIASES: dict[str, set[str]] = {
     "author_handle": {
         "author", "autore", "user", "username", "user name", "handle", "screen name",
         "sender screen name", "sender", "profilo", "account", "account name", "from user", "from",
+        "authormeta.name", "author.universalname",
     },
-    "author_name": {"author name", "name", "nome", "full name", "display name", "nome autore", "sender listed name"},
-    "text": {"text", "testo", "message", "messaggio", "post", "content", "contenuto", "snippet", "body", "full text"},
-    "url": {"url", "link", "permalink", "post url", "indirizzo", "web", "original url"},
+    "author_name": {
+        "author name", "name", "nome", "full name", "display name", "nome autore", "sender listed name",
+        "authormeta.nickname", "author.name", "actor.name",
+    },
+    "text": {"text", "testo", "message", "messaggio", "post", "content", "contenuto", "snippet", "body", "full text", "commentary"},
+    "url": {"url", "link", "permalink", "post url", "indirizzo", "web", "original url", "webvideourl", "linkedinurl"},
     "external_id": {
         "id", "post id", "external id", "tweet id", "mention id", "uid", "guid",
         "universal message id", "message id", "global id",
@@ -32,17 +36,19 @@ FIELD_ALIASES: dict[str, set[str]] = {
         "date", "data", "datetime", "published", "published at", "publish date", "post date", "post time",
         "timestamp", "created", "created at", "created time", "created date", "create time",
         "data pubblicazione", "published date",
+        "createtimeiso", "postedat.date", "createdat",
     },
-    "language": {"language", "lingua", "lang", "idioma", "language code"},
+    "language": {"language", "lingua", "lang", "idioma", "language code", "textlanguage"},
     "media_type": {"media type", "type", "tipo", "content type", "tipo contenuto", "media type list", "media types", "type list"},
     "author_followers": {
         "followers", "follower", "seguaci", "audience", "fan", "fans",
         "followers count", "sender followers count", "follower count",
+        "authormeta.fans",
     },
-    "likes": {"likes", "like", "mi piace", "favorites", "reactions", "reazioni"},
-    "comments": {"comments", "commenti", "replies", "risposte", "reply count"},
-    "shares": {"shares", "share", "condivisioni", "retweets", "reposts", "retweet count"},
-    "views": {"views", "visualizzazioni", "impressions", "impressioni", "impression count"},
+    "likes": {"likes", "like", "mi piace", "favorites", "reactions", "reazioni", "diggcount", "engagement.likes"},
+    "comments": {"comments", "commenti", "replies", "risposte", "reply count", "commentcount", "engagement.comments"},
+    "shares": {"shares", "share", "condivisioni", "retweets", "reposts", "retweet count", "sharecount", "engagement.shares"},
+    "views": {"views", "visualizzazioni", "impressions", "impressioni", "impression count", "playcount"},
     "reach": {"reach", "copertura", "estimated reach"},
     "engagement": {"engagement", "interazioni", "engagement rate", "tasso engagement"},
     "sentiment": {"sentiment", "tono", "polarity", "polarita"},
@@ -51,6 +57,14 @@ FIELD_ALIASES: dict[str, set[str]] = {
     "influencer_score": {"influencer score", "sender influencer score", "influence score", "klout", "influence"},
     "domain": {"domain", "dominio", "site", "sito", "source domain", "website"},
     "gender": {"gender", "genere", "sesso", "sender gender", "author gender"},
+    # NB: "type" (LinkedIn Apify: post/comment) NON diventa un campo "post_type" nuovo in
+    # FIELD_ALIASES: post_type non e' in FIELD_TYPES (e' calcolato a parte da
+    # classify_post_type, mapparlo qui sarebbe un no-op in normalize_dataframe) e
+    # aggiungerlo come chiave romperebbe test_page_type_alias_does_not_swallow_neighbors
+    # (il campo "post_type" si auto-includerebbe come alias fuzzy via `aliases | {field}`
+    # in _heuristic_match, e "post_type" normalizzato = "post type" == header "Post Type"
+    # che quel test pinna a rimanere non mappato). L'header "type" resta gia' coperto da
+    # media_type (alias esistente) per gli usi reali.
 }
 
 # rapidfuzz ratio (0-100); >=88 ~ near-exact header match, avoids false positives on short tokens
@@ -117,6 +131,19 @@ def _column_coverage(column: str, sample_rows: list[dict]) -> tuple[int, float]:
     return len(values), sum(len(v) for v in values) / len(values)
 
 
+def _filled_row_indices(column: str, sample_rows: list[dict]) -> set[int]:
+    """Indici delle righe "piene" per la colonna nel sample.
+
+    STESSO criterio di "pieno" di `_column_coverage` (non-None e non-vuoto
+    dopo strip): le due funzioni devono restare in accordo, altrimenti la
+    soglia di sovrapposizione userebbe una nozione di "pieno" diversa da
+    quella con cui viene poi calcolata la copertura per il ranking."""
+    return {
+        i for i, row in enumerate(sample_rows)
+        if row.get(column) is not None and str(row.get(column)).strip()
+    }
+
+
 def _demote_duplicate_candidates(proposals: list[ColumnProposal], sample_rows: list[dict]) -> None:
     """Se piu' colonne puntano allo stesso campo, ne resta UNA sola.
 
@@ -124,7 +151,13 @@ def _demote_duplicate_candidates(proposals: list[ColumnProposal], sample_rows: l
     automatiche vince la copertura nei sample, poi la lunghezza media dei
     valori, poi l'ordine file. Le perdenti diventano canonical_field=None con
     source="demoted" e demoted_for=<campo>: il wizard le mostra come
-    alternative senza mapparle (fix del caso reale 'poste' vs 'Full Text')."""
+    alternative senza mapparle (fix del caso reale 'poste' vs 'Full Text').
+
+    ESENZIONE coperture complementari: se le colonne candidate sono piene su
+    righe quasi mai sovrapposte (overlap <= 5% della copertura minima, es. un
+    export Apify che mischia post e commenti con il testo in colonne diverse
+    mai valorizzate sulla stessa riga), NESSUNA demotion — sono un multi-mapping
+    legittimo, non duplicati dello stesso campo."""
     by_field: dict[str, list[tuple[int, ColumnProposal]]] = defaultdict(list)
     for i, p in enumerate(proposals):
         if p.canonical_field:
@@ -135,6 +168,15 @@ def _demote_duplicate_candidates(proposals: list[ColumnProposal], sample_rows: l
         if any(p.source == "template" for _, p in cands):
             losers = [p for _, p in cands if p.source != "template"]
         else:
+            masks = [_filled_row_indices(p.column, sample_rows) for _, p in cands]
+            min_cov = min(len(m) for m in masks)
+            threshold = max(0, int(min_cov * 0.05))
+            complementary = all(
+                len(masks[i] & masks[j]) <= threshold
+                for i in range(len(masks)) for j in range(i + 1, len(masks))
+            )
+            if complementary:
+                continue  # coperture complementari: multi-mapping legittimo (post+commenti LinkedIn)
             ranked = sorted(
                 cands,
                 key=lambda ip: (
