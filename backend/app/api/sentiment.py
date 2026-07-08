@@ -82,7 +82,13 @@ def start_enrich(project_id: int, db: Session = Depends(get_db),
             raise HTTPException(status_code=409, detail="Arricchimento gia' in corso")
         total = _target_filter(db.query(func.count(Mention.id)), project_id).scalar() or 0
         _JOBS[project_id] = {"status": "running", "total": total, "done": 0, "failed": 0}
-    _spawn(lambda: _run_job(project_id, scorer, ctx.org_id))
+    try:
+        _spawn(lambda: _run_job(project_id, scorer, ctx.org_id))
+    except Exception:
+        # Thread.start() può fallire (es. risorse esaurite): senza questo il job
+        # resterebbe "running" per sempre → tutti i POST futuri 409 fino al riavvio.
+        _JOBS[project_id]["status"] = "error"
+        raise HTTPException(status_code=500, detail="Avvio del job non riuscito")
     return {"total": total}
 
 
