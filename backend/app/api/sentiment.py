@@ -1,0 +1,97 @@
+"""Endpoint + job in background per l'arricchimento del sentiment mancante."""
+import threading
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from app.ai.sentiment import SentimentScorer, get_sentiment_scorer
+from app.api.analytics import _require_project
+from app.api.deps import AuthCtx, get_current_user
+from app.db import get_db
+from app.metrics import graph_cache
+from app.models.mention import Mention
+
+router = APIRouter(tags=["sentiment"])
+
+_BATCH = 20
+_JOBS: dict[int, dict] = {}          # {project_id: {status, total, done, failed}}
+_LOCK = threading.Lock()
+_SESSION_FACTORY = None              # i test lo puntano al loro engine
+
+
+def _session_factory():
+    if _SESSION_FACTORY is not None:
+        return _SESSION_FACTORY
+    from app.db import SessionLocal
+    return SessionLocal
+
+
+def _spawn(target) -> None:          # seam: i test lo rendono inline/no-op
+    threading.Thread(target=target, daemon=True).start()
+
+
+def _target_filter(q, project_id: int):
+    return q.filter(Mention.project_id == project_id,
+                    Mention.sentiment.is_(None),
+                    Mention.text.isnot(None),
+                    Mention.spam.isnot(True),
+                    Mention.is_duplicate.isnot(True))
+
+
+def _run_job(project_id: int, scorer: SentimentScorer, org_id: int | None) -> None:
+    job = _JOBS[project_id]
+    factory = _session_factory()
+    db = factory()
+    try:
+        while True:
+            rows = (_target_filter(db.query(Mention.id, Mention.text), project_id)
+                    .order_by(Mention.id).limit(_BATCH).offset(job["failed"]).all())
+            if not rows:
+                break
+            scores = None
+            try:
+                scores = scorer.score([t for _, t in rows], db=db, org_id=org_id)
+            except Exception:
+                scores = None
+            if scores is None:
+                job["failed"] += len(rows)
+                continue
+            for (mid, _), s in zip(rows, scores):
+                db.query(Mention).filter(Mention.id == mid).update({"sentiment": s})
+            db.commit()
+            job["done"] += len(rows)
+        job["status"] = "done"
+    except Exception:
+        db.rollback()
+        job["status"] = "error"
+    finally:
+        db.close()
+        graph_cache.panels.clear()
+        graph_cache.brand_ids.clear()
+        graph_cache.clear()
+
+
+@router.post("/projects/{project_id}/sentiment/enrich", status_code=202)
+def start_enrich(project_id: int, db: Session = Depends(get_db),
+                 scorer: SentimentScorer = Depends(get_sentiment_scorer),
+                 ctx: AuthCtx = Depends(get_current_user)) -> dict:
+    _require_project(db, project_id, ctx)
+    with _LOCK:
+        if _JOBS.get(project_id, {}).get("status") == "running":
+            raise HTTPException(status_code=409, detail="Arricchimento gia' in corso")
+        total = _target_filter(db.query(func.count(Mention.id)), project_id).scalar() or 0
+        _JOBS[project_id] = {"status": "running", "total": total, "done": 0, "failed": 0}
+    _spawn(lambda: _run_job(project_id, scorer, ctx.org_id))
+    return {"total": total}
+
+
+@router.get("/projects/{project_id}/sentiment/enrich/status")
+def enrich_status(project_id: int, db: Session = Depends(get_db),
+                  ctx: AuthCtx = Depends(get_current_user)) -> dict:
+    _require_project(db, project_id, ctx)
+    remaining = _target_filter(db.query(func.count(Mention.id)), project_id).scalar() or 0
+    job = _JOBS.get(project_id)
+    if job is None:
+        return {"status": "idle", "total": 0, "done": 0, "failed": 0, "remaining": remaining}
+    return {**job, "remaining": remaining}

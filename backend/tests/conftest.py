@@ -18,6 +18,8 @@ from app.api.themes import get_theme_generator
 from app.ai.ask import FakeAskGenerator
 from app.api.ask import get_ask_generator
 from app.api.deps import get_current_user, AuthCtx
+from app.ai.sentiment import FakeSentimentScorer
+from app.ai.sentiment import get_sentiment_scorer
 
 
 @pytest.fixture
@@ -83,11 +85,16 @@ def client(db_engine, db_org_id):
         {"id": "prezzi", "name": "Prezzi", "description": "", "keywords": ["prezzo", "costo", "caro"]},
     ])
     app.dependency_overrides[get_ask_generator] = lambda: FakeAskGenerator()
+    app.dependency_overrides[get_sentiment_scorer] = lambda: FakeSentimentScorer()
 
     from app.metrics import graph_cache
     graph_cache.clear()
     graph_cache.panels.clear()
     graph_cache.brand_ids.clear()
+
+    from app.api import sentiment as _sentiment_api
+    _sentiment_api._JOBS.clear()
+    _sentiment_api._SESSION_FACTORY = None
 
     with TestClient(app) as c:
         yield c
