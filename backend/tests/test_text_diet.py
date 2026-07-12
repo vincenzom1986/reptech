@@ -29,6 +29,22 @@ def _seed_project(client, db_engine, db_org_id):
     return pid
 
 
+def test_themes_parity_slim_vs_full_columns(client, db_engine, db_org_id, monkeypatch):
+    """Dieta colonne di _cached_themes: fetch a 8 colonne == fetch pieno
+    (_MENTION_COLUMNS). theme_breakdown legge solo id/text/author_handle/
+    sentiment/reach/engagement/channel/published_at → l'output /themes non cambia."""
+    from app.api import analytics
+    from app.api import themes as themes_api
+    from app.metrics import graph_cache
+    pid = _seed_project(client, db_engine, db_org_id)
+    url = f"/projects/{pid}/themes"
+    slim = client.get(url).json()
+    graph_cache.panels.clear(); graph_cache.clear(); graph_cache.brand_ids.clear()
+    monkeypatch.setattr(themes_api, "_THEMES_COLUMNS", analytics._MENTION_COLUMNS)
+    full = client.get(url).json()
+    assert slim == full
+
+
 def test_breakdown_include_diversity_false_neutral_fields(db_engine, db_org_id, client):
     """Unit: con include_diversity=False l'output e' identico tranne
     low_diversity=False/diversity_reason='' e NON tocca row['text']."""

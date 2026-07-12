@@ -17,6 +17,14 @@ from app.models import Mention, ProjectThemes
 
 router = APIRouter(tags=["themes"])
 
+# Dieta colonne (C-beta perf #2): theme_breakdown/_theme_metrics leggono SOLO queste 8
+# colonne (id=fast-path materializzato; text=fallback live + diversita'; author_handle=
+# diversita'; sentiment/reach/engagement/channel/published_at=metriche/finestra date).
+# Evita le altre 16 colonne di _MENTION_COLUMNS: su 77k il fetch passa da ~56s a ~30s
+# (text resta, ma il suo costo di materializzazione scala col numero di colonne caricate).
+_THEMES_COLUMNS = ("id", "text", "author_handle", "sentiment", "reach", "engagement",
+                   "channel", "published_at")
+
 
 def get_theme_generator() -> ThemeGenerator:
     return LiteLLMThemeGenerator()
@@ -79,7 +87,7 @@ def _cached_themes(db: Session, project_id: int, tax_row: ProjectThemes, config:
     cached = graph_cache.panels.get(key)
     if cached is not None:
         return {**cached}
-    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
+    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, columns=_THEMES_COLUMNS)
     assignments = load_theme_assignments(db, project_id)
     prev_rows = None
     days = [r["published_at"][:10] for r in rows if r.get("published_at")]
@@ -87,7 +95,7 @@ def _cached_themes(db: Session, project_id: int, tax_row: ProjectThemes, config:
     eff_end = to or (max(days) if days else None)
     if eff_start and eff_end:
         pf, pt = previous_window(eff_start, eff_end)
-        prev_rows = _fetch_rows(db, project_id, pf, pt, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
+        prev_rows = _fetch_rows(db, project_id, pf, pt, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, columns=_THEMES_COLUMNS)
     result = theme_breakdown(rows, prev_rows, tax_row.themes, config, assignments=assignments)
     result["needs_generation"] = False
     dt = tax_row.created_at
