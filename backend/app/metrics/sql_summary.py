@@ -113,9 +113,57 @@ def channel_breakdown(db: Session, conds: list) -> list:
     return items
 
 
+def _overview_from_daily(drows: list[dict]) -> dict:
+    """Aggrega le righe (day, channel, misure) dello store per canale (su TUTTI i
+    day incluso il bucket NULL) e produce ESATTAMENTE lo stesso dict del path
+    live di sql_overview (stessi round/int/float, stesso sort dei canali)."""
+    channels: dict[str | None, dict] = {}
+    for r in drows:
+        b = channels.setdefault(r["channel"], {
+            "vol": 0, "pos": 0, "neu": 0, "neg": 0, "unk": 0,
+            "reach": 0, "eng": 0.0, "inter": 0.0,
+        })
+        b["vol"] += int(r["vol"] or 0)
+        b["pos"] += int(r["pos"] or 0)
+        b["neu"] += int(r["neu"] or 0)
+        b["neg"] += int(r["neg"] or 0)
+        b["unk"] += int(r["unk"] or 0)
+        b["reach"] += int(r["reach"] or 0)
+        b["eng"] += float(r["engagement"] or 0.0)
+        b["inter"] += float(r["inter"] or 0.0)
+    total_mentions = sum(b["vol"] for b in channels.values())
+    total_reach = sum(int(b["reach"]) for b in channels.values())
+    total_engagement = round(sum(float(b["eng"]) for b in channels.values()), 4)
+    total_interactions = round(sum(float(b["inter"]) for b in channels.values()))
+    sentiment_breakdown = {
+        "positive": sum(b["pos"] for b in channels.values()),
+        "neutral": sum(b["neu"] for b in channels.values()),
+        "negative": sum(b["neg"] for b in channels.values()),
+        "unknown": sum(b["unk"] for b in channels.values()),
+    }
+    channels_out = [
+        {"channel": ch, "volume": int(b["vol"]),
+         "sentiment": {"pos": int(b["pos"]), "neu": int(b["neu"]), "neg": int(b["neg"])}}
+        for ch, b in channels.items()
+    ]
+    channels_out.sort(key=lambda x: (-x["volume"], str(x["channel"])))
+    return {
+        "total_mentions": total_mentions,
+        "total_reach": total_reach,
+        "total_engagement": total_engagement,
+        "total_interactions": total_interactions,
+        "sentiment_breakdown": sentiment_breakdown,
+        "channel_breakdown": channels_out,
+    }
+
+
 def sql_overview(db: Session, project_id: int, frm: str | None, to: str | None,
                  channel: str | None, exclude_spam: bool = True, exclude_duplicates: bool = True,
                  ids: list[int] | None = None) -> dict:
+    from app.metrics.daily_store import use_metrics_daily, load_daily_rows  # LAZY: evita ciclo daily_store<->sql_summary
+    if use_metrics_daily(exclude_spam, exclude_duplicates, ids):
+        drows = load_daily_rows(db, project_id, frm, to, channel)
+        return _overview_from_daily(drows)
     conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
     pos = func.sum(case((Mention.sentiment > 0.33, 1), else_=0))
     neg = func.sum(case((Mention.sentiment < -0.33, 1), else_=0))
