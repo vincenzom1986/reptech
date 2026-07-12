@@ -34,6 +34,12 @@ _MENTION_COLUMNS = (
 _NETWORK_COLUMNS = ("id", "text", "sentiment", "reach", "media_type", "post_type")
 _TEXT_SENTIMENT_COLUMNS = ("text", "sentiment")
 
+# Dieta text (C-beta perf task 2): text pesa ~99% del peso riga (353MB su 77k righe) e il
+# matching tema e' materializzato (mention_theme) → momentum e theme-network (default, senza
+# sottotemi) non hanno bisogno del testo grezzo, solo dell'"id" per il fast-path _match.
+_MOMENTUM_COLUMNS = tuple(c for c in _MENTION_COLUMNS if c != "text")  # dieta: text solo dove serve
+_NETWORK_COLUMNS_NOTEXT = tuple(c for c in _NETWORK_COLUMNS if c != "text")
+
 router = APIRouter(tags=["analytics"])
 
 
@@ -384,10 +390,14 @@ def analytics_theme_network(
     cached = graph_cache.get(key)
     if cached is not None:
         return {**cached, "needs_generation": False}
+    assignments = load_theme_assignments(db, project_id)
+    # dieta text: senza sottotemi e col materializzato disponibile, il fetch non serve "text"
+    # (il matching e i sotto-nodi keyword lo richiedono, quindi restano sulle colonne piene)
+    cols = _NETWORK_COLUMNS if (subnodes or assignments is None) else _NETWORK_COLUMNS_NOTEXT
     rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam,
-                       exclude_duplicates=exclude_duplicates, columns=_NETWORK_COLUMNS)
+                       exclude_duplicates=exclude_duplicates, columns=cols)
     result = theme_network(rows, taxonomy, name_by_id, min_weight, include_subnodes=subnodes,
-                           assignments=load_theme_assignments(db, project_id))
+                           assignments=assignments)
     graph_cache.put(key, result)
     return {**result, "needs_generation": False}
 
@@ -412,22 +422,31 @@ def analytics_momentum(
     if cached is not None:
         return {**cached}
     ids = _resolve_brand_ids(db, project_id, brand)
-    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, ids=ids)
+    taxonomy, _ = _load_taxonomy(db, project_id)
+    # assignments va caricato PRIMA di scegliere le colonne: se il materializzato non e'
+    # disponibile (self-heal fallito/stantio — solo scenario di test forzato in pratica),
+    # il matching ricade sull'oracolo live che richiede "text" → niente dieta in quel caso.
+    assignments = load_theme_assignments(db, project_id) if taxonomy else None
+    cols = _MOMENTUM_COLUMNS if (not taxonomy or assignments is not None) else _MENTION_COLUMNS
+    # dieta text: momentum non legge mai row["text"] quando il fast-path materializzato e'
+    # disponibile (KPI su sentiment/interazioni, matching dal materializzato, diversita' spenta).
+    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam,
+                       exclude_duplicates=exclude_duplicates, columns=cols, ids=ids)
     days = [r["published_at"][:10] for r in rows if r.get("published_at")]
     eff_start = frm or (min(days) if days else None)
     eff_end = to or (max(days) if days else None)
     prev_rows = None
     if eff_start and eff_end:
         pf, pt = previous_window(eff_start, eff_end)
-        prev_rows = _fetch_rows(db, project_id, pf, pt, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, ids=ids)
+        prev_rows = _fetch_rows(db, project_id, pf, pt, channel, exclude_spam=exclude_spam,
+                                exclude_duplicates=exclude_duplicates, columns=cols, ids=ids)
     kpis = momentum_kpis(rows, prev_rows)
-    taxonomy, _ = _load_taxonomy(db, project_id)
     if not taxonomy:
         result = {"kpis": kpis, "movers": {"rising": [], "falling": []}, "needs_generation": True}
         graph_cache.panels.put(key, result)
         return {**result}
     bd = theme_breakdown(rows, prev_rows, taxonomy, config,
-                         assignments=load_theme_assignments(db, project_id))
+                         assignments=assignments, include_diversity=False)
     result = {"kpis": kpis, "movers": theme_movers(bd), "needs_generation": False}
     graph_cache.panels.put(key, result)
     return {**result}

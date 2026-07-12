@@ -65,7 +65,8 @@ def assign_themes(rows: list[dict], taxonomy: list[dict]) -> tuple[dict[str, lis
     return by_theme, classified
 
 
-def _theme_metrics(theme: dict, theme_rows: list[dict], classified: int) -> dict:
+def _theme_metrics(theme: dict, theme_rows: list[dict], classified: int,
+                   include_diversity: bool = True) -> dict:
     pos = neg = neu = 0
     sent_sum = 0.0
     sent_cnt = 0
@@ -94,17 +95,19 @@ def _theme_metrics(theme: dict, theme_rows: list[dict], classified: int) -> dict
             weeks[week_start(pub)] += 1
     volume = len(theme_rows)
 
-    # Calculate diversity metrics
-    distinct_texts = len({(r.get("text") or "").strip().lower() for r in theme_rows})
-    distinct_authors = len({(r.get("author_handle") or "") for r in theme_rows if r.get("author_handle")})
+    # Calculate diversity metrics (dieta text: solo se richiesto — momentum non ne ha bisogno
+    # e le sue righe non portano "text" quando fetchate con _MOMENTUM_COLUMNS)
     low_div = False
     reason = ""
-    if volume >= 20:
-        tr = distinct_texts / volume
-        ar = distinct_authors / volume if volume else 1.0
-        if tr < 0.30 or ar < 0.20:
-            low_div = True
-            reason = "frasi ripetute" if tr < 0.30 else "pochi autori"
+    if include_diversity:
+        distinct_texts = len({(r.get("text") or "").strip().lower() for r in theme_rows})
+        distinct_authors = len({(r.get("author_handle") or "") for r in theme_rows if r.get("author_handle")})
+        if volume >= 20:
+            tr = distinct_texts / volume
+            ar = distinct_authors / volume if volume else 1.0
+            if tr < 0.30 or ar < 0.20:
+                low_div = True
+                reason = "frasi ripetute" if tr < 0.30 else "pochi autori"
 
     return {
         "id": theme["id"], "name": theme["name"], "description": theme.get("description", ""),
@@ -139,13 +142,14 @@ def _match(rows: list[dict], taxonomy: list[dict],
 
 
 def theme_breakdown(rows: list[dict], prev_rows: list[dict] | None, taxonomy: list[dict], config: dict,
-                    assignments: dict[int, list[str]] | None = None) -> dict:
+                    assignments: dict[int, list[str]] | None = None,
+                    include_diversity: bool = True) -> dict:
     by_theme, classified = _match(rows, taxonomy, assignments)
     prev_by_theme = _match(prev_rows, taxonomy, assignments)[0] if prev_rows is not None else None
     ws = _weak_cfg(config)
     rows_built: list[tuple[dict, int | None]] = []
     for t in taxonomy:
-        m = _theme_metrics(t, by_theme[t["id"]], classified)
+        m = _theme_metrics(t, by_theme[t["id"]], classified, include_diversity=include_diversity)
         prev_vol = len(prev_by_theme[t["id"]]) if prev_by_theme is not None else None
         m["delta_volume_pct"] = _delta_pct(m["volume"], prev_vol)
         rows_built.append((m, prev_vol))
