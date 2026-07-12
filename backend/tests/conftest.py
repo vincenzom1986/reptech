@@ -21,6 +21,9 @@ from app.api.deps import get_current_user, AuthCtx
 from app.ai.sentiment import FakeSentimentScorer
 from app.ai.sentiment import get_sentiment_scorer
 
+from app.config import settings as _settings
+_settings.warmup_enabled = False  # i test non devono avviare thread ne' toccare il DB reale
+
 
 @pytest.fixture
 def db_engine():

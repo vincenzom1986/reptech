@@ -163,10 +163,15 @@ def put_index_config(project_id: int, payload: IndexConfigUpdate, db: Session = 
     _require_project(db, project_id, ctx)
     _validate_config(payload.config)
     cfg = _get_or_seed_config(db, project_id)
+    old_tb = (cfg.config or {}).get("tracked_brands") or []
     cfg.config = payload.config
     db.add(cfg)
     db.commit()
     db.refresh(cfg)
+    from app.metrics import warmer
+    from app.metrics.brand_store import brands_sig
+    new_tb = (payload.config or {}).get("tracked_brands") or []
+    warmer.enqueue(project_id, "config" if brands_sig(old_tb) != brands_sig(new_tb) else "put")
     return IndexConfigOut(project_id=project_id, config=cfg.config)
 
 
@@ -199,6 +204,22 @@ def _fetch_rows(db: Session, project_id: int, frm: str | None, to: str | None, c
     return rows
 
 
+def _cached_summary(db: Session, project_id: int, config: dict | None, frm: str | None, to: str | None,
+                    channel: str | None, exclude_spam: bool, exclude_duplicates: bool,
+                    brand: str | None, lite: bool) -> dict:
+    key = _panel_cache_key(db, "summary", project_id, config,
+                           frm, to, channel, exclude_spam, exclude_duplicates, brand, lite)
+    cached = graph_cache.panels.get(key)
+    if cached is not None:
+        return {**cached}
+    ids = _resolve_brand_ids(db, project_id, brand)
+    result = sql_summary(db, project_id, frm, to, channel, config,
+                         exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates,
+                         ids=ids, include_audience=not lite, include_theme_context=not lite)
+    graph_cache.panels.put(key, result)
+    return {**result}
+
+
 @router.get("/projects/{project_id}/analytics/summary")
 def analytics_summary(
     project_id: int,
@@ -214,15 +235,23 @@ def analytics_summary(
 ) -> dict:
     _require_project(db, project_id, ctx)
     config = _get_or_seed_config(db, project_id).config
-    key = _panel_cache_key(db, "summary", project_id, config,
-                           frm, to, channel, exclude_spam, exclude_duplicates, brand, lite)
+    return _cached_summary(db, project_id, config, frm, to, channel,
+                           exclude_spam, exclude_duplicates, brand, lite)
+
+
+def _cached_overview(db: Session, project_id: int, config: dict | None, frm: str | None, to: str | None,
+                     channel: str | None, exclude_spam: bool, exclude_duplicates: bool,
+                     brand: str | None) -> dict:
+    key = _panel_cache_key(db, "overview", project_id, config,
+                           frm, to, channel, exclude_spam, exclude_duplicates, brand)
     cached = graph_cache.panels.get(key)
     if cached is not None:
         return {**cached}
     ids = _resolve_brand_ids(db, project_id, brand)
-    result = sql_summary(db, project_id, frm, to, channel, config,
-                         exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates,
-                         ids=ids, include_audience=not lite, include_theme_context=not lite)
+    result = sql_overview(db, project_id, frm, to, channel,
+                          exclude_spam=exclude_spam,
+                          exclude_duplicates=exclude_duplicates,
+                          ids=ids)
     graph_cache.panels.put(key, result)
     return {**result}
 
@@ -241,16 +270,23 @@ def analytics_overview(
 ) -> dict:
     _require_project(db, project_id, ctx)
     config = _get_or_seed_config(db, project_id).config
-    key = _panel_cache_key(db, "overview", project_id, config,
+    return _cached_overview(db, project_id, config, frm, to, channel,
+                            exclude_spam, exclude_duplicates, brand)
+
+
+def _cached_audience(db: Session, project_id: int, config: dict | None, frm: str | None, to: str | None,
+                     channel: str | None, exclude_spam: bool, exclude_duplicates: bool,
+                     brand: str | None) -> dict:
+    key = _panel_cache_key(db, "audience", project_id, config,
                            frm, to, channel, exclude_spam, exclude_duplicates, brand)
     cached = graph_cache.panels.get(key)
     if cached is not None:
         return {**cached}
     ids = _resolve_brand_ids(db, project_id, brand)
-    result = sql_overview(db, project_id, frm, to, channel,
-                          exclude_spam=exclude_spam,
-                          exclude_duplicates=exclude_duplicates,
-                          ids=ids)
+    result = sql_audience_breakdowns(db, project_id, frm, to, channel, config,
+                                     exclude_spam=exclude_spam,
+                                     exclude_duplicates=exclude_duplicates,
+                                     ids=ids)
     graph_cache.panels.put(key, result)
     return {**result}
 
@@ -269,16 +305,22 @@ def analytics_audience(
 ) -> dict:
     _require_project(db, project_id, ctx)
     config = _get_or_seed_config(db, project_id).config
-    key = _panel_cache_key(db, "audience", project_id, config,
+    return _cached_audience(db, project_id, config, frm, to, channel,
+                            exclude_spam, exclude_duplicates, brand)
+
+
+def _cached_wordcloud(db: Session, project_id: int, config: dict | None, frm: str | None, to: str | None,
+                      channel: str | None, exclude_spam: bool, exclude_duplicates: bool,
+                      brand: str | None) -> dict:
+    key = _panel_cache_key(db, "wordcloud", project_id, config,
                            frm, to, channel, exclude_spam, exclude_duplicates, brand)
     cached = graph_cache.panels.get(key)
     if cached is not None:
         return {**cached}
     ids = _resolve_brand_ids(db, project_id, brand)
-    result = sql_audience_breakdowns(db, project_id, frm, to, channel, config,
-                                     exclude_spam=exclude_spam,
-                                     exclude_duplicates=exclude_duplicates,
-                                     ids=ids)
+    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam,
+                       exclude_duplicates=exclude_duplicates, columns=_TEXT_SENTIMENT_COLUMNS, ids=ids)
+    result = {"terms": word_cloud(rows)}
     graph_cache.panels.put(key, result)
     return {**result}
 
@@ -297,7 +339,14 @@ def analytics_wordcloud(
 ) -> dict:
     _require_project(db, project_id, ctx)
     config = _get_or_seed_config(db, project_id).config
-    key = _panel_cache_key(db, "wordcloud", project_id, config,
+    return _cached_wordcloud(db, project_id, config, frm, to, channel,
+                             exclude_spam, exclude_duplicates, brand)
+
+
+def _cached_entities(db: Session, project_id: int, config: dict | None, frm: str | None, to: str | None,
+                     channel: str | None, exclude_spam: bool, exclude_duplicates: bool,
+                     brand: str | None) -> dict:
+    key = _panel_cache_key(db, "entities", project_id, config,
                            frm, to, channel, exclude_spam, exclude_duplicates, brand)
     cached = graph_cache.panels.get(key)
     if cached is not None:
@@ -305,7 +354,7 @@ def analytics_wordcloud(
     ids = _resolve_brand_ids(db, project_id, brand)
     rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam,
                        exclude_duplicates=exclude_duplicates, columns=_TEXT_SENTIMENT_COLUMNS, ids=ids)
-    result = {"terms": word_cloud(rows)}
+    result = entity_breakdown(rows)
     graph_cache.panels.put(key, result)
     return {**result}
 
@@ -324,17 +373,8 @@ def analytics_entities(
 ) -> dict:
     _require_project(db, project_id, ctx)
     config = _get_or_seed_config(db, project_id).config
-    key = _panel_cache_key(db, "entities", project_id, config,
-                           frm, to, channel, exclude_spam, exclude_duplicates, brand)
-    cached = graph_cache.panels.get(key)
-    if cached is not None:
-        return {**cached}
-    ids = _resolve_brand_ids(db, project_id, brand)
-    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam,
-                       exclude_duplicates=exclude_duplicates, columns=_TEXT_SENTIMENT_COLUMNS, ids=ids)
-    result = entity_breakdown(rows)
-    graph_cache.panels.put(key, result)
-    return {**result}
+    return _cached_entities(db, project_id, config, frm, to, channel,
+                            exclude_spam, exclude_duplicates, brand)
 
 
 @router.get("/projects/{project_id}/analytics/brand-comparison")
@@ -365,6 +405,30 @@ def analytics_brand_comparison(
     return {**result}
 
 
+def _cached_theme_network(db: Session, project_id: int, frm: str | None, to: str | None, channel: str | None,
+                          exclude_spam: bool, exclude_duplicates: bool, min_weight: int,
+                          subnodes: bool) -> dict | None:
+    taxonomy, name_by_id = _load_taxonomy(db, project_id)
+    if not taxonomy:
+        return None
+    tax_ver = db.query(func.max(ProjectThemes.id)).filter(ProjectThemes.project_id == project_id).scalar()
+    data_ver = db.query(func.count(Mention.id)).filter(Mention.project_id == project_id).scalar()
+    key = (project_id, frm, to, channel, exclude_spam, exclude_duplicates, min_weight, subnodes, tax_ver, data_ver)
+    cached = graph_cache.get(key)
+    if cached is not None:
+        return {**cached}
+    assignments = load_theme_assignments(db, project_id)
+    # dieta text: senza sottotemi e col materializzato disponibile, il fetch non serve "text"
+    # (il matching e i sotto-nodi keyword lo richiedono, quindi restano sulle colonne piene)
+    cols = _NETWORK_COLUMNS if (subnodes or assignments is None) else _NETWORK_COLUMNS_NOTEXT
+    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam,
+                       exclude_duplicates=exclude_duplicates, columns=cols)
+    result = theme_network(rows, taxonomy, name_by_id, min_weight, include_subnodes=subnodes,
+                           assignments=assignments)
+    graph_cache.put(key, result)
+    return {**result}
+
+
 @router.get("/projects/{project_id}/analytics/theme-network")
 def analytics_theme_network(
     project_id: int,
@@ -379,43 +443,18 @@ def analytics_theme_network(
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
-    taxonomy, name_by_id = _load_taxonomy(db, project_id)
-    if not taxonomy:
+    result = _cached_theme_network(db, project_id, frm, to, channel,
+                                   exclude_spam, exclude_duplicates, min_weight, subnodes)
+    if result is None:
         return {"nodes": [], "edges": [],
                 "stats": {"classified": 0, "multi_theme": 0, "cross_theme_pct": 0.0, "isolated": []},
                 "needs_generation": True}
-    tax_ver = db.query(func.max(ProjectThemes.id)).filter(ProjectThemes.project_id == project_id).scalar()
-    data_ver = db.query(func.count(Mention.id)).filter(Mention.project_id == project_id).scalar()
-    key = (project_id, frm, to, channel, exclude_spam, exclude_duplicates, min_weight, subnodes, tax_ver, data_ver)
-    cached = graph_cache.get(key)
-    if cached is not None:
-        return {**cached, "needs_generation": False}
-    assignments = load_theme_assignments(db, project_id)
-    # dieta text: senza sottotemi e col materializzato disponibile, il fetch non serve "text"
-    # (il matching e i sotto-nodi keyword lo richiedono, quindi restano sulle colonne piene)
-    cols = _NETWORK_COLUMNS if (subnodes or assignments is None) else _NETWORK_COLUMNS_NOTEXT
-    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam,
-                       exclude_duplicates=exclude_duplicates, columns=cols)
-    result = theme_network(rows, taxonomy, name_by_id, min_weight, include_subnodes=subnodes,
-                           assignments=assignments)
-    graph_cache.put(key, result)
     return {**result, "needs_generation": False}
 
 
-@router.get("/projects/{project_id}/analytics/momentum")
-def analytics_momentum(
-    project_id: int,
-    frm: str | None = Query(None, alias="from"),
-    to: str | None = Query(None),
-    channel: str | None = Query(None),
-    exclude_spam: bool = Query(True),
-    exclude_duplicates: bool = Query(True),
-    brand: str | None = Query(None),
-    db: Session = Depends(get_db),
-    ctx: AuthCtx = Depends(get_current_user),
-) -> dict:
-    _require_project(db, project_id, ctx)
-    config = _get_or_seed_config(db, project_id).config
+def _cached_momentum(db: Session, project_id: int, config: dict | None, frm: str | None, to: str | None,
+                     channel: str | None, exclude_spam: bool, exclude_duplicates: bool,
+                     brand: str | None) -> dict:
     key = _panel_cache_key(db, "momentum", project_id, config,
                            frm, to, channel, exclude_spam, exclude_duplicates, brand)
     cached = graph_cache.panels.get(key)
@@ -452,6 +491,38 @@ def analytics_momentum(
     return {**result}
 
 
+@router.get("/projects/{project_id}/analytics/momentum")
+def analytics_momentum(
+    project_id: int,
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
+    brand: str | None = Query(None),
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+) -> dict:
+    _require_project(db, project_id, ctx)
+    config = _get_or_seed_config(db, project_id).config
+    return _cached_momentum(db, project_id, config, frm, to, channel,
+                            exclude_spam, exclude_duplicates, brand)
+
+
+def _cached_indices(db: Session, project_id: int, config: dict | None, frm: str | None, to: str | None,
+                    channel: str | None, exclude_spam: bool, exclude_duplicates: bool,
+                    brand: str | None) -> dict:
+    key = _panel_cache_key(db, "indices", project_id, config,
+                           frm, to, channel, exclude_spam, exclude_duplicates, brand)
+    cached = graph_cache.panels.get(key)
+    if cached is not None:
+        return {**cached}
+    ids = _resolve_brand_ids(db, project_id, brand)
+    result = sql_indices(db, project_id, frm, to, channel, config, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, ids=ids)
+    graph_cache.panels.put(key, result)
+    return {**result}
+
+
 @router.get("/projects/{project_id}/analytics/indices")
 def analytics_indices(
     project_id: int,
@@ -466,15 +537,8 @@ def analytics_indices(
 ) -> dict:
     _require_project(db, project_id, ctx)
     config = _get_or_seed_config(db, project_id).config
-    key = _panel_cache_key(db, "indices", project_id, config,
-                           frm, to, channel, exclude_spam, exclude_duplicates, brand)
-    cached = graph_cache.panels.get(key)
-    if cached is not None:
-        return {**cached}
-    ids = _resolve_brand_ids(db, project_id, brand)
-    result = sql_indices(db, project_id, frm, to, channel, config, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, ids=ids)
-    graph_cache.panels.put(key, result)
-    return {**result}
+    return _cached_indices(db, project_id, config, frm, to, channel,
+                           exclude_spam, exclude_duplicates, brand)
 
 
 @router.get("/projects/{project_id}/analytics/peak-summary")

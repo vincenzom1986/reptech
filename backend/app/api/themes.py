@@ -71,23 +71,9 @@ def generate_themes(
             "model": row.model, "sample_size": row.sample_size}
 
 
-@router.get("/projects/{project_id}/themes")
-def get_themes(
-    project_id: int,
-    frm: str | None = Query(None, alias="from"),
-    to: str | None = Query(None),
-    channel: str | None = Query(None),
-    exclude_spam: bool = Query(True),
-    exclude_duplicates: bool = Query(True),
-    db: Session = Depends(get_db),
-    ctx: AuthCtx = Depends(get_current_user),
-) -> dict:
-    _require_project(db, project_id, ctx)
-    tax_row = _latest_taxonomy(db, project_id)
-    if tax_row is None:
-        return {"needs_generation": True, "themes": [], "classified": 0,
-                "unclassified": 0, "total": 0, "meta": None}
-    config = _get_or_seed_config(db, project_id).config
+def _cached_themes(db: Session, project_id: int, tax_row: ProjectThemes, config: dict | None,
+                   frm: str | None, to: str | None, channel: str | None,
+                   exclude_spam: bool, exclude_duplicates: bool) -> dict:
     key = _panel_cache_key(db, "themes", project_id, config,
                            frm, to, channel, exclude_spam, exclude_duplicates)
     cached = graph_cache.panels.get(key)
@@ -114,6 +100,27 @@ def get_themes(
     }
     graph_cache.panels.put(key, result)
     return {**result}
+
+
+@router.get("/projects/{project_id}/themes")
+def get_themes(
+    project_id: int,
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+) -> dict:
+    _require_project(db, project_id, ctx)
+    tax_row = _latest_taxonomy(db, project_id)
+    if tax_row is None:
+        return {"needs_generation": True, "themes": [], "classified": 0,
+                "unclassified": 0, "total": 0, "meta": None}
+    config = _get_or_seed_config(db, project_id).config
+    return _cached_themes(db, project_id, tax_row, config, frm, to, channel,
+                          exclude_spam, exclude_duplicates)
 
 
 _MENTIONS_CAP = 50

@@ -267,6 +267,9 @@ def ingest_confirm(
     from app.metrics.brand_store import append_brand_assignments
     append_brand_assignments(db, project_id, done_dataset_ids)
 
+    from app.metrics import warmer
+    warmer.enqueue(project_id, "ingest")
+
     # Cleanup staging dell'upload
     staging_root = Path(settings.staging_dir) / payload.upload_id
     shutil.rmtree(staging_root, ignore_errors=True)

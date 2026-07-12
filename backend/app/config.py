@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     smtp_from: str = "no-reply@research.insight"
     app_env: str = "dev"  # "dev" | "prod"
     log_level: str = "INFO"  # env LOG_LEVEL
+    warmup_enabled: bool = True  # env WARMUP_ENABLED — precalcolo pannelli post import/config/riavvio
 
     @property
     def is_prod(self) -> bool:

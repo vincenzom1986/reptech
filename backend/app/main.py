@@ -1,3 +1,6 @@
+import threading
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
@@ -16,7 +19,35 @@ from app.api import settings as settings_routes
 validate_runtime_config(settings)
 configure_logging(settings)
 
-app = FastAPI(title="Research.Insight API")
+
+def _startup_warm() -> None:
+    """Scalda i pannelli di tutti i progetti col dato al riavvio del backend
+    (in un thread separato, no-op se il flag e' spento — vedi settings.warmup_enabled)."""
+    if not settings.warmup_enabled:
+        return
+
+    def _go() -> None:
+        from app.db import SessionLocal
+        from app.metrics import warmer
+        from app.models.mention import Mention
+        db = SessionLocal()
+        try:
+            pids = [pid for (pid,) in db.query(Mention.project_id).distinct()]
+        finally:
+            db.close()
+        for pid in pids:
+            warmer.enqueue(pid, "startup")
+
+    threading.Thread(target=_go, name="warmup-startup", daemon=True).start()
+
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    _startup_warm()
+    yield
+
+
+app = FastAPI(title="Research.Insight API", lifespan=_lifespan)
 
 app.add_middleware(RequestContextMiddleware)
 app.add_middleware(
