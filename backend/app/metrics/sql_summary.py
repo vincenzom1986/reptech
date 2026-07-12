@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import date, datetime, time, timedelta, timezone
+from types import SimpleNamespace
 
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
@@ -244,26 +245,35 @@ def top_posts(db: Session, conds: list, top_n: int = 10) -> list:
     return out
 
 
-def temporal(db: Session, conds: list, k: float) -> dict:
-    day = _utc_day_expr(db)
-    pos = func.sum(case((Mention.sentiment > 0.33, 1), else_=0))
-    neg = func.sum(case((Mention.sentiment < -0.33, 1), else_=0))
-    neu = func.sum(case(
-        (and_(Mention.sentiment.isnot(None), Mention.sentiment <= 0.33, Mention.sentiment >= -0.33), 1),
-        else_=0,
-    ))
-    rows = db.execute(
-        select(
-            day.label("day"),
-            Mention.channel.label("ch"),
-            func.count().label("vol"),
-            func.coalesce(func.sum(case((Mention.sentiment.isnot(None), Mention.sentiment), else_=0.0)), 0.0).label("sent_sum"),
-            func.sum(case((Mention.sentiment.isnot(None), 1), else_=0)).label("sent_cnt"),
-            pos.label("pos"), neg.label("neg"), neu.label("neu"),
-            func.coalesce(func.sum(_INTERACTIONS), 0).label("inter"),
-        ).where(*conds, Mention.published_at.isnot(None)).group_by(day, Mention.channel)
-        .order_by(day, Mention.channel)
-    ).all()
+def temporal(db: Session, conds: list, k: float, daily_rows: list[dict] | None = None) -> dict:
+    if daily_rows is not None:
+        # Bucket day=NULL escluso: parita' col predicato live published_at.isnot(None).
+        rows = [
+            SimpleNamespace(day=r["day"], ch=r["channel"], vol=r["vol"],
+                            sent_sum=r["sent_sum"], sent_cnt=r["sent_cnt"],
+                            pos=r["pos"], neg=r["neg"], neu=r["neu"], inter=r["inter"])
+            for r in daily_rows if r["day"] is not None
+        ]
+    else:
+        day = _utc_day_expr(db)
+        pos = func.sum(case((Mention.sentiment > 0.33, 1), else_=0))
+        neg = func.sum(case((Mention.sentiment < -0.33, 1), else_=0))
+        neu = func.sum(case(
+            (and_(Mention.sentiment.isnot(None), Mention.sentiment <= 0.33, Mention.sentiment >= -0.33), 1),
+            else_=0,
+        ))
+        rows = db.execute(
+            select(
+                day.label("day"),
+                Mention.channel.label("ch"),
+                func.count().label("vol"),
+                func.coalesce(func.sum(case((Mention.sentiment.isnot(None), Mention.sentiment), else_=0.0)), 0.0).label("sent_sum"),
+                func.sum(case((Mention.sentiment.isnot(None), 1), else_=0)).label("sent_cnt"),
+                pos.label("pos"), neg.label("neg"), neu.label("neu"),
+                func.coalesce(func.sum(_INTERACTIONS), 0).label("inter"),
+            ).where(*conds, Mention.published_at.isnot(None)).group_by(day, Mention.channel)
+            .order_by(day, Mention.channel)
+        ).all()
     daily_by_day: dict[str, dict] = {}
     weeks: dict[str, dict] = {}
     for r in rows:
@@ -755,7 +765,9 @@ def sql_summary(db: Session, project_id: int, frm: str | None, to: str | None,
         include_theme_context = include_audience
     conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
     base = scalars_and_sentiment(db, conds)
-    temp = temporal(db, conds, k=float(config.get("peak_sensitivity", 2.0)))
+    from app.metrics.daily_store import use_metrics_daily, load_daily_rows  # LAZY: evita ciclo daily_store<->sql_summary
+    daily = load_daily_rows(db, project_id, frm, to, channel) if use_metrics_daily(exclude_spam, exclude_duplicates, ids) else None
+    temp = temporal(db, conds, k=float(config.get("peak_sensitivity", 2.0)), daily_rows=daily)
     if include_theme_context:
         from app.metrics.theme_store import load_theme_assignments
         assignments = assignments if assignments is not None else load_theme_assignments(db, project_id)
