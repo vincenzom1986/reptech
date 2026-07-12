@@ -69,7 +69,7 @@ def test_sentiment_job_rebuilds(client, db_engine, db_org_id, monkeypatch):
     calls = []
     monkeypatch.setattr(
         daily_store, "rebuild_metrics_daily",
-        lambda db, project_id: calls.append(project_id),
+        lambda db, project_id, **kwargs: calls.append(project_id),
     )
     # seam: thread inline + session factory del test engine (come test_sentiment_enrich.py)
     monkeypatch.setattr(sentiment_api, "_spawn", lambda target: target())

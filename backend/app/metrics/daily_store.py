@@ -85,18 +85,23 @@ def _get_or_create_config(db: Session, project_id: int) -> IndexConfig:
     return cfg
 
 
-def rebuild_metrics_daily(db: Session, project_id: int) -> None:
+def rebuild_metrics_daily(db: Session, project_id: int, force: bool = False) -> None:
     """DELETE + ripopola per il progetto. Lock sulla riga index_config + re-check
     marker (healer concorrenti serializzano; il 2o e' no-op).
 
     Se il progetto non ha ancora una riga IndexConfig (mai toccate le
     impostazioni indici), ne crea una di default: lo store deve popolarsi per
     QUALSIASI progetto nello stato base, non solo per chi ha gia' aperto le
-    impostazioni (mirror di _get_or_seed_config in app.api.analytics)."""
+    impostazioni (mirror di _get_or_seed_config in app.api.analytics).
+
+    force=True bypassa il corto-circuito marker==count: serve per le mutazioni
+    count-invarianti (es. UPDATE in-place del sentiment) che il marker basato
+    su count(Mention) non puo' rilevare. Il lock+DELETE-prima-insert restano
+    invariati -> resta idempotente e concorrency-safe anche forzato."""
     cfg = _get_or_create_config(db, project_id)
     locked = db.query(IndexConfig).filter(IndexConfig.id == cfg.id).with_for_update().one()
     current = metrics_daily_ver_value(db, project_id)
-    if locked.metrics_daily_ver == current:
+    if not force and locked.metrics_daily_ver == current:
         db.commit(); return
     db.execute(delete(MetricsDaily).where(MetricsDaily.project_id == project_id))
     _insert_grouped(db, project_id)

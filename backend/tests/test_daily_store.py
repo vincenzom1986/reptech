@@ -148,6 +148,44 @@ def test_spam_dup_excluded_from_store(db_engine, db_org_id):
     assert days[("2026-02-01", "tw")]["vol"] == 1  # solo la mention pulita
 
 
+def test_force_rebuild_after_inplace_sentiment_mutation(db_engine, db_org_id):
+    """Regressione C1 (review finale): il job sentiment-enrich muta Mention.sentiment
+    IN PLACE (UPDATE, count(Mention) invariato). Il marker metrics_daily_ver E'
+    count(Mention) -> il rebuild di default (force=False) resta un no-op anche
+    quando lo store e' stantio. force=True deve bypassare il corto-circuito e
+    ricostruire davvero."""
+    pid = _seed(db_engine, db_org_id, [
+        ("a", None, "tw", "2026-03-01", 0, 0), ("b", None, "tw", "2026-03-01", 0, 0)])
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        rows = daily_store.load_daily_rows(s, pid, None, None, None)  # build iniziale
+    days = {(r["day"], r["channel"]): r for r in rows}
+    assert days[("2026-03-01", "tw")]["unk"] == 2
+    assert days[("2026-03-01", "tw")]["pos"] == 0
+
+    # Mutazione IN PLACE del sentiment (come fa _run_job): count(Mention) invariato.
+    with S() as s:
+        s.query(Mention).filter(Mention.project_id == pid).update({"sentiment": 0.9})
+        s.commit()
+
+    # Senza force: il marker == count(Mention) ancora -> corto-circuito -> store STANTIO.
+    with S() as s:
+        daily_store.rebuild_metrics_daily(s, pid)
+        stale = (s.query(MetricsDaily)
+                 .filter(MetricsDaily.project_id == pid, MetricsDaily.day == "2026-03-01").one())
+    assert stale.unk_count == 2 and stale.pos_count == 0  # ancora stantio (pin del bug)
+
+    # Con force=True: bypassa il corto-circuito, ricostruisce davvero.
+    with S() as s:
+        daily_store.rebuild_metrics_daily(s, pid, force=True)
+        fresh_row = (s.query(MetricsDaily)
+                     .filter(MetricsDaily.project_id == pid, MetricsDaily.day == "2026-03-01").one())
+        live = daily_store._live_daily_rows(s, pid, None, None, None)
+    assert fresh_row.pos_count == 2 and fresh_row.unk_count == 0
+    live_row = next(r for r in live if r["day"] == "2026-03-01")
+    assert live_row["pos"] == fresh_row.pos_count and live_row["unk"] == fresh_row.unk_count
+
+
 def test_parity_group_by_live(db_engine, db_org_id):
     """load_daily_rows (materializzato) == GROUP BY live sulle stesse righe (day,channel)."""
     pid = _seed(db_engine, db_org_id, [

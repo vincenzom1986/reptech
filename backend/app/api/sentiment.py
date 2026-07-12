@@ -77,7 +77,12 @@ def _run_job(project_id: int, scorer: SentimentScorer, org_id: int | None) -> No
             from app.metrics.daily_store import rebuild_metrics_daily
             fresh = _session_factory()()
             try:
-                rebuild_metrics_daily(fresh, project_id)
+                # force=True: l'UPDATE del sentiment e' in-place, count(Mention)
+                # invariato -> il marker count-based non rileva la mutazione e il
+                # rebuild di default sarebbe un no-op (store stantio). Finestra
+                # transitoria accettata: i batch committano il sentiment durante
+                # il job, lo store si allinea una sola volta qui a fine job.
+                rebuild_metrics_daily(fresh, project_id, force=True)
             finally:
                 fresh.close()
         except Exception:
