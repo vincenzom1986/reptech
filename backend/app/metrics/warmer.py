@@ -71,7 +71,14 @@ def warm_project(db, project_id: int, rebuild_brands: bool = False) -> dict:
                                    _get_or_seed_config)
     out: dict = {}
     config = _get_or_seed_config(db, project_id).config
-    if rebuild_brands:
+    tracked = config.get("tracked_brands") or []
+    # Rebuild dello store brand EARLY (prima dei pannelli) ogni volta che il
+    # progetto ha brand tracciati: cosi' una richiesta brand che arriva nella
+    # finestra di warm trova lo store gia' valido invece di pagare lo scan
+    # una-tantum. Idempotente (no-op se il marker e' valido). `rebuild_brands`
+    # forza il rebuild anche a brand vuoti (reason=="config": pulisce lo store
+    # quando i brand sono stati rimossi).
+    if rebuild_brands or tracked:
         from app.metrics.brand_store import rebuild_brand_assignments
         try:
             rebuild_brand_assignments(db, project_id)
@@ -92,7 +99,7 @@ def warm_project(db, project_id: int, rebuild_brands: bool = False) -> dict:
         ("wordcloud", lambda: _cached_wordcloud(db, project_id, config, *F, None)),
         ("entities", lambda: _cached_entities(db, project_id, config, *F, None)),
     ]
-    for b in (config.get("tracked_brands") or []):
+    for b in tracked:
         bn = b.get("name")
         steps += [
             (f"overview[{bn}]", lambda bn=bn: _cached_overview(db, project_id, config, *F, bn)),

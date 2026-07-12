@@ -87,6 +87,40 @@ def test_warm_brand_variants(client, db_engine, db_org_id, monkeypatch):
     assert resp2.status_code == 200
 
 
+def test_warm_startup_rebuilds_brand_store_when_tracked(client, db_engine, db_org_id):
+    """Startup (rebuild_brands=False) ma con tracked_brands configurati → il warmer
+    ricostruisce lo store brand EARLY (non solo tardi/lazy via i brand-variant):
+    out['brand_store']=='ok' e mention_brand risulta popolato."""
+    pid = _seed_project(client, db_engine, db_org_id)
+    cfg = client.get(f"/projects/{pid}/index-config").json()["config"]
+    assert client.put(
+        f"/projects/{pid}/index-config",
+        json={"config": {**cfg, "tracked_brands": [{"name": "Consegne", "keywords": ["consegna"]}]}},
+    ).status_code == 200
+    graph_cache.panels.clear(); graph_cache.clear(); graph_cache.brand_ids.clear()
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        out = warmer.warm_project(s, pid)  # default rebuild_brands=False (percorso startup)
+    assert out["brand_store"] == "ok"
+    from app.models.mention_brand import MentionBrand
+    with S() as s:
+        n = (s.query(MentionBrand)
+             .filter(MentionBrand.project_id == pid, MentionBrand.brand_key == "consegne")
+             .count())
+    assert n == 2  # "la consegna e' in ritardo" + "consegna e prezzo entrambi male"
+
+
+def test_warm_skips_brand_rebuild_without_tracked(client, db_engine, db_org_id):
+    """Nessun tracked_brands + rebuild_brands=False → nessun rebuild brand
+    (chiave 'brand_store' assente): comportamento invariato per progetti senza brand."""
+    pid = _seed_project(client, db_engine, db_org_id)
+    graph_cache.panels.clear(); graph_cache.clear(); graph_cache.brand_ids.clear()
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        out = warmer.warm_project(s, pid)
+    assert "brand_store" not in out
+
+
 def test_enqueue_dedup_and_flag(monkeypatch):
     monkeypatch.setattr(warmer, "_ensure_worker", lambda: None)
     assert warmer.enqueue(1, "test") is False          # warmup_enabled False in conftest
