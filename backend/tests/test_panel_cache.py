@@ -29,15 +29,15 @@ def _add_mention(db_engine, pid):
         s.commit()
 
 
-def _counting(monkeypatch, name):
-    real = getattr(analytics_mod, name)
+def _counting(monkeypatch, name, mod=analytics_mod):
+    real = getattr(mod, name)
     calls = {"n": 0}
 
     def wrapper(*args, **kwargs):
         calls["n"] += 1
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(analytics_mod, name, wrapper)
+    monkeypatch.setattr(mod, name, wrapper)
     return calls
 
 
@@ -103,15 +103,18 @@ def test_sentiment_peak_key_includes_params(client, db_engine, db_org_id, monkey
 
 
 def test_brand_ids_scan_runs_once(client, db_engine, db_org_id, monkeypatch):
+    # Lo scan vive ora in brand_store (store materializzato, C-beta task 1):
+    # assign_themes e' importato/chiamato li', non piu' in app.api.analytics.
+    import app.metrics.brand_store as brand_store_mod
     pid = _seed(db_engine, db_org_id)
     cfg = client.get(f"/projects/{pid}/index-config").json()["config"]
     cfg["tracked_brands"] = [{"name": "ADM", "keywords": ["adm"]}]
     assert client.put(f"/projects/{pid}/index-config", json={"config": cfg}).status_code == 200
-    calls = _counting(monkeypatch, "assign_themes")
+    calls = _counting(monkeypatch, "assign_themes", mod=brand_store_mod)
     client.get(f"/projects/{pid}/analytics/overview?brand=ADM")
     client.get(f"/projects/{pid}/analytics/wordcloud?brand=ADM")
     client.get(f"/projects/{pid}/analytics/entities?brand=ADM")
-    assert calls["n"] == 1  # un solo scan per brand/data_ver, condiviso tra endpoint
+    assert calls["n"] == 1  # un solo scan (self-heal) per brand/data_ver, condiviso tra endpoint
     assert client.get(f"/projects/{pid}/analytics/overview?brand=Ignoto").status_code == 422
 
 

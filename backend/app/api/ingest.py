@@ -264,6 +264,9 @@ def ingest_confirm(
     from app.metrics.theme_store import append_assignments
     append_assignments(db, project_id, done_dataset_ids)
 
+    from app.metrics.brand_store import append_brand_assignments
+    append_brand_assignments(db, project_id, done_dataset_ids)
+
     # Cleanup staging dell'upload
     staging_root = Path(settings.staging_dir) / payload.upload_id
     shutil.rmtree(staging_root, ignore_errors=True)

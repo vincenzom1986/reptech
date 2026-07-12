@@ -13,7 +13,7 @@ from app.metrics.insights import word_cloud, entity_breakdown, momentum_kpis, pr
 from app.metrics.sql_indices import sql_indices
 from app.metrics.sql_summary import sql_summary, sql_overview, sql_audience_breakdowns, peak_context, interaction_peak_context, sentiment_peak_context, _load_taxonomy
 from app.metrics.theme_store import load_theme_assignments
-from app.metrics.themes import theme_network, theme_breakdown, theme_movers, assign_themes
+from app.metrics.themes import theme_network, theme_breakdown, theme_movers
 from app.metrics.brands import brand_comparison
 from app.ai.peak_summary import PeakSummaryGenerator, get_peak_summary_generator
 from app.ai.models import NoProviderConfiguredError
@@ -85,10 +85,8 @@ def _resolve_brand_ids(db: Session, project_id: int, brand: str | None) -> list[
     hit = graph_cache.brand_ids.get(bkey)
     if hit is not None:
         return list(hit["ids"])
-    rows = [{"id": i, "text": t} for i, t in db.execute(
-        select(Mention.id, Mention.text).where(Mention.project_id == project_id))]
-    by_brand, _ = assign_themes(rows, [{"id": "b0", "name": entry["name"], "keywords": entry["keywords"]}])
-    result = [r["id"] for r in by_brand.get("b0", [])]
+    from app.metrics.brand_store import load_brand_ids
+    result = load_brand_ids(db, project_id, brand.strip().lower())
     graph_cache.brand_ids.put(bkey, {"ids": result})
     return result
 
