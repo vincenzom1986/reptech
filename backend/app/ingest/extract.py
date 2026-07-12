@@ -17,7 +17,7 @@ _JSON = {".json", ".ndjson"}
 @dataclass
 class ExtractedFile:
     filename: str
-    file_format: str  # csv | tsv | xlsx
+    file_format: str  # csv | tsv | xlsx | json
     encoding: str | None
     delimiter: str | None
     staging_path: str

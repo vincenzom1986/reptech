@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.ai.models import resolve_default_model
 from app.ai.sentiment import SentimentScorer, get_sentiment_scorer
 from app.api.analytics import _require_project
 from app.api.deps import AuthCtx, get_current_user
@@ -41,9 +42,9 @@ def _target_filter(q, project_id: int):
 
 def _run_job(project_id: int, scorer: SentimentScorer, org_id: int | None) -> None:
     job = _JOBS[project_id]
-    factory = _session_factory()
-    db = factory()
+    db = None
     try:
+        db = _session_factory()()
         while True:
             rows = (_target_filter(db.query(Mention.id, Mention.text), project_id)
                     .order_by(Mention.id).limit(_BATCH).offset(job["failed"]).all())
@@ -63,10 +64,12 @@ def _run_job(project_id: int, scorer: SentimentScorer, org_id: int | None) -> No
             job["done"] += len(rows)
         job["status"] = "done"
     except Exception:
-        db.rollback()
+        if db is not None:
+            db.rollback()
         job["status"] = "error"
     finally:
-        db.close()
+        if db is not None:
+            db.close()
         graph_cache.panels.clear()
         graph_cache.brand_ids.clear()
         graph_cache.clear()
@@ -77,6 +80,10 @@ def start_enrich(project_id: int, db: Session = Depends(get_db),
                  scorer: SentimentScorer = Depends(get_sentiment_scorer),
                  ctx: AuthCtx = Depends(get_current_user)) -> dict:
     _require_project(db, project_id, ctx)
+    # Pre-flight: org senza chiavi LLM → NoProviderConfiguredError → 409 chiaro
+    # (handler globale in main.py) PRIMA di registrare il job; altrimenti il job
+    # partirebbe e finirebbe "done" con done=0/failed=N senza indicare la causa.
+    resolve_default_model(db, ctx.org_id)
     with _LOCK:
         if _JOBS.get(project_id, {}).get("status") == "running":
             raise HTTPException(status_code=409, detail="Arricchimento gia' in corso")

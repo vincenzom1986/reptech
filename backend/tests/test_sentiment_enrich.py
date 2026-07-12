@@ -1,6 +1,7 @@
 """Job arricchimento sentiment: target, scrittura, status, 409, batch falliti, cache clear."""
 from datetime import datetime, timezone
 
+import pytest
 from sqlalchemy import func
 from sqlalchemy.orm import sessionmaker
 
@@ -8,6 +9,15 @@ from app.ai.sentiment import FakeSentimentScorer, LiteLLMSentimentScorer
 from app.api import sentiment as sentiment_api
 from app.models.mention import Mention
 from app.models.project import Project
+
+_ENV_KEYS = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY"]
+
+
+@pytest.fixture(autouse=True)
+def _llm_env(monkeypatch):
+    # il pre-flight resolve_default_model richiede un provider configurato:
+    # nell'ambiente test/CI non ci sono chiavi env → ne simuliamo una.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
 
 
 def _seed(db_engine, db_org_id):
@@ -136,6 +146,22 @@ def test_spawn_failure_marks_job_error(client, db_engine, db_org_id, monkeypatch
     # il registro non resta "running": un nuovo start non va in 409
     monkeypatch.setattr(sentiment_api, "_spawn", lambda target: None)
     assert client.post(f"/projects/{pid}/sentiment/enrich").status_code == 202
+
+
+def test_no_llm_provider_preflight_409(client, db_engine, db_org_id, monkeypatch):
+    """Org senza chiavi LLM: il POST fallisce SUBITO con 409 (pre-flight),
+    senza registrare il job ne' avviare il loop di batch."""
+    pid = _seed(db_engine, db_org_id)
+    # ambiente ermetico come in test_default_model._base: nessuna env key,
+    # e l'org di test non ha ProviderKey in DB → NoProviderConfiguredError
+    for k in _ENV_KEYS:
+        monkeypatch.delenv(k, raising=False)
+    r = client.post(f"/projects/{pid}/sentiment/enrich")
+    assert r.status_code == 409
+    assert "Nessuna chiave LLM" in r.json()["detail"]
+    assert pid not in sentiment_api._JOBS
+    st = client.get(f"/projects/{pid}/sentiment/enrich/status").json()
+    assert st["status"] == "idle"
 
 
 def test_cache_cleared_after_job(client, db_engine, db_org_id, monkeypatch):
