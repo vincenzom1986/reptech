@@ -19,3 +19,4 @@ class IndexConfig(Base):
     # firma sha1 di tracked_brands + count(Mention) al momento del popolamento.
     brands_sig: Mapped[str | None] = mapped_column(Text, default=None)
     brand_data_ver: Mapped[int | None] = mapped_column(Integer, default=None)
+    metrics_daily_ver: Mapped[int | None] = mapped_column(Integer, default=None)

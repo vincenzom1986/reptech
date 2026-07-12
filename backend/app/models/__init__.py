@@ -11,7 +11,9 @@ from app.models.project_themes import ProjectThemes
 from app.models.provider_key import ProviderKey
 from app.models.mention_theme import MentionTheme
 from app.models.mention_brand import MentionBrand
+from app.models.metrics_daily import MetricsDaily
 
 __all__ = ["Organization", "User", "Session", "AuthToken", "Invitation",
            "Project", "Dataset", "Mention", "MappingTemplate", "IndexConfig",
-           "AiInsight", "ProjectThemes", "ProviderKey", "MentionTheme", "MentionBrand"]
+           "AiInsight", "ProjectThemes", "ProviderKey", "MentionTheme", "MentionBrand",
+           "MetricsDaily"]
