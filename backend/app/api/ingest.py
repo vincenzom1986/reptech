@@ -267,6 +267,9 @@ def ingest_confirm(
     from app.metrics.brand_store import append_brand_assignments
     append_brand_assignments(db, project_id, done_dataset_ids)
 
+    from app.metrics.daily_store import rebuild_metrics_daily
+    rebuild_metrics_daily(db, project_id)
+
     from app.metrics import warmer
     warmer.enqueue(project_id, "ingest")
 

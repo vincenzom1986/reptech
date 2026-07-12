@@ -73,6 +73,15 @@ def _run_job(project_id: int, scorer: SentimentScorer, org_id: int | None) -> No
         graph_cache.panels.clear()
         graph_cache.brand_ids.clear()
         graph_cache.clear()
+        try:
+            from app.metrics.daily_store import rebuild_metrics_daily
+            fresh = _session_factory()()
+            try:
+                rebuild_metrics_daily(fresh, project_id)
+            finally:
+                fresh.close()
+        except Exception:
+            pass  # best-effort: il prossimo ingest/self-heal ricostruisce
 
 
 @router.post("/projects/{project_id}/sentiment/enrich", status_code=202)
