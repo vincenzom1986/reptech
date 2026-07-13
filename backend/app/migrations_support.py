@@ -2,7 +2,7 @@
 Pure backfill helpers — importati sia dalla migrazione Alembic sia dai test.
 Nessuna dipendenza da Alembic op; prendono solo una connessione DBAPI/SA-core.
 """
-from sqlalchemy import text
+from sqlalchemy import text, bindparam
 
 
 def backfill_enrichment_from_raw(conn) -> int:
@@ -68,6 +68,28 @@ def backfill_dup_cluster_key(conn) -> int:
         conn.execute(text("UPDATE mentions SET dup_cluster_key=:k WHERE id=:i"),
                      {"k": dup_cluster_key(author, txt), "i": mid})
         n += 1
+    return n
+
+
+def backfill_estimated_age(conn) -> int:
+    """Popola estimated_age_band/age_confidence per gli autori sui canali social (per-autore,
+    canale dominante + testo aggregato). Idempotente (ricalcolo deterministico). Ritorna righe aggiornate."""
+    from app.metrics.age import SOCIAL_CHANNELS, estimate_age_for_author
+    rows = conn.execute(text(
+        "SELECT id, project_id, author_handle, channel, text FROM mentions "
+        "WHERE author_handle IS NOT NULL AND LOWER(channel) IN :ch "
+        "AND spam IS NOT TRUE AND is_duplicate IS NOT TRUE"
+    ).bindparams(bindparam("ch", expanding=True)), {"ch": tuple(SOCIAL_CHANNELS)}).fetchall()
+    by_author: dict[tuple, list] = {}
+    for mid, pid, author, channel, txt in rows:
+        by_author.setdefault((pid, author), []).append((mid, channel, txt))
+    n = 0
+    for _, arows in by_author.items():
+        band, conf = estimate_age_for_author([(c, t) for _, c, t in arows])
+        for mid, _, _ in arows:
+            conn.execute(text("UPDATE mentions SET estimated_age_band=:b, age_confidence=:c WHERE id=:i"),
+                         {"b": band, "c": conf, "i": mid})
+            n += 1
     return n
 
 
