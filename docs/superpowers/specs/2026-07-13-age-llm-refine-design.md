@@ -114,11 +114,11 @@ invenzione: banda ESATTAMENTE tra quelle date; è una stima di cluster.
   (Oppure una card gemella `AgeRefineCard.tsx` — decisione d'implementazione nel piano.)
 - Pannello "Fascia d'età": mostra "· N validati con AI" se `llm_count>0` (vedi §5). Etica invariata.
 
-## §5 — Conteggio "validati con AI" (opzionale, additivo)
+## §5 — Conteggio "validati con AI" (incluso — confermato dall'utente)
 
 `age_breakdown` guadagna `llm_count` = n. righe con `age_source='llm'` (pura + SQL, come `known`).
-Il pannello mostra "· {llm_count} validati con AI" nell'hint. Parità pura==SQL. Se ritenuto extra,
-si può rimandare — ma è ~3 righe e dà valore etico (trasparenza su cosa è AI-validato).
+Il pannello mostra "· {llm_count} validati con AI" nell'hint. Parità pura==SQL (round non serve, è
+un conteggio intero). Dà trasparenza etica su cosa è AI-validato vs euristico.
 
 ## §6 — Testing
 
