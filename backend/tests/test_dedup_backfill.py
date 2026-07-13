@@ -25,3 +25,25 @@ def test_backfill_marks_single_author_cluster_idempotent():
     with e.begin() as c:
         n2 = backfill_is_duplicate(c)
     assert n1 == 5 and n2 == 5   # idempotente nel RISULTATO (ricalcolo deterministico)
+
+
+def test_backfill_dup_cluster_key_populates_and_idempotent():
+    from app.metrics.dedup import dup_cluster_key
+    from app.migrations_support import backfill_dup_cluster_key
+    e = _engine()
+    with e.begin() as c:
+        c.execute(text("INSERT INTO organizations (name) VALUES ('O')"))
+        c.execute(text("INSERT INTO projects (name, org_id) VALUES ('P', 1)"))
+        for _ in range(3):
+            c.execute(text("INSERT INTO mentions (project_id, author_handle, text) VALUES (1,'promo','compra ora')"))
+        c.execute(text("INSERT INTO mentions (project_id, author_handle, text) VALUES (1,'x','')"))  # testo vuoto
+    with e.begin() as c:
+        n1 = backfill_dup_cluster_key(c)
+    with e.connect() as c:
+        keys = [r[0] for r in c.execute(text("SELECT dup_cluster_key FROM mentions ORDER BY id")).fetchall()]
+    assert n1 == 4
+    assert keys[0] == keys[1] == keys[2] == dup_cluster_key("promo", "compra ora")
+    assert keys[3] is None  # testo vuoto → NULL
+    with e.begin() as c:
+        n2 = backfill_dup_cluster_key(c)   # idempotente (ricalcolo deterministico)
+    assert n2 == 4

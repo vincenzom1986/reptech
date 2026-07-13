@@ -57,6 +57,20 @@ def backfill_is_duplicate(conn, min_cluster: int = 5) -> int:
     return total
 
 
+def backfill_dup_cluster_key(conn) -> int:
+    """Popola dup_cluster_key per tutte le mention esistenti (unico full-scan del text, una-tantum).
+    Idempotente: ricalcolo deterministico via l'helper. Ritorna il numero di righe aggiornate."""
+    from app.metrics.dedup import dup_cluster_key
+    rows = conn.execute(
+        text("SELECT id, author_handle, text FROM mentions")).fetchall()
+    n = 0
+    for mid, author, txt in rows:
+        conn.execute(text("UPDATE mentions SET dup_cluster_key=:k WHERE id=:i"),
+                     {"k": dup_cluster_key(author, txt), "i": mid})
+        n += 1
+    return n
+
+
 def backfill_internal_org(conn, hash_password) -> int:
     """
     Crea l'org 'Internal', assegna tutti i record orfani a quell'org
