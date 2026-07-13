@@ -210,6 +210,7 @@ export interface AnalyticsAudience {
   media_type_breakdown: { media_type: string; volume: number }[];
   country_breakdown: CoverageBreakdown;
   gender_breakdown: CoverageBreakdown;
+  age_breakdown: CoverageBreakdown & { avg_confidence: number | null };
 }
 
 export interface AnalyticsOverview {
@@ -785,5 +786,19 @@ export async function getSentimentEnrichStatus(projectId: number): Promise<Senti
 export async function startSentimentEnrich(projectId: number): Promise<{ total: number }> {
   const r = await apiFetch(`/projects/${projectId}/sentiment/enrich`, { method: "POST" });
   if (!r.ok) throw new Error(`startSentimentEnrich failed: ${r.status}`);
+  return r.json();
+}
+
+export interface AgeStatus { status: "idle" | "running" | "done" | "error"; total: number; done: number; remaining: number; }
+
+export async function getAgeStatus(projectId: number): Promise<AgeStatus> {
+  const r = await apiFetch(`/projects/${projectId}/age/status`);
+  if (!r.ok) throw new Error(`getAgeStatus failed: ${r.status}`);
+  return r.json();
+}
+
+export async function startAgeEstimate(projectId: number): Promise<{ total: number }> {
+  const r = await apiFetch(`/projects/${projectId}/age/estimate`, { method: "POST" });
+  if (!r.ok) throw new Error(`startAgeEstimate failed: ${r.status}`);
   return r.json();
 }

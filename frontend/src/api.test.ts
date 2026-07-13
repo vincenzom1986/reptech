@@ -472,3 +472,27 @@ test("fetchExecutiveSummary builds url with filters", async () => {
     expect.objectContaining({ credentials: "include" }),
   );
 });
+
+import { getAgeStatus, startAgeEstimate } from "./api";
+
+test("getAgeStatus fetches status endpoint and returns the payload", async () => {
+  const fake = { status: "running", total: 175, done: 40, remaining: 135 };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  const out = await getAgeStatus(9);
+  const url = String(spy.mock.calls[0][0]);
+  expect(url).toContain("/api/projects/9/age/status");
+  expect(spy).toHaveBeenCalledWith(url, expect.objectContaining({ credentials: "include" }));
+  expect(out).toEqual(fake);
+  spy.mockRestore();
+});
+
+test("startAgeEstimate posts to age/estimate", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ total: 3 }), { status: 202 }));
+  const r = await startAgeEstimate(42);
+  expect(r.total).toBe(3);
+  expect(spy).toHaveBeenCalledWith(expect.stringContaining("/projects/42/age/estimate"), expect.objectContaining({ method: "POST" }));
+  spy.mockRestore();
+});
