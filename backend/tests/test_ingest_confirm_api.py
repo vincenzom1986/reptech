@@ -187,3 +187,60 @@ def test_confirm_marks_near_duplicates_and_stores_key(client, db_engine):
     assert len(ms) == 6
     assert all(m.dup_cluster_key for m in ms)          # chiave materializzata all'insert
     assert sum(1 for m in ms if m.is_duplicate) == 5   # cluster di 6 → 5 duplicate (tieni la prima)
+
+
+def test_delete_dataset_self_heals_stale_duplicates(client, db_engine):
+    """Regressione: cancellare un dataset che faceva scendere un cluster near-dup sotto la
+    soglia (min_cluster=5) deve de-marcare is_duplicate sulle righe rimaste, non lasciarle
+    stantie per sempre (il recompute incrementale al confirm e' solo additivo)."""
+    project = client.post("/projects", json={"name": "DeleteHeal"}).json()
+    pid = project["id"]
+
+    # D1: 3 righe identiche (stesso autore+testo, niente ext/url)
+    body1 = "".join("@promo,compra ora,positive,0,2026-05-01\n" for _ in range(3))
+    csv1 = ("Author,Message,Sentiment,Likes,Date\n" + body1).encode()
+    preview1 = _preview(client, pid, "d1.csv", csv1)
+    fp1 = preview1["files"][0]
+    mapping1 = {c["column"]: c["canonical_field"] for c in fp1["proposed_mapping"] if c["canonical_field"]}
+    resp1 = client.post(
+        f"/projects/{pid}/ingest/confirm",
+        json={"upload_id": preview1["upload_id"],
+              "files": [{"dataset_id": fp1["dataset_id"], "mapping": mapping1, "source_tool": "BW"}]},
+    )
+    assert resp1.status_code == 200
+    assert resp1.json()["results"][0]["rows_ok"] == 3
+
+    # D2: 2 righe identiche allo stesso contenuto → cluster totale di 5
+    body2 = "".join("@promo,compra ora,positive,0,2026-05-01\n" for _ in range(2))
+    csv2 = ("Author,Message,Sentiment,Likes,Date\n" + body2).encode()
+    preview2 = _preview(client, pid, "d2.csv", csv2)
+    fp2 = preview2["files"][0]
+    mapping2 = {c["column"]: c["canonical_field"] for c in fp2["proposed_mapping"] if c["canonical_field"]}
+    resp2 = client.post(
+        f"/projects/{pid}/ingest/confirm",
+        json={"upload_id": preview2["upload_id"],
+              "files": [{"dataset_id": fp2["dataset_id"], "mapping": mapping2, "source_tool": "BW"}]},
+    )
+    assert resp2.status_code == 200
+    result2 = resp2.json()["results"][0]
+    assert result2["rows_ok"] == 2
+    d2_id = result2["dataset_id"]
+
+    from app.models import Mention
+    TestingSessionLocal = sessionmaker(bind=db_engine)
+    s = TestingSessionLocal()
+    ms = s.query(Mention).filter(Mention.project_id == pid).all()
+    s.close()
+    assert len(ms) == 5
+    assert sum(1 for m in ms if m.is_duplicate) == 4   # cluster di 5 → 4 duplicate (tieni la prima)
+
+    # Cancella D2: il cluster totale scende a 3 (< min_cluster=5)
+    del_resp = client.delete(f"/projects/{pid}/datasets/{d2_id}")
+    assert del_resp.status_code == 204
+
+    s = TestingSessionLocal()
+    ms_after = s.query(Mention).filter(Mention.project_id == pid).all()
+    s.close()
+    assert len(ms_after) == 3
+    # Self-heal atteso: nessuna riga deve restare marcata is_duplicate=True
+    assert sum(1 for m in ms_after if m.is_duplicate) == 0

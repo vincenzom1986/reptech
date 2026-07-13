@@ -30,8 +30,21 @@ Rendere il recompute **veloce e incrementale**: al confirm toccare **solo i clus
 nuove**, senza mai fetchare il `text`. Restare **in-request** (i passi a valle —
 `rebuild_metrics_daily`, warmer, brand store — leggono `is_duplicate` e devono vederlo corretto).
 
-**Fuori scope:** ricalcolo al delete-dataset (oggi non avviene → non peggioriamo); `min_cluster`
-resta fisso a 5; nessun cambiamento ai consumer o al filtro `exclude_duplicates`.
+**Nota (corretta post-review):** rendere il recompute additivo-incrementale al confirm introduce
+una regressione laterale sul delete-dataset — prima, il vecchio `recompute_duplicates` era un
+reset+ricalcolo COMPLETO ad ogni import, e quindi sanava incidentalmente qualunque staleness di
+`is_duplicate` lasciata da una cancellazione precedente (un cluster sceso sotto soglia dopo un
+`DELETE /projects/{id}/datasets/{dataset_id}` veniva ri-azzerato al **prossimo** import). Con
+l'incrementale puramente additivo quel self-heal implicito sparisce: nessun path di produzione
+ricalcola più `is_duplicate` dopo un delete, quindi i flag possono restare stantii **per sempre**.
+Il fix: `recompute_duplicates_full(db, project_id)` viene richiamato esplicitamente subito dopo
+`delete_dataset_cascade` nell'endpoint `DELETE /projects/{id}/datasets/{dataset_id}` (vedi
+`app/api/projects.py`) — un full-scan una-tantum per azione, accettabile perché il delete è raro
+(azione admin). Il delete-dataset quindi **non introduce staleness**: il self-heal è ripristinato
+(anzi migliorato, perché ora è immediato invece che al prossimo import).
+
+**Fuori scope:** `min_cluster` resta fisso a 5; nessun cambiamento ai consumer o al filtro
+`exclude_duplicates`.
 
 ## Invariante di correttezza (perché l'incrementale additivo è esatto)
 
