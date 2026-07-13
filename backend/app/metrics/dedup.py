@@ -1,4 +1,5 @@
 from __future__ import annotations
+import hashlib
 import re
 
 _NORM_RE = re.compile(r"\s+")
@@ -8,6 +9,16 @@ _URL_RE = re.compile(r"https?://\S+|@\w+")
 def norm_text(t: str | None) -> str:
     t = _URL_RE.sub("", (t or "").lower())
     return _NORM_RE.sub(" ", t).strip()
+
+
+def dup_cluster_key(author_handle: str | None, text: str | None) -> str | None:
+    """Chiave stabile del cluster near-dup, 1:1 con la tuple (author_norm, norm_text) usata
+    da mark_duplicates. None se il testo normalizzato è vuoto (riga mai candidata)."""
+    nt = norm_text(text)
+    if not nt:
+        return None
+    author = (author_handle or "").strip().lower()
+    return hashlib.sha1(f"{author}\x00{nt}".encode()).hexdigest()
 
 
 def mark_duplicates(rows: list[dict], min_cluster: int = 5) -> set[int]:
