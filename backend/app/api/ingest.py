@@ -18,6 +18,7 @@ from app.ingest.extract import ExtractedFile, extract_files, read_dataframe
 from app.ingest.fingerprint import fingerprint as compute_fingerprint
 from app.ingest.mapping import propose_mapping
 from app.ingest.normalize import FIELD_TYPES, normalize_dataframe
+from app.metrics.dedup import dup_cluster_key as _dup_cluster_key
 from app.models import Dataset, MappingTemplate, Mention
 from app.schemas.ingest import (
     ColumnProposalOut,
@@ -210,7 +211,9 @@ def ingest_confirm(
             fields = {k: v for k, v in record.items() if k in canonical_keys}
             rows_to_insert.append({
                 "project_id": project_id, "dataset_id": ds.id, "raw": record["raw"],
-                "post_type": record.get("post_type"), **fields,
+                "post_type": record.get("post_type"),
+                "dup_cluster_key": _dup_cluster_key(record.get("author_handle"), record.get("text")),
+                **fields,
             })
             key = dedup_key(record)
             if key is not None:
@@ -259,7 +262,7 @@ def ingest_confirm(
     db.commit()
 
     from app.metrics.dedup import recompute_duplicates
-    recompute_duplicates(db, project_id)
+    recompute_duplicates(db, project_id, done_dataset_ids)
 
     from app.metrics.theme_store import append_assignments
     append_assignments(db, project_id, done_dataset_ids)

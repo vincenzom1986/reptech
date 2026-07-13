@@ -161,3 +161,29 @@ def test_confirm_bulk_inserts_over_1000_rows(client):
     page = client.get(f"/projects/{project['id']}/mentions?limit=5").json()
     assert len(page) == 5
     assert all(m["text"].startswith("testo numero") for m in page)
+
+
+def test_confirm_marks_near_duplicates_and_stores_key(client, db_engine):
+    project = client.post("/projects", json={"name": "NearDup"}).json()
+    pid = project["id"]
+    # 6 righe identiche (stesso autore+testo, niente ext/url → non deduplicate all'ingest)
+    body = "".join("@promo,compra ora,positive,0,2026-05-01\n" for _ in range(6))
+    csv = ("Author,Message,Sentiment,Likes,Date\n" + body).encode()
+    preview = _preview(client, pid, "e.csv", csv)
+    fp = preview["files"][0]
+    mapping = {c["column"]: c["canonical_field"] for c in fp["proposed_mapping"] if c["canonical_field"]}
+    resp = client.post(
+        f"/projects/{pid}/ingest/confirm",
+        json={"upload_id": preview["upload_id"],
+              "files": [{"dataset_id": fp["dataset_id"], "mapping": mapping, "source_tool": "BW"}]},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["results"][0]["rows_ok"] == 6
+
+    from app.models import Mention
+    s = sessionmaker(bind=db_engine)()
+    ms = s.query(Mention).filter(Mention.project_id == pid).all()
+    s.close()
+    assert len(ms) == 6
+    assert all(m.dup_cluster_key for m in ms)          # chiave materializzata all'insert
+    assert sum(1 for m in ms if m.is_duplicate) == 5   # cluster di 6 → 5 duplicate (tieni la prima)
