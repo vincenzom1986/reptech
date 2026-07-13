@@ -19,6 +19,7 @@ import { WordCloud } from "./WordCloud";
 import { IndexSettings } from "./IndexSettings";
 import { ConversationTypes } from "./ConversationTypes";
 import { WhatsChanging } from "./WhatsChanging";
+import { ExecutiveSummary } from "./ExecutiveSummary";
 import { EntityPanel } from "./EntityPanel";
 import { TrackedBrands } from "./TrackedBrands";
 import { AudienceDetails } from "./AudienceDetails";
@@ -107,6 +108,7 @@ export function Dashboard({
   return (
     <div className="space-y-4">
       <Filters value={filters} channels={channels} brands={brandNames} onChange={onFilters} />
+      <ExecutiveSummary projectId={projectId} filters={filters} />
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
         <Kpi label="Mentions" value={String(base.total_mentions)} />
         <Kpi label="Reach totale" value={base.total_reach.toLocaleString("it-IT")} />

@@ -740,6 +740,18 @@ export async function fetchMomentum(projectId: number, filters: AnalyticsFilters
   return r.json();
 }
 
+export interface ExecutiveSummary { headline: string; bullets: string[]; needs_generation: boolean }
+
+export async function fetchExecutiveSummary(
+  projectId: number, filters: AnalyticsFilters = {}, model?: string,
+): Promise<ExecutiveSummary> {
+  let query = qs(filters);
+  if (model) query = addQueryParam(query, "model", model);
+  const r = await apiFetch(`/projects/${projectId}/analytics/executive-summary${query}`);
+  if (!r.ok) throw new Error(`fetchExecutiveSummary failed: ${r.status}`);
+  return r.json();
+}
+
 export async function fetchBrandComparison(projectId: number, filters: AnalyticsFilters = {}): Promise<BrandComparisonRow[]> {
   const r = await apiFetch(`/projects/${projectId}/analytics/brand-comparison${qs(filters)}`);
   if (!r.ok) throw new Error(`fetchBrandComparison failed: ${r.status}`);
