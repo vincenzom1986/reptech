@@ -39,17 +39,60 @@ def mark_duplicates(rows: list[dict], min_cluster: int = 5) -> set[int]:
     return dup
 
 
-def recompute_duplicates(db, project_id: int) -> int:
-    """Ricalcola is_duplicate per tutte le mention del progetto. Ritorna n. marcate True."""
+def recompute_duplicates_full(db, project_id: int, min_cluster: int = 5) -> int:
+    """Ricalcolo completo (reset + mark su TUTTE le righe; fetcha text). Per test/rebuild."""
     from app.models import Mention
     rows = [{"id": m.id, "author_handle": m.author_handle, "text": m.text}
             for m in db.query(Mention.id, Mention.author_handle, Mention.text)
                        .filter(Mention.project_id == project_id).all()]
-    dup = mark_duplicates(rows)
+    dup = mark_duplicates(rows, min_cluster=min_cluster)
     db.query(Mention).filter(Mention.project_id == project_id).update(
         {Mention.is_duplicate: False}, synchronize_session=False)
     if dup:
-        db.query(Mention).filter(Mention.id.in_(dup)).update(
-            {Mention.is_duplicate: True}, synchronize_session=False)
+        for i in range(0, len(dup_list := sorted(dup)), 1000):
+            db.query(Mention).filter(Mention.id.in_(dup_list[i:i + 1000])).update(
+                {Mention.is_duplicate: True}, synchronize_session=False)
     db.commit()
     return len(dup)
+
+
+def recompute_duplicates(db, project_id: int, dataset_ids, min_cluster: int = 5) -> int:
+    """Incrementale: marca is_duplicate=True (additivo) sui soli cluster toccati dalle righe
+    dei dataset_ids appena importati. NON fetcha text. Ritorna il numero di righe NUOVE marcate.
+    All'import i cluster solo crescono (id nuovi piu' alti) → il min-id resta stabile e non si
+    de-marca mai → parita' col ricalcolo completo (per induzione)."""
+    from app.models import Mention
+    dataset_ids = list(dataset_ids)
+    if not dataset_ids:
+        return 0
+    # 1. chiavi dei cluster toccati dalle righe nuove (nessun text)
+    new_keys = [k for (k,) in db.query(Mention.dup_cluster_key).filter(
+        Mention.project_id == project_id,
+        Mention.dataset_id.in_(dataset_ids),
+        Mention.dup_cluster_key.isnot(None)).distinct().all()]
+    if not new_keys:
+        return 0
+    # 2. membership completa dei cluster toccati (esistenti + nuove), IN a chunk, senza text
+    members: dict[str, list[tuple[int, bool | None]]] = {}
+    for i in range(0, len(new_keys), 1000):
+        chunk = new_keys[i:i + 1000]
+        for mid, key, isdup in db.query(
+                Mention.id, Mention.dup_cluster_key, Mention.is_duplicate).filter(
+                Mention.project_id == project_id,
+                Mention.dup_cluster_key.in_(chunk)).all():
+            members.setdefault(key, []).append((mid, isdup))
+    # 3. per ogni cluster >= min_cluster: all-but-first (min-id) non ancora True
+    to_mark: list[int] = []
+    for rows in members.values():
+        if len(rows) < min_cluster:
+            continue
+        rows.sort(key=lambda r: r[0])
+        for mid, isdup in rows[1:]:
+            if isdup is not True:
+                to_mark.append(mid)
+    # 4. UPDATE additivo (mai False), a chunk
+    for i in range(0, len(to_mark), 1000):
+        db.query(Mention).filter(Mention.id.in_(to_mark[i:i + 1000])).update(
+            {Mention.is_duplicate: True}, synchronize_session=False)
+    db.commit()
+    return len(to_mark)

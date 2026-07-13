@@ -23,6 +23,7 @@ class Mention(Base):
             ],
             postgresql_where=text("spam IS NOT TRUE AND is_duplicate IS NOT TRUE AND published_at IS NOT NULL"),
         ),
+        Index("ix_mentions_project_dupkey", "project_id", "dup_cluster_key"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -65,4 +66,7 @@ class Mention(Base):
     post_type: Mapped[str | None] = mapped_column(Text, default=None)
     # Derivato dal modulo dedup (mark_duplicates). NON mappabile.
     is_duplicate: Mapped[bool | None] = mapped_column(Boolean, default=None)
+    # Chiave del cluster near-dup (dup_cluster_key). Materializzata all'ingest per il recompute
+    # incrementale. Derivata, NON mappabile, mai in risposta.
+    dup_cluster_key: Mapped[str | None] = mapped_column(Text, default=None)
     raw: Mapped[dict | None] = mapped_column(JSON, default=None)
