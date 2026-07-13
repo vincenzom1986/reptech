@@ -41,6 +41,7 @@ _MAXSIZE = 32  # preservato: i test esistenti lo referenziano
 graph = LruCache(_MAXSIZE)
 panels = LruCache(64)
 brand_ids = LruCache(16)
+exec_summary = LruCache(32)
 
 
 # API modulo storica (rete dei temi): delega all'istanza `graph`.

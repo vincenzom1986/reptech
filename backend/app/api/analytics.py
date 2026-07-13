@@ -16,6 +16,8 @@ from app.metrics.theme_store import load_theme_assignments
 from app.metrics.themes import theme_network, theme_breakdown, theme_movers
 from app.metrics.brands import brand_comparison
 from app.ai.peak_summary import PeakSummaryGenerator, get_peak_summary_generator
+from app.ai.executive_summary import ExecutiveSummaryGenerator, get_executive_summary_generator
+from app.metrics.exec_signals import compress_signals, signals_have_data
 from app.ai.models import NoProviderConfiguredError
 from app.metrics.indices import DEFAULT_INDEX_CONFIG
 from app.metrics import graph_cache
@@ -539,6 +541,69 @@ def analytics_indices(
     config = _get_or_seed_config(db, project_id).config
     return _cached_indices(db, project_id, config, frm, to, channel,
                            exclude_spam, exclude_duplicates, brand)
+
+
+def _cached_executive_summary(db, project_id, config, frm, to, channel,
+                              exclude_spam, exclude_duplicates, brand, model,
+                              generator, org_id) -> dict:
+    key = _panel_cache_key(db, "exec-summary", project_id, config,
+                           frm, to, channel, exclude_spam, exclude_duplicates, brand, model)
+    cached = graph_cache.exec_summary.get(key)
+    if cached is not None:
+        return {**cached}
+    # riuso dei pannelli GIÀ cachati (nessun ricalcolo). Il full summary (lite=False) porta
+    # weekly_extremes/sentiment_extremes con tema.
+    summary = _cached_summary(db, project_id, config, frm, to, channel,
+                              exclude_spam, exclude_duplicates, brand, False)
+    momentum = _cached_momentum(db, project_id, config, frm, to, channel,
+                                exclude_spam, exclude_duplicates, brand)
+    indices = _cached_indices(db, project_id, config, frm, to, channel,
+                              exclude_spam, exclude_duplicates, brand)
+    filters = {"from": frm, "to": to, "channel": channel, "brand": brand,
+               "exclude_spam": exclude_spam, "exclude_duplicates": exclude_duplicates}
+    signals = compress_signals(filters=filters, summary=summary, momentum=momentum, indices=indices)
+    needs_generation = bool(momentum.get("needs_generation"))
+    if not signals_have_data(signals):
+        result = {"headline": "Nessun dato per i filtri selezionati.",
+                  "bullets": [], "needs_generation": needs_generation}
+        graph_cache.exec_summary.put(key, result)
+        return {**result}
+    out = generator.generate(signals, model=model, db=db, org_id=org_id)
+    if not out["headline"] and not out["bullets"]:
+        raise HTTPException(status_code=502,
+                            detail="Generazione riepilogo non riuscita (risposta LLM non valida).")
+    result = {"headline": out["headline"], "bullets": out["bullets"], "needs_generation": needs_generation}
+    graph_cache.exec_summary.put(key, result)
+    return {**result}
+
+
+@router.get("/projects/{project_id}/analytics/executive-summary")
+def analytics_executive_summary(
+    project_id: int,
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
+    brand: str | None = Query(None),
+    model: str | None = Query(None),
+    db: Session = Depends(get_db),
+    generator: ExecutiveSummaryGenerator = Depends(get_executive_summary_generator),
+    ctx: AuthCtx = Depends(get_current_user),
+) -> dict:
+    _require_project(db, project_id, ctx)
+    config = _get_or_seed_config(db, project_id).config
+    try:
+        return _cached_executive_summary(db, project_id, config, frm, to, channel,
+                                         exclude_spam, exclude_duplicates, brand, model,
+                                         generator, ctx.org_id)
+    except NoProviderConfiguredError:
+        raise
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=502,
+                            detail="Generazione riepilogo non riuscita (LLM non disponibile o errore).")
 
 
 @router.get("/projects/{project_id}/analytics/peak-summary")

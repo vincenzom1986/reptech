@@ -94,6 +94,7 @@ def client(db_engine, db_org_id):
     graph_cache.clear()
     graph_cache.panels.clear()
     graph_cache.brand_ids.clear()
+    graph_cache.exec_summary.clear()
 
     from app.api import sentiment as _sentiment_api
     _sentiment_api._JOBS.clear()
