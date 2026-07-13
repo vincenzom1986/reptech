@@ -41,3 +41,11 @@ def test_estimate_for_author_dominant_channel_and_pooled_text():
 def test_social_channels_set():
     assert "tiktok" in SOCIAL_CHANNELS and "linkedin" in SOCIAL_CHANNELS
     assert "web" not in SOCIAL_CHANNELS
+
+
+def test_estimate_for_author_accepts_one_shot_iterator():
+    # generator one-shot: senza materializzazione la 2a iterazione sarebbe vuota
+    gen = (x for x in [("Instagram", "foto"), ("Instagram", "mutuo appena preso")])
+    band, conf = estimate_age_for_author(gen)
+    # 'mutuo' (25-34) deve contribuire → conf da voto keyword > 0.45 (solo prior)
+    assert band == "25-34" and conf > 0.45

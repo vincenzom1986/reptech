@@ -65,6 +65,7 @@ def estimate_age(channel: str | None, text: str | None) -> tuple[str | None, flo
 
 def estimate_age_for_author(rows) -> tuple[str | None, float]:
     """rows: iterable di (channel, text). Canale dominante + testo aggregato (cap 5000)."""
+    rows = list(rows)
     channels = [(c or "").strip().lower() for c, _ in rows if c]
     dominant = Counter(channels).most_common(1)[0][0] if channels else None
     text = " ".join(t for _, t in rows if t)[:5000]
