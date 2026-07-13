@@ -5,7 +5,8 @@ from sqlalchemy.orm import Session
 from app.api.analytics import _require_project
 from app.api.deps import get_current_user, AuthCtx
 from app.db import get_db
-from app.models import AiInsight, Dataset, IndexConfig, Mention, Project, ProjectThemes
+from app.models import (AiInsight, Dataset, IndexConfig, Mention, MentionBrand,
+                        MentionTheme, MetricsDaily, Project, ProjectThemes)
 from app.schemas.dataset import DatasetOut
 from app.schemas.project import ProjectCreate, ProjectOut, ProjectUpdate
 
@@ -29,9 +30,16 @@ def list_projects(db: Session = Depends(get_db),
 
 
 def delete_project_cascade(db: Session, project_id: int) -> None:
-    # Niente cascade FK nel DB: eliminazione esplicita in ordine sicuro (mention prima
-    # dei dataset), un solo commit. synchronize_session=False perché la sessione non
-    # viene riusata dopo (commit immediato) ed evita di caricare le righe in memoria.
+    # Eliminazione esplicita di TUTTE le tabelle che referenziano il progetto, un solo
+    # commit. Non ci si affida a ON DELETE CASCADE: su Postgres solo mention_theme/mention_brand
+    # cascano su mention_id, e SU SQLITE le FK non sono applicate affatto → le tabelle
+    # materializzate (metrics_daily via project_id senza cascade; mention_theme/brand) vanno
+    # cancellate qui, altrimenti il DELETE del progetto viola le FK su Postgres.
+    # synchronize_session=False: la sessione non viene riusata (commit immediato) ed evita
+    # di caricare le righe in memoria.
+    db.query(MetricsDaily).filter(MetricsDaily.project_id == project_id).delete(synchronize_session=False)
+    db.query(MentionBrand).filter(MentionBrand.project_id == project_id).delete(synchronize_session=False)
+    db.query(MentionTheme).filter(MentionTheme.project_id == project_id).delete(synchronize_session=False)
     db.query(Mention).filter(Mention.project_id == project_id).delete(synchronize_session=False)
     db.query(Dataset).filter(Dataset.project_id == project_id).delete(synchronize_session=False)
     db.query(IndexConfig).filter(IndexConfig.project_id == project_id).delete(synchronize_session=False)

@@ -1,6 +1,7 @@
 from sqlalchemy.orm import sessionmaker
 
-from app.models import AiInsight, Dataset, IndexConfig, Mention, Project, ProjectThemes
+from app.models import (AiInsight, Dataset, IndexConfig, Mention, MentionBrand,
+                        MentionTheme, MetricsDaily, Project, ProjectThemes)
 
 
 def _seed_two_projects(db_engine, db_org_id):
@@ -8,11 +9,20 @@ def _seed_two_projects(db_engine, db_org_id):
     with Session() as s:
         a = Project(name="A", org_id=db_org_id); b = Project(name="B", org_id=db_org_id); s.add_all([a, b]); s.flush()
         ds = Dataset(project_id=a.id, filename="f.csv"); s.add(ds); s.flush()
+        ma = Mention(project_id=a.id, dataset_id=ds.id, text="x"); s.add(ma); s.flush()
         s.add_all([
-            Mention(project_id=a.id, dataset_id=ds.id, text="x"),
             IndexConfig(project_id=a.id, config={}),
             AiInsight(project_id=a.id, content={}),
             ProjectThemes(project_id=a.id, themes=[]),
+            # Tabelle materializzate che referenziano projects (metrics_daily via project_id
+            # senza cascade; mention_theme/brand via mention_id CASCADE — ma su SQLite le FK
+            # non sono applicate, quindi vanno cancellate esplicitamente dal cascade).
+            MetricsDaily(project_id=a.id, day="2026-05-01", channel=None, mention_count=1,
+                         pos_count=1, neu_count=0, neg_count=0, unk_count=0,
+                         sent_sum=1.0, sent_cnt=1, reach_sum=0, engagement_sum=0.0,
+                         interactions_sum=0.0),
+            MentionBrand(project_id=a.id, mention_id=ma.id, brand_key="b"),
+            MentionTheme(project_id=a.id, mention_id=ma.id, theme_id="t", tax_ref=1),
             Mention(project_id=b.id, text="y"),
         ])
         s.commit()
@@ -26,7 +36,8 @@ def test_delete_project_cascades_children_and_spares_others(client, db_engine, d
     Session = sessionmaker(bind=db_engine)
     with Session() as s:
         assert s.get(Project, aid) is None
-        for Model in (Mention, Dataset, IndexConfig, AiInsight, ProjectThemes):
+        for Model in (Mention, Dataset, IndexConfig, AiInsight, ProjectThemes,
+                      MetricsDaily, MentionBrand, MentionTheme):
             assert s.query(Model).filter(Model.project_id == aid).count() == 0
         assert s.get(Project, bid) is not None
         assert s.query(Mention).filter(Mention.project_id == bid).count() == 1
