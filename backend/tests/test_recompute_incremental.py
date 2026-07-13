@@ -1,9 +1,12 @@
 from sqlalchemy.orm import sessionmaker
-from app.models import Mention, Project
+from app.models import Dataset, Mention, Project
 from app.metrics.dedup import dup_cluster_key, recompute_duplicates, recompute_duplicates_full
 
 
 def _insert(s, pid, dsid, rows):
+    if s.get(Dataset, dsid) is None:
+        s.add(Dataset(id=dsid, project_id=pid, filename=f"d{dsid}.csv"))
+        s.flush()
     for r in rows:
         s.add(Mention(project_id=pid, dataset_id=dsid,
                       author_handle=r["author_handle"], text=r["text"],
