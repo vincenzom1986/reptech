@@ -51,14 +51,15 @@ def compress_signals(*, filters: dict, summary: dict, momentum: dict, indices: d
     # totals: mentions, interactions (da summary.sentiment_breakdown/temp o da momentum.kpis)
     # sentiment_split: {positive_pct, neutral_pct, negative_pct}
     # momentum: kpis (con delta) + movers rising/falling top 3 (name, delta_volume_pct, volume)
+    #           → i movers SONO il segnale-tema (NIENTE chiamata a _cached_themes: evita scan a freddo)
     # indices: visibility {value, delta}, reputational {value, delta, coverage}
-    # peaks: volume_peak {week, theme}, interaction_peak {week, theme},
-    #        sentiment_positive {week, theme}, sentiment_negative {week, theme}  (da weekly_extremes/sentiment_extremes/peaks)
-    # top_themes: top 5 {name, volume, sentiment_score, delta_volume_pct}
+    # peaks: volume {week, theme} (da weekly_extremes.max),
+    #        sentiment_positive {week, theme}, sentiment_negative {week, theme} (da sentiment_extremes)
+    #        NB: nessun interaction_peak (non è nella summary → eviterebbe una fetch pesante extra)
     # top_channels: top 5 {channel, volume, sentiment {pos,neu,neg}}
     ...
 ```
-Le chiavi esatte dei pannelli le verifica l'implementer leggendo `sql_summary`/`insights`/gli endpoint; il digest usa `.get(...)` difensivo e salta i blocchi mancanti (es. `needs_generation` → niente `movers`/`top_themes`/`peak.theme`).
+Le chiavi esatte dei pannelli le verifica l'implementer leggendo `sql_summary`/`insights`/gli endpoint; il digest usa `.get(...)` difensivo e salta i blocchi mancanti (es. `needs_generation` → niente `movers`; `weekly_extremes`/`sentiment_extremes` None → niente `peak.theme`).
 
 ### 2. Backend — generator (`app/ai/executive_summary.py`, NUOVO)
 Mirror di `peak_summary.py`:
@@ -160,7 +161,7 @@ Montare `<ExecutiveSummary projectId={projectId} filters={filters} />` come **pr
 - **Riavvio backend** → cache persa; il click rigenera.
 
 ## Testing
-- **`compress_signals` (unit, pura):** da output-pannello di esempio (summary+momentum+indices sintetici) → digest con le chiavi attese; robustezza a `needs_generation` (niente movers/top_themes/peak.theme), a filtri senza periodo (delta None), a dati vuoti (`signals_have_data` False).
+- **`compress_signals` (unit, pura):** da output-pannello di esempio (summary+momentum+indices sintetici) → digest con le chiavi attese; robustezza a `needs_generation` (movers vuoti), a `weekly_extremes`/`sentiment_extremes` None (peaks None), a filtri senza periodo (delta None), a dati vuoti (`signals_have_data` False).
 - **`_coerce`/`_parse` (unit):** JSON valido → `{headline,bullets}`; JSON storto/assente → vuoto; `bullets` non-lista → `[]`; voci non-stringa → stringificate/scartate.
 - **Endpoint (con `FakeExecutiveSummaryGenerator` via DI, nessun LLM reale):**
   - happy path → `{headline, bullets, needs_generation}`;
