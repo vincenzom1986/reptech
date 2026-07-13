@@ -144,6 +144,7 @@ def _oracle_full(db, pid, frm, to, channel, config):
     from app.metrics.insights import (weekly_volume, detect_peaks, sentiment_over_time,
                                        enriched_top_authors as e, post_type_breakdown,
                                        top_influencers, domain_breakdown, media_type_breakdown, country_breakdown, gender_breakdown,
+                                       age_breakdown,
                                        weekly_interactions)
     from app.metrics.sql_summary import _load_taxonomy, _weekly_extremes, _sentiment_extremes, _summary_where
     rows = _fetch_rows(db, pid, frm, to, channel)
@@ -163,6 +164,7 @@ def _oracle_full(db, pid, frm, to, channel, config):
     s["media_type_breakdown"] = media_type_breakdown(rows)
     s["country_breakdown"] = country_breakdown(rows)
     s["gender_breakdown"] = gender_breakdown(rows)
+    s["age_breakdown"] = age_breakdown(rows)
     return s
 
 
@@ -213,7 +215,7 @@ def test_sql_summary_lite_skips_audience_breakdowns(monkeypatch, db_engine, db_o
     for name in (
         "top_authors", "top_posts", "enriched_top_authors", "sql_top_influencers",
         "sql_domain_breakdown", "sql_media_type_breakdown",
-        "sql_country_breakdown", "sql_gender_breakdown",
+        "sql_country_breakdown", "sql_gender_breakdown", "sql_age_breakdown",
     ):
         monkeypatch.setattr(mod, name, fail)
 
@@ -228,6 +230,7 @@ def test_sql_summary_lite_skips_audience_breakdowns(monkeypatch, db_engine, db_o
     assert out["media_type_breakdown"] == []
     assert out["country_breakdown"] == {"items": [], "known": 0, "total": 0}
     assert out["gender_breakdown"] == {"items": [], "known": 0, "total": 0}
+    assert out["age_breakdown"] == {"items": [], "known": 0, "total": 0, "avg_confidence": None}
     db.close()
 
 

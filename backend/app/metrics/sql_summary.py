@@ -708,6 +708,30 @@ def sql_gender_breakdown(db: Session, conds: list) -> dict:
     return {"items": items, "known": known, "total": total}
 
 
+def sql_age_breakdown(db: Session, conds: list) -> dict:
+    rows = db.execute(
+        select(Mention.estimated_age_band, func.count().label("vol"),
+               func.sum(Mention.age_confidence).label("csum"))
+        .where(*conds).group_by(Mention.estimated_age_band)
+    ).all()
+    c: dict[str, int] = {}
+    total = 0
+    known = 0
+    conf_sum = 0.0
+    for band, vol, csum in rows:
+        v = int(vol)
+        total += v
+        if band is None:
+            continue
+        known += v
+        c[band] = c.get(band, 0) + v
+        conf_sum += float(csum or 0.0)
+    items = sorted(({"label": k, "volume": v} for k, v in c.items()),
+                   key=lambda x: (-x["volume"], x["label"]))
+    return {"items": items, "known": known, "total": total,
+            "avg_confidence": round(conf_sum / known, 3) if known else None}
+
+
 def _enrich_peaks_with_theme(db: Session, project_id: int, peaks: list, conds: list,
                              assignments: dict[int, list[str]] | None = None) -> list:
     if not peaks:
@@ -729,6 +753,7 @@ def _empty_audience_breakdowns() -> dict:
         "media_type_breakdown": [],
         "country_breakdown": {"items": [], "known": 0, "total": 0},
         "gender_breakdown": {"items": [], "known": 0, "total": 0},
+        "age_breakdown": {"items": [], "known": 0, "total": 0, "avg_confidence": None},
     }
 
 
@@ -745,6 +770,7 @@ def _audience_breakdowns(db: Session, conds: list, config: dict) -> dict:
         "media_type_breakdown": sql_media_type_breakdown(db, conds),
         "country_breakdown": sql_country_breakdown(db, conds),
         "gender_breakdown": sql_gender_breakdown(db, conds),
+        "age_breakdown": sql_age_breakdown(db, conds),
     }
 
 

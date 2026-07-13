@@ -378,6 +378,24 @@ def gender_breakdown(rows):
     return {"items": items, "known": known, "total": total}
 
 
+def age_breakdown(rows):
+    c: dict[str, int] = {}
+    total = len(rows)
+    known = 0
+    conf_sum = 0.0
+    for r in rows:
+        band = r.get("estimated_age_band")
+        if band is None:
+            continue
+        known += 1
+        c[band] = c.get(band, 0) + 1
+        conf_sum += float(r.get("age_confidence") or 0.0)
+    items = sorted(({"label": k, "volume": v} for k, v in c.items()),
+                   key=lambda x: (-x["volume"], x["label"]))
+    return {"items": items, "known": known, "total": total,
+            "avg_confidence": round(conf_sum / known, 3) if known else None}
+
+
 def previous_window(start_iso: str, end_iso: str) -> tuple[str, str]:
     s = date.fromisoformat(start_iso[:10])
     e = date.fromisoformat(end_iso[:10])

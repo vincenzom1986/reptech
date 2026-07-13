@@ -62,6 +62,10 @@ class Mention(Base):
     influencer_score: Mapped[float | None] = mapped_column(Float, default=None)
     domain: Mapped[str | None] = mapped_column(Text, default=None)
     gender: Mapped[str | None] = mapped_column(Text, default=None)
+    # Stima di cluster della fascia d'età dell'autore (euristica per-autore, Fase 1).
+    # Derivata, NON in FIELD_TYPES, mai un dato certo del singolo.
+    estimated_age_band: Mapped[str | None] = mapped_column(Text, default=None)
+    age_confidence: Mapped[float | None] = mapped_column(Float, default=None)
     # Derivato all'ingest da classify_post_type (post/reply/repost/news/unknown). NON mappabile.
     post_type: Mapped[str | None] = mapped_column(Text, default=None)
     # Derivato dal modulo dedup (mark_duplicates). NON mappabile.
