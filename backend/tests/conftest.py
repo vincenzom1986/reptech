@@ -100,6 +100,10 @@ def client(db_engine, db_org_id):
     _sentiment_api._JOBS.clear()
     _sentiment_api._SESSION_FACTORY = None
 
+    from app.api import age as _age_api
+    _age_api._JOBS.clear()
+    _age_api._SESSION_FACTORY = None
+
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
