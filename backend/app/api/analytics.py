@@ -552,7 +552,10 @@ def _cached_executive_summary(db, project_id, config, frm, to, channel,
     if cached is not None:
         return {**cached}
     # riuso dei pannelli GIÀ cachati (nessun ricalcolo). Il full summary (lite=False) porta
-    # weekly_extremes/sentiment_extremes con tema.
+    # weekly_extremes/sentiment_extremes CON tema (esistono solo nel path non-lite). Scelto
+    # lite=False di proposito: è la STESSA chiave che l'idratazione full-summary della Dashboard
+    # popola già a caldo → nel path comune l'exec-summary la riusa a costo zero. Una variante
+    # audience=False/theme=True non sarebbe condivisa con la Dashboard → miss a freddo garantito.
     summary = _cached_summary(db, project_id, config, frm, to, channel,
                               exclude_spam, exclude_duplicates, brand, False)
     momentum = _cached_momentum(db, project_id, config, frm, to, channel,
