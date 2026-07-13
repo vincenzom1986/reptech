@@ -2,7 +2,7 @@ import threading
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from app.api.analytics import _require_project
 from app.api.deps import AuthCtx, get_current_user
@@ -44,20 +44,23 @@ def _run_job(project_id: int) -> None:
     db = None
     try:
         db = _session_factory()()
-        rows = _target_filter(
-            db.query(Mention.id, Mention.author_handle, Mention.channel, Mention.text),
-            project_id).all()
-        by_author: dict[str, list] = {}
-        for mid, author, channel, text in rows:
-            by_author.setdefault(author, []).append((mid, channel, text))
-        job["total"] = len(by_author)
-        for author, arows in by_author.items():
+        # autori con >=1 riga social NON ancora stimata (il target da (ri)elaborare)
+        target_authors = [a for (a,) in
+                          _target_filter(db.query(Mention.author_handle), project_id).distinct().all()]
+        job["total"] = len(target_authors)
+        for author in target_authors:
+            # TUTTE le righe social dell'autore (anche già stimate) → coerenza per-autore
+            arows = (db.query(Mention.id, Mention.channel, Mention.text).filter(
+                Mention.project_id == project_id,
+                Mention.author_handle == author,
+                func.lower(Mention.channel).in_(SOCIAL_CHANNELS),
+                Mention.spam.isnot(True),
+                Mention.is_duplicate.isnot(True)).all())
             band, conf = estimate_age_for_author([(c, t) for _, c, t in arows])
             ids = [mid for mid, _, _ in arows]
             for i in range(0, len(ids), _UPDATE_CHUNK):
                 db.query(Mention).filter(Mention.id.in_(ids[i:i + _UPDATE_CHUNK])).update(
-                    {"estimated_age_band": band, "age_confidence": conf},
-                    synchronize_session=False)
+                    {"estimated_age_band": band, "age_confidence": conf}, synchronize_session=False)
             db.commit()
             job["done"] += 1
         job["status"] = "done"
@@ -72,15 +75,6 @@ def _run_job(project_id: int) -> None:
         graph_cache.brand_ids.clear()
         graph_cache.clear()
         graph_cache.exec_summary.clear()
-        try:
-            from app.metrics.daily_store import rebuild_metrics_daily
-            fresh = _session_factory()()
-            try:
-                rebuild_metrics_daily(fresh, project_id, force=True)
-            finally:
-                fresh.close()
-        except Exception:
-            pass
 
 
 def _remaining(db: Session, project_id: int) -> int:
