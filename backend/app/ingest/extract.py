@@ -87,10 +87,26 @@ def _looks_like_json(data: bytes) -> bool:
     return head[:1] in (b"[", b"{")
 
 
+def _unique_target(staging: Path, base: str) -> Path:
+    """Path di staging non-collidente per `base`. File omonimi nello stesso upload
+    (batch di download con lo stesso nome, o voci zip omonime in cartelle diverse)
+    altrimenti si sovrascriverebbero → perdita dati silenziosa. L'estrazione è
+    sequenziale (la parallelizzazione preview è nel parsing, non qui), quindi
+    exists-check + write è sicuro."""
+    target = staging / base
+    if not target.exists():
+        return target
+    stem, suffix = Path(base).stem, Path(base).suffix
+    i = 2
+    while (staging / f"{stem}_{i}{suffix}").exists():
+        i += 1
+    return staging / f"{stem}_{i}{suffix}"
+
+
 def _stage_one(filename: str, data: bytes, staging: Path) -> ExtractedFile | None:
     ext = Path(filename).suffix.lower()
     base = Path(filename).name
-    target = staging / base
+    target = _unique_target(staging, base)
     target.write_bytes(data)
     if ext in _EXCEL:
         return ExtractedFile(base, "xlsx", None, None, str(target))

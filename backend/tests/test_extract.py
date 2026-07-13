@@ -102,6 +102,32 @@ def test_extract_skips_unsupported_files(tmp_path):
     assert files == []
 
 
+def test_extract_same_filename_no_staging_collision(tmp_path):
+    # Due file OMONIMI nello stesso upload con contenuti diversi non devono sovrascriversi
+    # in staging: staging_path distinti, ciascuno legge il PROPRIO contenuto.
+    a = b"Author,Message\n@joe,primo file\n"
+    b = b"Author,Message\n@ann,secondo file\n"
+    files = extract_files([("mentions.csv", a), ("mentions.csv", b)], str(tmp_path))
+    assert len(files) == 2
+    assert files[0].staging_path != files[1].staging_path          # niente collisione
+    assert [f.filename for f in files] == ["mentions.csv", "mentions.csv"]  # display invariato
+    msgs = sorted(read_dataframe(ef).to_dicts()[0]["Message"] for ef in files)
+    assert msgs == ["primo file", "secondo file"]                  # nessuna sovrascrittura
+
+
+def test_extract_zip_same_inner_name_no_collision(tmp_path):
+    # Anche i file omonimi DENTRO uno zip non devono collidere in staging.
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("sub1/data.csv", "Author,Message\n@joe,uno\n")
+        zf.writestr("sub2/data.csv", "Author,Message\n@ann,due\n")
+    files = extract_files([("bundle.zip", buf.getvalue())], str(tmp_path))
+    assert len(files) == 2
+    assert files[0].staging_path != files[1].staging_path
+    msgs = sorted(read_dataframe(ef).to_dicts()[0]["Message"] for ef in files)
+    assert msgs == ["due", "uno"]
+
+
 def test_read_excel_returns_string_columns(tmp_path):
     """read_dataframe on an xlsx casts all columns to Utf8 (string)."""
     xlsx_path = str(tmp_path / "x.xlsx")
