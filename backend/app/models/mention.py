@@ -66,6 +66,9 @@ class Mention(Base):
     # Derivata, NON in FIELD_TYPES, mai un dato certo del singolo.
     estimated_age_band: Mapped[str | None] = mapped_column(Text, default=None)
     age_confidence: Mapped[float | None] = mapped_column(Float, default=None)
+    # 'heuristic' (Fase 1) | 'llm' (Fase 2 affinato dall'AI) | None. Il funnel LLM salta i 'llm';
+    # il job euristico non tocca gli autori con righe 'llm'. Derivata, NON in FIELD_TYPES.
+    age_source: Mapped[str | None] = mapped_column(Text, default=None)
     # Derivato all'ingest da classify_post_type (post/reply/repost/news/unknown). NON mappabile.
     post_type: Mapped[str | None] = mapped_column(Text, default=None)
     # Derivato dal modulo dedup (mark_duplicates). NON mappabile.

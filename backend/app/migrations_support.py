@@ -87,8 +87,9 @@ def backfill_estimated_age(conn) -> int:
     for _, arows in by_author.items():
         band, conf = estimate_age_for_author([(c, t) for _, c, t in arows])
         for mid, _, _ in arows:
-            conn.execute(text("UPDATE mentions SET estimated_age_band=:b, age_confidence=:c WHERE id=:i"),
-                         {"b": band, "c": conf, "i": mid})
+            conn.execute(text("UPDATE mentions SET estimated_age_band=:b, age_confidence=:c, "
+                              "age_source=:s WHERE id=:i"),
+                         {"b": band, "c": conf, "s": "heuristic" if band is not None else None, "i": mid})
             n += 1
     return n
 

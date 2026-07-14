@@ -1,7 +1,7 @@
 import threading
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.analytics import _require_project
@@ -31,12 +31,17 @@ def _spawn(target) -> None:  # seam: i test lo rendono inline/no-op
 
 
 def _target_filter(q, project_id: int):
+    llm_authors = select(Mention.author_handle).where(
+        Mention.project_id == project_id,
+        Mention.age_source == "llm",
+        Mention.author_handle.isnot(None))
     return q.filter(Mention.project_id == project_id,
                     Mention.author_handle.isnot(None),
                     Mention.estimated_age_band.is_(None),
                     func.lower(Mention.channel).in_(SOCIAL_CHANNELS),
                     Mention.spam.isnot(True),
-                    Mention.is_duplicate.isnot(True))
+                    Mention.is_duplicate.isnot(True),
+                    Mention.author_handle.notin_(llm_authors))
 
 
 def _run_job(project_id: int) -> None:
@@ -60,7 +65,8 @@ def _run_job(project_id: int) -> None:
             ids = [mid for mid, _, _ in arows]
             for i in range(0, len(ids), _UPDATE_CHUNK):
                 db.query(Mention).filter(Mention.id.in_(ids[i:i + _UPDATE_CHUNK])).update(
-                    {"estimated_age_band": band, "age_confidence": conf}, synchronize_session=False)
+                    {"estimated_age_band": band, "age_confidence": conf,
+                     "age_source": "heuristic"}, synchronize_session=False)
             db.commit()
             job["done"] += 1
         job["status"] = "done"
