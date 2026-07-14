@@ -711,16 +711,19 @@ def sql_gender_breakdown(db: Session, conds: list) -> dict:
 def sql_age_breakdown(db: Session, conds: list) -> dict:
     rows = db.execute(
         select(Mention.estimated_age_band, func.count().label("vol"),
-               func.sum(Mention.age_confidence).label("csum"))
+               func.sum(Mention.age_confidence).label("csum"),
+               func.sum(case((Mention.age_source == "llm", 1), else_=0)).label("llm"))
         .where(*conds).group_by(Mention.estimated_age_band)
     ).all()
     c: dict[str, int] = {}
     total = 0
     known = 0
     conf_sum = 0.0
-    for band, vol, csum in rows:
+    llm_count = 0
+    for band, vol, csum, llm in rows:
         v = int(vol)
         total += v
+        llm_count += int(llm or 0)
         if band is None:
             continue
         known += v
@@ -729,7 +732,8 @@ def sql_age_breakdown(db: Session, conds: list) -> dict:
     items = sorted(({"label": k, "volume": v} for k, v in c.items()),
                    key=lambda x: (-x["volume"], x["label"]))
     return {"items": items, "known": known, "total": total,
-            "avg_confidence": round(conf_sum / known, 3) if known else None}
+            "avg_confidence": round(conf_sum / known, 3) if known else None,
+            "llm_count": llm_count}
 
 
 def _enrich_peaks_with_theme(db: Session, project_id: int, peaks: list, conds: list,
@@ -753,7 +757,7 @@ def _empty_audience_breakdowns() -> dict:
         "media_type_breakdown": [],
         "country_breakdown": {"items": [], "known": 0, "total": 0},
         "gender_breakdown": {"items": [], "known": 0, "total": 0},
-        "age_breakdown": {"items": [], "known": 0, "total": 0, "avg_confidence": None},
+        "age_breakdown": {"items": [], "known": 0, "total": 0, "avg_confidence": None, "llm_count": 0},
     }
 
 

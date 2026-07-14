@@ -383,7 +383,10 @@ def age_breakdown(rows):
     total = len(rows)
     known = 0
     conf_sum = 0.0
+    llm_count = 0
     for r in rows:
+        if r.get("age_source") == "llm":
+            llm_count += 1
         band = r.get("estimated_age_band")
         if band is None:
             continue
@@ -393,7 +396,8 @@ def age_breakdown(rows):
     items = sorted(({"label": k, "volume": v} for k, v in c.items()),
                    key=lambda x: (-x["volume"], x["label"]))
     return {"items": items, "known": known, "total": total,
-            "avg_confidence": round(conf_sum / known, 3) if known else None}
+            "avg_confidence": round(conf_sum / known, 3) if known else None,
+            "llm_count": llm_count}
 
 
 def previous_window(start_iso: str, end_iso: str) -> tuple[str, str]:
