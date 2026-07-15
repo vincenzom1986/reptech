@@ -27,4 +27,30 @@ describe("reviewHintText", () => {
     expect(s).toContain("Mancano 2 campi chiave: canale, sentiment.");
     expect(s.startsWith("Mancano 2")).toBe(true);
   });
+
+  it("resta vuoto senza campi mancanti", () => {
+    expect(reviewHintText([])).toBe("");
+    expect(reviewHintText([], { urlMapped: true })).toBe("");
+  });
+
+  it("rassicura sul sentiment: si calcola dopo l'import", () => {
+    const s = reviewHintText(["sentiment"]);
+    expect(s).toContain("sentiment");
+    expect(s).toContain("dopo l'import");
+    expect(s).toContain("Calcola sentiment mancante");
+  });
+
+  it("rassicura sul canale solo se l'URL è mappato", () => {
+    expect(reviewHintText(["canale"], { urlMapped: true })).toContain("URL");
+    expect(reviewHintText(["canale"], { urlMapped: false })).not.toContain("URL");
+    expect(reviewHintText(["canale"])).not.toContain("URL");
+  });
+
+  it("non promette il canale da URL se il canale non manca", () => {
+    expect(reviewHintText(["testo"], { urlMapped: true })).not.toContain("URL");
+  });
+
+  it("i chiamanti senza opts continuano a funzionare", () => {
+    expect(reviewHintText(["testo"])).toContain("Manca 1 campo chiave");
+  });
 });

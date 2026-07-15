@@ -49,7 +49,13 @@ export function FileMappingCard({
         {status === "review" && (
           <p className="mb-2 flex items-start gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-700">
             <span aria-hidden>⚠</span>
-            <span>{reviewHintText(coverage.filter((c) => !c.covered).map((c) => c.label))}</span>
+            <span>
+              {reviewHintText(
+                coverage.filter((c) => !c.covered).map((c) => c.label),
+                // Stessa fonte da cui deriva `coverage` (il mapping corrente) → non possono divergere.
+                { urlMapped: Object.values(mapping).includes("url") },
+              )}
+            </span>
           </p>
         )}
         {demotedByField.size > 0 && (
