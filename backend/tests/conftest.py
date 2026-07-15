@@ -20,6 +20,8 @@ from app.api.ask import get_ask_generator
 from app.api.deps import get_current_user, AuthCtx
 from app.ai.sentiment import FakeSentimentScorer
 from app.ai.sentiment import get_sentiment_scorer
+from app.ai.age_estimator import FakeAgeEstimator
+from app.ai.age_estimator import get_age_estimator
 
 from app.config import settings as _settings
 _settings.warmup_enabled = False  # i test non devono avviare thread ne' toccare il DB reale
@@ -89,6 +91,7 @@ def client(db_engine, db_org_id):
     ])
     app.dependency_overrides[get_ask_generator] = lambda: FakeAskGenerator()
     app.dependency_overrides[get_sentiment_scorer] = lambda: FakeSentimentScorer()
+    app.dependency_overrides[get_age_estimator] = lambda: FakeAgeEstimator()
 
     from app.metrics import graph_cache
     graph_cache.clear()
@@ -103,6 +106,10 @@ def client(db_engine, db_org_id):
     from app.api import age as _age_api
     _age_api._JOBS.clear()
     _age_api._SESSION_FACTORY = None
+
+    from app.api import age_llm as _age_llm_api
+    _age_llm_api._JOBS.clear()
+    _age_llm_api._SESSION_FACTORY = None
 
     with TestClient(app) as c:
         yield c

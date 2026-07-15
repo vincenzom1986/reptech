@@ -14,6 +14,7 @@ from app.config_check import validate_runtime_config
 from app.db import get_db
 from app.observability import configure_logging, RequestContextMiddleware, install_exception_handlers
 from app.api import projects, ingest, mentions, schema, analytics, output, themes, ask, auth, orgs, sentiment, age
+from app.api import age_llm
 from app.api import settings as settings_routes
 
 validate_runtime_config(settings)
@@ -68,6 +69,7 @@ app.include_router(themes.router)
 app.include_router(ask.router)
 app.include_router(sentiment.router)
 app.include_router(age.router)
+app.include_router(age_llm.router)
 app.include_router(settings_routes.router)
 app.include_router(auth.router)
 app.include_router(orgs.router)

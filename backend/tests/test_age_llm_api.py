@@ -1,0 +1,62 @@
+"""Job affinamento eta' LLM (Fase 2): top-N autori per interazioni, 409 pre-flight, status."""
+import pytest
+from sqlalchemy.orm import sessionmaker
+
+from app.ai.age_estimator import get_age_estimator, FakeAgeEstimator
+from app.api import age_llm as age_llm_api
+from app.main import app
+from app.models import Mention, Project
+
+_ENV_KEYS = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY"]
+
+
+@pytest.fixture(autouse=True)
+def _llm_env(monkeypatch):
+    # il pre-flight resolve_default_model richiede un provider configurato:
+    # nell'ambiente test/CI non ci sono chiavi env -> ne simuliamo una (pattern
+    # test_sentiment_enrich.py).
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+
+
+def _seed(db_engine, org_id):
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        p = Project(name="P", org_id=org_id); s.add(p); s.flush(); pid = p.id
+        # @hi con molte interazioni, @lo con poche; @news non-social
+        for _ in range(2):
+            s.add(Mention(project_id=pid, author_handle="@hi", channel="TikTok", text="raga",
+                          likes=500))
+        s.add(Mention(project_id=pid, author_handle="@lo", channel="Instagram", text="foto", likes=1))
+        s.add(Mention(project_id=pid, author_handle="@news", channel="WEB", text="cronaca", likes=999))
+        s.commit(); return pid
+
+
+def test_refine_top_n_by_interactions(client, db_engine, db_org_id, monkeypatch):
+    pid = _seed(db_engine, db_org_id)
+    app.dependency_overrides[get_age_estimator] = lambda: FakeAgeEstimator(band="45-54", confidence=0.9)
+    monkeypatch.setattr(age_llm_api, "_spawn", lambda t: t())
+    monkeypatch.setattr(age_llm_api, "_SESSION_FACTORY", sessionmaker(bind=db_engine))
+    r = client.post(f"/projects/{pid}/age/refine?top_n=1")   # solo il top-1 autore
+    assert r.status_code == 202 and r.json()["total"] == 1
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        hi = s.query(Mention).filter(Mention.author_handle == "@hi").all()
+        lo = s.query(Mention).filter(Mention.author_handle == "@lo").first()
+        news = s.query(Mention).filter(Mention.author_handle == "@news").first()
+    assert all(m.estimated_age_band == "45-54" and m.age_source == "llm" for m in hi)  # top-1 affinato
+    assert lo.age_source is None    # non nel top-1
+    assert news.age_source is None  # non-social
+    app.dependency_overrides.pop(get_age_estimator, None)
+
+
+def test_refine_no_llm_key_409(raw_client, db_engine, auth_org, monkeypatch):
+    """Org reale (via sessione) senza ProviderKey e senza env -> resolve_default_model
+    solleva -> 409 pre-flight, PRIMA di registrare il job. Il progetto va seedato
+    sotto la STESSA org dell'utente autenticato, altrimenti _require_project
+    risponderebbe 404 (cross-org) invece di 409 (pattern test_sentiment_enrich.py)."""
+    pid = _seed(db_engine, auth_org["org_id"])
+    raw_client.cookies.set("ri_session", auth_org["cookie"])
+    for k in _ENV_KEYS:
+        monkeypatch.delenv(k, raising=False)
+    r = raw_client.post(f"/projects/{pid}/age/refine")
+    assert r.status_code == 409
