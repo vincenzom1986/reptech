@@ -1,4 +1,5 @@
 import shutil
+import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -38,6 +39,10 @@ _INSERT_BATCH = 1000
 # picco e' ~N DataFrame simultanei e il container ha 4GB.
 _PREVIEW_WORKERS = 3
 
+# Il pool e' per-richiesta: K preview concorrenti = 3K parsing insieme (RAM Kx e
+# GIL conteso). Il semaforo e' di MODULO -> il tetto vale per il PROCESSO.
+_PREVIEW_SEMAPHORE = threading.BoundedSemaphore(_PREVIEW_WORKERS)
+
 
 def get_mapping_suggester() -> MappingSuggester:
     return LiteLLMMappingSuggester()
@@ -47,19 +52,23 @@ def _parse_preview_file(ef: ExtractedFile) -> dict:
     """Fase PURA del preview (niente db): parse + classificazione + fingerprint.
 
     Il DataFrame muore qui dentro: tornano solo dati piccoli, cosi' la memoria
-    di picco resta bounded dai worker e non dalla dimensione del batch."""
-    try:
-        df = read_dataframe(ef)
-    except Exception as exc:  # noqa: BLE001 - file rotto: non bloccare gli altri
-        return {"error": str(exc)}
-    headers = df.columns
-    sample_rows = df.head(5).to_dicts()
-    granularity, reason = classify(headers, sample_rows)
-    return {
-        "headers": headers, "sample_rows": sample_rows,
-        "granularity": granularity, "reason": reason,
-        "fingerprint": compute_fingerprint(headers),
-    }
+    di picco resta bounded dai worker e non dalla dimensione del batch.
+
+    Il semaforo (`with`, cosi' il permesso torna anche se il parse solleva) tiene
+    il tetto sul processo: la fase DB resta fuori, sequenziale e invariata."""
+    with _PREVIEW_SEMAPHORE:
+        try:
+            df = read_dataframe(ef)
+        except Exception as exc:  # noqa: BLE001 - file rotto: non bloccare gli altri
+            return {"error": str(exc)}
+        headers = df.columns
+        sample_rows = df.head(5).to_dicts()
+        granularity, reason = classify(headers, sample_rows)
+        return {
+            "headers": headers, "sample_rows": sample_rows,
+            "granularity": granularity, "reason": reason,
+            "fingerprint": compute_fingerprint(headers),
+        }
 
 
 @router.post("/projects/{project_id}/ingest/preview", response_model=IngestPreview)

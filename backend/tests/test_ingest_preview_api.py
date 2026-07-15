@@ -1,4 +1,7 @@
 import io
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 
 def test_preview_returns_proposed_mapping(client):
@@ -70,3 +73,78 @@ def test_preview_keeps_order_and_isolates_broken_file(client):
     assert out[0]["will_skip"] is False and out[2]["will_skip"] is False
     assert out[1]["will_skip"] is True
     assert any("Lettura fallita" in w for w in out[1]["warnings"])
+
+
+def _extracted(name: str):
+    from app.ingest.extract import ExtractedFile
+
+    return ExtractedFile(filename=name, file_format="csv", encoding="utf-8",
+                         delimiter=",", staging_path=f"/staging/{name}")
+
+
+def test_preview_parsing_is_capped_process_wide(monkeypatch):
+    """Il tetto al parsing e' del PROCESSO, non della richiesta.
+
+    Il pool e' creato per-richiesta: K preview concorrenti = K x _PREVIEW_WORKERS
+    frame Polars parsati insieme (RAM Kx e GIL conteso). Qui simuliamo 4 richieste
+    concorrenti e misuriamo i parsing DAVVERO simultanei dentro il worker."""
+    import polars as pl
+    from app.api import ingest
+
+    live = 0
+    peak = 0
+    lock = threading.Lock()
+
+    def fake_read_dataframe(ef):
+        nonlocal live, peak
+        with lock:
+            live += 1
+            peak = max(peak, live)
+        time.sleep(0.05)  # finestra in cui i parsing concorrenti si sovrappongono
+        with lock:
+            live -= 1
+        return pl.DataFrame({"Author": ["@a"], "Message": ["ciao"]})
+
+    monkeypatch.setattr(ingest, "read_dataframe", fake_read_dataframe)
+
+    files = [_extracted(f"f{i}.csv") for i in range(3)]
+    n_requests = 4
+
+    def one_request() -> list[dict]:
+        # esattamente cio' che fa ingest_preview: un pool suo per ogni richiesta
+        with ThreadPoolExecutor(max_workers=ingest._PREVIEW_WORKERS) as pool:
+            return list(pool.map(ingest._parse_preview_file, files))
+
+    with ThreadPoolExecutor(max_workers=n_requests) as reqs:
+        futures = [reqs.submit(one_request) for _ in range(n_requests)]
+        results = [r for f in futures for r in f.result()]
+
+    assert len(results) == n_requests * len(files)
+    assert all(r["granularity"] == "mention" for r in results)  # parse riuscito
+    assert peak > 1, "il parsing non e' piu' parallelo: il semaforo e' troppo stretto"
+    # senza semaforo di modulo: 4 richieste x 3 worker = 12 parsing simultanei
+    assert peak <= ingest._PREVIEW_WORKERS, f"parsing simultanei nel processo: {peak}"
+
+
+def test_preview_semaphore_is_released_on_parse_error(monkeypatch):
+    """File rotto: il permesso deve tornare al semaforo (il worker cattura
+    l'eccezione e ritorna) — altrimenti dopo N file illeggibili la preview si
+    inchioda per sempre."""
+    from app.api import ingest
+
+    def boom(ef):
+        raise ValueError("file rotto")
+
+    monkeypatch.setattr(ingest, "read_dataframe", boom)
+
+    for i in range(ingest._PREVIEW_WORKERS + 2):
+        assert "error" in ingest._parse_preview_file(_extracted(f"rotto{i}.csv"))
+
+    taken = [ingest._PREVIEW_SEMAPHORE.acquire(blocking=False)
+             for _ in range(ingest._PREVIEW_WORKERS)]
+    try:
+        assert all(taken), "permessi persi: il semaforo non e' rilasciato sull'errore"
+    finally:
+        for ok in taken:
+            if ok:
+                ingest._PREVIEW_SEMAPHORE.release()
