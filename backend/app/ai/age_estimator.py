@@ -33,7 +33,7 @@ def _build_messages(profiles: list[dict]) -> list[dict]:
 class LiteLLMAgeEstimator:
     @staticmethod
     def _parse(out: str, n: int) -> list[dict] | None:
-        m = re.search(r"\[.*\]", out or "", re.DOTALL)
+        m = re.search(r"\[.*?\]", out or "", re.DOTALL)
         if not m:
             return None
         try:

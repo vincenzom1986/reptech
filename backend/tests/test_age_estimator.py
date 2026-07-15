@@ -25,3 +25,10 @@ def test_fake():
 
 def test_bands_constant():
     assert _BANDS == ["18-24", "25-34", "35-44", "45-54", "55+"]
+
+
+def test_parse_ignores_trailing_bracket_text():
+    # testo con parentesi DOPO l'array valido → deve comunque parsare l'array (non scartarlo)
+    out = 'Stime: [{"band":"18-24","confidence":0.7}]\nNota: storico [approssimativo].'
+    r = LiteLLMAgeEstimator._parse(out, 1)
+    assert r == [{"band": "18-24", "confidence": 0.7}]
