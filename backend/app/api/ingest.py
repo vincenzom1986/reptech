@@ -40,7 +40,9 @@ _INSERT_BATCH = 1000
 _PREVIEW_WORKERS = 3
 
 # Il pool e' per-richiesta: K preview concorrenti = 3K parsing insieme (RAM Kx e
-# GIL conteso). Il semaforo e' di MODULO -> il tetto vale per il PROCESSO.
+# GIL conteso). Il semaforo e' di MODULO -> il tetto vale per tutte le PREVIEW del
+# processo, non per la sola richiesta. NB: il confirm chiama read_dataframe fuori da
+# qui, quindi i frame Polars totali restano 3 preview + K confirm.
 _PREVIEW_SEMAPHORE = threading.BoundedSemaphore(_PREVIEW_WORKERS)
 
 

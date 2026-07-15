@@ -1,4 +1,6 @@
-fastapi>=0.115
+# >=0.118: da quella versione lo streaming avviene DENTRO l'AsyncExitStack delle
+# dipendenze -> la sessione di get_db resta viva mentre export.csv streamma.
+fastapi>=0.118
 uvicorn[standard]>=0.30
 sqlalchemy>=2.0
 alembic>=1.13
