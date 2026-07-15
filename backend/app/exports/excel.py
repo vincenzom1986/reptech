@@ -10,9 +10,11 @@ _HEADER = ["id"] + list(FIELD_TYPES)
 
 
 def mentions_workbook(rows: list[dict], summary: dict, indices: dict) -> bytes:
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Mentions"
+    # write_only: openpyxl non tiene le celle in RAM (77k righe × 25 col su Test01).
+    # Vincolo: niente wb.active, i fogli si creano SOLO con create_sheet() e si puo'
+    # solo append() — che e' gia' l'unico uso qui.
+    wb = Workbook(write_only=True)
+    ws = wb.create_sheet(title="Mentions")
     ws.append(_HEADER)
     for r in rows:
         ws.append([_cell(r.get(k)) for k in _HEADER])

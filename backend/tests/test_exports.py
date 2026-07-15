@@ -38,6 +38,24 @@ def test_mentions_csv_iter_yields_progressively():
     assert chunks[0].startswith(b"id,")
 
 
+def test_mentions_workbook_streams_many_rows():
+    """write_only: 5k righe senza tenere le celle in RAM; contenuto invariato.
+
+    Le righe si contano iterando invece di leggere `max_row`: in write_only openpyxl
+    non scrive l'elemento facoltativo <dimension>, quindi un lettore read_only (che
+    non pre-scansiona il foglio) riporta max_row=None. E' un suggerimento del
+    formato, non il contenuto: Excel/LibreOffice lo ricalcolano e il conteggio reale
+    e' identico nei due modi. `max_row` in modalita' normale resta fissato da
+    test_mentions_workbook_has_two_sheets.
+    """
+    rows = [dict(ROWS[0], id=i) for i in range(5000)]
+    wb = load_workbook(io.BytesIO(mentions_workbook(rows, SUMMARY, INDICES)), read_only=True)
+    ws = wb["Mentions"]
+    assert [c.value for c in next(ws.rows)][0] == "id"
+    assert sum(1 for _ in ws.rows) == 5001  # header + 5000
+    wb.close()
+
+
 def test_mentions_workbook_has_two_sheets():
     wb = load_workbook(io.BytesIO(mentions_workbook(ROWS, SUMMARY, INDICES)))
     assert wb.sheetnames == ["Mentions", "Summary"]
