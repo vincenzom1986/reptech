@@ -177,7 +177,12 @@ def put_index_config(project_id: int, payload: IndexConfigUpdate, db: Session = 
     return IndexConfigOut(project_id=project_id, config=cfg.config)
 
 
-def _fetch_rows(db: Session, project_id: int, frm: str | None, to: str | None, channel: str | None, exclude_spam: bool = True, exclude_duplicates: bool = True, columns: tuple = _MENTION_COLUMNS, ids: list[int] | None = None) -> list[dict]:
+_ROW_BATCH = 1000
+
+
+def _rows_stmt(project_id: int, frm: str | None, to: str | None, channel: str | None,
+               exclude_spam: bool, exclude_duplicates: bool, columns: tuple,
+               ids: list[int] | None):
     cols = [getattr(Mention, c) for c in columns]
     stmt = select(*cols).where(Mention.project_id == project_id)
     if frm:
@@ -192,18 +197,30 @@ def _fetch_rows(db: Session, project_id: int, frm: str | None, to: str | None, c
         stmt = stmt.where(Mention.is_duplicate.isnot(True))
     if ids is not None:
         stmt = stmt.where(Mention.id.in_(ids))
-    rows: list[dict] = []
-    for record in db.execute(stmt):
-        row = dict(zip(columns, record))
-        if "published_at" in row and row["published_at"] is not None:
-            dt = row["published_at"]
-            # Strip tzinfo so isoformat() is always naive-UTC (no +00:00 suffix),
-            # consistent across SQLite (returns naive) and Postgres (returns tz-aware UTC).
-            if dt.tzinfo is not None:
-                dt = dt.replace(tzinfo=None)
-            row["published_at"] = dt.isoformat()
-        rows.append(row)
-    return rows
+    return stmt
+
+
+def _row_to_dict(columns: tuple, record) -> dict:
+    row = dict(zip(columns, record))
+    if "published_at" in row and row["published_at"] is not None:
+        dt = row["published_at"]
+        # Strip tzinfo so isoformat() is always naive-UTC (no +00:00 suffix),
+        # consistent across SQLite (returns naive) and Postgres (returns tz-aware UTC).
+        if dt.tzinfo is not None:
+            dt = dt.replace(tzinfo=None)
+        row["published_at"] = dt.isoformat()
+    return row
+
+
+def _iter_rows(db: Session, project_id: int, frm: str | None, to: str | None, channel: str | None, exclude_spam: bool = True, exclude_duplicates: bool = True, columns: tuple = _MENTION_COLUMNS, ids: list[int] | None = None):
+    """Righe a blocchi (RAM costante). `_fetch_rows` ne e' la versione materializzata."""
+    stmt = _rows_stmt(project_id, frm, to, channel, exclude_spam, exclude_duplicates, columns, ids)
+    for record in db.execute(stmt.execution_options(yield_per=_ROW_BATCH)):
+        yield _row_to_dict(columns, record)
+
+
+def _fetch_rows(db: Session, project_id: int, frm: str | None, to: str | None, channel: str | None, exclude_spam: bool = True, exclude_duplicates: bool = True, columns: tuple = _MENTION_COLUMNS, ids: list[int] | None = None) -> list[dict]:
+    return list(_iter_rows(db, project_id, frm, to, channel, exclude_spam, exclude_duplicates, columns, ids))
 
 
 def _cached_summary(db: Session, project_id: int, config: dict | None, frm: str | None, to: str | None,

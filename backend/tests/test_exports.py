@@ -23,6 +23,21 @@ def test_mentions_csv_has_header_and_rows():
     assert len(lines) == 3  # header + 2
 
 
+def test_mentions_csv_iter_matches_bulk():
+    from app.exports.csv import mentions_csv, mentions_csv_iter
+    streamed = b"".join(mentions_csv_iter(iter(ROWS)))
+    assert streamed == mentions_csv(ROWS)
+    assert streamed.startswith(b"id,")
+
+
+def test_mentions_csv_iter_yields_progressively():
+    """Chunk multipli: l'header non aspetta l'ultima riga (time-to-first-byte)."""
+    from app.exports.csv import mentions_csv_iter
+    chunks = list(mentions_csv_iter(iter(ROWS * 400)))
+    assert len(chunks) > 1
+    assert chunks[0].startswith(b"id,")
+
+
 def test_mentions_workbook_has_two_sheets():
     wb = load_workbook(io.BytesIO(mentions_workbook(ROWS, SUMMARY, INDICES)))
     assert wb.sheetnames == ["Mentions", "Summary"]

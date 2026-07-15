@@ -71,6 +71,18 @@ def _seed(db_engine, db_org_id):
         return p.id
 
 
+def test_iter_rows_matches_fetch_rows(db_engine, db_org_id):
+    """_fetch_rows e' derivata da _iter_rows → non possono divergere."""
+    from app.api.analytics import _fetch_rows, _iter_rows
+    pid = _seed(db_engine, db_org_id)
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        bulk = _fetch_rows(s, pid, None, None, None)
+        streamed = list(_iter_rows(s, pid, None, None, None))
+    assert streamed == bulk
+    assert len(bulk) > 0
+
+
 def test_export_csv(client, db_engine, db_org_id):
     pid = _seed(db_engine, db_org_id)
     r = client.get(f"/projects/{pid}/export.csv")

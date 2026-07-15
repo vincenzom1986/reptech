@@ -1,13 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.ai.digest import build_digest
 from app.ai.insight import InsightGenerator, LiteLLMInsightGenerator
 from app.ai.models import available_models, resolve_default_model, NoProviderConfiguredError
-from app.api.analytics import _fetch_rows, _get_or_seed_config, _require_project, _resolve_brand_ids
+from app.api.analytics import _fetch_rows, _get_or_seed_config, _iter_rows, _require_project, _resolve_brand_ids
 from app.api.deps import get_current_user, AuthCtx
 from app.db import get_db
-from app.exports.csv import mentions_csv
+from app.exports.csv import mentions_csv_iter
 from app.exports.excel import mentions_workbook
 from app.metrics.aggregate import daily_visibility_components, summarize
 from app.metrics.indices import reputational_impact_index, visibility_index
@@ -107,12 +108,12 @@ def export_csv(
     brand: str | None = Query(None),
     db: Session = Depends(get_db),
     ctx: AuthCtx = Depends(get_current_user),
-) -> Response:
+) -> StreamingResponse:
     _require_project(db, project_id, ctx)
     ids = _resolve_brand_ids(db, project_id, brand)
-    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
-    return Response(
-        content=mentions_csv(rows), media_type="text/csv",
+    rows = _iter_rows(db, project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
+    return StreamingResponse(
+        mentions_csv_iter(rows), media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="project-{project_id}-mentions.csv"'},
     )
 
