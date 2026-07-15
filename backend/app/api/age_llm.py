@@ -52,7 +52,11 @@ def _eligible_authors_q(project_id: int):
 
 
 def _top_authors(db: Session, project_id: int, top_n: int) -> list[str]:
-    q = _eligible_authors_q(project_id).order_by(func.sum(_INTERACTIONS).desc()).limit(top_n)
+    # tie-break deterministico: _INTERACTIONS usa coalesce -> 0.0 (non NULL), e sui dati
+    # reali (interazioni valorizzate ~36%) moltissimi autori pareggiano a 0 -> senza un
+    # secondo criterio l'ordine tra i pari (e quindi il top-N) non è riproducibile tra run.
+    q = _eligible_authors_q(project_id).order_by(
+        func.sum(_INTERACTIONS).desc(), Mention.author_handle).limit(top_n)
     return [a for (a, _) in db.execute(q).all()]
 
 

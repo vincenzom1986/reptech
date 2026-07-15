@@ -73,7 +73,7 @@ export function AudienceDetails({ projectId, filters }: { projectId: number; fil
         <CoveragePanel title="Fascia d'età · stima di cluster"
           hint={`Stima statistica basata su canale e linguaggio — non un dato certo del singolo${
             data.age_breakdown.avg_confidence != null ? ` · confidenza media ${Math.round(data.age_breakdown.avg_confidence * 100)}%` : ""}${
-            data.age_breakdown.llm_count > 0 ? ` · ${data.age_breakdown.llm_count.toLocaleString("it-IT")} validati con AI` : ""}`}
+            data.age_breakdown.llm_count > 0 ? ` · ${data.age_breakdown.llm_count.toLocaleString("it-IT")} stimati con AI` : ""}`}
           breakdown={data.age_breakdown} />
       </div>
     </>

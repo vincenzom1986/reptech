@@ -49,6 +49,28 @@ def test_refine_top_n_by_interactions(client, db_engine, db_org_id, monkeypatch)
     app.dependency_overrides.pop(get_age_estimator, None)
 
 
+def test_refine_upgrades_heuristic_author_to_llm(client, db_engine, db_org_id, monkeypatch):
+    """Ragion d'essere della feature: un autore già stimato dall'euristica
+    (age_source='heuristic') è ELEGGIBILE al refine LLM (solo 'llm' è escluso da
+    _eligible_authors_q) e viene sovrascritto con la stima del generatore."""
+    pid = _seed(db_engine, db_org_id)
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        s.query(Mention).filter(Mention.author_handle == "@hi").update(
+            {"estimated_age_band": "35-44", "age_confidence": 0.45, "age_source": "heuristic"},
+            synchronize_session=False)
+        s.commit()
+    app.dependency_overrides[get_age_estimator] = lambda: FakeAgeEstimator(band="45-54", confidence=0.9)
+    monkeypatch.setattr(age_llm_api, "_spawn", lambda t: t())
+    monkeypatch.setattr(age_llm_api, "_SESSION_FACTORY", sessionmaker(bind=db_engine))
+    r = client.post(f"/projects/{pid}/age/refine?top_n=1")
+    assert r.status_code == 202 and r.json()["total"] == 1
+    with S() as s:
+        hi = s.query(Mention).filter(Mention.author_handle == "@hi").all()
+    assert all(m.estimated_age_band == "45-54" and m.age_source == "llm" for m in hi)
+    app.dependency_overrides.pop(get_age_estimator, None)
+
+
 def test_refine_no_llm_key_409(raw_client, db_engine, auth_org, monkeypatch):
     """Org reale (via sessione) senza ProviderKey e senza env -> resolve_default_model
     solleva -> 409 pre-flight, PRIMA di registrare il job. Il progetto va seedato

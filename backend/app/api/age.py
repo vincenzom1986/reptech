@@ -54,6 +54,16 @@ def _run_job(project_id: int) -> None:
                           _target_filter(db.query(Mention.author_handle), project_id).distinct().all()]
         job["total"] = len(target_authors)
         for author in target_authors:
+            # Ri-controllo: un job LLM concorrente (age_llm.py, _JOBS separato) può aver
+            # affinato questo autore DOPO lo snapshot di target_authors (le due card sono
+            # affiancate in Dati). Senza questo check l'euristica sovrascriverebbe (gratis)
+            # il lavoro LLM (pagato). L'autore 'llm' è di proprietà dell'LLM.
+            if db.query(Mention.id).filter(
+                    Mention.project_id == project_id,
+                    Mention.author_handle == author,
+                    Mention.age_source == "llm").first() is not None:
+                job["done"] += 1
+                continue
             # TUTTE le righe social dell'autore (anche già stimate) → coerenza per-autore
             arows = (db.query(Mention.id, Mention.channel, Mention.text).filter(
                 Mention.project_id == project_id,
