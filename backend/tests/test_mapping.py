@@ -165,6 +165,36 @@ def test_single_candidate_untouched():
     assert props["Full Text"].source == "heuristic"
 
 
+def test_demotion_exemption_survives_empty_sample_column():
+    """PIN — NON "aggiustare" questo comportamento: sembra un difetto, e' una feature.
+
+    `_demote_duplicate_candidates` calcola `min_cov = min(len(m) for m in masks)`:
+    con una colonna VUOTA nel sample min_cov=0 -> threshold=0 -> la maschera vuota
+    non interseca nulla -> complementary=True -> nessuna demotion. Il follow-up I-2
+    lo chiamava "esenzione banalmente vera" e proponeva di chiedere `min_cov > 0`.
+
+    Ma e' esattamente il caso LinkedIn reale: `commentary` e' vuota nelle prime 5
+    righe (il sample) perche' i commenti stanno in FONDO al file, e solo grazie a
+    questa esenzione il multi-mapping sopravvive preservando il testo dei commenti.
+    Chiedere `min_cov > 0` declasserebbe `commentary` = PERDITA DI DATI (il merge
+    lo fa poi lo skip-empty-overwrite di `normalize_dataframe`).
+    Vedi docs/superpowers/specs/2026-07-15-debito-export-design.md §6.
+    """
+    # "content" e "commentary" sono entrambe alias esatti di text; nel sample
+    # (= le prime righe del file, tutti post) commentary e' vuota.
+    sample = [
+        {"content": "post pubblicato da un profilo", "commentary": ""},
+        {"content": "altro post con testo pieno", "commentary": None},
+        {"content": "terzo post", "commentary": "   "},
+    ]
+    props = _by_col(propose_mapping(["content", "commentary"], sample))
+    assert props["content"].canonical_field == "text"
+    assert props["commentary"].canonical_field == "text"   # NON declassata
+    assert props["content"].demoted_for is None
+    assert props["commentary"].demoted_for is None
+    assert props["commentary"].source != "demoted"
+
+
 # ---------------------------------------------------------------------------
 # Gate AI: template -> mai; campi chiave coperti -> mai; cap 40
 # ---------------------------------------------------------------------------

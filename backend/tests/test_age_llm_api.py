@@ -31,6 +31,43 @@ def _seed(db_engine, org_id):
         s.commit(); return pid
 
 
+def _seed_tied(db_engine, org_id):
+    """Due autori social a ZERO interazioni (nessun like/comment/share/engagement).
+
+    Inserito PRIMA "@zzz" e poi "@aaa": l'ordine di inserimento e' avverso al
+    tie-break, cosi' il test discrimina davvero l'ORDER BY author_handle."""
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        p = Project(name="P-tie", org_id=org_id); s.add(p); s.flush(); pid = p.id
+        s.add(Mention(project_id=pid, author_handle="@zzz", channel="TikTok", text="zeta"))
+        s.add(Mention(project_id=pid, author_handle="@aaa", channel="TikTok", text="alfa"))
+        s.commit(); return pid
+
+
+def test_top_authors_tie_break_is_deterministic(client, db_engine, db_org_id, monkeypatch):
+    """PIN — il top-N deve restare riproducibile a parita' di interazioni.
+
+    `_INTERACTIONS` usa coalesce -> 0.0 (non NULL): sui dati reali (interazioni
+    valorizzate solo ~36%) moltissimi autori pareggiano a 0, quindi senza il
+    secondo criterio `author_handle` l'ordine tra i pari — e con esso il top-N —
+    non e' riproducibile tra run. Vedi
+    docs/superpowers/specs/2026-07-15-debito-export-design.md §7.
+    """
+    pid = _seed_tied(db_engine, db_org_id)
+    app.dependency_overrides[get_age_estimator] = lambda: FakeAgeEstimator(band="45-54", confidence=0.9)
+    monkeypatch.setattr(age_llm_api, "_spawn", lambda t: t())   # job sincrono: esito gia' in DB
+    monkeypatch.setattr(age_llm_api, "_SESSION_FACTORY", sessionmaker(bind=db_engine))
+    r = client.post(f"/projects/{pid}/age/refine?top_n=1")
+    assert r.status_code == 202 and r.json()["total"] == 1
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        aaa = s.query(Mention).filter(Mention.author_handle == "@aaa").first()
+        zzz = s.query(Mention).filter(Mention.author_handle == "@zzz").first()
+    assert aaa.age_source == "llm" and aaa.estimated_age_band == "45-54"  # primo per author_handle
+    assert zzz.age_source is None                                          # fuori dal top-1
+    app.dependency_overrides.pop(get_age_estimator, None)
+
+
 def test_refine_top_n_by_interactions(client, db_engine, db_org_id, monkeypatch):
     pid = _seed(db_engine, db_org_id)
     app.dependency_overrides[get_age_estimator] = lambda: FakeAgeEstimator(band="45-54", confidence=0.9)
