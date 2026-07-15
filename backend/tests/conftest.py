@@ -27,6 +27,18 @@ from app.config import settings as _settings
 _settings.warmup_enabled = False  # i test non devono avviare thread ne' toccare il DB reale
 
 
+@pytest.fixture(autouse=True)
+def _clear_caches():
+    """Le cache sono per-processo e i DB di test riusano gli stessi project_id:
+    senza clear un test legge il pannello calcolato dal test precedente."""
+    from app.metrics import graph_cache
+    graph_cache.clear()
+    graph_cache.panels.clear()
+    graph_cache.brand_ids.clear()
+    graph_cache.exec_summary.clear()
+    yield
+
+
 @pytest.fixture
 def db_engine():
     url = os.environ.get("TEST_DATABASE_URL")
@@ -92,12 +104,6 @@ def client(db_engine, db_org_id):
     app.dependency_overrides[get_ask_generator] = lambda: FakeAskGenerator()
     app.dependency_overrides[get_sentiment_scorer] = lambda: FakeSentimentScorer()
     app.dependency_overrides[get_age_estimator] = lambda: FakeAgeEstimator()
-
-    from app.metrics import graph_cache
-    graph_cache.clear()
-    graph_cache.panels.clear()
-    graph_cache.brand_ids.clear()
-    graph_cache.exec_summary.clear()
 
     from app.api import sentiment as _sentiment_api
     _sentiment_api._JOBS.clear()

@@ -62,6 +62,14 @@ def _get_or_seed_config(db: Session, project_id: int) -> IndexConfig:
     return cfg
 
 
+def _norm_brand(brand: str | None) -> str | None:
+    """Chiave cache: 'ADM' e ' adm ' sono lo stesso filtro (match brand e' case-insensitive)."""
+    if brand is None:
+        return None
+    b = brand.strip().lower()
+    return b or None
+
+
 def _panel_cache_key(db: Session, endpoint: str, project_id: int, config: dict | None, *extra) -> tuple:
     """Chiave cache pannello: filtri espliciti + versioni implicite.
 
@@ -227,7 +235,7 @@ def _cached_summary(db: Session, project_id: int, config: dict | None, frm: str 
                     channel: str | None, exclude_spam: bool, exclude_duplicates: bool,
                     brand: str | None, lite: bool) -> dict:
     key = _panel_cache_key(db, "summary", project_id, config,
-                           frm, to, channel, exclude_spam, exclude_duplicates, brand, lite)
+                           frm, to, channel, exclude_spam, exclude_duplicates, _norm_brand(brand), lite)
     cached = graph_cache.panels.get(key)
     if cached is not None:
         return {**cached}
@@ -262,7 +270,7 @@ def _cached_overview(db: Session, project_id: int, config: dict | None, frm: str
                      channel: str | None, exclude_spam: bool, exclude_duplicates: bool,
                      brand: str | None) -> dict:
     key = _panel_cache_key(db, "overview", project_id, config,
-                           frm, to, channel, exclude_spam, exclude_duplicates, brand)
+                           frm, to, channel, exclude_spam, exclude_duplicates, _norm_brand(brand))
     cached = graph_cache.panels.get(key)
     if cached is not None:
         return {**cached}
@@ -297,7 +305,7 @@ def _cached_audience(db: Session, project_id: int, config: dict | None, frm: str
                      channel: str | None, exclude_spam: bool, exclude_duplicates: bool,
                      brand: str | None) -> dict:
     key = _panel_cache_key(db, "audience", project_id, config,
-                           frm, to, channel, exclude_spam, exclude_duplicates, brand)
+                           frm, to, channel, exclude_spam, exclude_duplicates, _norm_brand(brand))
     cached = graph_cache.panels.get(key)
     if cached is not None:
         return {**cached}
@@ -332,7 +340,7 @@ def _cached_wordcloud(db: Session, project_id: int, config: dict | None, frm: st
                       channel: str | None, exclude_spam: bool, exclude_duplicates: bool,
                       brand: str | None) -> dict:
     key = _panel_cache_key(db, "wordcloud", project_id, config,
-                           frm, to, channel, exclude_spam, exclude_duplicates, brand)
+                           frm, to, channel, exclude_spam, exclude_duplicates, _norm_brand(brand))
     cached = graph_cache.panels.get(key)
     if cached is not None:
         return {**cached}
@@ -366,7 +374,7 @@ def _cached_entities(db: Session, project_id: int, config: dict | None, frm: str
                      channel: str | None, exclude_spam: bool, exclude_duplicates: bool,
                      brand: str | None) -> dict:
     key = _panel_cache_key(db, "entities", project_id, config,
-                           frm, to, channel, exclude_spam, exclude_duplicates, brand)
+                           frm, to, channel, exclude_spam, exclude_duplicates, _norm_brand(brand))
     cached = graph_cache.panels.get(key)
     if cached is not None:
         return {**cached}
@@ -475,7 +483,7 @@ def _cached_momentum(db: Session, project_id: int, config: dict | None, frm: str
                      channel: str | None, exclude_spam: bool, exclude_duplicates: bool,
                      brand: str | None) -> dict:
     key = _panel_cache_key(db, "momentum", project_id, config,
-                           frm, to, channel, exclude_spam, exclude_duplicates, brand)
+                           frm, to, channel, exclude_spam, exclude_duplicates, _norm_brand(brand))
     cached = graph_cache.panels.get(key)
     if cached is not None:
         return {**cached}
@@ -532,7 +540,7 @@ def _cached_indices(db: Session, project_id: int, config: dict | None, frm: str 
                     channel: str | None, exclude_spam: bool, exclude_duplicates: bool,
                     brand: str | None) -> dict:
     key = _panel_cache_key(db, "indices", project_id, config,
-                           frm, to, channel, exclude_spam, exclude_duplicates, brand)
+                           frm, to, channel, exclude_spam, exclude_duplicates, _norm_brand(brand))
     cached = graph_cache.panels.get(key)
     if cached is not None:
         return {**cached}
@@ -564,7 +572,7 @@ def _cached_executive_summary(db, project_id, config, frm, to, channel,
                               exclude_spam, exclude_duplicates, brand, model,
                               generator, org_id) -> dict:
     key = _panel_cache_key(db, "exec-summary", project_id, config,
-                           frm, to, channel, exclude_spam, exclude_duplicates, brand, model)
+                           frm, to, channel, exclude_spam, exclude_duplicates, _norm_brand(brand), model)
     cached = graph_cache.exec_summary.get(key)
     if cached is not None:
         return {**cached}
@@ -686,7 +694,7 @@ def interaction_peak_summary(
         raise HTTPException(status_code=422, detail="week_start non valido (atteso YYYY-MM-DD).")
     config = _get_or_seed_config(db, project_id).config
     key = _panel_cache_key(db, "interaction-peak", project_id, config,
-                           frm, to, channel, exclude_spam, exclude_duplicates, brand, week_start)
+                           frm, to, channel, exclude_spam, exclude_duplicates, _norm_brand(brand), week_start)
     cached = graph_cache.panels.get(key)
     if cached is not None:
         return {**cached}
@@ -720,7 +728,7 @@ def sentiment_peak_summary(
         raise HTTPException(status_code=422, detail="polarity deve essere 'positive' o 'negative'")
     config = _get_or_seed_config(db, project_id).config
     key = _panel_cache_key(db, "sentiment-peak", project_id, config,
-                           frm, to, channel, exclude_spam, exclude_duplicates, brand, week_start, polarity)
+                           frm, to, channel, exclude_spam, exclude_duplicates, _norm_brand(brand), week_start, polarity)
     cached = graph_cache.panels.get(key)
     if cached is not None:
         return {**cached}

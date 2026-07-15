@@ -118,6 +118,15 @@ def test_brand_ids_scan_runs_once(client, db_engine, db_org_id, monkeypatch):
     assert client.get(f"/projects/{pid}/analytics/overview?brand=Ignoto").status_code == 422
 
 
+def test_panel_cache_key_normalizes_brand():
+    """'ADM' e ' adm ' sono lo stesso filtro → una sola entry di cache."""
+    from app.api.analytics import _norm_brand
+    assert _norm_brand("ADM") == "adm"
+    assert _norm_brand("  adm  ") == "adm"
+    assert _norm_brand(None) is None
+    assert _norm_brand("") is None
+
+
 def test_cross_org_404_unchanged(client, db_engine, db_org_id):
     from app.models import Organization
     S = sessionmaker(bind=db_engine)
