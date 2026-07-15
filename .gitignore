@@ -10,6 +10,9 @@ venv/
 .env
 .app_key
 backend/.app_key
+# Override compose locali: contengono credenziali dev in chiaro
+docker-compose.local*.yml
+docker-compose.verify.yml
 
 # Node
 node_modules/
@@ -26,3 +29,14 @@ dist/
 
 # Superpowers scratch (sdd ledger, brainstorm mockups)
 .superpowers/
+
+# Scratch di sviluppo (screenshot e2e, note volanti, config editor)
+/*.png
+/snap-*.md
+.vscode/
+.agents/
+.playwright-mcp/
+*.code-workspace
+
+# Helper vite per lo sviluppo UI su porte alternative
+frontend/vite.config.dev*.mjs
