@@ -496,3 +496,13 @@ test("startAgeEstimate posts to age/estimate", async () => {
   expect(spy).toHaveBeenCalledWith(expect.stringContaining("/projects/42/age/estimate"), expect.objectContaining({ method: "POST" }));
   spy.mockRestore();
 });
+
+test("startAgeRefine posts to age/refine with top_n", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ total: 5 }), { status: 202 }));
+  const { startAgeRefine } = await import("./api");
+  const r = await startAgeRefine(7, 50);
+  expect(r.total).toBe(5);
+  expect(spy).toHaveBeenCalledWith(expect.stringContaining("/projects/7/age/refine?top_n=50"), expect.objectContaining({ method: "POST" }));
+  spy.mockRestore();
+});

@@ -210,7 +210,7 @@ export interface AnalyticsAudience {
   media_type_breakdown: { media_type: string; volume: number }[];
   country_breakdown: CoverageBreakdown;
   gender_breakdown: CoverageBreakdown;
-  age_breakdown: CoverageBreakdown & { avg_confidence: number | null };
+  age_breakdown: CoverageBreakdown & { avg_confidence: number | null; llm_count: number };
 }
 
 export interface AnalyticsOverview {
@@ -800,5 +800,20 @@ export async function getAgeStatus(projectId: number): Promise<AgeStatus> {
 export async function startAgeEstimate(projectId: number): Promise<{ total: number }> {
   const r = await apiFetch(`/projects/${projectId}/age/estimate`, { method: "POST" });
   if (!r.ok) throw new Error(`startAgeEstimate failed: ${r.status}`);
+  return r.json();
+}
+
+export interface AgeRefineStatus { status: "idle" | "running" | "done" | "error"; total: number; done: number; failed: number; remaining: number; }
+
+export async function getAgeRefineStatus(projectId: number): Promise<AgeRefineStatus> {
+  const r = await apiFetch(`/projects/${projectId}/age/refine/status`);
+  if (!r.ok) throw new Error(`getAgeRefineStatus failed: ${r.status}`);
+  return r.json();
+}
+
+export async function startAgeRefine(projectId: number, topN?: number): Promise<{ total: number }> {
+  const q = topN != null ? `?top_n=${topN}` : "";
+  const r = await apiFetch(`/projects/${projectId}/age/refine${q}`, { method: "POST" });
+  if (!r.ok) throw new Error(`startAgeRefine failed: ${r.status}`);
   return r.json();
 }

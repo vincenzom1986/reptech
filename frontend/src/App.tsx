@@ -6,6 +6,7 @@ import { Topbar } from "@/components/layout/Topbar";
 import { DatasetList } from "@/components/DatasetList";
 import { SentimentEnrichCard } from "@/components/SentimentEnrichCard";
 import { AgeEstimateCard } from "@/components/AgeEstimateCard";
+import { AgeRefineCard } from "@/components/AgeRefineCard";
 import { UploadPanel } from "@/components/UploadPanel";
 import { MappingReview } from "@/components/MappingReview";
 import { MentionsTable } from "@/components/MentionsTable";
@@ -115,6 +116,7 @@ function AppInner() {
                 <DatasetList projectId={projectId} reloadKey={reloadKey} onChanged={() => setReloadKey((k) => k + 1)} />
                 <SentimentEnrichCard projectId={projectId} reloadKey={reloadKey} />
                 <AgeEstimateCard projectId={projectId} reloadKey={reloadKey} />
+                <AgeRefineCard projectId={projectId} reloadKey={reloadKey} />
                 <MentionsTable projectId={projectId} reloadKey={reloadKey} />
               </div>
             )
