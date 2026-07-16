@@ -41,7 +41,11 @@ class LruCache:
 _MAXSIZE = 32  # preservato: i test esistenti lo referenziano
 
 graph = LruCache(_MAXSIZE)
-panels = LruCache(64)
+# 256: il warmer scalda ~10 pannelli per progetto (+ varianti brand) per TUTTI i
+# progetti; con 64 l'entry /themes di un progetto veniva sfrattata dai pannelli
+# degli altri → ricalcolo ~55s a ogni visita cold. 256 copre molti progetti ×
+# pannelli × combinazioni di filtro utente. Ogni entry è l'output già serializzato.
+panels = LruCache(256)
 brand_ids = LruCache(16)
 exec_summary = LruCache(32)
 

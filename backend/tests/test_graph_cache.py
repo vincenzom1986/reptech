@@ -59,9 +59,10 @@ def test_instance_eviction_respects_own_maxsize():
 
 def test_instance_get_protects_from_eviction():
     graph_cache.panels.clear()
-    for i in range(64):
+    n = graph_cache.panels._maxsize                             # size-agnostico
+    for i in range(n):
         graph_cache.panels.put((i,), {"v": i})
-    graph_cache.panels.get((0,))
-    graph_cache.panels.put(("new",), {"v": "new"})
-    assert graph_cache.panels.get((0,)) == {"v": 0}
-    assert graph_cache.panels.get((1,)) is None
+    graph_cache.panels.get((0,))                                # protegge 0 (move_to_end)
+    graph_cache.panels.put(("new",), {"v": "new"})              # supera maxsize → sfratta il LRU
+    assert graph_cache.panels.get((0,)) == {"v": 0}             # protetto dal get
+    assert graph_cache.panels.get((1,)) is None                # era il LRU → sfrattato
