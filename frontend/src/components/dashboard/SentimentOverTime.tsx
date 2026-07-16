@@ -4,7 +4,6 @@ import { AnalyticsFilters, SentimentExtremes, SentimentWeekPoint, SentimentPeak,
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PeakSays } from "./PeakSays";
 import { PeakTopPost } from "./PeakTopPost";
-import { stackedLineY } from "@/lib/sentimentChart";
 
 function SentimentPeakCard({ polarity, weekStart, fallbackTheme, projectId, filters }: {
   polarity: "positive" | "negative"; weekStart: string;
@@ -74,10 +73,6 @@ export function SentimentOverTime({ data, extremes, projectId, filters }: { data
                 <stop offset="0%" stopColor="hsl(var(--pos))" stopOpacity={0.55} />
                 <stop offset="100%" stopColor="hsl(var(--pos))" stopOpacity={0.08} />
               </linearGradient>
-              <linearGradient id="gradNeu" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="hsl(var(--neu))" stopOpacity={0.5} />
-                <stop offset="100%" stopColor="hsl(var(--neu))" stopOpacity={0.08} />
-              </linearGradient>
               <linearGradient id="gradNeg" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="hsl(var(--neg))" stopOpacity={0.55} />
                 <stop offset="100%" stopColor="hsl(var(--neg))" stopOpacity={0.08} />
@@ -100,11 +95,15 @@ export function SentimentOverTime({ data, extremes, projectId, filters }: { data
                 </div>
               );
             }} />
-            <Area type="monotone" dataKey="positive" stackId="1" stroke="hsl(var(--pos))" fill="url(#gradPos)" strokeWidth={1.5} dot={false} name="Positivi" />
-            <Area type="monotone" dataKey="neutral" stackId="1" stroke="hsl(var(--neu))" fill="url(#gradNeu)" strokeWidth={1.5} dot={false} name="Neutri" />
-            <Area type="monotone" dataKey="negative" stackId="1" stroke="hsl(var(--neg))" fill="url(#gradNeg)" strokeWidth={1.5} dot={false} name="Negativi" />
-            {extremes && <ReferenceDot x={extremes.positive.week_start} y={stackedLineY(data, extremes.positive.week_start, "positive")} r={6} fill="hsl(var(--pos))" stroke="white" strokeWidth={2} />}
-            {extremes && <ReferenceDot x={extremes.negative.week_start} y={stackedLineY(data, extremes.negative.week_start, "negative")} r={6} fill="hsl(var(--neg))" stroke="white" strokeWidth={2} />}
+            {/* NON impilato: ogni area parte da 0 → l'altezza della linea è il conteggio
+                grezzo, quindi positivi e negativi sono confrontabili a colpo d'occhio (i
+                neutri, ~78% e dominanti, sono nella ciambella; il volume è in "Volume nel
+                tempo"). Il negativo è disegnato per secondo → sta sopra dove le aree si
+                sovrappongono. */}
+            <Area type="monotone" dataKey="positive" stroke="hsl(var(--pos))" fill="url(#gradPos)" strokeWidth={1.5} dot={false} name="Positivi" />
+            <Area type="monotone" dataKey="negative" stroke="hsl(var(--neg))" fill="url(#gradNeg)" strokeWidth={1.5} dot={false} name="Negativi" />
+            {extremes && <ReferenceDot x={extremes.positive.week_start} y={extremes.positive.count} r={6} fill="hsl(var(--pos))" stroke="white" strokeWidth={2} />}
+            {extremes && <ReferenceDot x={extremes.negative.week_start} y={extremes.negative.count} r={6} fill="hsl(var(--neg))" stroke="white" strokeWidth={2} />}
           </AreaChart>
         </ResponsiveContainer>
         {extremes && (
