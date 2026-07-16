@@ -4,7 +4,7 @@ import { AnalyticsFilters, SentimentExtremes, SentimentWeekPoint, SentimentPeak,
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PeakSays } from "./PeakSays";
 import { PeakTopPost } from "./PeakTopPost";
-import { stackedTotalAt } from "@/lib/sentimentChart";
+import { stackedLineY } from "@/lib/sentimentChart";
 
 function SentimentPeakCard({ polarity, weekStart, fallbackTheme, projectId, filters }: {
   polarity: "positive" | "negative"; weekStart: string;
@@ -103,8 +103,8 @@ export function SentimentOverTime({ data, extremes, projectId, filters }: { data
             <Area type="monotone" dataKey="positive" stackId="1" stroke="hsl(var(--pos))" fill="url(#gradPos)" strokeWidth={1.5} dot={false} name="Positivi" />
             <Area type="monotone" dataKey="neutral" stackId="1" stroke="hsl(var(--neu))" fill="url(#gradNeu)" strokeWidth={1.5} dot={false} name="Neutri" />
             <Area type="monotone" dataKey="negative" stackId="1" stroke="hsl(var(--neg))" fill="url(#gradNeg)" strokeWidth={1.5} dot={false} name="Negativi" />
-            {extremes && <ReferenceDot x={extremes.positive.week_start} y={stackedTotalAt(data, extremes.positive.week_start)} r={6} fill="hsl(var(--pos))" stroke="white" strokeWidth={2} />}
-            {extremes && <ReferenceDot x={extremes.negative.week_start} y={stackedTotalAt(data, extremes.negative.week_start)} r={6} fill="hsl(var(--neg))" stroke="white" strokeWidth={2} />}
+            {extremes && <ReferenceDot x={extremes.positive.week_start} y={stackedLineY(data, extremes.positive.week_start, "positive")} r={6} fill="hsl(var(--pos))" stroke="white" strokeWidth={2} />}
+            {extremes && <ReferenceDot x={extremes.negative.week_start} y={stackedLineY(data, extremes.negative.week_start, "negative")} r={6} fill="hsl(var(--neg))" stroke="white" strokeWidth={2} />}
           </AreaChart>
         </ResponsiveContainer>
         {extremes && (

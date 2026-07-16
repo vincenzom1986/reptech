@@ -156,11 +156,15 @@ export function Dashboard({
       {summary ? (
         <InteractionsOverTime data={summary.weekly_interactions} projectId={projectId} filters={filters} />
       ) : <SectionSkeleton className="h-80" />}
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-3">
         <SentimentChart summary={base} />
         {summary ? (
-          <SentimentOverTime data={summary.sentiment_over_time} extremes={summary.sentiment_extremes} projectId={projectId} filters={filters} />
-        ) : <SectionSkeleton />}
+          <div className="md:col-span-2">
+            <SentimentOverTime data={summary.sentiment_over_time} extremes={summary.sentiment_extremes} projectId={projectId} filters={filters} />
+          </div>
+        ) : <SectionSkeleton className="md:col-span-2" />}
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
         <ChannelList data={base.channel_breakdown} />
         {summary ? <ConversationTypes data={summary.conversation_types} /> : <SectionSkeleton />}
       </div>
