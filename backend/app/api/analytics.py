@@ -221,14 +221,23 @@ def _row_to_dict(columns: tuple, record) -> dict:
 
 
 def _iter_rows(db: Session, project_id: int, frm: str | None, to: str | None, channel: str | None, exclude_spam: bool = True, exclude_duplicates: bool = True, columns: tuple = _MENTION_COLUMNS, ids: list[int] | None = None):
-    """Righe a blocchi (RAM costante). `_fetch_rows` ne e' la versione materializzata."""
+    """Streaming a blocchi via cursore server-side (yield_per) → RAM costante.
+
+    USATO SOLO dall'export CSV, che consuma pigramente. NON usarlo per materializzare
+    (vedi _fetch_rows): con `list()` il cursore server-side non dà alcun risparmio di
+    RAM ma aggiunge N/1000 round-trip e la fragilità del cursore named sotto carico.
+    """
     stmt = _rows_stmt(project_id, frm, to, channel, exclude_spam, exclude_duplicates, columns, ids)
     for record in db.execute(stmt.execution_options(yield_per=_ROW_BATCH)):
         yield _row_to_dict(columns, record)
 
 
 def _fetch_rows(db: Session, project_id: int, frm: str | None, to: str | None, channel: str | None, exclude_spam: bool = True, exclude_duplicates: bool = True, columns: tuple = _MENTION_COLUMNS, ids: list[int] | None = None) -> list[dict]:
-    return list(_iter_rows(db, project_id, frm, to, channel, exclude_spam, exclude_duplicates, columns, ids))
+    # Fetch client-side in un colpo (come prima dello streaming CSV): i ~15 consumer
+    # materializzano tutto comunque → niente cursore server-side qui (né overhead né
+    # fragilità). Lo streaming vero vive in _iter_rows.
+    stmt = _rows_stmt(project_id, frm, to, channel, exclude_spam, exclude_duplicates, columns, ids)
+    return [_row_to_dict(columns, rec) for rec in db.execute(stmt)]
 
 
 def _cached_summary(db: Session, project_id: int, config: dict | None, frm: str | None, to: str | None,
