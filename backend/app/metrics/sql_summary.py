@@ -11,6 +11,7 @@ from app.models import Mention, ProjectThemes
 from app.metrics.insights import week_start, _peaks_from_weeks, _POST_TYPE_ORDER, word_cloud, is_placeholder_handle, normalize_media_type, normalize_country, normalize_gender
 from app.metrics.indices import normalize_series
 from app.metrics.themes import _match, interaction_peak, peak_detail
+from app.metrics.age import SOCIAL_CHANNELS
 
 # Ibrido interazioni (Onda 4), come app.metrics.aggregate.interactions ma in SQL:
 _INTERACTIONS = case(
@@ -709,21 +710,28 @@ def sql_gender_breakdown(db: Session, conds: list) -> dict:
 
 
 def sql_age_breakdown(db: Session, conds: list) -> dict:
+    # eligible = righe age-capable: canale social (persone) o già stimate. Mirror del
+    # ramo pure `channel.lower() in SOCIAL_CHANNELS or band is not None` (parità).
+    elig = case((or_(func.lower(Mention.channel).in_(tuple(SOCIAL_CHANNELS)),
+                     Mention.estimated_age_band.isnot(None)), 1), else_=0)
     rows = db.execute(
         select(Mention.estimated_age_band, func.count().label("vol"),
                func.sum(Mention.age_confidence).label("csum"),
-               func.sum(case((Mention.age_source == "llm", 1), else_=0)).label("llm"))
+               func.sum(case((Mention.age_source == "llm", 1), else_=0)).label("llm"),
+               func.sum(elig).label("elig"))
         .where(*conds).group_by(Mention.estimated_age_band)
     ).all()
     c: dict[str, int] = {}
     total = 0
     known = 0
+    eligible = 0
     conf_sum = 0.0
     llm_count = 0
-    for band, vol, csum, llm in rows:
+    for band, vol, csum, llm, eg in rows:
         v = int(vol)
         total += v
         llm_count += int(llm or 0)
+        eligible += int(eg or 0)
         if band is None:
             continue
         known += v
@@ -731,7 +739,7 @@ def sql_age_breakdown(db: Session, conds: list) -> dict:
         conf_sum += float(csum or 0.0)
     items = sorted(({"label": k, "volume": v} for k, v in c.items()),
                    key=lambda x: (-x["volume"], x["label"]))
-    return {"items": items, "known": known, "total": total,
+    return {"items": items, "known": known, "total": total, "eligible": eligible,
             "avg_confidence": round(conf_sum / known, 3) if known else None,
             "llm_count": llm_count}
 
@@ -757,7 +765,7 @@ def _empty_audience_breakdowns() -> dict:
         "media_type_breakdown": [],
         "country_breakdown": {"items": [], "known": 0, "total": 0},
         "gender_breakdown": {"items": [], "known": 0, "total": 0},
-        "age_breakdown": {"items": [], "known": 0, "total": 0, "avg_confidence": None, "llm_count": 0},
+        "age_breakdown": {"items": [], "known": 0, "total": 0, "eligible": 0, "avg_confidence": None, "llm_count": 0},
     }
 
 

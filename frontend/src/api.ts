@@ -210,7 +210,7 @@ export interface AnalyticsAudience {
   media_type_breakdown: { media_type: string; volume: number }[];
   country_breakdown: CoverageBreakdown;
   gender_breakdown: CoverageBreakdown;
-  age_breakdown: CoverageBreakdown & { avg_confidence: number | null; llm_count: number };
+  age_breakdown: CoverageBreakdown & { eligible: number; avg_confidence: number | null; llm_count: number };
 }
 
 export interface AnalyticsOverview {

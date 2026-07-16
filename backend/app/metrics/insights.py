@@ -5,6 +5,7 @@ import statistics
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 
+from app.metrics.age import SOCIAL_CHANNELS
 from app.metrics.aggregate import _bucket_sentiment, _num, interactions
 from app.metrics.indices import normalize_series
 
@@ -382,12 +383,15 @@ def age_breakdown(rows):
     c: dict[str, int] = {}
     total = len(rows)
     known = 0
+    eligible = 0  # righe che POSSONO avere un'età: canale social (persone) o già stimate.
     conf_sum = 0.0
     llm_count = 0
     for r in rows:
+        band = r.get("estimated_age_band")
+        if (r.get("channel") or "").lower() in SOCIAL_CHANNELS or band is not None:
+            eligible += 1
         if r.get("age_source") == "llm":
             llm_count += 1
-        band = r.get("estimated_age_band")
         if band is None:
             continue
         known += 1
@@ -395,7 +399,7 @@ def age_breakdown(rows):
         conf_sum += float(r.get("age_confidence") or 0.0)
     items = sorted(({"label": k, "volume": v} for k, v in c.items()),
                    key=lambda x: (-x["volume"], x["label"]))
-    return {"items": items, "known": known, "total": total,
+    return {"items": items, "known": known, "total": total, "eligible": eligible,
             "avg_confidence": round(conf_sum / known, 3) if known else None,
             "llm_count": llm_count}
 

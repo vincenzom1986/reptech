@@ -24,13 +24,16 @@ def _seed(db_engine, db_org_id):
 
 def test_age_breakdown_pure():
     rows = [
-        {"estimated_age_band": "18-24", "age_confidence": 0.55},
-        {"estimated_age_band": "18-24", "age_confidence": 0.55},
-        {"estimated_age_band": "35-44", "age_confidence": 0.45},
-        {"estimated_age_band": None, "age_confidence": None},
+        {"estimated_age_band": "18-24", "age_confidence": 0.55, "channel": "TikTok"},
+        {"estimated_age_band": "18-24", "age_confidence": 0.55, "channel": "TikTok"},
+        {"estimated_age_band": "35-44", "age_confidence": 0.45, "channel": "LinkedIn"},
+        {"estimated_age_band": None, "age_confidence": None, "channel": "WEB"},      # web, no età → NON eligible
+        {"estimated_age_band": None, "age_confidence": None, "channel": "Twitter"},  # social senza età → eligible
     ]
     b = age_breakdown(rows)
-    assert b["total"] == 4 and b["known"] == 3
+    assert b["total"] == 5 and b["known"] == 3
+    # eligible = 3 social+età + 1 social-senza-età; la riga WEB (non persona) è esclusa.
+    assert b["eligible"] == 4
     assert b["items"] == [{"label": "18-24", "volume": 2}, {"label": "35-44", "volume": 1}]
     assert b["avg_confidence"] == round((0.55 + 0.55 + 0.45) / 3, 3)
 
@@ -40,10 +43,13 @@ def test_age_breakdown_parity_pure_vs_sql(db_engine, db_org_id):
     db = sessionmaker(bind=db_engine)()
     conds = [Mention.project_id == pid]
     sql = sql_age_breakdown(db, conds)
-    rows = [{"estimated_age_band": m.estimated_age_band, "age_confidence": m.age_confidence}
+    rows = [{"estimated_age_band": m.estimated_age_band, "age_confidence": m.age_confidence,
+             "channel": m.channel}
             for m in db.execute(select(Mention).where(Mention.project_id == pid)).scalars()]
     pure = age_breakdown(rows)
     assert sql == pure
+    # eligible = 3 social (2 TikTok + 1 LinkedIn); la riga WEB è esclusa.
+    assert sql["eligible"] == 3 and sql["total"] == 4
     db.close()
 
 
@@ -66,7 +72,7 @@ def test_age_breakdown_llm_count_parity(db_engine, db_org_id):
     db = S()
     sql = sql_age_breakdown(db, [Mention.project_id == pid])
     rows = [{"estimated_age_band": m.estimated_age_band, "age_confidence": m.age_confidence,
-             "age_source": m.age_source}
+             "age_source": m.age_source, "channel": m.channel}
             for m in db.execute(select(Mention).where(Mention.project_id == pid)).scalars()]
     pure = age_breakdown(rows)
     assert sql["llm_count"] == 1 and pure["llm_count"] == 1

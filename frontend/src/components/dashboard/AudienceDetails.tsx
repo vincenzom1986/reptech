@@ -5,6 +5,7 @@ import { TopAuthorsTable } from "./TopAuthorsTable";
 import { TopInfluencers } from "./TopInfluencers";
 import { RankedBarList } from "./RankedBarList";
 import { CoveragePanel } from "./CoveragePanel";
+import { AgeCoveragePanel } from "./AgeCoveragePanel";
 
 export function AudienceDetails({ projectId, filters }: { projectId: number; filters: AnalyticsFilters }) {
   const [data, setData] = useState<AnalyticsAudience | null>(null);
@@ -70,11 +71,7 @@ export function AudienceDetails({ projectId, filters }: { projectId: number; fil
         <CoveragePanel title="Demografia · Genere"
           hint="Genere dichiarato degli autori (dai metadati). Barre = n° post per genere; '(sconosciuto)' escluso. Sotto il 15% di copertura il dato è considerato non rappresentativo."
           breakdown={data.gender_breakdown} />
-        <CoveragePanel title="Fascia d'età · stima di cluster"
-          hint={`Stima statistica basata su canale e linguaggio — non un dato certo del singolo${
-            data.age_breakdown.avg_confidence != null ? ` · confidenza media ${Math.round(data.age_breakdown.avg_confidence * 100)}%` : ""}${
-            data.age_breakdown.llm_count > 0 ? ` · ${data.age_breakdown.llm_count.toLocaleString("it-IT")} stimati con AI` : ""}`}
-          breakdown={data.age_breakdown} />
+        <AgeCoveragePanel data={data.age_breakdown} />
       </div>
     </>
   );
