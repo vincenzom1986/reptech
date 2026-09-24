@@ -1,0 +1,471 @@
+{
+  "version": "proxy-v1",
+  "note": "Dizionario PROXY per sviluppo e taratura; quello ufficiale arriva al kick-off (Chiarimenti n.2 R17).",
+  "topics": [
+    {
+      "id": "truffe_phishing",
+      "name": "Truffe e phishing",
+      "description": "Truffe ai danni dei clienti: phishing, smishing, vishing, falsi operatori, spoofing.",
+      "keywords": [
+        "truffa",
+        "truffe",
+        "truffato",
+        "truffata",
+        "truffati",
+        "truffatori",
+        "phishing",
+        "smishing",
+        "vishing",
+        "spoofing",
+        "sms falso",
+        "sms falsi",
+        "finto operatore",
+        "falso operatore",
+        "link fraudolento",
+        "raggiro",
+        "raggirato",
+        "frode",
+        "frodi"
+      ],
+      "exclude": [
+        "nessuna truffa",
+        "mai avuto truffe"
+      ],
+      "examples": [
+        "Mi hanno truffato con un sms falso a nome della banca",
+        "Chiamata da un finto operatore che mi ha svuotato il conto"
+      ],
+      "priority": 5
+    },
+    {
+      "id": "furto_dati",
+      "name": "Furto e violazione di dati",
+      "description": "Data breach, furto di credenziali o dati personali, accessi non autorizzati ai sistemi.",
+      "keywords": [
+        "furto di dati",
+        "dati rubati",
+        "data breach",
+        "violazione dei dati",
+        "fuga di dati",
+        "credenziali rubate",
+        "accesso non autorizzato",
+        "attacco hacker",
+        "hacker",
+        "attacco informatico",
+        "dati personali esposti",
+        "furto d'identità",
+        "furto di identità"
+      ],
+      "exclude": [],
+      "examples": [
+        "La banca ha subito un data breach, esposti i dati dei clienti",
+        "Qualcuno ha rubato le mie credenziali dell'home banking"
+      ],
+      "priority": 4
+    },
+    {
+      "id": "frodi_carte_pagamenti",
+      "name": "Addebiti non autorizzati su carte",
+      "description": "Addebiti non riconosciuti, clonazione, disconoscimenti e chargeback su carte di pagamento.",
+      "keywords": [
+        "addebito non autorizzato",
+        "addebiti non autorizzati",
+        "addebito non riconosciuto",
+        "carta clonata",
+        "clonazione",
+        "disconoscimento",
+        "disconoscere",
+        "chargeback",
+        "transazione sospetta",
+        "transazioni sospette",
+        "pagamento non autorizzato",
+        "prelievo non autorizzato"
+      ],
+      "exclude": [],
+      "examples": [
+        "Mi hanno clonato la carta e la banca non vuole rimborsarmi",
+        "Ho disconosciuto tre addebiti ma nessuna risposta"
+      ],
+      "priority": 4
+    },
+    {
+      "id": "blocco_conto",
+      "name": "Blocco di conti e carte",
+      "description": "Conti, carte o rapporti bloccati o congelati, anche per verifiche antiriciclaggio.",
+      "keywords": [
+        "conto bloccato",
+        "conto congelato",
+        "carta bloccata",
+        "blocco del conto",
+        "blocco della carta",
+        "bloccato il conto",
+        "bloccata la carta",
+        "sospensione del conto",
+        "conto sospeso",
+        "verifica antiriciclaggio",
+        "adeguata verifica",
+        "fondi bloccati"
+      ],
+      "exclude": [],
+      "examples": [
+        "Mi hanno bloccato il conto per una verifica antiriciclaggio da un mese",
+        "Carta bloccata all'estero senza preavviso"
+      ],
+      "priority": 3
+    },
+    {
+      "id": "commissioni_costi",
+      "name": "Commissioni e costi",
+      "description": "Costi, canoni, spese e commissioni percepiti come alti, nascosti o aumentati.",
+      "keywords": [
+        "commissioni",
+        "commissione",
+        "canone",
+        "canoni",
+        "spese di tenuta",
+        "costi nascosti",
+        "costo del conto",
+        "aumento dei costi",
+        "rincaro",
+        "addebito delle spese",
+        "spese bancarie",
+        "imposta di bollo"
+      ],
+      "exclude": [],
+      "examples": [
+        "Hanno aumentato di nuovo il canone senza avvisare",
+        "Commissioni assurde su ogni bonifico"
+      ],
+      "priority": 1
+    },
+    {
+      "id": "mutui",
+      "name": "Mutui",
+      "description": "Erogazione, tassi, rate, surroga e rinegoziazione dei mutui.",
+      "keywords": [
+        "mutuo",
+        "mutui",
+        "surroga",
+        "rinegoziazione",
+        "tasso variabile",
+        "tasso fisso",
+        "rata del mutuo",
+        "piano di ammortamento",
+        "perizia",
+        "erogazione del mutuo",
+        "sospensione delle rate",
+        "mutuo prima casa"
+      ],
+      "exclude": [],
+      "examples": [
+        "La surroga del mutuo è ferma da tre mesi",
+        "Rata del mutuo raddoppiata con il tasso variabile"
+      ],
+      "priority": 2
+    },
+    {
+      "id": "prestiti_credito_consumo",
+      "name": "Prestiti e credito al consumo",
+      "description": "Prestiti personali, finanziamenti, cessione del quinto, rate e TAEG.",
+      "keywords": [
+        "prestito",
+        "prestiti",
+        "prestito personale",
+        "finanziamento",
+        "finanziamenti",
+        "credito al consumo",
+        "cessione del quinto",
+        "taeg",
+        "rata del prestito",
+        "estinzione anticipata",
+        "richiesta di prestito"
+      ],
+      "exclude": [
+        "nessun prestito"
+      ],
+      "examples": [
+        "Mi hanno rifiutato il prestito senza spiegazioni",
+        "TAEG diverso da quello promesso sulla cessione del quinto"
+      ],
+      "priority": 2
+    },
+    {
+      "id": "estinzione_trasferimento_conto",
+      "name": "Chiusura e trasferimento del conto",
+      "description": "Difficoltà a chiudere il conto o trasferirlo, portabilità, tempi e costi di estinzione.",
+      "keywords": [
+        "chiudere il conto",
+        "chiusura del conto",
+        "estinzione del conto",
+        "estinguere il conto",
+        "trasferimento del conto",
+        "portabilità",
+        "trasferire il conto",
+        "recesso",
+        "disdetta",
+        "conto chiuso"
+      ],
+      "exclude": [],
+      "examples": [
+        "Da due mesi provo a chiudere il conto e non ci riesco",
+        "Il trasferimento del conto è bloccato"
+      ],
+      "priority": 2
+    },
+    {
+      "id": "assistenza_clienti",
+      "name": "Assistenza clienti",
+      "description": "Qualità e tempi di risposta del servizio clienti: call center, filiale, chat.",
+      "keywords": [
+        "servizio clienti",
+        "assistenza clienti",
+        "call center",
+        "numero verde",
+        "nessuna risposta",
+        "non rispondono",
+        "operatore",
+        "attesa telefonica",
+        "chat di assistenza",
+        "ticket",
+        "gestore",
+        "filiale non risponde"
+      ],
+      "exclude": [],
+      "examples": [
+        "Ho chiamato il call center dieci volte senza risposta",
+        "Il gestore non risponde alle email da settimane"
+      ],
+      "priority": 1
+    },
+    {
+      "id": "app_home_banking_disservizi",
+      "name": "App e home banking",
+      "description": "Malfunzionamenti di app, home banking, token e autenticazione.",
+      "keywords": [
+        "app",
+        "applicazione",
+        "home banking",
+        "internet banking",
+        "app non funziona",
+        "disservizio",
+        "disservizi",
+        "down",
+        "token",
+        "otp",
+        "codice otp",
+        "autenticazione",
+        "login",
+        "aggiornamento dell'app"
+      ],
+      "exclude": [],
+      "examples": [
+        "L'app è down da stamattina, non posso fare bonifici",
+        "Non arriva il codice OTP per accedere all'home banking"
+      ],
+      "priority": 1
+    },
+    {
+      "id": "chiusura_cessione_sportelli",
+      "name": "Chiusura e cessione di sportelli",
+      "description": "Chiusura di filiali e sportelli, cessione di rami d'azienda, desertificazione bancaria.",
+      "keywords": [
+        "chiusura della filiale",
+        "chiusura delle filiali",
+        "chiude la filiale",
+        "filiali chiuse",
+        "sportelli chiusi",
+        "chiusura degli sportelli",
+        "cessione di sportelli",
+        "cessione degli sportelli",
+        "ramo d'azienda",
+        "desertificazione bancaria",
+        "bancomat rimosso"
+      ],
+      "exclude": [],
+      "examples": [
+        "Chiude l'unica filiale del paese, anziani senza banca",
+        "Ceduti 200 sportelli a un altro gruppo"
+      ],
+      "priority": 3
+    },
+    {
+      "id": "eventi_aziendali_fusioni",
+      "name": "Eventi aziendali",
+      "description": "Fusioni, acquisizioni, OPA, cambi di vertice, sanzioni e crisi dell'intermediario.",
+      "keywords": [
+        "fusione",
+        "fusioni",
+        "acquisizione",
+        "opa",
+        "offerta pubblica",
+        "amministratore delegato",
+        "commissariamento",
+        "sanzione",
+        "sanzioni",
+        "risoluzione",
+        "crisi",
+        "ristrutturazione",
+        "esuberi"
+      ],
+      "exclude": [],
+      "examples": [
+        "Annunciata la fusione tra i due gruppi bancari",
+        "La Banca d'Italia ha sanzionato l'istituto"
+      ],
+      "priority": 2
+    },
+    {
+      "id": "prodotti_investimento_critici",
+      "name": "Prodotti di investimento critici",
+      "description": "Obbligazioni subordinate, derivati, polizze e fondi venduti in modo inappropriato, perdite dei risparmiatori.",
+      "keywords": [
+        "obbligazioni subordinate",
+        "subordinate",
+        "derivati",
+        "risparmiatori truffati",
+        "azzeramento",
+        "misselling",
+        "profilatura",
+        "questionario mifid",
+        "prodotti rischiosi",
+        "perdite sugli investimenti",
+        "diamanti",
+        "fondi comuni"
+      ],
+      "exclude": [],
+      "examples": [
+        "Mi hanno venduto obbligazioni subordinate dicendo che erano sicure",
+        "Risparmiatori azzerati chiedono il rimborso"
+      ],
+      "priority": 3
+    },
+    {
+      "id": "assicurazioni_polizze",
+      "name": "Assicurazioni e polizze",
+      "description": "Polizze abbinate a mutui e prestiti, sinistri, rimborsi e polizze vita/danni.",
+      "keywords": [
+        "polizza",
+        "polizze",
+        "assicurazione",
+        "assicurazioni",
+        "polizza abbinata",
+        "polizza vita",
+        "sinistro",
+        "sinistri",
+        "premio assicurativo",
+        "rimborso del premio",
+        "ppi",
+        "cpi"
+      ],
+      "exclude": [],
+      "examples": [
+        "Mi hanno obbligato a sottoscrivere una polizza col mutuo",
+        "Rimborso del premio dopo l'estinzione mai arrivato"
+      ],
+      "priority": 2
+    },
+    {
+      "id": "criptoattivita",
+      "name": "Criptoattività",
+      "description": "Cripto-valute e cripto-attività: acquisto, custodia, exchange, truffe crypto.",
+      "keywords": [
+        "criptovalute",
+        "criptovaluta",
+        "cripto",
+        "crypto",
+        "bitcoin",
+        "ethereum",
+        "stablecoin",
+        "exchange",
+        "wallet",
+        "criptoattività",
+        "blockchain",
+        "token crypto",
+        "mica"
+      ],
+      "exclude": [],
+      "examples": [
+        "La banca mi ha bloccato il bonifico verso l'exchange di bitcoin",
+        "Nuovo servizio per comprare criptovalute dall'app"
+      ],
+      "priority": 2
+    },
+    {
+      "id": "fintech_neobank",
+      "name": "Fintech e neobank",
+      "description": "Neobank, istituti di pagamento e moneta elettronica, servizi fintech.",
+      "keywords": [
+        "fintech",
+        "neobank",
+        "neobanca",
+        "banca digitale",
+        "banca online",
+        "istituto di pagamento",
+        "moneta elettronica",
+        "conto online",
+        "carta prepagata",
+        "prepagata",
+        "buy now pay later",
+        "bnpl"
+      ],
+      "exclude": [],
+      "examples": [
+        "La neobank mi ha chiuso il conto senza spiegazioni",
+        "Prepagata ricaricata ma soldi spariti"
+      ],
+      "priority": 1
+    },
+    {
+      "id": "bonifici_pagamenti_istantanei",
+      "name": "Bonifici e pagamenti",
+      "description": "Bonifici non arrivati, istantanei, errori di pagamento, POS e servizi di pagamento.",
+      "keywords": [
+        "bonifico",
+        "bonifici",
+        "bonifico istantaneo",
+        "bonifico non arrivato",
+        "iban",
+        "sepa",
+        "pagamento",
+        "pagamenti",
+        "pos",
+        "addebito diretto",
+        "sdd",
+        "f24",
+        "pagopa"
+      ],
+      "exclude": [],
+      "examples": [
+        "Bonifico istantaneo partito tre giorni fa e mai arrivato",
+        "Pagamento F24 non eseguito, ora pago la mora"
+      ],
+      "priority": 1
+    },
+    {
+      "id": "reclami_abf_esposti",
+      "name": "Reclami, ABF ed esposti",
+      "description": "Reclami formali, ricorsi all'Arbitro Bancario Finanziario, esposti alla Banca d'Italia, azioni legali.",
+      "keywords": [
+        "reclamo",
+        "reclami",
+        "abf",
+        "arbitro bancario",
+        "arbitro bancario finanziario",
+        "ricorso",
+        "esposto",
+        "esposti",
+        "banca d'italia",
+        "avvocato",
+        "denuncia",
+        "conciliazione",
+        "ombudsman"
+      ],
+      "exclude": [],
+      "examples": [
+        "Ho presentato ricorso all'ABF dopo il reclamo ignorato",
+        "Farò un esposto alla Banca d'Italia"
+      ],
+      "priority": 4
+    }
+  ]
+}
