@@ -31,6 +31,10 @@ _MENTION_COLUMNS = (
     "influencer_score", "domain", "gender", "is_duplicate",
 )
 
+# Export: tutte le colonne canoniche (FIELD_TYPES) — prima external_id/source_tool uscivano
+# sempre vuote perché assenti da _MENTION_COLUMNS; i consumer analitici restano invariati.
+_EXPORT_COLUMNS = _MENTION_COLUMNS + ("external_id", "source_tool", "parent_external_id", "thread_id", "title")
+
 # theme_network usa solo queste colonne → fetch snello (evita di caricare le altre 18);
 # "id" serve al fast-path dal materializzato (guardia _match: righe senza id → oracolo live)
 _NETWORK_COLUMNS = ("id", "text", "sentiment", "reach", "media_type", "post_type")

@@ -34,6 +34,10 @@ FIELD_TYPES: dict[str, str] = {
     "engagement": "float",
     "sentiment": "sentiment",
     "published_at": "datetime",
+    # RepTech: ricostruzione domanda→risposta e titoli degli articoli (additivi: export +3 colonne)
+    "parent_external_id": "str",
+    "thread_id": "str",
+    "title": "str",
 }
 
 FIELD_DESCRIPTIONS: dict[str, str] = {
@@ -60,6 +64,9 @@ FIELD_DESCRIPTIONS: dict[str, str] = {
     "influencer_score": "Punteggio di influenza dell'autore",
     "domain": "Dominio/sito della fonte",
     "gender": "Genere dell'autore (dove noto)",
+    "parent_external_id": "ID esterno del post a cui questo risponde (thread)",
+    "thread_id": "ID della conversazione/thread",
+    "title": "Titolo (articoli di stampa)",
 }
 
 _SENTIMENT_LABELS: dict[str, float] = {

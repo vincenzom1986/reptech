@@ -36,6 +36,10 @@ class Mention(Base):
     source_tool: Mapped[str | None] = mapped_column(Text, default=None)
     channel: Mapped[str | None] = mapped_column(Text, default=None, index=True)
     external_id: Mapped[str | None] = mapped_column(Text, default=None)
+    # RepTech: thread (domanda→risposta) e titolo degli articoli
+    parent_external_id: Mapped[str | None] = mapped_column(Text, default=None)
+    thread_id: Mapped[str | None] = mapped_column(Text, default=None)
+    title: Mapped[str | None] = mapped_column(Text, default=None)
     url: Mapped[str | None] = mapped_column(Text, default=None)
 
     text: Mapped[str | None] = mapped_column(Text, default=None)

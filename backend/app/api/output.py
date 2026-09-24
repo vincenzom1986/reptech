@@ -5,7 +5,8 @@ from sqlalchemy.orm import Session
 from app.ai.digest import build_digest
 from app.ai.insight import InsightGenerator, LiteLLMInsightGenerator
 from app.ai.models import available_models, resolve_default_model, NoProviderConfiguredError
-from app.api.analytics import _fetch_rows, _get_or_seed_config, _iter_rows, _require_project, _resolve_brand_ids
+from app.api.analytics import (_EXPORT_COLUMNS, _fetch_rows, _get_or_seed_config, _iter_rows,
+                               _require_project, _resolve_brand_ids)
 from app.api.deps import get_current_user, AuthCtx
 from app.db import get_db
 from app.exports.csv import mentions_csv_iter
@@ -111,7 +112,8 @@ def export_csv(
 ) -> StreamingResponse:
     _require_project(db, project_id, ctx)
     ids = _resolve_brand_ids(db, project_id, brand)
-    rows = _iter_rows(db, project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
+    rows = _iter_rows(db, project_id, frm, to, channel, exclude_spam, exclude_duplicates,
+                      columns=_EXPORT_COLUMNS, ids=ids)
     return StreamingResponse(
         mentions_csv_iter(rows), media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="project-{project_id}-mentions.csv"'},
@@ -133,7 +135,8 @@ def export_xlsx(
     _require_project(db, project_id, ctx)
     config = _get_or_seed_config(db, project_id).config
     ids = _resolve_brand_ids(db, project_id, brand)
-    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
+    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam, exclude_duplicates,
+                       columns=_EXPORT_COLUMNS, ids=ids)
     data = mentions_workbook(rows, summarize(rows), _indices_block(rows, config))
     return Response(
         content=data,
