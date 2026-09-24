@@ -1,0 +1,55 @@
+"""CLI RepTech ml:  cd ml && python -m reptech_ml.cli <gruppo> <comando> …"""
+from __future__ import annotations
+
+import argparse
+import glob
+import json
+import os
+import sys
+
+
+def _salt() -> bytes:
+    s = os.environ.get("REPTECH_PSEUDO_SALT", "")
+    if not s:
+        sys.exit("REPTECH_PSEUDO_SALT non impostato: serve un salt segreto per pseudonimizzare gli autori")
+    return s.encode()
+
+
+def _cmd_corpus_build(a) -> None:
+    from reptech_ml.corpus import build_corpus, stratified_sample, write_jsonl
+    from reptech_ml.dictionaries import load_entities
+
+    paths = sorted(p for pat in a.inputs for p in glob.glob(pat))
+    if not paths:
+        sys.exit("nessun file di input")
+    recs, stats = build_corpus(paths, load_entities(a.dict_enti), salt=_salt())
+    if a.sample:
+        recs = stratified_sample(recs, a.sample, neg_oversample=a.neg_oversample, seed=a.seed)
+    write_jsonl(recs, a.out)
+    stats["written"] = len(recs)
+    print(json.dumps(stats, indent=2))
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="reptech_ml")
+    groups = p.add_subparsers(dest="group", required=True)
+
+    corpus = groups.add_parser("corpus").add_subparsers(dest="cmd", required=True)
+    b = corpus.add_parser("build", help="export.csv di research-insight → corpus JSONL")
+    b.add_argument("--dict-enti", required=True)
+    b.add_argument("--in", dest="inputs", nargs="+", required=True, help="file o glob CSV")
+    b.add_argument("--out", required=True)
+    b.add_argument("--sample", type=int, default=0, help="campione stratificato (0 = tutto)")
+    b.add_argument("--neg-oversample", type=float, default=2.0)
+    b.add_argument("--seed", type=int, default=13)
+    b.set_defaults(func=_cmd_corpus_build)
+    return p
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = build_parser().parse_args(argv)
+    args.func(args)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    main()
