@@ -1,6 +1,6 @@
 # Linee guida di annotazione RepTech (v1)
 
-> Documento GENERATO da `ml/reptech_ml/guidelines.py` (sorgente unica per annotatori e prompt LLM). Non modificare a mano: modificare il modulo e rigenerare.
+> Documento GENERATO da `backend/app/reptech/core/guidelines.py` (sorgente unica per annotatori e prompt LLM). Non modificare a mano: modificare il modulo e rigenerare.
 
 ## Principi generali
 

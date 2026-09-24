@@ -27,4 +27,4 @@ def test_interlocution_has_positive_and_negative_examples():
 
 def test_markdown_doc_in_sync_with_module():
     assert DOC.read_text(encoding="utf-8") == g.render_markdown(), (
-        "doc disallineato: cd ml && python -m reptech_ml.guidelines > ../docs/reptech/linee-guida-annotazione.md")
+        "doc disallineato: cd backend && python -m app.reptech.core.guidelines > ../docs/reptech/linee-guida-annotazione.md")
