@@ -1,0 +1,84 @@
+{
+  "version": "proxy-template",
+  "note": "TEMPLATE: sostituire le voci 'esempio_*' con 50-80 intermediari reali (attività N3). Non inventare ABI/P.IVA: null se non verificati.",
+  "entities": [
+    {
+      "id": "esempio_1",
+      "denominazione": "Banca Esempio Uno S.p.A.",
+      "partita_iva": null,
+      "codice_abi": null,
+      "account": {
+        "x": [
+          "bancaesempio1"
+        ],
+        "facebook": [
+          "bancaesempio1"
+        ]
+      },
+      "keyword": [
+        "Banca Esempio Uno"
+      ],
+      "classificazione": null,
+      "statistiche": {
+        "reclami": null,
+        "esposti": null,
+        "ricorsi_abf": null,
+        "rapporti": null,
+        "finanziamenti": null,
+        "raccolta": null
+      }
+    },
+    {
+      "id": "esempio_2",
+      "denominazione": "Banca Esempio Due S.p.A.",
+      "partita_iva": null,
+      "codice_abi": null,
+      "account": {
+        "x": [
+          "bancaesempio2"
+        ],
+        "facebook": [
+          "bancaesempio2"
+        ]
+      },
+      "keyword": [
+        "Banca Esempio Due"
+      ],
+      "classificazione": null,
+      "statistiche": {
+        "reclami": null,
+        "esposti": null,
+        "ricorsi_abf": null,
+        "rapporti": null,
+        "finanziamenti": null,
+        "raccolta": null
+      }
+    },
+    {
+      "id": "esempio_3",
+      "denominazione": "Banca Esempio Tre S.p.A.",
+      "partita_iva": null,
+      "codice_abi": null,
+      "account": {
+        "x": [
+          "bancaesempio3"
+        ],
+        "facebook": [
+          "bancaesempio3"
+        ]
+      },
+      "keyword": [
+        "Banca Esempio Tre"
+      ],
+      "classificazione": null,
+      "statistiche": {
+        "reclami": null,
+        "esposti": null,
+        "ricorsi_abf": null,
+        "rapporti": null,
+        "finanziamenti": null,
+        "raccolta": null
+      }
+    }
+  ]
+}

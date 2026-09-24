@@ -40,3 +40,10 @@ dist/
 
 # Helper vite per lo sviluppo UI su porte alternative
 frontend/vite.config.dev*.mjs
+
+# ml: mai dati reali in git (corpus, etichette, golden set, run)
+ml/data/raw/
+ml/data/corpus/
+ml/data/labels/
+ml/runs/
+golden/
