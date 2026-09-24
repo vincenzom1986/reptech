@@ -121,6 +121,10 @@ def client(db_engine, db_org_id):
     _age_api._JOBS.clear()
     _age_api._SESSION_FACTORY = None
 
+    from app.api import reptech_jobs as _reptech_jobs
+    _reptech_jobs._JOBS.clear()
+    _reptech_jobs._SESSION_FACTORY = None
+
     from app.api import age_llm as _age_llm_api
     _age_llm_api._JOBS.clear()
     _age_llm_api._SESSION_FACTORY = None
