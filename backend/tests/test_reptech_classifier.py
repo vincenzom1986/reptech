@@ -31,19 +31,19 @@ def fn(item):
         return ("positivo", (), False)
     if "multata" in t:
         return ("negativo", (), True)            # interlocuzione proposta su una news → ignorata
-    return ("neutro", ("app",), True)            # post dell'ente: mai interlocuzione
+    return ("neutro", ("app",), True)
 
 
 def test_classification_fields(db, db_org_id):
     pid, ids = _seed(db, db_org_id)
     clf = FakeReptechClassifier(fn, batch_size=2)
-    assert run_classification(db, pid, clf) == {"done": 4, "failed": 0}
+    assert run_classification(db, pid, clf) == {"done": 3, "failed": 0}
     e = {k: db.get(MentionEnrichment, v) for k, v in ids.items()}
     assert (e["u1"].sentiment_class, e["u1"].sentiment_score, e["u1"].is_interlocution) == ("fortemente negativo", -1.0, True)
     assert e["u1"].topic_primary == "truffe" and set(e["u1"].topic_evidence) == {"truffato", "sms falso"}
     assert e["u1"].topics == ["truffe", "conti"]
     assert (e["u2"].sentiment_class, e["u2"].sentiment_score, e["u2"].topic_primary) == ("positivo", 0.5, "app")
-    assert e["ente"].is_interlocution is False
+    assert e["ente"].sentiment_class is None and e["ente"].is_interlocution is None   # post dell'ente: non classificato
     assert (e["news"].sentiment_score, e["news"].is_interlocution) == (-0.5, None)
     assert e["off"].sentiment_class is None                       # fuori perimetro: non classificata
     assert e["u1"].model_versions["sentiment"] == "fake@0"
@@ -55,7 +55,7 @@ def test_classification_fields(db, db_org_id):
 def test_failed_rows_retried_next_run(db, db_org_id):
     pid, ids = _seed(db, db_org_id)
     flaky = FakeReptechClassifier(lambda it: None if "ottima" in it.text_masked else fn(it))
-    assert run_classification(db, pid, flaky) == {"done": 3, "failed": 1}
+    assert run_classification(db, pid, flaky) == {"done": 2, "failed": 1}
     assert run_classification(db, pid, FakeReptechClassifier(fn)) == {"done": 1, "failed": 0}
     assert run_classification(db, pid, FakeReptechClassifier(fn)) == {"done": 0, "failed": 0}
 
@@ -66,7 +66,7 @@ def test_provider_exception_is_counted_not_raised(db, db_org_id):
     class Boom(FakeReptechClassifier):
         def classify(self, *a, **k):
             raise RuntimeError("rate limit")
-    assert run_classification(db, pid, Boom()) == {"done": 0, "failed": 4}
+    assert run_classification(db, pid, Boom()) == {"done": 0, "failed": 3}
 
 
 def test_litellm_classifier_uses_complete_with_org(monkeypatch):

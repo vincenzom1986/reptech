@@ -78,9 +78,9 @@ class _TopicVersions:
     def for_date(self, d):
         if d is None:
             d = datetime.now(timezone.utc).date()
-        i = bisect.bisect_right(self._starts, d) - 1
-        if i < 0:
+        if not self.uploads:
             return None, [], None
+        i = max(0, bisect.bisect_right(self._starts, d) - 1)     # storico → prima versione
         up = self.uploads[i]
         if up.id not in self._cache:
             topics = topics_of(up)
@@ -98,6 +98,7 @@ def run_classification(db: Session, project_id: int, classifier: ReptechClassifi
             .join(Mention, Mention.id == MentionEnrichment.mention_id)
             .filter(MentionEnrichment.project_id == project_id,
                     MentionEnrichment.target_entity.isnot(None),
+                    MentionEnrichment.author_role == "utente",     # i post degli enti si contano, non si classificano
                     MentionEnrichment.sentiment_class.is_(None),
                     Mention.text.isnot(None)))
     stats = {"done": 0, "failed": 0}
@@ -132,8 +133,7 @@ def run_classification(db: Session, project_id: int, classifier: ReptechClassifi
             enr.sentiment_class = lbl.sentiment
             enr.sentiment_score = coherent_score(lbl.sentiment, raw, enr.source_type)
             enr.sentiment_rationale = lbl.rationale
-            enr.is_interlocution = (bool(lbl.interlocution) if enr.source_type == "post"
-                                    and enr.author_role == "utente" else (False if enr.source_type == "post" else None))
+            enr.is_interlocution = bool(lbl.interlocution) if enr.source_type == "post" else None
             up, _, rules = topic_versions.for_date(published.date() if published else None)
             primary, evidence, rule_topics = NONE_TOPIC, [], []
             if rules is not None:

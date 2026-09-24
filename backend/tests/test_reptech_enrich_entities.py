@@ -34,16 +34,19 @@ def test_user_explicit_implicit_entity_author_and_news(db, db_org_id):
 
 def test_dictionary_version_by_publication_date(db, db_org_id):
     pid, ds = make_project(db, db_org_id)
-    v1 = {"entities": [{"id": "xyz", "denominazione": "Banca XYZ"}]}
-    upload(db, pid, v1, when=datetime(2026, 1, 5, tzinfo=UTC))            # da febbraio
+    v1 = {"entities": [{"id": "xyz", "denominazione": "Banca XYZ", "keyword": ["banca xyz"]}]}
+    assert upload(db, pid, v1, when=datetime(2026, 1, 5, tzinfo=UTC)).status == "valid"   # da febbraio
     upload(db, pid, ENTI, when=datetime(2026, 4, 5, tzinfo=UTC))           # da maggio (aggiunge PayFast)
     old = add(db, pid, ds, "PayFast non funziona", at=datetime(2026, 3, 1, tzinfo=UTC))
     new = add(db, pid, ds, "PayFast non funziona", at=datetime(2026, 5, 2, tzinfo=UTC))
     before = add(db, pid, ds, "Banca XYZ", at=datetime(2026, 1, 20, tzinfo=UTC))   # prima di ogni versione
+    before_pay = add(db, pid, ds, "PayFast non funziona", at=datetime(2026, 1, 20, tzinfo=UTC))
     run_entities(db, pid)
     assert _enr(db, old).target_entity is None
     assert _enr(db, new).target_entity == "pay"
-    assert _enr(db, before).target_entity is None
+    # storico precedente alla prima versione → prima versione (v1: XYZ sì, PayFast no)
+    assert _enr(db, before).target_entity == "xyz"
+    assert _enr(db, before_pay).target_entity is None
 
 
 def test_rerun_idempotent_and_keeps_classification_unless_target_changes(db, db_org_id):

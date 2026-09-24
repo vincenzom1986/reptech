@@ -1,6 +1,7 @@
 """Arricchimento RepTech — stadio A: enti menzionati, fonte, ruolo dell'autore.
 
-Per ogni mention si usa la versione del Dizionario Enti in vigore alla data di pubblicazione.
+Per ogni mention si usa la versione del Dizionario Enti in vigore alla data di pubblicazione
+(le mention precedenti alla prima versione usano la prima: perimetro dello storico).
 - post di un ACCOUNT dell'ente (handle nel dizionario): author_role="ente", target = ente autore;
 - post di un utente: target = prima menzione esplicita, altrimenti prima implicita;
 - utente privato (MVP) = non ente e non fonte news.
@@ -74,10 +75,10 @@ class _Versions:
             return None, None, None
         if d is None:
             d = datetime.now(timezone.utc).date()
-        i = bisect.bisect_right(self._starts, d) - 1
-        if i < 0:
-            return None, None, None
-        # a parità di data vince l'ultimo caricato (bisect_right → ultimo con start <= d)
+        # a parità di data vince l'ultimo caricato (bisect_right → ultimo con start <= d); le mention
+        # precedenti alla prima versione usano la prima (il primo dizionario definisce il perimetro
+        # anche per lo storico importato)
+        i = max(0, bisect.bisect_right(self._starts, d) - 1)
         up = self.uploads[i]
         if up.id not in self._cache:
             ents = entities_of(self._db, up)

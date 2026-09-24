@@ -110,3 +110,30 @@ def delete_dictionary(project_id: int, upload_id: int, db: Session = Depends(get
     db.commit()
     if up.status == "valid":
         on_dictionary_changed(project_id, ctx.org_id)
+
+
+# --- arricchimento -------------------------------------------------------------------------
+
+@router.post("/enrich", status_code=202)
+def start_enrich(project_id: int, db: Session = Depends(get_db),
+                 ctx: AuthCtx = Depends(require_role("admin"))) -> dict:
+    """Ricalcola l'arricchimento (enti, sentiment/topic, interlocuzioni). Riservato al Supervisor:
+    la classificazione usa l'LLM configurato per l'organizzazione (costo)."""
+    from app.api.reptech_jobs import start_enrichment_background
+    _reptech_project(db, project_id, ctx)
+    job = start_enrichment_background(project_id, ctx.org_id)
+    return _job_out(job)
+
+
+@router.get("/enrich/status")
+def enrich_status(project_id: int, db: Session = Depends(get_db),
+                  ctx: AuthCtx = Depends(get_current_user)) -> dict:
+    from app.api.reptech_jobs import _JOBS
+    _reptech_project(db, project_id, ctx)
+    job = _JOBS.get(project_id)
+    return _job_out(job) if job else {"status": "idle"}
+
+
+def _job_out(job: dict) -> dict:
+    return {k: job.get(k) for k in ("status", "stage", "total", "done", "failed", "classified", "warning",
+                                    "error")}

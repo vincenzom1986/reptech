@@ -287,6 +287,10 @@ def ingest_confirm(
     from app.metrics import warmer
     warmer.enqueue(project_id, "ingest")
 
+    if project.kind == "reptech" and done_dataset_ids:
+        from app.api.reptech_jobs import start_enrichment_background
+        start_enrichment_background(project_id, ctx.org_id)
+
     # Cleanup staging dell'upload
     staging_root = Path(settings.staging_dir) / payload.upload_id
     shutil.rmtree(staging_root, ignore_errors=True)
