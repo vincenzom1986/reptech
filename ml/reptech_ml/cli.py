@@ -30,6 +30,33 @@ def _cmd_corpus_build(a) -> None:
     print(json.dumps(stats, indent=2))
 
 
+def _cmd_label_distill(a) -> None:
+    from reptech_ml.corpus import read_jsonl
+    from reptech_ml.dictionaries import load_topics
+    from reptech_ml.labeling.distill import LiteLLMLabeler, distill
+
+    recs = read_jsonl(a.corpus)
+    if a.limit:
+        recs = recs[:a.limit]
+    labelers = [LiteLLMLabeler(m.strip(), batch_size=a.batch_size) for m in a.labelers.split(",") if m.strip()]
+    print(json.dumps(distill(recs, labelers, load_topics(a.dict_tematico), a.out_dir), indent=2))
+
+
+def _cmd_label_merge(a) -> None:
+    from dataclasses import asdict
+    from pathlib import Path
+
+    from reptech_ml.labeling.distill import merge, read_labels
+
+    examples, review = merge(read_labels(a.a), read_labels(a.b))
+    out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("".join(json.dumps(asdict(e), ensure_ascii=False) + "\n" for e in examples), encoding="utf-8")
+    Path(a.review).write_text("".join(u + "\n" for u in review), encoding="utf-8")
+    full = sum(e.weight == 1.0 for e in examples)
+    print(json.dumps({"examples": len(examples), "full_agreement": full, "review": len(review)}, indent=2))
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="reptech_ml")
     groups = p.add_subparsers(dest="group", required=True)
@@ -43,6 +70,22 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--neg-oversample", type=float, default=2.0)
     b.add_argument("--seed", type=int, default=13)
     b.set_defaults(func=_cmd_corpus_build)
+
+    label = groups.add_parser("label").add_subparsers(dest="cmd", required=True)
+    d = label.add_parser("distill", help="etichettatura LLM (append-only, riprendibile)")
+    d.add_argument("--corpus", required=True)
+    d.add_argument("--dict-tematico", required=True)
+    d.add_argument("--labelers", required=True, help="modelli LiteLLM separati da virgola")
+    d.add_argument("--out-dir", default="data/labels")
+    d.add_argument("--batch-size", type=int, default=10)
+    d.add_argument("--limit", type=int, default=0)
+    d.set_defaults(func=_cmd_label_distill)
+    m = label.add_parser("merge", help="unisce due etichettatori → training + coda di revisione")
+    m.add_argument("--a", required=True)
+    m.add_argument("--b", required=True)
+    m.add_argument("--out", required=True)
+    m.add_argument("--review", required=True)
+    m.set_defaults(func=_cmd_label_merge)
     return p
 
 
