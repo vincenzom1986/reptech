@@ -91,7 +91,7 @@ function EntityCardView({ projectId, entityKey, filters, onFilters, onBack }: {
               <Kpi label="Score medio dei post" value={formatScore(d.social.posts.avg_score)} />
             </div>
           )}
-          <ReptechHome projectId={projectId} filters={scoped} onFilters={onFilters} data={d.home} />
+          <ReptechHome projectId={projectId} filters={scoped} onFilters={onFilters} data={d.home} singleEntity />
           <ReptechSocial projectId={projectId} filters={scoped} onFilters={onFilters} data={d.social} showReader={false} />
           <MentionReader projectId={projectId} filters={scoped} />
         </>

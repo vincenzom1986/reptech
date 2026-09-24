@@ -306,6 +306,16 @@ def latest_stats(db: Session, project_id: int, year: int | None) -> dict[str, di
     return out
 
 
+def topic_names(db: Session, project_id: int) -> dict[str, str]:
+    """id → nome dei topic dall'ultima versione valida del Dizionario Tematico."""
+    from app.reptech.dictionaries_store import topics_of
+    up = (db.query(DictionaryUpload)
+          .filter(DictionaryUpload.project_id == project_id, DictionaryUpload.kind == "tematico",
+                  DictionaryUpload.status == "valid", DictionaryUpload.deleted_at.is_(None))
+          .order_by(DictionaryUpload.effective_from.desc(), DictionaryUpload.id.desc()).first())
+    return {t.id: t.name for t in topics_of(up)} if up else {}
+
+
 def filters_meta(db: Session, project_id: int, meta: dict) -> dict:
     """Valori disponibili per i menu dei filtri."""
     E, M = MentionEnrichment, Mention
@@ -319,4 +329,5 @@ def filters_meta(db: Session, project_id: int, meta: dict) -> dict:
         "langs": sorted({x for (x,) in base.with_entities(M.language).distinct() if x}),
         "months": months, "years": sorted({m[:4] for m in months}),
         "sentiments": list(SENTIMENT_CLASSES),
+        "topic_names": topic_names(db, project_id),
     }

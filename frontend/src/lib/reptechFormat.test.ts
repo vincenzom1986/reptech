@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { formatMinutes, formatPct, formatScore, periodLabel, topicLabel } from "./reptechFormat";
+import { formatMinutes, formatPct, formatScore, periodLabel, setTopicNames, topicLabel } from "./reptechFormat";
 
 test("formatMinutes", () => {
   expect(formatMinutes(null)).toBe("—");
@@ -18,4 +18,11 @@ test("formatPct / formatScore / labels", () => {
   expect(topicLabel("app_home_banking")).toBe("app home banking");
   expect(periodLabel("2026")).toBe("2026");
   expect(periodLabel("2026-05")).toMatch(/mag/);
+});
+
+test("topicLabel uses dictionary names when known", () => {
+  setTopicNames({ app: "App e home banking" });
+  expect(topicLabel("app")).toBe("App e home banking");
+  expect(topicLabel("mutui")).toBe("mutui");
+  setTopicNames({});
 });

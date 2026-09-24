@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { ReptechFilters, ReptechFiltersMeta, SENTIMENT_CLASSES, getReptechFiltersMeta } from "@/api";
 import { Button } from "@/components/ui/button";
-import { periodLabel, SENTIMENT_SHORT, topicLabel } from "@/lib/reptechFormat";
+import { periodLabel, SENTIMENT_SHORT, setTopicNames, topicLabel } from "@/lib/reptechFormat";
 import { MultiSelect } from "./MultiSelect";
 
 /** Filtri del capitolato (RF-WEB-DASH-GEN-OBB-001): periodo mensile/annuale, ente o categoria, topic,
@@ -12,7 +12,7 @@ export function ReptechFiltersBar({ projectId, value, onChange, reloadKey = 0, a
 }) {
   const [meta, setMeta] = useState<ReptechFiltersMeta | null>(null);
   useEffect(() => {
-    getReptechFiltersMeta(projectId).then(setMeta).catch(() => setMeta(null));
+    getReptechFiltersMeta(projectId).then((m) => { setTopicNames(m.topic_names); setMeta(m); }).catch(() => setMeta(null));
   }, [projectId, reloadKey]);
   const set = (patch: Partial<ReptechFilters>) => onChange({ ...value, ...patch });
   const periods = annualOnly ? meta?.years ?? [] : [...(meta?.years ?? []), ...(meta?.months ?? [])].sort().reverse();

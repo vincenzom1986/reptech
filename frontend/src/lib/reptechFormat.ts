@@ -33,8 +33,15 @@ export const SENTIMENT_SHORT: Record<SentimentClass, string> = {
   "fortemente positivo": "Molto pos.",
 };
 
+// Nomi dei topic dal Dizionario Tematico (impostati dalla barra filtri al caricamento dei meta)
+let TOPIC_NAMES: Record<string, string> = {};
+export function setTopicNames(names: Record<string, string> | undefined): void {
+  TOPIC_NAMES = names ?? {};
+}
+
 export function topicLabel(t: string | null | undefined): string {
-  return !t || t === "__none__" ? "Nessun topic" : t.replace(/_/g, " ");
+  if (!t || t === "__none__") return "Nessun topic";
+  return TOPIC_NAMES[t] ?? t.replace(/_/g, " ");
 }
 
 export const MATCH_METHOD_LABEL: Record<string, string> = {

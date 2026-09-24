@@ -146,7 +146,7 @@ export function TopicTable({ items, onPick }: { items: TopicRow[]; onPick?: (top
             <button type="button" className="w-full text-left hover:text-primary" disabled={t.topic === "__none__"}
               onClick={() => onPick?.(t.topic)} title={`${topicLabel(t.topic)}: ${t.count} contenuti, score medio ${formatScore(t.avg_score)}`}>
               <div className="flex items-baseline justify-between gap-2">
-                <span className="truncate capitalize">{topicLabel(t.topic)}</span>
+                <span className="truncate">{topicLabel(t.topic)}</span>
                 <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{n(t.count)} · score {formatScore(t.avg_score)}</span>
               </div>
               <SentimentBar split={t.sentiment} />

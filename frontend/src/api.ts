@@ -904,7 +904,7 @@ export interface EntityCard {
 export interface ReptechFiltersMeta {
   entities: { key: string; name: string; category: string | null }[];
   categories: string[]; topics: string[]; channels: string[]; langs: string[];
-  months: string[]; years: string[]; sentiments: SentimentClass[];
+  months: string[]; years: string[]; sentiments: SentimentClass[]; topic_names?: Record<string, string>;
 }
 
 export type ReptechMentionKind = "posts" | "interlocutions" | "articles" | "entity_posts" | "all";

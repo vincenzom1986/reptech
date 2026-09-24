@@ -36,7 +36,7 @@ export function EnrichCard({ projectId, reloadKey = 0, onDone }: { projectId: nu
         {!st || st.status === "idle" ? <span className="text-muted-foreground">Nessuna elaborazione ancora eseguita.</span>
           : st.status === "running" ? <span>In corso: {STAGE[st.stage ?? ""] ?? st.stage} {st.total ? `(${st.done ?? 0}/${st.total})` : ""}</span>
           : st.status === "error" ? <span className="text-destructive">Errore: {st.error}</span>
-          : <span className="text-pos">Completato{st.classified !== undefined ? ` · ${st.classified} contenuti classificati` : ""}{st.failed ? ` · ${st.failed} da ritentare` : ""}</span>}
+          : <span className="text-pos">Completato · {st.classified ? `${st.classified} contenuti classificati` : "nessun contenuto nuovo da classificare"}{st.failed ? ` · ${st.failed} da ritentare` : ""}</span>}
         {supervisor && (
           <Button size="sm" variant="outline" className="h-8 gap-1" disabled={st?.status === "running"}
             onClick={() => startReptechEnrich(projectId).then(refresh).catch(() => refresh())}>

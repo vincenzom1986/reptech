@@ -5,8 +5,9 @@ import { EntityRank, Kpi, n, Panel, TopicTable } from "./widgets";
 import { useReptech } from "./useReptech";
 
 /** Homepage di sintesi (RF-WEB-DASH-HOME-OBB-001…005). */
-export function ReptechHome({ projectId, filters, onFilters, data: given }: {
+export function ReptechHome({ projectId, filters, onFilters, data: given, singleEntity = false }: {
   projectId: number; filters: ReptechFilters; onFilters: (f: ReptechFilters) => void; data?: HomeData;
+  singleEntity?: boolean;   // scheda ente: le classifiche tra enti non hanno senso
 }) {
   const loaded = useReptech(() => (given ? Promise.resolve(given) : getReptechHome(projectId, filters)), [projectId, filters, !!given]);
   const d = given ?? loaded.data;
@@ -23,12 +24,12 @@ export function ReptechHome({ projectId, filters, onFilters, data: given }: {
           hint="Post in cui l'utente manifesta un problema o una difficoltà verso un ente vigilato." />
         <Kpi label="Articoli di stampa" value={n(d.totals.articles)} />
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      {!singleEntity && <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Enti con più post" hint="Clic su un ente per filtrare tutte le sezioni."><EntityRank items={d.posts.top_volume} metric="count" onPick={pickEntity} /></Panel>
         <Panel title="Enti con più post negativi (%)" hint="Quota di post negativi o fortemente negativi; solo enti con almeno 5 post."><EntityRank items={d.posts.top_negative} metric="negative_pct" onPick={pickEntity} /></Panel>
         <Panel title="Enti con più interlocuzioni"><EntityRank items={d.interlocutions.top_volume} metric="count" onPick={pickEntity} /></Panel>
         <Panel title="Enti con più interlocuzioni negative (%)"><EntityRank items={d.interlocutions.top_negative} metric="negative_pct" onPick={pickEntity} /></Panel>
-      </div>
+      </div>}
       <Panel title="Interlocuzioni esplicite, risposte e reclami" hint="Per ente: interlocuzioni esplicite con e senza risposta dell'ente; nel tooltip anche i reclami (dati della Banca) e la % di interlocuzioni negative.">
         {chart.length === 0 ? <p className="text-sm text-muted-foreground">nessuna interlocuzione esplicita nel periodo</p> : (
           <ResponsiveContainer width="100%" height={260}>
@@ -50,8 +51,8 @@ export function ReptechHome({ projectId, filters, onFilters, data: given }: {
         )}
       </Panel>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Enti con più articoli"><EntityRank items={d.articles.top_volume} metric="count" onPick={pickEntity} /></Panel>
-        <Panel title="Enti con più articoli negativi (%)"><EntityRank items={d.articles.top_negative} metric="negative_pct" onPick={pickEntity} /></Panel>
+        {!singleEntity && <><Panel title="Enti con più articoli"><EntityRank items={d.articles.top_volume} metric="count" onPick={pickEntity} /></Panel>
+        <Panel title="Enti con più articoli negativi (%)"><EntityRank items={d.articles.top_negative} metric="negative_pct" onPick={pickEntity} /></Panel></>}
         <Panel title="Topic di tutela più trattati nei post" hint="Topic del Dizionario Tematico; clic per approfondire.">
           <TopicTable items={d.topics} onPick={pickTopic} />
         </Panel>

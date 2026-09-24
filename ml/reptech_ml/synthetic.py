@@ -78,7 +78,7 @@ _REPLIES = ["@{u} ci dispiace per il disagio, ci scriva in privato con i suoi da
             "@{u} grazie della segnalazione, ci invii un messaggio diretto"]
 _INSTITUTIONAL = ["Nuova app più veloce e sicura: scoprila!", "Ricorda: non chiediamo mai codici via SMS. Attenzione al phishing.",
                   "Filiali aperte anche il sabato mattina in tutta Italia."]
-_NEWS = [("{n} multata per pratiche scorrette sui conti", "L'autorità ha sanzionato {n} per pratiche commerciali scorrette nella gestione dei conti correnti dei clienti."),
+_RT_NEWS = [("{n} multata per pratiche scorrette sui conti", "L'autorità ha sanzionato {n} per pratiche commerciali scorrette nella gestione dei conti correnti dei clienti."),
          ("{n}, boom di segnalazioni per un'ondata di phishing", "Numerosi clienti di {n} hanno segnalato SMS falsi: la banca invita alla prudenza."),
          ("{n} presenta i risultati: utile in crescita", "{n} ha chiuso il trimestre con utili in crescita e nuovi investimenti digitali."),
          ("Disservizio all'app di {n}, clienti senza bonifici", "Per diverse ore l'app di {n} non ha funzionato, generando proteste online.")]
@@ -95,7 +95,7 @@ def synthetic_reptech_export(path, entities: list[Entity], n_users: int = 400, *
     rng = random.Random(seed)
     ey, em = end
     start = dt.datetime(ey - (1 if months >= em else 0), ((em - months) % 12) + 1, 1)
-    span = (dt.datetime(ey, em, 28) - start).total_seconds()
+    span = (dt.datetime(ey, em, 20) - start).total_seconds()   # fine periodo: 20 del mese finale
     rows, seq = [], [0]
 
     def nid():
@@ -148,7 +148,7 @@ def synthetic_reptech_export(path, entities: list[Entity], n_users: int = 400, *
     testate = ["Il Quotidiano Economico", "Corriere Finanza", "Notizie Oggi"]
     for e in entities:                                     # articoli
         for _ in range(rng.randint(3, 9)):
-            title, body = rng.choice(_NEWS)
+            title, body = rng.choice(_RT_NEWS)
             name = e.name.replace(" S.p.A.", "")
             emit(rng.choice(testate), body.format(n=name), when(), channel="News", title=title.format(n=name))
     rows.sort(key=lambda r: r["Date"])

@@ -76,6 +76,7 @@ def test_mentions_reader(client, pid):
 def test_filters_meta_validation_and_guards(client, pid):
     fm = client.get(f"/projects/{pid}/reptech/filters-meta").json()
     assert fm["months"] == ["2026-05", "2026-06"] and len(fm["entities"]) == 3
+    assert fm["topic_names"]["app"] == "App e home banking"
     assert client.get(f"/projects/{pid}/reptech/home", params={"period": "2026-13"}).status_code == 422
     assert client.get(f"/projects/{pid}/reptech/home", params={"sentiments": "arrabbiato"}).status_code == 422
     lp = client.post("/projects", json={"name": "L"}).json()["id"]

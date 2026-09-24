@@ -47,7 +47,7 @@ export function MentionReader({ projectId, filters, initialKind = "interlocution
                   {SENTIMENT_SHORT[m.sentiment_class]} {formatScore(m.sentiment_score)}
                 </span>
               )}
-              {m.topic && <span className="rounded border px-1.5 capitalize" title={m.topic_evidence.length ? `Parole chiave: ${m.topic_evidence.join(", ")}` : undefined}>{topicLabel(m.topic)}</span>}
+              {m.topic && <span className="rounded border px-1.5" title={m.topic_evidence.length ? `Parole chiave: ${m.topic_evidence.join(", ")}` : undefined}>{topicLabel(m.topic)}</span>}
               {m.url && <a href={m.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-primary hover:underline">fonte <ExternalLink className="h-3 w-3" /></a>}
             </div>
             {m.title && <p className="font-medium">{m.title}</p>}
