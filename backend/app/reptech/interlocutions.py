@@ -94,11 +94,13 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
                      MentionEnrichment.mention_kind, MentionEnrichment.topic_primary)
             .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
             .filter(MentionEnrichment.project_id == project_id, MentionEnrichment.is_interlocution.is_(True),
+                    MentionEnrichment.excluded_reason.is_(None),
                     MentionEnrichment.target_entity.isnot(None)).all())
     posts = (db.query(Mention.id, Mention.parent_external_id, Mention.thread_id, Mention.channel,
                       Mention.published_at, Mention.text, MentionEnrichment.author_entity)
              .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
-             .filter(MentionEnrichment.project_id == project_id, MentionEnrichment.author_role == "ente").all())
+             .filter(MentionEnrichment.project_id == project_id, MentionEnrichment.author_role == "ente",
+                     MentionEnrichment.excluded_reason.is_(None)).all())
     ils = [{"id": r.id, "external_id": (r.external_id or "").strip() or None,
             "thread_id": (r.thread_id or "").strip() or None, "entity_key": r.target_entity,
             "author": (r.author_handle or "").strip().lstrip("@").lower(), "channel": r.channel,

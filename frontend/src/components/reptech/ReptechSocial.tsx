@@ -1,5 +1,6 @@
 import { ReptechFilters, ReptechSocial as SocialData, getReptechSocial } from "@/api";
 import { formatMinutes, formatPct, formatScore } from "@/lib/reptechFormat";
+import { GeneralTopics } from "./GeneralTopics";
 import { MentionReader } from "./MentionReader";
 import { Kpi, MonthlyKindChart, MonthlyLine, n, Panel, PopularityBlock, SentimentDistribution, TopicTable } from "./widgets";
 import { useReptech } from "./useReptech";
@@ -36,6 +37,11 @@ export function ReptechSocial({ projectId, filters, onFilters, data: given, show
         </Panel>
         <Panel title="Post degli enti nel tempo"><MonthlyLine data={e.monthly} dataKey="count" name="Post degli enti" /></Panel>
       </div>
+      {p.general_topics && !given && (
+        <Panel title="Topic generali nei post" hint="Argomenti individuati senza regole prestabilite (topic modelling non supervisionato) sui post degli utenti, con il nome dell'ente mascherato.">
+          <GeneralTopics projectId={projectId} items={p.general_topics} />
+        </Panel>
+      )}
 
       <h3 className="pt-2 text-base font-semibold">Interlocuzioni</h3>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

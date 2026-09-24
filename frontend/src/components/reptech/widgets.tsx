@@ -8,13 +8,14 @@ import { formatPct, formatScore, periodLabel, SENTIMENT_COLORS, SENTIMENT_SHORT,
 const AXIS = { fontSize: 11, tickLine: false, axisLine: false, stroke: "hsl(var(--muted-foreground))" } as const;
 const TIP = { contentStyle: { borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12 } };
 
-export function Panel({ title, hint, children, className }: {
-  title: string; hint?: string; children: React.ReactNode; className?: string;
+export function Panel({ title, hint, children, className, action }: {
+  title: string; hint?: string; children: React.ReactNode; className?: string; action?: React.ReactNode;
 }) {
   return (
     <Card className={className}>
       <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-1.5 text-sm font-medium">{title}{hint && <InfoHint text={hint} />}</CardTitle>
+        <CardTitle className="flex items-center gap-1.5 text-sm font-medium">{title}{hint && <InfoHint text={hint} />}
+          {action && <span className="ml-auto">{action}</span>}</CardTitle>
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>

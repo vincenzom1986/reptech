@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ExternalLink, Reply } from "lucide-react";
-import { ReptechFilters, ReptechMentionKind, listReptechMentions } from "@/api";
+import { MentionQuery, ReptechFilters, ReptechMentionKind, listReptechMentions } from "@/api";
 import { Button } from "@/components/ui/button";
 import { formatMinutes, formatScore, MATCH_METHOD_LABEL, SENTIMENT_COLORS, SENTIMENT_SHORT, topicLabel } from "@/lib/reptechFormat";
 import { Panel } from "./widgets";
@@ -14,22 +14,38 @@ const KINDS: { id: ReptechMentionKind; label: string }[] = [
 ];
 const PAGE = 20;
 
-/** Lettura del testo completo dei contenuti che soddisfano i filtri (RF-WEB-DASH-SOC-OBB-010, NEWS-OBB-005). */
-export function MentionReader({ projectId, filters, initialKind = "interlocutions", kinds = KINDS }: {
+/** Lettura del testo completo dei contenuti che soddisfano i filtri (RF-WEB-DASH-SOC-OBB-010, NEWS-OBB-005).
+ *  Chi cambia `query` rimonta il componente con `key` (la paginazione riparte da capo). */
+export function MentionReader({ projectId, filters, initialKind = "interlocutions", kinds = KINDS, query = {},
+  initialOrder = "date", title = "Contenuti", onClear }: {
   projectId: number; filters: ReptechFilters; initialKind?: ReptechMentionKind; kinds?: typeof KINDS;
+  query?: Omit<MentionQuery, "order">; initialOrder?: "date" | "sentiment"; title?: string; onClear?: () => void;
 }) {
   const [kind, setKind] = useState<ReptechMentionKind>(initialKind);
+  const [order, setOrder] = useState<"date" | "sentiment">(initialOrder);
   const [offset, setOffset] = useState(0);
-  const { data, loading, error } = useReptech(() => listReptechMentions(projectId, filters, kind, PAGE, offset),
-    [projectId, filters, kind, offset]);
+  const q = { ...query, order };
+  const { data, loading, error } = useReptech(() => listReptechMentions(projectId, filters, kind, PAGE, offset, q),
+    [projectId, filters, kind, offset, q]);
   return (
-    <Panel title="Contenuti" hint="Testo completo dei contenuti che soddisfano i filtri, con fonte, sentiment, topic (e parole chiave che lo hanno determinato) e la risposta dell'ente abbinata.">
-      <div className="mb-3 flex flex-wrap gap-1">
-        {kinds.map((k) => (
+    <Panel title={title} hint="Testo completo dei contenuti che soddisfano i filtri, con fonte, sentiment, topic (e parole chiave che lo hanno determinato) e la risposta dell'ente abbinata.">
+      <div className="mb-3 flex flex-wrap items-center gap-1">
+        {kinds.length > 1 && kinds.map((k) => (
           <Button key={k.id} size="sm" variant={k.id === kind ? "default" : "outline"} className="h-7"
             onClick={() => { setKind(k.id); setOffset(0); }}>{k.label}</Button>
         ))}
+        <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
+          Ordina:
+          <Button size="sm" variant={order === "date" ? "secondary" : "ghost"} className="h-7" onClick={() => { setOrder("date"); setOffset(0); }}>più recenti</Button>
+          <Button size="sm" variant={order === "sentiment" ? "secondary" : "ghost"} className="h-7" onClick={() => { setOrder("sentiment"); setOffset(0); }}>più negativi</Button>
+        </span>
       </div>
+      {(query.keyword || query.general_topic !== undefined) && (
+        <p className="mb-2 text-xs text-muted-foreground">
+          Filtrati per {query.keyword ? <>parola chiave <b className="text-foreground">«{query.keyword}»</b></> : "topic generale"}
+          {onClear && <button type="button" className="ml-2 text-primary hover:underline" onClick={onClear}>rimuovi</button>}
+        </p>
+      )}
       {error && <p className="text-sm text-destructive">Errore: {error}</p>}
       {loading && !data && <p className="text-sm text-muted-foreground">Caricamento…</p>}
       {data && data.rows.length === 0 && <p className="text-sm text-muted-foreground">Nessun contenuto con questi filtri.</p>}

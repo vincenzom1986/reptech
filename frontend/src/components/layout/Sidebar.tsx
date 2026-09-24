@@ -1,11 +1,11 @@
-import { BarChart3, Building2, Database, FileText, Home, MessageCircleQuestion, MessagesSquare, Settings, Tags } from "lucide-react";
+import { BarChart3, Building2, Database, FileText, GitCompare, Home, MessageCircleQuestion, MessagesSquare, Newspaper, Settings, Tags } from "lucide-react";
 import { Project } from "@/api";
 import { cn } from "@/lib/utils";
 import { Brand } from "./Brand";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { useAuthContext } from "@/auth";
 
-export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings" | "rt-home" | "rt-social" | "rt-enti";
+export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings" | "rt-home" | "rt-social" | "rt-news" | "rt-comp" | "rt-enti";
 
 const NAV: { id: Section; label: string; icon: typeof Database }[] = [
   { id: "dati", label: "Dati", icon: Database },
@@ -15,10 +15,12 @@ const NAV: { id: Section; label: string; icon: typeof Database }[] = [
   { id: "report", label: "Report", icon: FileText },
 ];
 
-// RepTech (RF-WEB-DASH): homepage di sintesi, social e interazioni digitali, enti vigilati
+// RepTech (RF-WEB-DASH): homepage di sintesi, social e interazioni digitali, news, comparativa, enti vigilati
 const NAV_REPTECH: { id: Section; label: string; icon: typeof Database }[] = [
   { id: "rt-home", label: "Home", icon: Home },
   { id: "rt-social", label: "Social e interazioni", icon: MessagesSquare },
+  { id: "rt-news", label: "News", icon: Newspaper },
+  { id: "rt-comp", label: "Comparativa", icon: GitCompare },
   { id: "rt-enti", label: "Enti vigilati", icon: Building2 },
   { id: "dati", label: "Dati e dizionari", icon: Database },
 ];

@@ -3,10 +3,12 @@ import { RefreshCw } from "lucide-react";
 import { EnrichStatus, getReptechEnrichStatus, startReptechEnrich } from "@/api";
 import { useAuthContext } from "@/auth";
 import { Button } from "@/components/ui/button";
+import { exclusionSummary } from "@/lib/reptechFormat";
 import { Panel } from "./widgets";
 
 const STAGE: Record<string, string> = {
-  queued: "in coda", entities: "riconoscimento enti", classification: "sentiment e topic",
+  queued: "in coda", entities: "riconoscimento enti", exclusions: "esclusione contenuti non rilevanti",
+  classification: "sentiment e topic", topics: "topic del Dizionario Tematico",
   interlocutions: "interlocuzioni e risposte", done: "completato",
 };
 
@@ -44,6 +46,9 @@ export function EnrichCard({ projectId, reloadKey = 0, onDone }: { projectId: nu
           </Button>
         )}
       </div>
+      {st?.status === "done" && exclusionSummary(st.excluded) && (
+        <p className="mt-2 text-xs text-muted-foreground">{exclusionSummary(st.excluded)} (fuori dal dataset di interesse, non classificati).</p>
+      )}
       {st?.warning && <p className="mt-2 text-sm text-amber-600">{st.warning}</p>}
     </Panel>
   );

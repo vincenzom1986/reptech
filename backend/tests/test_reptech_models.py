@@ -1,9 +1,10 @@
 from datetime import date, datetime, timezone
 
-from app.models import (Dataset, DictionaryUpload, EntityStats, Interlocution, Mention, MentionEnrichment,
-                        MentionEntity, Project, SupervisedEntity)
+from app.models import (Dataset, DictionaryUpload, EntityStats, GeneralTopic, Interlocution, Mention,
+                        MentionEnrichment, MentionEntity, Project, SupervisedEntity, TopicModelRun)
 
-TABLES = (Interlocution, MentionEnrichment, MentionEntity, EntityStats, SupervisedEntity, DictionaryUpload)
+TABLES = (Interlocution, MentionEnrichment, MentionEntity, EntityStats, SupervisedEntity, DictionaryUpload,
+          GeneralTopic, TopicModelRun)
 
 
 def _seed(db, org_id):
@@ -33,6 +34,11 @@ def _seed(db, org_id):
                       opened_at=datetime(2026, 5, 1, tzinfo=timezone.utc), response_mention_id=m2.id,
                       match_method="heuristic"),
     ])
+    run = TopicModelRun(project_id=p.id, status="done")
+    db.add(run)
+    db.flush()
+    db.add(GeneralTopic(project_id=p.id, run_id=run.id, scope="post", topic_id=0, label="aiuto", keywords=["aiuto"],
+                        size=1))
     db.commit()
     return p, ds
 
@@ -57,3 +63,4 @@ def test_delete_dataset_clears_per_mention_rows(db, db_org_id):
     c = _counts(db)
     assert c["interlocution"] == c["mention_enrichment"] == c["mention_entity"] == 0
     assert c["supervised_entity"] == 1 and c["dictionary_upload"] == 1     # dizionari restano
+    assert c["topic_model_run"] == c["general_topic"] == 1                  # la run resta (storico del modello)

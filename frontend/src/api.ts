@@ -862,12 +862,18 @@ export interface Popularity { total: number; avg: number | null; monthly_avg: { 
 export interface PopularityPair { reposts: Popularity; likes: Popularity }
 export interface RankedEntity { entity: string; name: string; count: number; negative: number; negative_pct: number | null }
 
+export interface GeneralTopicRow {
+  topic: number; label: string; keywords: string[]; count: number; pct: number | null;
+  sentiment: SentimentSplit; avg_score: number | null;
+}
+
 export interface ReptechSocial {
   posts: {
     total: number; private: number; explicit: number; implicit: number;
     explicit_private: number; implicit_private: number; implicit_pct: number | null;
     monthly: MonthlyKind[]; sentiment: SentimentSplit; avg_score: number | null; avg_score_private: number | null;
-    topics: TopicRow[]; popularity: { explicit: PopularityPair; implicit: PopularityPair; all: PopularityPair };
+    topics: TopicRow[]; general_topics?: GeneralTopicRow[];
+    popularity: { explicit: PopularityPair; implicit: PopularityPair; all: PopularityPair };
   };
   entity_posts: { total: number; to_users: number; to_users_pct: number | null; monthly: { month: string; count: number }[] };
   interlocutions: {
@@ -913,9 +919,54 @@ export interface ReptechMention {
   language: string | null; author: string | null; published_at: string | null; likes: number | null; reposts: number | null;
   entity: string | null; entity_name: string | null; mention_kind: string | null; author_role: string | null;
   sentiment_class: SentimentClass | null; sentiment_score: number | null; sentiment_rationale: string | null;
-  topic: string | null; topics: string[]; topic_evidence: string[];
+  topic: string | null; topics: string[]; topic_evidence: string[]; topic_general?: number | null;
   interlocution: null | { response_text: string | null; response_at: string | null; response_minutes: number | null; match_method: string; reiteration: boolean };
 }
+
+export interface Anomaly {
+  kind: "volume" | "sentiment"; entity: string; name: string; month: string;
+  value: number; baseline: number; severity: number;
+}
+
+export interface ReptechNews {
+  totals: {
+    articles: number; tutela: number; tutela_pct: number | null; avg_score: number | null;
+    avg_score_tutela: number | null; sentiment_tutela: SentimentSplit; unassigned_general: number;
+  };
+  sentiment: { class: SentimentClass; count: number; pct: number | null }[];
+  ambiti: (TopicRow & { pct: number | null; keywords: { keyword: string; count: number }[] })[];
+  general: GeneralTopicRow[];
+  monthly_sentiment: ({ month: string; total: number } & Record<SentimentClass, number>)[];
+  monthly_topics: { series: string[]; rows: ({ month: string } & Record<string, number | string>)[] };
+  anomalies: Anomaly[];
+}
+
+export interface SourceCount { source: string; count: number }
+export interface ReptechComparison {
+  totals: { posts: number; articles: number; posts_score: number | null; articles_score: number | null };
+  monthly: { month: string; posts: number; articles: number; posts_score: number | null; articles_score: number | null }[];
+  sentiment: {
+    class: SentimentClass; posts: number; articles: number; posts_pct: number | null; articles_pct: number | null;
+    posts_by_source: SourceCount[]; articles_by_source: SourceCount[];
+  }[];
+}
+
+export interface ReptechTopicDetail {
+  topic: string; name: string;
+  totals: { posts: number; articles: number; interlocutions: number; avg_score: number | null };
+  sentiment: SentimentSplit;
+  entities: { entity: string; name: string; posts: number; articles: number; count: number; share_pct: number | null;
+    negative_pct: number | null; avg_score: number | null }[];
+  monthly: { month: string; posts: number; articles: number }[];
+  keywords: { keyword: string; count: number }[];
+}
+
+export interface TopicModelRun {
+  id: number; status: "queued" | "running" | "done" | "failed"; model_version: string | null;
+  n_docs: Record<string, number> | null; error: string | null; requested_by: string | null;
+  created_at: string | null; started_at: string | null; finished_at: string | null;
+}
+export interface TopicModelStatus { latest: TopicModelRun | null; active: TopicModelRun | null; topics: Record<string, number> }
 
 export interface DictionaryUpload {
   id: number; kind: "enti" | "tematico"; filename: string; note: string | null; user: string | null;
@@ -925,7 +976,8 @@ export interface DictionaryUpload {
 
 export interface EnrichStatus {
   status: "idle" | "running" | "done" | "error"; stage?: string; total?: number; done?: number;
-  failed?: number; classified?: number; warning?: string | null; error?: string | null;
+  failed?: number; classified?: number; excluded?: Record<string, number> | null;
+  warning?: string | null; error?: string | null;
 }
 
 async function rtGet<T>(projectId: number, path: string, f: ReptechFilters = {}, extra = {}): Promise<T> {
@@ -941,10 +993,25 @@ export const getReptechEntities = (pid: number, f: ReptechFilters) => rtGet<Enti
 export const getReptechEntityCard = (pid: number, key: string, f: ReptechFilters) =>
   rtGet<EntityCard>(pid, `entities/${encodeURIComponent(key)}`, f);
 
+export const getReptechNews = (pid: number, f: ReptechFilters) => rtGet<ReptechNews>(pid, "news", f);
+export const getReptechComparison = (pid: number, f: ReptechFilters) => rtGet<ReptechComparison>(pid, "comparison", f);
+export const getReptechTopicDetail = (pid: number, topic: string, f: ReptechFilters) =>
+  rtGet<ReptechTopicDetail>(pid, `topics/${encodeURIComponent(topic)}`, f);
+export const getTopicModelStatus = (pid: number) => rtGet<TopicModelStatus>(pid, "topic-model");
+
+export async function requestTopicModel(pid: number): Promise<TopicModelRun> {
+  const r = await apiFetch(`/projects/${pid}/reptech/topic-model`, { method: "POST" });
+  if (!r.ok) throw new Error(`topic model failed: ${r.status}`);
+  return r.json();
+}
+
+/** Opzioni della lettura contenuti: ordinamento per sentiment, parola chiave, topic generale. */
+export interface MentionQuery { order?: "date" | "sentiment"; keyword?: string; general_topic?: number }
+
 export async function listReptechMentions(
-  pid: number, f: ReptechFilters, kind: ReptechMentionKind, limit = 20, offset = 0,
+  pid: number, f: ReptechFilters, kind: ReptechMentionKind, limit = 20, offset = 0, q: MentionQuery = {},
 ): Promise<{ rows: ReptechMention[]; total: number }> {
-  const r = await apiFetch(`/projects/${pid}/reptech/mentions?${reptechQuery(f, { kind, limit, offset })}`);
+  const r = await apiFetch(`/projects/${pid}/reptech/mentions?${reptechQuery(f, { kind, limit, offset, ...q })}`);
   if (!r.ok) throw new Error(`reptech mentions failed: ${r.status}`);
   return { rows: await r.json(), total: Number(r.headers.get("X-Total-Count") ?? 0) };
 }

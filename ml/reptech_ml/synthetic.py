@@ -81,7 +81,16 @@ _INSTITUTIONAL = ["Nuova app più veloce e sicura: scoprila!", "Ricorda: non chi
 _RT_NEWS = [("{n} multata per pratiche scorrette sui conti", "L'autorità ha sanzionato {n} per pratiche commerciali scorrette nella gestione dei conti correnti dei clienti."),
          ("{n}, boom di segnalazioni per un'ondata di phishing", "Numerosi clienti di {n} hanno segnalato SMS falsi: la banca invita alla prudenza."),
          ("{n} presenta i risultati: utile in crescita", "{n} ha chiuso il trimestre con utili in crescita e nuovi investimenti digitali."),
-         ("Disservizio all'app di {n}, clienti senza bonifici", "Per diverse ore l'app di {n} non ha funzionato, generando proteste online.")]
+         ("Disservizio all'app di {n}, clienti senza bonifici", "Per diverse ore l'app di {n} non ha funzionato, generando proteste online."),
+         ("{n} apre nuove filiali al Sud", "{n} ha annunciato l'apertura di nuove filiali e l'assunzione di consulenti per le famiglie."),
+         ("Mutui, {n} taglia i tassi per i giovani", "{n} riduce il tasso dei mutui per gli under 36 e semplifica la surroga.")]
+# ondata di articoli negativi su un ente in un mese (per mostrare le anomalie RF-NEWS-QUAN-002)
+_RT_WAVE = [("Truffe via sms, i clienti di {n} denunciano: svuotati i conti",
+             "Decine di clienti di {n} hanno denunciato truffe con sms falsi e phishing: conti svuotati, rimborsi negati e nessuna risposta dall'assistenza."),
+            ("Phishing a nome di {n}: esposti e ricorsi dei clienti truffati",
+             "Associazioni dei consumatori contro {n}: la banca non rimborsa i clienti truffati dal phishing, pioggia di esposti e ricorsi."),
+            ("Clienti di {n} truffati, scandalo sui rimborsi negati",
+             "Scandalo sui rimborsi negati da {n} ai clienti truffati: le frodi via sms si moltiplicano.")]
 REPTECH_HEADER = ["Id", "Author", "Message", "Date", "Channel", "Parent Post Id", "Title", "Likes", "Shares", "Language", "Url"]
 
 
@@ -145,12 +154,30 @@ def synthetic_reptech_export(path, entities: list[Entity], n_users: int = 400, *
     for e in entities:                                     # post istituzionali
         for _ in range(rng.randint(4, 10)):
             emit(handle(e), rng.choice(_INSTITUTIONAL), when(), likes=rng.randint(5, 200), shares=rng.randint(0, 40))
-    testate = ["Il Quotidiano Economico", "Corriere Finanza", "Notizie Oggi"]
-    for e in entities:                                     # articoli
-        for _ in range(rng.randint(3, 9)):
+    testate = ["Il Quotidiano Economico", "Corriere Finanza", "Notizie Oggi", "La Gazzetta del Risparmio",
+               "Il Foglio dei Consumatori"]
+    names = [e.name.replace(" S.p.A.", "") for e in entities]
+    cities = ["Milano", "Roma", "Napoli", "Torino", "Bologna", "Bari", "Firenze", "Palermo", "Verona", "Genova"]
+
+    def detail() -> str:   # ogni articolo ha un dettaglio proprio: solo le riprese volute sono duplicati
+        return f" Il caso è stato segnalato a {rng.choice(cities)}, con {rng.randint(3, 900)} clienti coinvolti."
+    for name in names:                                     # articoli
+        for _ in range(rng.randint(8, 18)):
             title, body = rng.choice(_RT_NEWS)
-            name = e.name.replace(" S.p.A.", "")
-            emit(rng.choice(testate), body.format(n=name), when(), channel="News", title=title.format(n=name))
+            at, text = when(), body.format(n=name) + detail()
+            emit(rng.choice(testate), text, at, channel="News", title=title.format(n=name))
+            if rng.random() < 0.15:                        # ripreso identico da un'altra testata → duplicato
+                emit(rng.choice(testate), text, at + dt.timedelta(hours=rng.randint(1, 30)),
+                     channel="News", title=title.format(n=name))
+    wave_m = dt.datetime(ey, em, 1) - dt.timedelta(days=45)  # ~un mese e mezzo prima della fine
+    for _ in range(9):
+        title, body = rng.choice(_RT_WAVE)
+        emit(rng.choice(testate), body.format(n=names[0]) + detail(), wave_m.replace(day=rng.randint(1, 27), hour=rng.randint(7, 20)),
+             channel="News", title=title.format(n=names[0]))
+    for _ in range(max(2, months // 2)):                   # rassegne (da escludere)
+        cited = ", ".join(rng.sample(names, min(len(names), 5)))
+        emit("Notizie Oggi", f"Rassegna stampa: oggi si parla di {cited}.", when(), channel="News",
+             title="Rassegna stampa del giorno")
     rows.sort(key=lambda r: r["Date"])
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)

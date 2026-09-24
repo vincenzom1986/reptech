@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     app_env: str = "dev"  # "dev" | "prod"
     log_level: str = "INFO"  # env LOG_LEVEL
     warmup_enabled: bool = True  # env WARMUP_ENABLED — precalcolo pannelli post import/config/riavvio
+    # RepTech — worker di topic modelling (RF-NEWS-OBB-003): modello sentence-transformers per gli
+    # embedding, oppure "tfidf" (offline, nessun download: TF-IDF + SVD)
+    topic_embedding: str = "paraphrase-multilingual-MiniLM-L12-v2"  # env TOPIC_EMBEDDING
+    topic_worker_poll_seconds: float = 10.0  # env TOPIC_WORKER_POLL_SECONDS
 
     @property
     def is_prod(self) -> bool:

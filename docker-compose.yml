@@ -33,6 +33,25 @@ services:
     ports:
       - "8000:8000"
 
+  ml-worker:
+    # Worker ML RepTech (topic modelling). Non parte di default:
+    #   docker compose --profile ml up -d ml-worker
+    # TOPIC_EMBEDDING=tfidf per ambienti senza accesso a huggingface.co.
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.ml
+    profiles: ["ml"]
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/research_insight
+      TOPIC_EMBEDDING: ${TOPIC_EMBEDDING:-paraphrase-multilingual-MiniLM-L12-v2}
+      HF_HOME: /models
+    volumes:
+      - hfmodels:/models
+
   frontend:
     # Build di produzione (vite build + nginx): UI su :5200, /api proxato al
     # backend interno. restart automatico: il link funziona sempre.
@@ -45,3 +64,4 @@ services:
 
 volumes:
   pgdata:
+  hfmodels:

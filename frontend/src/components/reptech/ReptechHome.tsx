@@ -1,6 +1,8 @@
+import { useEffect, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ReptechFilters, ReptechHome as HomeData, getReptechHome } from "@/api";
 import { formatPct } from "@/lib/reptechFormat";
+import { TopicDetail } from "./TopicDetail";
 import { EntityRank, Kpi, n, Panel, TopicTable } from "./widgets";
 import { useReptech } from "./useReptech";
 
@@ -9,15 +11,22 @@ export function ReptechHome({ projectId, filters, onFilters, data: given, single
   projectId: number; filters: ReptechFilters; onFilters: (f: ReptechFilters) => void; data?: HomeData;
   singleEntity?: boolean;   // scheda ente: le classifiche tra enti non hanno senso
 }) {
+  const [topic, setTopic] = useState<string | null>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
+  // la pagina scorre in un contenitore interno: si porta in vista l'approfondimento appena aperto
+  useEffect(() => { if (topic) detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [topic]);
   const loaded = useReptech(() => (given ? Promise.resolve(given) : getReptechHome(projectId, filters)), [projectId, filters, !!given]);
   const d = given ?? loaded.data;
   if (loaded.error && !given) return <p className="text-sm text-destructive">Errore: {loaded.error}</p>;
   if (!d) return <p className="text-sm text-muted-foreground">Caricamento…</p>;
   const pickEntity = (k: string) => onFilters({ ...filters, entities: [k] });
-  const pickTopic = (t: string) => onFilters({ ...filters, topics: [t] });
+  // RF-WEB-DASH-HOME-OBB-005: il clic su un topic apre l'approfondimento in cima alla pagina
+  const pickTopic = (t: string) => setTopic(t);
   const chart = d.explicit_chart.map((x) => ({ ...x, answered: x.explicit - x.unanswered }));
   return (
     <div className="space-y-4">
+      {topic && <div ref={detailRef} className="scroll-mt-4"><TopicDetail projectId={projectId} topic={topic} filters={filters}
+        onClose={() => setTopic(null)} onPickEntity={singleEntity ? undefined : pickEntity} /></div>}
       <div className="grid gap-3 sm:grid-cols-3">
         <Kpi label="Post degli utenti verso gli enti" value={n(d.totals.posts)} />
         <Kpi label="Interlocuzioni" value={n(d.totals.interlocutions)}

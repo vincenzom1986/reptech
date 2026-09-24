@@ -77,13 +77,16 @@ def _entity_filter(f: ReptechFilters, meta: dict[str, dict]) -> set[str] | None:
 def fetch_rows(db: Session, project_id: int, f: ReptechFilters, meta: dict[str, dict]):
     E, M = MentionEnrichment, Mention
     q = (db.query(M.id, M.published_at, M.channel, M.language, M.likes, M.shares, M.parent_external_id,
+                  M.author_handle,
                   E.source_type, E.author_role, E.author_entity, E.is_private_user, E.target_entity,
-                  E.mention_kind, E.sentiment_class, E.sentiment_score, E.is_interlocution, E.topic_primary)
+                  E.mention_kind, E.sentiment_class, E.sentiment_score, E.is_interlocution, E.topic_primary,
+                  E.topic_evidence, E.topic_general)
          .join(E, E.mention_id == M.id)
          .filter(M.project_id == project_id, M.spam.isnot(True),
                  # promo/duplicati esclusi solo per gli utenti: le risposte standard del customer care
                  # dell'ente ("@utente ci scriva in DM") sono testi ripetuti ma sono risposte vere
                  or_(E.author_role == "ente", M.is_duplicate.isnot(True)),
+                 E.excluded_reason.is_(None),        # fuori dal dataset di interesse (RF-NEWS-OBB-002)
                  E.target_entity.isnot(None)))
     rng = f.date_range()
     if rng:
@@ -173,7 +176,7 @@ def _topics_breakdown(rows) -> list[dict]:
         by[r.topic_primary or "__none__"].append(r)
     out = [{"topic": t, "count": len(v), "sentiment": _sentiment_split(v), "avg_score": _avg(x.sentiment_score for x in v)}
            for t, v in by.items()]
-    return sorted(out, key=lambda x: (-x["count"], x["topic"]))
+    return sorted(out, key=lambda x: (x["topic"] == "__none__", -x["count"], x["topic"]))   # "nessun topic" in fondo
 
 
 def _rank(rows, meta, key_attr="target_entity", n=TOP_N) -> tuple[list[dict], list[dict]]:
@@ -194,7 +197,19 @@ def _rank(rows, meta, key_attr="target_entity", n=TOP_N) -> tuple[list[dict], li
 
 # --- sezioni -------------------------------------------------------------------------------
 
-def social(rows, inter: dict[int, Interlocution]) -> dict:
+def _general_breakdown(rows, general: dict[int, dict]) -> list[dict]:
+    by: dict[int, list] = defaultdict(list)
+    for r in rows:
+        if r.topic_general is not None:
+            by[r.topic_general].append(r)
+    out = [{"topic": t, "label": (general.get(t) or {}).get("label", f"Topic {t}"),
+            "keywords": (general.get(t) or {}).get("keywords", []), "count": len(v),
+            "sentiment": _sentiment_split(v), "avg_score": _avg(x.sentiment_score for x in v)}
+           for t, v in by.items()]
+    return _with_pct(sorted(out, key=lambda x: (-x["count"], x["topic"])), len(rows))
+
+
+def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | None = None) -> dict:
     user = [r for r in rows if _is_user_post(r)]
     private = [r for r in user if r.is_private_user]
     explicit = [r for r in user if r.mention_kind == "explicit"]
@@ -218,6 +233,7 @@ def social(rows, inter: dict[int, Interlocution]) -> dict:
             "sentiment": _sentiment_split(user), "avg_score": _avg(r.sentiment_score for r in user),
             "avg_score_private": _avg(r.sentiment_score for r in private),
             "topics": _topics_breakdown(user),
+            "general_topics": _general_breakdown(user, general or {}),
             "popularity": {"explicit": _popularity(explicit), "implicit": _popularity(implicit),
                            "all": _popularity(user)},
         },
@@ -292,6 +308,193 @@ def entities_table(rows, inter: dict[int, Interlocution], meta: dict) -> list[di
             "avg_first_response_minutes": _avg(inter[r.id].response_minutes for r in answered),
         })
     return sorted(out, key=lambda x: (-x["posts"], -x["articles"], x["entity"]))
+
+
+# --- news, comparativa, approfondimento topic (ondata 2) -------------------------------------
+
+ANOMALY_MIN_HISTORY = 3        # mesi precedenti necessari per stimare la norma
+ANOMALY_MIN_COUNT = 3          # articoli minimi nel mese per segnalare una crescita
+ANOMALY_Z = 2.0
+SENTIMENT_DROP = 0.4           # calo dello score medio rispetto alla norma
+SENTIMENT_NEG_AREA = -0.3      # ...fino all'area negativa
+TOP_SOURCES = 5
+TOP_TOPIC_SERIES = 5
+
+
+def _is_news(r) -> bool:
+    return r.source_type == "news"
+
+
+def _with_pct(items: list[dict], total: int) -> list[dict]:
+    return [{**i, "pct": _pct(i["count"], total)} for i in items]
+
+
+def _keywords(rows) -> list[dict]:
+    c = Counter(k for r in rows for k in (r.topic_evidence or []))
+    return [{"keyword": k, "count": v} for k, v in sorted(c.items(), key=lambda x: (-x[1], x[0]))]
+
+
+def _months_span(months: list[str]) -> list[str]:
+    """Mesi consecutivi dal primo all'ultimo (i mesi senza articoli contano come zero)."""
+    if not months:
+        return []
+    y, m = (int(x) for x in min(months).split("-"))
+    end, out = max(months), []
+    while f"{y:04d}-{m:02d}" <= end:
+        out.append(f"{y:04d}-{m:02d}")
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return out
+
+
+def _mean_std(v: list[float]) -> tuple[float, float]:
+    mu = sum(v) / len(v)
+    return mu, (sum((x - mu) ** 2 for x in v) / len(v)) ** 0.5
+
+
+def detect_anomalies(articles, meta: dict, months_in_scope: set[str] | None = None) -> list[dict]:
+    """Anomalie sugli articoli per ente (RF-NEWS-QUAN-002): crescita repentina degli articoli su
+    tematiche di tutela (z-score sulla storia precedente, varianza minima 1 per non esplodere su
+    serie piatte) e transizione dello score medio verso l'area negativa."""
+    by_ent: dict[str, list] = defaultdict(list)
+    for r in articles:
+        if r.target_entity and r.published_at:
+            by_ent[r.target_entity].append(r)
+    span = _months_span(sorted({_month(r.published_at) for r in articles if r.published_at}))
+    out = []
+    for ent, rows in by_ent.items():
+        name = meta.get(ent, {}).get("name", ent)
+        vol = Counter(_month(r.published_at) for r in rows if r.topic_primary)
+        scores: dict[str, list[float]] = defaultdict(list)
+        for r in rows:
+            if r.sentiment_score is not None:
+                scores[_month(r.published_at)].append(r.sentiment_score)
+        for i, m in enumerate(span):
+            if months_in_scope is not None and m not in months_in_scope:
+                continue
+            hist = span[:i]
+            if len(hist) >= ANOMALY_MIN_HISTORY:
+                mu, sd = _mean_std([vol.get(h, 0) for h in hist])
+                z = (vol.get(m, 0) - mu) / max(sd, 1.0)
+                if vol.get(m, 0) >= ANOMALY_MIN_COUNT and z >= ANOMALY_Z:
+                    out.append({"kind": "volume", "entity": ent, "name": name, "month": m,
+                                "value": vol[m], "baseline": round(mu, 1), "severity": round(z, 1)})
+            prev = [x for h in hist for x in scores.get(h, [])]
+            cur = scores.get(m, [])
+            if len(cur) >= ANOMALY_MIN_COUNT and len({h for h in hist if scores.get(h)}) >= 2:
+                a, b = sum(cur) / len(cur), sum(prev) / len(prev)
+                if a <= SENTIMENT_NEG_AREA and b - a >= SENTIMENT_DROP:
+                    out.append({"kind": "sentiment", "entity": ent, "name": name, "month": m,
+                                "value": round(a, 2), "baseline": round(b, 2), "severity": round(b - a, 2)})
+    return sorted(out, key=lambda x: (x["month"], x["severity"]), reverse=True)[:20]
+
+
+def news(rows, general: dict[int, dict], anomalies: list[dict] | None = None) -> dict:
+    """Sezione news database (RF-WEB-DASH-NEWS-OBB-001…004, RF-NEWS-OBB-006).
+    Ambiti di tutela = topic del Dizionario Tematico; topic generali = cluster non supervisionati."""
+    arts = [r for r in rows if _is_news(r)]
+    total = len(arts)
+    tutela = [r for r in arts if r.topic_primary]
+    split = _sentiment_split(arts)
+    ambiti = _topics_breakdown(arts)
+    by_topic: dict[str, list] = defaultdict(list)
+    for r in arts:
+        by_topic[r.topic_primary or "__none__"].append(r)
+    ambiti = [{**a, "pct": _pct(a["count"], total), "keywords": _keywords(by_topic[a["topic"]])[:15]} for a in ambiti]
+    gen = _general_breakdown(arts, general)
+    by_m: dict[str, Counter] = defaultdict(Counter)
+    for r in arts:
+        m = _month(r.published_at)
+        if m:
+            by_m[m][r.sentiment_class or "__none__"] += 1
+    monthly = [{"month": m, **{c: cnt.get(c, 0) for c in SENTIMENT_CLASSES}, "total": sum(cnt.values())}
+               for m, cnt in sorted(by_m.items())]
+    series = [a["topic"] for a in ambiti if a["topic"] != "__none__"][:TOP_TOPIC_SERIES]
+    by_mt: dict[str, Counter] = defaultdict(Counter)
+    for r in arts:
+        m = _month(r.published_at)
+        if m:
+            t = r.topic_primary if r.topic_primary in series else ("__other__" if r.topic_primary else "__none__")
+            by_mt[m][t] += 1
+    return {
+        "totals": {"articles": total, "tutela": len(tutela), "tutela_pct": _pct(len(tutela), total),
+                   "avg_score": _avg(r.sentiment_score for r in arts),
+                   "avg_score_tutela": _avg(r.sentiment_score for r in tutela),
+                   "sentiment_tutela": _sentiment_split(tutela),
+                   "unassigned_general": total - sum(g["count"] for g in gen)},
+        "sentiment": [{"class": c, "count": split[c], "pct": _pct(split[c], total)} for c in SENTIMENT_CLASSES],
+        "ambiti": ambiti,
+        "general": gen,
+        "monthly_sentiment": monthly,
+        "monthly_topics": {"series": series + ["__other__", "__none__"],
+                           "rows": [{"month": m, **{t: c.get(t, 0) for t in series + ["__other__", "__none__"]}}
+                                    for m, c in sorted(by_mt.items())]},
+        "anomalies": anomalies or [],
+    }
+
+
+def _top_counts(values, n=TOP_SOURCES) -> list[dict]:
+    c = Counter(v or "(sconosciuta)" for v in values)
+    top = sorted(c.items(), key=lambda x: (-x[1], x[0]))
+    out = [{"source": k, "count": v} for k, v in top[:n]]
+    rest = sum(v for _, v in top[n:])
+    return out + ([{"source": "altre", "count": rest}] if rest else [])
+
+
+def comparison(rows) -> dict:
+    """Sezione comparativa (RF-WEB-DASH-COMP-OBB-001): post degli utenti vs articoli nel tempo e per
+    classe di sentiment, con i volumi per fonte (canale social / testata)."""
+    posts = [r for r in rows if _is_user_post(r)]
+    arts = [r for r in rows if _is_news(r)]
+    by_m: dict[str, dict[str, list]] = defaultdict(lambda: {"posts": [], "articles": []})
+    for key, items in (("posts", posts), ("articles", arts)):
+        for r in items:
+            m = _month(r.published_at)
+            if m:
+                by_m[m][key].append(r)
+    monthly = [{"month": m, "posts": len(v["posts"]), "articles": len(v["articles"]),
+                "posts_score": _avg(r.sentiment_score for r in v["posts"]),
+                "articles_score": _avg(r.sentiment_score for r in v["articles"])}
+               for m, v in sorted(by_m.items())]
+    sentiment = []
+    for c in SENTIMENT_CLASSES:
+        p = [r for r in posts if r.sentiment_class == c]
+        a = [r for r in arts if r.sentiment_class == c]
+        sentiment.append({"class": c, "posts": len(p), "articles": len(a),
+                          "posts_pct": _pct(len(p), len(posts)), "articles_pct": _pct(len(a), len(arts)),
+                          "posts_by_source": _top_counts(r.channel for r in p),
+                          "articles_by_source": _top_counts(r.author_handle for r in a)})
+    return {"totals": {"posts": len(posts), "articles": len(arts),
+                       "posts_score": _avg(r.sentiment_score for r in posts),
+                       "articles_score": _avg(r.sentiment_score for r in arts)},
+            "monthly": monthly, "sentiment": sentiment}
+
+
+def topic_detail(rows, topic: str, meta: dict) -> dict:
+    """Approfondimento su un ambito di tutela (RF-WEB-DASH-HOME-OBB-005): concentrazione degli enti,
+    andamento di post e articoli, sentiment e parole chiave che hanno determinato la classificazione."""
+    sel = [r for r in rows if r.topic_primary == topic and (_is_user_post(r) or _is_news(r))]
+    posts = [r for r in sel if _is_user_post(r)]
+    arts = [r for r in sel if _is_news(r)]
+    by_ent: dict[str, list] = defaultdict(list)
+    for r in sel:
+        by_ent[r.target_entity].append(r)
+    ents = [{"entity": k, "name": meta.get(k, {}).get("name", k), "posts": sum(_is_user_post(x) for x in v),
+             "articles": sum(_is_news(x) for x in v), "count": len(v), "share_pct": _pct(len(v), len(sel)),
+             "negative_pct": _pct(sum(_is_neg(x) for x in v), len(v)), "avg_score": _avg(x.sentiment_score for x in v)}
+            for k, v in by_ent.items() if k]
+    by_m: dict[str, Counter] = defaultdict(Counter)
+    for r in sel:
+        m = _month(r.published_at)
+        if m:
+            by_m[m]["articles" if _is_news(r) else "posts"] += 1
+    return {"topic": topic, "totals": {"posts": len(posts), "articles": len(arts),
+                                       "interlocutions": sum(bool(r.is_interlocution) for r in posts),
+                                       "avg_score": _avg(r.sentiment_score for r in sel)},
+            "sentiment": _sentiment_split(sel),
+            "entities": sorted(ents, key=lambda x: (-x["count"], x["entity"])),
+            "monthly": [{"month": m, "posts": c.get("posts", 0), "articles": c.get("articles", 0)}
+                        for m, c in sorted(by_m.items())],
+            "keywords": _keywords(sel)[:20]}
 
 
 def latest_stats(db: Session, project_id: int, year: int | None) -> dict[str, dict]:

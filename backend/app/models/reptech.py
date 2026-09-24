@@ -113,6 +113,11 @@ class MentionEnrichment(Base):
     topic_evidence: Mapped[list | None] = mapped_column(JSON, default=None)
     model_versions: Mapped[dict | None] = mapped_column(JSON, default=None)
     classified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    # fuori dal dataset di interesse (sponsorizzato, articolo vuoto/rassegna/duplicato…): niente
+    # classificazione, escluso da tutti gli indicatori (codici in core.sources.EXCLUSION_LABELS)
+    excluded_reason: Mapped[str | None] = mapped_column(String(16), default=None)
+    # cluster del topic modelling non supervisionato (general_topic.topic_id dell'ultima run riuscita)
+    topic_general: Mapped[int | None] = mapped_column(Integer, default=None)
 
 
 class Interlocution(Base):
@@ -132,3 +137,38 @@ class Interlocution(Base):
     response_minutes: Mapped[float | None] = mapped_column(Float, default=None)
     match_method: Mapped[str] = mapped_column(String(16), default="none")   # metadata | heuristic | none
     reiteration_of: Mapped[int | None] = mapped_column(Integer, default=None)   # id interlocuzione precedente
+
+
+class TopicModelRun(Base):
+    """Run di topic modelling non supervisionato (RF-NEWS-OBB-003): coda consumata dal worker ML.
+
+    Stato queued → running → done | failed. Per progetto è attiva l'ultima run `done`."""
+    __tablename__ = "topic_model_run"
+    __table_args__ = (Index("ix_topic_model_run_status", "status", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    status: Mapped[str] = mapped_column(String(16), default="queued")
+    model_version: Mapped[str | None] = mapped_column(Text, default=None)
+    params: Mapped[dict | None] = mapped_column(JSON, default=None)
+    n_docs: Mapped[dict | None] = mapped_column(JSON, default=None)          # {"news": n, "post": n}
+    error: Mapped[str | None] = mapped_column(Text, default=None)
+    requested_by: Mapped[str | None] = mapped_column(Text, default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+
+
+class GeneralTopic(Base):
+    """Topic generale scoperto da una run (etichetta = parole più rappresentative del cluster)."""
+    __tablename__ = "general_topic"
+    __table_args__ = (UniqueConstraint("run_id", "scope", "topic_id", name="uq_general_topic_run"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("topic_model_run.id"), index=True)
+    scope: Mapped[str] = mapped_column(String(8))                # "news" | "post"
+    topic_id: Mapped[int] = mapped_column(Integer)
+    label: Mapped[str] = mapped_column(Text)
+    keywords: Mapped[list] = mapped_column(JSON, default=list)
+    size: Mapped[int] = mapped_column(Integer, default=0)

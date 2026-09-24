@@ -143,6 +143,7 @@ def run_classification(db: Session, project_id: int, classifier: ReptechClassifi
                     MentionEnrichment.target_entity.isnot(None),
                     MentionEnrichment.author_role == "utente",     # i post degli enti si contano, non si classificano
                     MentionEnrichment.sentiment_class.is_(None),
+                    MentionEnrichment.excluded_reason.is_(None),     # fuori perimetro: niente costo LLM
                     Mention.text.isnot(None)))
     stats = {"done": 0, "failed": 0}
     if job is not None:

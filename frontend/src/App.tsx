@@ -21,6 +21,8 @@ const AskPanel = lazy(() => import("@/components/ask/AskPanel").then((m) => ({ d
 const Report = lazy(() => import("@/components/report/Report").then((m) => ({ default: m.Report })));
 const ReptechHome = lazy(() => import("@/components/reptech/ReptechHome").then((m) => ({ default: m.ReptechHome })));
 const ReptechSocial = lazy(() => import("@/components/reptech/ReptechSocial").then((m) => ({ default: m.ReptechSocial })));
+const ReptechNews = lazy(() => import("@/components/reptech/ReptechNews").then((m) => ({ default: m.ReptechNews })));
+const ReptechComparison = lazy(() => import("@/components/reptech/ReptechComparison").then((m) => ({ default: m.ReptechComparison })));
 const ReptechEntities = lazy(() => import("@/components/reptech/ReptechEntities").then((m) => ({ default: m.ReptechEntities })));
 const ReptechFiltersBar = lazy(() => import("@/components/reptech/ReptechFiltersBar").then((m) => ({ default: m.ReptechFiltersBar })));
 const DictionaryPanel = lazy(() => import("@/components/reptech/DictionaryPanel").then((m) => ({ default: m.DictionaryPanel })));
@@ -36,6 +38,8 @@ const TITLES: Record<Section, string> = {
   settings: "Impostazioni",
   "rt-home": "Home",
   "rt-social": "Social media e altre interazioni digitali",
+  "rt-news": "News database",
+  "rt-comp": "Comparativa social e news",
   "rt-enti": "Enti vigilati",
 };
 
@@ -146,6 +150,8 @@ function AppInner() {
               <ReptechFiltersBar projectId={projectId} value={rtFilters} onChange={setRtFilters} reloadKey={reloadKey} />
               {section === "rt-home" ? <ReptechHome projectId={projectId} filters={rtFilters} onFilters={setRtFilters} />
                 : section === "rt-social" ? <ReptechSocial projectId={projectId} filters={rtFilters} onFilters={setRtFilters} />
+                : section === "rt-news" ? <ReptechNews projectId={projectId} filters={rtFilters} />
+                : section === "rt-comp" ? <ReptechComparison projectId={projectId} filters={rtFilters} />
                 : <ReptechEntities projectId={projectId} filters={rtFilters} onFilters={setRtFilters} />}
             </div>
           ) : section === "dashboard" ? (

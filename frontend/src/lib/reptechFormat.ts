@@ -54,3 +54,39 @@ export function periodLabel(p: string): string {
   const [y, m] = p.split("-").map(Number);
   return new Date(y, m - 1, 1).toLocaleDateString("it-IT", { month: "short", year: "numeric" });
 }
+
+/** Serie del grafico mensile per ambito: oltre ai topic, "altri ambiti" e "nessun ambito". */
+export function topicSeriesLabel(t: string): string {
+  if (t === "__other__") return "Altri ambiti";
+  if (t === "__none__") return "Nessun ambito";
+  return topicLabel(t);
+}
+
+/** Motivi di esclusione dal dataset di interesse (RF-SOCIAL-OBB-002, RF-NEWS-OBB-002). */
+export const EXCLUSION_LABEL: Record<string, string> = {
+  sponsor: "post sponsorizzati",
+  empty_body: "articoli senza corpo",
+  short_title: "titoli troppo corti",
+  roundup: "rubriche, rassegne e quotazioni",
+  multi_entity: "articoli che citano troppi enti",
+  duplicate: "articoli duplicati",
+};
+
+export function exclusionSummary(ex: Record<string, number> | null | undefined): string {
+  const parts = Object.entries(ex ?? {}).filter(([, v]) => v > 0)
+    .map(([k, v]) => `${v.toLocaleString("it-IT")} ${EXCLUSION_LABEL[k] ?? k}`);
+  return parts.length ? `Esclusi: ${parts.join(", ")}` : "";
+}
+
+/** Frase leggibile di un'anomalia sugli articoli (RF-NEWS-QUAN-002). */
+export function anomalyText(a: { kind: "volume" | "sentiment"; name: string; month: string; value: number; baseline: number }): string {
+  const when = periodLabel(a.month);
+  if (a.kind === "volume") {
+    return `${a.name}: ${a.value.toLocaleString("it-IT")} articoli su tematiche di tutela a ${when}, contro una media di ${a.baseline.toLocaleString("it-IT")} al mese`;
+  }
+  return `${a.name}: score medio degli articoli sceso a ${formatScore(a.value)} a ${when} (prima ${formatScore(a.baseline)})`;
+}
+
+export const RUN_STATUS_LABEL: Record<string, string> = {
+  queued: "in coda per il worker ML", running: "in elaborazione", done: "completato", failed: "non riuscito",
+};

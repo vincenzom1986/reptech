@@ -137,8 +137,8 @@ def enrich_status(project_id: int, db: Session = Depends(get_db),
 
 
 def _job_out(job: dict) -> dict:
-    return {k: job.get(k) for k in ("status", "stage", "total", "done", "failed", "classified", "warning",
-                                    "error")}
+    return {k: job.get(k) for k in ("status", "stage", "total", "done", "failed", "classified", "excluded",
+                                    "warning", "error")}
 
 
 # --- sezioni della dashboard -----------------------------------------------------------------
@@ -181,6 +181,14 @@ def _load(db: Session, project_id: int, f: ra.ReptechFilters):
     return rows, inter, meta
 
 
+def _run_ver(db: Session, project_id: int) -> int:
+    """Id dell'ultima run di topic modelling riuscita: nella chiave di cache perché il worker ML
+    aggiorna le assegnazioni in un altro processo (count invariato → la cache non lo saprebbe)."""
+    from app.reptech.topic_model import active_run
+    run = active_run(db, project_id)
+    return run.id if run else 0
+
+
 def _period_year(f: ra.ReptechFilters) -> int | None:
     return int(f.period[:4]) if f.period else None
 
@@ -209,9 +217,89 @@ def reptech_social(project_id: int, f: ra.ReptechFilters = Depends(filters_dep),
     _reptech_project(db, project_id, ctx)
 
     def compute():
+        from app.reptech.topic_model import general_topics
         rows, inter, _ = _load(db, project_id, f)
-        return ra.social(rows, inter)
-    return _cached(db, "social", project_id, f, compute)
+        return ra.social(rows, inter, general_topics(db, project_id)["post"])
+    return _cached(db, "social", project_id, f, compute, _run_ver(db, project_id))
+
+
+@router.get("/news")
+def reptech_news(project_id: int, f: ra.ReptechFilters = Depends(filters_dep), db: Session = Depends(get_db),
+                 ctx: AuthCtx = Depends(get_current_user)) -> dict:
+    """Sezione news database (RF-WEB-DASH-NEWS-OBB-001…004) + anomalie (RF-NEWS-QUAN-002)."""
+    _reptech_project(db, project_id, ctx)
+
+    def compute():
+        from app.reptech.topic_model import general_topics
+        meta = ra.entity_meta(db, project_id)
+        rows = ra.fetch_rows(db, project_id, f, meta)
+        # anomalie: servono i mesi precedenti al periodo scelto → storia senza filtro di periodo
+        hist = rows if not f.period else ra.fetch_rows(db, project_id, ra.ReptechFilters(**{**f.__dict__, "period": None}), meta)
+        in_scope = None
+        if f.period:
+            in_scope = {ra._month(r.published_at) for r in rows if r.published_at} or {f.period[:7]}
+        anomalies = ra.detect_anomalies([r for r in hist if r.source_type == "news"], meta, in_scope)
+        return ra.news(rows, general_topics(db, project_id)["news"], anomalies)
+    return _cached(db, "news", project_id, f, compute, _run_ver(db, project_id))
+
+
+@router.get("/comparison")
+def reptech_comparison(project_id: int, f: ra.ReptechFilters = Depends(filters_dep), db: Session = Depends(get_db),
+                       ctx: AuthCtx = Depends(get_current_user)) -> dict:
+    _reptech_project(db, project_id, ctx)
+
+    def compute():
+        rows = ra.fetch_rows(db, project_id, f, ra.entity_meta(db, project_id))
+        return ra.comparison(rows)
+    return _cached(db, "comparison", project_id, f, compute)
+
+
+@router.get("/topics/{topic_id}")
+def reptech_topic_detail(project_id: int, topic_id: str, f: ra.ReptechFilters = Depends(filters_dep),
+                         db: Session = Depends(get_db), ctx: AuthCtx = Depends(get_current_user)) -> dict:
+    """Approfondimento su un ambito di tutela (RF-WEB-DASH-HOME-OBB-005)."""
+    _reptech_project(db, project_id, ctx)
+    ft = ra.ReptechFilters(**{**f.__dict__, "topics": ()})
+
+    def compute():
+        meta = ra.entity_meta(db, project_id)
+        out = ra.topic_detail(ra.fetch_rows(db, project_id, ft, meta), topic_id, meta)
+        out["name"] = ra.topic_names(db, project_id).get(topic_id, topic_id)
+        return out
+    return _cached(db, "topic", project_id, ft, compute, topic_id)
+
+
+# --- topic modelling (worker ML) ---------------------------------------------------------------
+
+def _run_out(run) -> dict | None:
+    if run is None:
+        return None
+
+    def iso(dt):
+        return dt.replace(tzinfo=None).isoformat() if dt else None
+    return {"id": run.id, "status": run.status, "model_version": run.model_version, "n_docs": run.n_docs,
+            "error": run.error, "requested_by": run.requested_by, "created_at": iso(run.created_at),
+            "started_at": iso(run.started_at), "finished_at": iso(run.finished_at)}
+
+
+@router.get("/topic-model")
+def topic_model_status(project_id: int, db: Session = Depends(get_db),
+                       ctx: AuthCtx = Depends(get_current_user)) -> dict:
+    from app.reptech.topic_model import active_run, general_topics, latest_run
+    _reptech_project(db, project_id, ctx)
+    topics = general_topics(db, project_id)
+    return {"latest": _run_out(latest_run(db, project_id)), "active": _run_out(active_run(db, project_id)),
+            "topics": {s: len(v) for s, v in topics.items()}}
+
+
+@router.post("/topic-model", status_code=202)
+def topic_model_enqueue(project_id: int, db: Session = Depends(get_db),
+                        ctx: AuthCtx = Depends(require_role("admin"))) -> dict:
+    """Accoda il ricalcolo dei topic generali: lo esegue il worker ML (Supervisor)."""
+    from app.reptech.topic_model import enqueue_run
+    _reptech_project(db, project_id, ctx)
+    user = ctx.user
+    return _run_out(enqueue_run(db, project_id, requested_by=(user.name or user.email) if user else None))
 
 
 @router.get("/entities")
@@ -244,17 +332,22 @@ def reptech_entity_card(project_id: int, entity_key: str, f: ra.ReptechFilters =
 
 
 MENTION_KINDS = ("posts", "interlocutions", "articles", "entity_posts", "all")
+MENTION_ORDERS = ("date", "sentiment")
 
 
 @router.get("/mentions")
 def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters = Depends(filters_dep),
                      kind: str = Query("posts"), limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
+                     order: str = Query("date"), keyword: str | None = Query(None),
+                     general_topic: int | None = Query(None),
                      db: Session = Depends(get_db), ctx: AuthCtx = Depends(get_current_user)) -> list[dict]:
     """Testo completo dei contenuti che soddisfano i criteri (RF-WEB-DASH-SOC-OBB-010, NEWS-OBB-005)."""
     from app.models import Interlocution, Mention, MentionEnrichment
     _reptech_project(db, project_id, ctx)
     if kind not in MENTION_KINDS:
         raise HTTPException(status_code=422, detail=f"kind deve essere uno di {list(MENTION_KINDS)}")
+    if order not in MENTION_ORDERS:
+        raise HTTPException(status_code=422, detail=f"order deve essere uno di {list(MENTION_ORDERS)}")
     meta = ra.entity_meta(db, project_id)
     rows = ra.fetch_rows(db, project_id, f, meta)
     sel = {
@@ -264,7 +357,14 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
         "entity_posts": lambda r: r.source_type == "post" and r.author_role == "ente",
         "all": lambda r: True,
     }[kind]
-    picked = sorted((r for r in rows if sel(r)), key=lambda r: (r.published_at is None, r.published_at), reverse=True)
+    kw = (keyword or "").strip().lower()
+    picked = [r for r in rows if sel(r) and (not kw or kw in (r.topic_evidence or []))
+              and (general_topic is None or r.topic_general == general_topic)]
+    if order == "sentiment":
+        # dal più negativo (RF-WEB-DASH-NEWS-OBB-003/004): score crescente, senza score in fondo
+        picked.sort(key=lambda r: (r.sentiment_score is None, r.sentiment_score or 0, -r.id))
+    else:
+        picked.sort(key=lambda r: (r.published_at is None, r.published_at), reverse=True)
     response.headers["X-Total-Count"] = str(len(picked))
     page = [r.id for r in picked[offset:offset + limit]]
     if not page:
@@ -292,6 +392,7 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
             "sentiment_rationale": e.sentiment_rationale if e else None,
             "topic": e.topic_primary if e else None, "topics": (e.topics or []) if e else [],
             "topic_evidence": (e.topic_evidence or []) if e else [],
+            "topic_general": e.topic_general if e else None,
             "interlocution": None if il is None else {
                 "response_text": r.text if r else None, "response_at": iso(il.response_at),
                 "response_minutes": il.response_minutes, "match_method": il.match_method,

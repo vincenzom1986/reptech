@@ -101,3 +101,7 @@ def test_synthetic_reptech_export_has_threads(tmp_path):
     assert replies and all(r["Parent Post Id"] in ids for r in replies)
     assert any(r["Channel"] == "News" and r["Title"] for r in rows)
     assert max(r["Date"] for r in rows) < "2026-09-21"
+    news = [r for r in rows if r["Channel"] == "News"]
+    assert any(r["Title"] == "Rassegna stampa del giorno" for r in news)          # da escludere
+    keys = [(r["Title"], r["Message"]) for r in news]
+    assert len(keys) > len(set(keys))                                             # duplicati tra testate

@@ -5,9 +5,9 @@ from sqlalchemy.orm import Session
 from app.api.analytics import _require_project
 from app.api.deps import get_current_user, AuthCtx
 from app.db import get_db
-from app.models import (AiInsight, Dataset, DictionaryUpload, EntityStats, IndexConfig, Interlocution,
-                        Mention, MentionBrand, MentionEnrichment, MentionEntity, MentionTheme, MetricsDaily,
-                        Project, ProjectThemes, SupervisedEntity)
+from app.models import (AiInsight, Dataset, DictionaryUpload, EntityStats, GeneralTopic, IndexConfig,
+                        Interlocution, Mention, MentionBrand, MentionEnrichment, MentionEntity, MentionTheme,
+                        MetricsDaily, Project, ProjectThemes, SupervisedEntity, TopicModelRun)
 from app.schemas.dataset import DatasetOut
 from app.schemas.project import ProjectCreate, ProjectOut, ProjectUpdate
 
@@ -42,7 +42,7 @@ def delete_project_cascade(db: Session, project_id: int) -> None:
     db.query(MetricsDaily).filter(MetricsDaily.project_id == project_id).delete(synchronize_session=False)
     # RepTech: figli prima dei padri (interlocuzioni → arricchimento → enti per mention → dizionari)
     for model in (Interlocution, MentionEnrichment, MentionEntity, EntityStats, SupervisedEntity,
-                  DictionaryUpload):
+                  DictionaryUpload, GeneralTopic, TopicModelRun):
         db.query(model).filter(model.project_id == project_id).delete(synchronize_session=False)
     db.query(MentionBrand).filter(MentionBrand.project_id == project_id).delete(synchronize_session=False)
     db.query(MentionTheme).filter(MentionTheme.project_id == project_id).delete(synchronize_session=False)

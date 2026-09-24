@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.reptech.classifier import get_reptech_classifier
 from app.reptech.enrich import run_entities
+from app.reptech.exclusions import run_exclusions
 from app.reptech.interlocutions import run_interlocutions
 
 logger = logging.getLogger(__name__)
@@ -29,6 +30,9 @@ def run_pipeline(db: Session, project_id: int, job: dict) -> None:
     try:
         job["stage"] = "entities"
         run_entities(db, project_id, job)
+
+        job["stage"] = "exclusions"
+        job["excluded"] = run_exclusions(db, project_id)
 
         job["stage"] = "classification"
         org_id = job.get("org_id")
@@ -53,6 +57,10 @@ def run_pipeline(db: Session, project_id: int, job: dict) -> None:
 
         job["stage"] = "interlocutions"
         run_interlocutions(db, project_id, job)
+
+        # topic generali: il fit (pesante) lo fa il worker ML; qui si accoda soltanto
+        from app.reptech.topic_model import enqueue_run
+        enqueue_run(db, project_id, requested_by="arricchimento")
         job["stage"] = "done"
     finally:
         _clear_caches()

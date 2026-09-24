@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { formatMinutes, formatPct, formatScore, periodLabel, setTopicNames, topicLabel } from "./reptechFormat";
+import { anomalyText, exclusionSummary, formatMinutes, formatPct, formatScore, periodLabel, setTopicNames, topicLabel, topicSeriesLabel } from "./reptechFormat";
 
 test("formatMinutes", () => {
   expect(formatMinutes(null)).toBe("—");
@@ -25,4 +25,21 @@ test("topicLabel uses dictionary names when known", () => {
   expect(topicLabel("app")).toBe("App e home banking");
   expect(topicLabel("mutui")).toBe("mutui");
   setTopicNames({});
+});
+
+test("topicSeriesLabel / exclusionSummary", () => {
+  setTopicNames({ truffe: "Truffe e phishing" });
+  expect(topicSeriesLabel("truffe")).toBe("Truffe e phishing");
+  expect(topicSeriesLabel("__other__")).toBe("Altri ambiti");
+  expect(topicSeriesLabel("__none__")).toBe("Nessun ambito");
+  setTopicNames({});
+  expect(exclusionSummary(null)).toBe("");
+  expect(exclusionSummary({ duplicate: 2, roundup: 0, sponsor: 12000 })).toBe("Esclusi: 2 articoli duplicati, 12.000 post sponsorizzati");
+});
+
+test("anomalyText", () => {
+  expect(anomalyText({ kind: "volume", name: "Banca XYZ", month: "2026-05", value: 6, baseline: 1.2 }))
+    .toBe(`Banca XYZ: 6 articoli su tematiche di tutela a ${periodLabel("2026-05")}, contro una media di 1,2 al mese`);
+  expect(anomalyText({ kind: "sentiment", name: "Banca XYZ", month: "2026-03", value: -0.8, baseline: 0.4 }))
+    .toBe(`Banca XYZ: score medio degli articoli sceso a -0,80 a ${periodLabel("2026-03")} (prima 0,40)`);
 });
