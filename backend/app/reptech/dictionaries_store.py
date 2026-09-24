@@ -51,7 +51,7 @@ def _parse(kind: str, content: bytes) -> tuple[list, dict]:
 
 def store_upload(db: Session, project_id: int, kind: str, filename: str, content: bytes,
                  note: str | None, user_id: int | None, *, now: datetime | None = None,
-                 apply_now: bool = False) -> DictionaryUpload:
+                 apply_now: bool = False, user_label: str | None = None) -> DictionaryUpload:
     """Valida e registra un caricamento. Se valido e di tipo "enti", materializza gli enti della
     versione e aggiorna le statistiche dell'anno di riferimento (`anno_riferimento`, altrimenti
     l'anno precedente a quello di validità)."""
@@ -61,7 +61,7 @@ def store_upload(db: Session, project_id: int, kind: str, filename: str, content
     eff = date(_rome(now).year, _rome(now).month, 1) if apply_now else effective_from(now)
     text = content.decode("utf-8", errors="replace")
     up = DictionaryUpload(project_id=project_id, kind=kind, filename=filename, content=text,
-                          note=(note or None), user_id=user_id, uploaded_at=now, effective_from=eff,
+                          note=(note or None), user_id=user_id, user_label=user_label, uploaded_at=now, effective_from=eff,
                           applied_now=apply_now, status="valid", errors=None)
     try:
         items, raw = _parse(kind, content)

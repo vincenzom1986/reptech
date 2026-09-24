@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.api.analytics import _require_project
 from app.api.deps import AuthCtx, get_current_user, require_role
 from app.db import get_db
-from app.models import DictionaryUpload, Project, User
+from app.models import DictionaryUpload, Project
 from app.reptech import dictionaries_store as ds
 
 router = APIRouter(prefix="/projects/{project_id}/reptech", tags=["reptech"])
@@ -32,11 +32,9 @@ def on_dictionary_changed(project_id: int, org_id: int | None) -> None:
     start_enrichment_background(project_id, org_id)
 
 
-def _upload_out(u: DictionaryUpload, users: dict[int, User], today) -> dict:
-    user = users.get(u.user_id) if u.user_id else None
+def _upload_out(u: DictionaryUpload, today) -> dict:
     return {
-        "id": u.id, "kind": u.kind, "filename": u.filename, "note": u.note,
-        "user": (user.name or user.email) if user else None,
+        "id": u.id, "kind": u.kind, "filename": u.filename, "note": u.note, "user": u.user_label,
         "uploaded_at": u.uploaded_at.replace(tzinfo=None).isoformat() if u.uploaded_at else None,
         "effective_from": u.effective_from.isoformat(), "status": u.status, "errors": u.errors or [],
         "applied_now": u.applied_now, "deleted": u.deleted_at is not None,
@@ -63,12 +61,13 @@ async def upload_dictionary(
     content = await file.read()
     if len(content) > MAX_DICT_BYTES:
         raise HTTPException(status_code=413, detail="File troppo grande")
+    user = ctx.user
     up = ds.store_upload(db, project_id, kind, file.filename or "dizionario.json", content, note,
-                         ctx.user.id if ctx.user else None, apply_now=apply_now)
+                         user.id if user else None, apply_now=apply_now,
+                         user_label=(user.name or user.email) if user else None)
     if up.status == "valid":
         on_dictionary_changed(project_id, ctx.org_id)
-    users = {ctx.user.id: ctx.user} if ctx.user else {}
-    return _upload_out(up, users, datetime.now(timezone.utc).date())
+    return _upload_out(up, datetime.now(timezone.utc).date())
 
 
 @router.get("/dictionaries")
@@ -79,10 +78,8 @@ def list_dictionaries(project_id: int, kind: str | None = Query(None), db: Sessi
     if kind:
         q = q.filter(DictionaryUpload.kind == kind)
     uploads = q.order_by(DictionaryUpload.uploaded_at.desc(), DictionaryUpload.id.desc()).all()
-    ids = {u.user_id for u in uploads if u.user_id}
-    users = {u.id: u for u in db.query(User).filter(User.id.in_(ids))} if ids else {}
     today = datetime.now(timezone.utc).date()
-    return [_upload_out(u, users, today) for u in uploads]
+    return [_upload_out(u, today) for u in uploads]
 
 
 def _get_upload(db: Session, project_id: int, upload_id: int) -> DictionaryUpload:

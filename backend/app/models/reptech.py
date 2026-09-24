@@ -26,7 +26,9 @@ class DictionaryUpload(Base):
     filename: Mapped[str] = mapped_column(Text)
     content: Mapped[str] = mapped_column(Text)                    # JSON originale
     note: Mapped[str | None] = mapped_column(String(200), default=None)
-    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), default=None)
+    # niente FK verso users: il log dei caricamenti deve sopravvivere alla cancellazione dell'utente
+    user_id: Mapped[int | None] = mapped_column(Integer, default=None)
+    user_label: Mapped[str | None] = mapped_column(Text, default=None)      # nome/email al caricamento
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     effective_from: Mapped[date] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(16))               # "valid" | "invalid"
