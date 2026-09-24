@@ -79,10 +79,14 @@ def _texts(values: Any) -> tuple[str, ...]:
 
 
 def _read(path: str | Path) -> Any:
+    return parse_json(Path(path).read_text(encoding="utf-8"), str(path))
+
+
+def parse_json(text: str | bytes, source: str = "file") -> Any:
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        raise DictionaryError(f"{path}: JSON non valido ({exc})") from exc
+        return json.loads(text)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise DictionaryError(f"{source}: JSON non valido ({exc})") from exc
 
 
 def _check_unique(ids: list[str], what: str) -> None:
@@ -94,8 +98,12 @@ def _check_unique(ids: list[str], what: str) -> None:
 
 
 def load_topics(path: str | Path) -> list[Topic]:
+    return topics_from_data(_read(path))
+
+
+def topics_from_data(raw: Any) -> list[Topic]:
     topics = []
-    for i, t in enumerate(_items(_read(path), "topics", "temi")):
+    for i, t in enumerate(_items(raw, "topics", "temi")):
         tid = str(_pick(t, "id", default="")).strip()
         if not tid:
             raise DictionaryError(f"topic #{i}: id mancante")
@@ -120,8 +128,12 @@ def _handle(h: Any) -> str:
 
 
 def load_entities(path: str | Path) -> list[Entity]:
+    return entities_from_data(_read(path))
+
+
+def entities_from_data(raw: Any) -> list[Entity]:
     entities = []
-    for i, e in enumerate(_items(_read(path), "entities", "enti")):
+    for i, e in enumerate(_items(raw, "entities", "enti")):
         eid = str(_pick(e, "id", default="")).strip()
         if not eid:
             raise DictionaryError(f"ente #{i}: id mancante")
