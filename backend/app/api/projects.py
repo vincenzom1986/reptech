@@ -5,8 +5,9 @@ from sqlalchemy.orm import Session
 from app.api.analytics import _require_project
 from app.api.deps import get_current_user, AuthCtx
 from app.db import get_db
-from app.models import (AiInsight, Dataset, IndexConfig, Mention, MentionBrand,
-                        MentionTheme, MetricsDaily, Project, ProjectThemes)
+from app.models import (AiInsight, Dataset, DictionaryUpload, EntityStats, IndexConfig, Interlocution,
+                        Mention, MentionBrand, MentionEnrichment, MentionEntity, MentionTheme, MetricsDaily,
+                        Project, ProjectThemes, SupervisedEntity)
 from app.schemas.dataset import DatasetOut
 from app.schemas.project import ProjectCreate, ProjectOut, ProjectUpdate
 
@@ -39,6 +40,10 @@ def delete_project_cascade(db: Session, project_id: int) -> None:
     # synchronize_session=False: la sessione non viene riusata (commit immediato) ed evita
     # di caricare le righe in memoria.
     db.query(MetricsDaily).filter(MetricsDaily.project_id == project_id).delete(synchronize_session=False)
+    # RepTech: figli prima dei padri (interlocuzioni → arricchimento → enti per mention → dizionari)
+    for model in (Interlocution, MentionEnrichment, MentionEntity, EntityStats, SupervisedEntity,
+                  DictionaryUpload):
+        db.query(model).filter(model.project_id == project_id).delete(synchronize_session=False)
     db.query(MentionBrand).filter(MentionBrand.project_id == project_id).delete(synchronize_session=False)
     db.query(MentionTheme).filter(MentionTheme.project_id == project_id).delete(synchronize_session=False)
     db.query(Mention).filter(Mention.project_id == project_id).delete(synchronize_session=False)
@@ -69,6 +74,13 @@ def delete_project(project_id: int, db: Session = Depends(get_db),
 
 
 def delete_dataset_cascade(db: Session, dataset_id: int) -> None:
+    # RepTech: righe legate alle mention del dataset (su SQLite le FK CASCADE non sono applicate)
+    ids = select(Mention.id).where(Mention.dataset_id == dataset_id).scalar_subquery()
+    db.query(Interlocution).filter(
+        Interlocution.mention_id.in_(ids) | Interlocution.response_mention_id.in_(ids)
+    ).delete(synchronize_session=False)
+    for model in (MentionEnrichment, MentionEntity):
+        db.query(model).filter(model.mention_id.in_(ids)).delete(synchronize_session=False)
     db.query(Mention).filter(Mention.dataset_id == dataset_id).delete(synchronize_session=False)
     db.query(Dataset).filter(Dataset.id == dataset_id).delete(synchronize_session=False)
     db.commit()

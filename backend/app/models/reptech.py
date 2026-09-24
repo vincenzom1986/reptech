@@ -1,0 +1,132 @@
+"""Tabelle RepTech: dizionari versionati, enti vigilati, arricchimento per mention, interlocuzioni.
+
+Tutte con FK al progetto e cancellate esplicitamente in `delete_project_cascade` (su SQLite le FK
+non sono applicate; su Postgres le mention_* cascano anche su mention_id).
+"""
+from datetime import date, datetime
+
+from sqlalchemy import (JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text,
+                        UniqueConstraint, func)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db import Base
+
+
+class DictionaryUpload(Base):
+    """Caricamento di un Dizionario Enti o Tematico (RF-WEB-INTER-OBB-002/004).
+
+    `effective_from` = primo giorno del mese da cui la versione si applica (regola del giorno 10).
+    Il contenuto originale è conservato per il download dal log."""
+    __tablename__ = "dictionary_upload"
+    __table_args__ = (Index("ix_dictionary_upload_project_kind", "project_id", "kind", "effective_from"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(16))                 # "enti" | "tematico"
+    filename: Mapped[str] = mapped_column(Text)
+    content: Mapped[str] = mapped_column(Text)                    # JSON originale
+    note: Mapped[str | None] = mapped_column(String(200), default=None)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), default=None)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    effective_from: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(16))               # "valid" | "invalid"
+    errors: Mapped[list | None] = mapped_column(JSON, default=None)
+    applied_now: Mapped[bool] = mapped_column(Boolean, default=False)   # solo demo
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+
+
+class SupervisedEntity(Base):
+    """Ente vigilato di una versione del Dizionario Enti (campi a–e, l di RF-DIZ-OBB-001)."""
+    __tablename__ = "supervised_entity"
+    __table_args__ = (UniqueConstraint("upload_id", "entity_key", name="uq_supervised_entity_version"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    upload_id: Mapped[int] = mapped_column(ForeignKey("dictionary_upload.id"), index=True)
+    entity_key: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text)
+    vat: Mapped[str | None] = mapped_column(Text, default=None)
+    abi: Mapped[str | None] = mapped_column(Text, default=None)
+    category: Mapped[str | None] = mapped_column(Text, default=None)
+    accounts: Mapped[dict] = mapped_column(JSON, default=dict)
+    keywords: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class EntityStats(Base):
+    """Dati interni della Banca per ente e anno (campi f–k di RF-DIZ-OBB-001), per la vista annuale."""
+    __tablename__ = "entity_stats"
+    __table_args__ = (UniqueConstraint("project_id", "entity_key", "year", name="uq_entity_stats_year"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    entity_key: Mapped[str] = mapped_column(Text)
+    year: Mapped[int] = mapped_column(Integer)
+    reclami: Mapped[float | None] = mapped_column(Float, default=None)
+    esposti: Mapped[float | None] = mapped_column(Float, default=None)
+    ricorsi_abf: Mapped[float | None] = mapped_column(Float, default=None)
+    rapporti: Mapped[float | None] = mapped_column(Float, default=None)
+    finanziamenti: Mapped[float | None] = mapped_column(Float, default=None)
+    raccolta: Mapped[float | None] = mapped_column(Float, default=None)
+
+
+class MentionEntity(Base):
+    """Ente menzionato in una mention: esplicita (@account) o implicita (nome nel testo)."""
+    __tablename__ = "mention_entity"
+    __table_args__ = (
+        UniqueConstraint("mention_id", "entity_key", name="uq_mention_entity_pair"),
+        Index("ix_mention_entity_project_entity", "project_id", "entity_key"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    mention_id: Mapped[int] = mapped_column(ForeignKey("mentions.id", ondelete="CASCADE"), index=True)
+    entity_key: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(16))                 # "explicit" | "implicit"
+    is_target: Mapped[bool] = mapped_column(Boolean, default=False)
+    upload_id: Mapped[int | None] = mapped_column(ForeignKey("dictionary_upload.id"), default=None)
+
+
+class MentionEnrichment(Base):
+    """Arricchimento RepTech di una mention (una riga per mention)."""
+    __tablename__ = "mention_enrichment"
+    __table_args__ = (
+        Index("ix_mention_enrichment_project_inter", "project_id", "is_interlocution"),
+        Index("ix_mention_enrichment_project_target", "project_id", "target_entity"),
+    )
+
+    mention_id: Mapped[int] = mapped_column(ForeignKey("mentions.id", ondelete="CASCADE"), primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    source_type: Mapped[str] = mapped_column(String(8))           # "post" | "news"
+    author_role: Mapped[str] = mapped_column(String(8))           # "utente" | "ente"
+    author_entity: Mapped[str | None] = mapped_column(Text, default=None)
+    is_private_user: Mapped[bool] = mapped_column(Boolean, default=False)
+    target_entity: Mapped[str | None] = mapped_column(Text, default=None)
+    mention_kind: Mapped[str | None] = mapped_column(String(16), default=None)
+    sentiment_class: Mapped[str | None] = mapped_column(String(24), default=None)
+    sentiment_score: Mapped[float | None] = mapped_column(Float, default=None)
+    sentiment_rationale: Mapped[str | None] = mapped_column(Text, default=None)
+    is_interlocution: Mapped[bool | None] = mapped_column(Boolean, default=None)
+    topic_primary: Mapped[str | None] = mapped_column(Text, default=None)
+    topics: Mapped[list | None] = mapped_column(JSON, default=None)
+    topic_evidence: Mapped[list | None] = mapped_column(JSON, default=None)
+    model_versions: Mapped[dict | None] = mapped_column(JSON, default=None)
+    classified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+
+
+class Interlocution(Base):
+    """Interlocuzione utente → ente, con prima risposta dell'ente e reiterazione (RF-SOCIAL-OBB-003…006)."""
+    __tablename__ = "interlocution"
+    __table_args__ = (Index("ix_interlocution_project_entity_opened", "project_id", "entity_key", "opened_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    mention_id: Mapped[int] = mapped_column(ForeignKey("mentions.id", ondelete="CASCADE"), unique=True)
+    entity_key: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(16))                 # "explicit" | "implicit"
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    response_mention_id: Mapped[int | None] = mapped_column(
+        ForeignKey("mentions.id", ondelete="SET NULL"), default=None)
+    response_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    response_minutes: Mapped[float | None] = mapped_column(Float, default=None)
+    match_method: Mapped[str] = mapped_column(String(16), default="none")   # metadata | heuristic | none
+    reiteration_of: Mapped[int | None] = mapped_column(Integer, default=None)   # id interlocuzione precedente

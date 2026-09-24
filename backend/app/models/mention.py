@@ -11,6 +11,7 @@ class Mention(Base):
     __tablename__ = "mentions"
     __table_args__ = (
         Index("ix_mentions_project_published_id", "project_id", "published_at", "id"),
+        Index("ix_mentions_project_parent", "project_id", "parent_external_id"),   # RepTech: thread
         Index("ix_mentions_project_channel_published_id", "project_id", "channel", "published_at", "id"),
         Index(
             "ix_mentions_project_analytics_cover",
