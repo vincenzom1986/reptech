@@ -9,6 +9,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import datetime
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.models import DictionaryUpload, EntityStats, Interlocution, Mention, MentionEnrichment, SupervisedEntity
@@ -79,7 +80,10 @@ def fetch_rows(db: Session, project_id: int, f: ReptechFilters, meta: dict[str, 
                   E.source_type, E.author_role, E.author_entity, E.is_private_user, E.target_entity,
                   E.mention_kind, E.sentiment_class, E.sentiment_score, E.is_interlocution, E.topic_primary)
          .join(E, E.mention_id == M.id)
-         .filter(M.project_id == project_id, M.spam.isnot(True), M.is_duplicate.isnot(True),
+         .filter(M.project_id == project_id, M.spam.isnot(True),
+                 # promo/duplicati esclusi solo per gli utenti: le risposte standard del customer care
+                 # dell'ente ("@utente ci scriva in DM") sono testi ripetuti ma sono risposte vere
+                 or_(E.author_role == "ente", M.is_duplicate.isnot(True)),
                  E.target_entity.isnot(None)))
     rng = f.date_range()
     if rng:

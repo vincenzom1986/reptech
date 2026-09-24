@@ -79,3 +79,36 @@ def test_litellm_classifier_uses_complete_with_org(monkeypatch):
     from app.reptech.core.llm_labeler import LabelItem
     out = LiteLLMReptechClassifier().classify([LabelItem("1", "post", "[ENTE_TARGET] ko")], [], org_id=7)
     assert out[0].sentiment == "negativo" and seen == {"model": None, "org_id": 7}
+
+
+def test_topic_rules_ignore_entity_names(db, db_org_id):
+    pid, ds = make_project(db, db_org_id)
+    upload(db, pid, {"entities": [{"id": "fs", "denominazione": "Fintech Stella", "keyword": ["fintech stella"]}]})
+    upload(db, pid, {"topics": [{"id": "fintech", "name": "Fintech", "keywords": ["fintech"]},
+                                {"id": "app", "name": "App", "keywords": ["app"]}]}, kind="tematico")
+    m = add(db, pid, ds, "Fintech Stella: app che non funziona")
+    run_entities(db, pid)
+    run_classification(db, pid, FakeReptechClassifier(lambda it: ("negativo", (), True)))
+    e = db.get(MentionEnrichment, m)
+    assert e.topic_primary == "app" and e.topics == ["app"]
+
+
+def test_new_thematic_dictionary_reapplied_without_llm(db, db_org_id):
+    from app.reptech.classifier import apply_topic_rules
+    pid, ds = make_project(db, db_org_id)
+    upload(db, pid)
+    upload(db, pid, TEMATICO, kind="tematico")
+    m = add(db, pid, ds, "@bancaxyz il mutuo è fermo da mesi")
+    run_entities(db, pid)
+    clf = FakeReptechClassifier(lambda it: ("negativo", ("app",), True))
+    run_classification(db, pid, clf)
+    e = db.get(MentionEnrichment, m)
+    assert e.topic_primary == "app"                                   # regole: nulla → topic LLM
+    upload(db, pid, {"topics": [{"id": "mutui", "name": "Mutui", "keywords": ["mutuo"]}]}, kind="tematico",
+           when=datetime(2026, 5, 1, tzinfo=timezone.utc), apply_now=True)
+    assert run_classification(db, pid, clf) == {"done": 0, "failed": 0}          # nessuna nuova chiamata LLM
+    assert apply_topic_rules(db, pid) == 1
+    db.expire_all()
+    e = db.get(MentionEnrichment, m)
+    assert (e.topic_primary, e.topics, e.topic_evidence) == ("mutui", ["mutui", "app"], ["mutuo"])
+    assert e.model_versions["sentiment"] == "fake@0" and e.model_versions["llm_topics"] == ["app"]

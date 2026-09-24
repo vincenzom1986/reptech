@@ -88,6 +88,49 @@ class _TopicVersions:
         return up, *self._cache[up.id]
 
 
+def _assign_topics(enr: MentionEnrichment, masked: str, published, topic_versions: "_TopicVersions") -> None:
+    """Topic dalle regole del Dizionario Tematico sul testo MASCHERATO (il nome dell'ente, es.
+    "Fintech Stella", non deve determinare il topic) + topic proposti dall'LLM come secondari
+    (primario solo se le regole non trovano nulla)."""
+    up, _, rules = topic_versions.for_date(published.date() if published else None)
+    primary, evidence, rule_topics = NONE_TOPIC, [], []
+    if rules is not None:
+        primary, _, evidence = rules.classify(masked)
+        rule_topics = rules.all_topics(masked)
+    llm_topics = list((enr.model_versions or {}).get("llm_topics") or [])
+    if primary == NONE_TOPIC and llm_topics:
+        primary = llm_topics[0]
+    enr.topic_primary = None if primary == NONE_TOPIC else primary
+    enr.topics = list(dict.fromkeys(rule_topics + llm_topics))
+    enr.topic_evidence = evidence
+    enr.model_versions = {**(enr.model_versions or {}), "topics": f"rules@{up.id}" if up else None}
+
+
+def apply_topic_rules(db: Session, project_id: int, batch: int = 1000) -> int:
+    """Ricalcola i topic a regole di TUTTE le mention già classificate (costo: solo regex).
+    Così un nuovo Dizionario Tematico, o una regola corretta, si applica anche allo storico
+    senza ripagare l'LLM."""
+    ents = _Versions(db, project_id)
+    topic_versions = _TopicVersions(db, project_id)
+    base = (db.query(MentionEnrichment, Mention.text, Mention.published_at)
+            .join(Mention, Mention.id == MentionEnrichment.mention_id)
+            .filter(MentionEnrichment.project_id == project_id, MentionEnrichment.sentiment_class.isnot(None)))
+    last_id, n = 0, 0
+    while True:
+        chunk = (base.filter(MentionEnrichment.mention_id > last_id)
+                 .order_by(MentionEnrichment.mention_id).limit(batch).all())
+        if not chunk:
+            break
+        last_id = chunk[-1][0].mention_id
+        for enr, text, published in chunk:
+            _, matcher, _ = ents.for_date(published.date() if published else None)
+            masked = matcher.mask(text or "", enr.target_entity) if matcher else (text or "")
+            _assign_topics(enr, masked, published, topic_versions)
+            n += 1
+        db.commit()
+    return n
+
+
 def run_classification(db: Session, project_id: int, classifier: ReptechClassifier, *,
                        org_id: int | None = None, job: dict | None = None) -> dict:
     """Classifica le mention con ente target e sentiment ancora assente. Batch fallito → righe
@@ -120,6 +163,7 @@ def run_classification(db: Session, project_id: int, classifier: ReptechClassifi
             _, matcher, _ = ents.for_date(published.date() if published else None)
             masked = matcher.mask(text, enr.target_entity) if matcher else text
             items.append(LabelItem(str(enr.mention_id), enr.source_type, masked))
+        masked_by_id = {int(i.uid): i.text_masked for i in items}
         try:
             labels = classifier.classify(items, batch_topics, db=db, org_id=org_id)
         except Exception:  # noqa: BLE001 — errore del provider: batch ritentabile
@@ -134,19 +178,8 @@ def run_classification(db: Session, project_id: int, classifier: ReptechClassifi
             enr.sentiment_score = coherent_score(lbl.sentiment, raw, enr.source_type)
             enr.sentiment_rationale = lbl.rationale
             enr.is_interlocution = bool(lbl.interlocution) if enr.source_type == "post" else None
-            up, _, rules = topic_versions.for_date(published.date() if published else None)
-            primary, evidence, rule_topics = NONE_TOPIC, [], []
-            if rules is not None:
-                primary, _, evidence = rules.classify(text)
-                rule_topics = rules.all_topics(text)
-            llm_topics = list(lbl.topics)
-            if primary == NONE_TOPIC and llm_topics:
-                primary = llm_topics[0]
-            enr.topic_primary = None if primary == NONE_TOPIC else primary
-            enr.topics = list(dict.fromkeys(rule_topics + llm_topics))
-            enr.topic_evidence = evidence
-            enr.model_versions = {"sentiment": classifier.version,
-                                  "topics": f"rules@{up.id}" if up else None}
+            enr.model_versions = {"sentiment": classifier.version, "llm_topics": list(lbl.topics)}
+            _assign_topics(enr, masked_by_id[enr.mention_id], published, topic_versions)
             enr.classified_at = now
             stats["done"] += 1
         db.commit()

@@ -134,3 +134,14 @@ def test_entities_table_and_meta(db, data):
     fm = filters_meta(db, pid, meta)
     assert fm["months"] == ["2026-05", "2026-06"] and fm["years"] == ["2026"]
     assert "Twitter" in fm["channels"] and fm["categories"] == ["banca", "istituto di pagamento"]
+
+
+def test_entity_replies_not_dropped_as_duplicates(db, data):
+    pid, ids = data
+    from app.models import Mention
+    db.get(Mention, ids["x1r"]).is_duplicate = True        # risposta standard marcata "promo"
+    db.get(Mention, ids["x2"]).is_duplicate = True          # un utente duplicato resta escluso
+    db.commit()
+    rows, inter, _ = _calc(db, pid)
+    s = social(rows, inter)
+    assert s["entity_posts"]["total"] == 1 and s["posts"]["total"] == 5

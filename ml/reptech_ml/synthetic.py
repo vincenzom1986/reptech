@@ -55,3 +55,107 @@ def synthetic_export(path: str | Path, entities: list[Entity], topics: list[Topi
                         "sentiment": "" if news else score,
                         "published_at": f"2026-0{rng.randint(1, 9)}-1{rng.randint(0, 9)} 10:00:00"})
     return p
+
+
+# ---------------------------------------------------------------------------------------------
+# Dataset dimostrativo RepTech con thread (reclami, risposte dell'ente, reiterazioni, news)
+
+_COMPLAINTS = {
+    "conti": ["mi avete bloccato il conto da giorni e nessuno risponde", "il conto è bloccato, non riesco a pagare l'affitto",
+              "chiusura del conto impossibile, è un mese che aspetto"],
+    "app": ["l'app non funziona da ieri, non riesco a fare bonifici", "il codice otp non arriva, home banking inutilizzabile",
+            "app down di nuovo, che pazienza"],
+    "truffe": ["mi hanno truffato con un sms falso a nome vostro, rivoglio i miei soldi", "phishing a nome vostro, ho perso 800 euro, vergogna",
+               "addebito non autorizzato sulla carta, vi denuncio"],
+    "commissioni": ["commissioni aumentate senza avviso, pessimo", "canone raddoppiato, sto pensando di chiudere il conto"],
+    "mutui": ["la surroga del mutuo è ferma da tre mesi, nessuna risposta", "rata del mutuo sbagliata, chiedo un rimborso"],
+}
+_PRAISE = ["grazie, problema risolto in giornata", "app comoda e veloce, mi trovo bene", "personale gentile in filiale, bravi",
+           "la migliore banca che abbia avuto, eccezionale"]
+_QUESTIONS = ["qualcuno sa come posso aprire un conto online?", "come faccio a bloccare la carta dall'app?"]
+_REPLIES = ["@{u} ci dispiace per il disagio, ci scriva in privato con i suoi dati così verifichiamo",
+            "@{u} buongiorno, abbiamo preso in carico la segnalazione, la contattiamo a breve",
+            "@{u} grazie della segnalazione, ci invii un messaggio diretto"]
+_INSTITUTIONAL = ["Nuova app più veloce e sicura: scoprila!", "Ricorda: non chiediamo mai codici via SMS. Attenzione al phishing.",
+                  "Filiali aperte anche il sabato mattina in tutta Italia."]
+_NEWS = [("{n} multata per pratiche scorrette sui conti", "L'autorità ha sanzionato {n} per pratiche commerciali scorrette nella gestione dei conti correnti dei clienti."),
+         ("{n}, boom di segnalazioni per un'ondata di phishing", "Numerosi clienti di {n} hanno segnalato SMS falsi: la banca invita alla prudenza."),
+         ("{n} presenta i risultati: utile in crescita", "{n} ha chiuso il trimestre con utili in crescita e nuovi investimenti digitali."),
+         ("Disservizio all'app di {n}, clienti senza bonifici", "Per diverse ore l'app di {n} non ha funzionato, generando proteste online.")]
+REPTECH_HEADER = ["Id", "Author", "Message", "Date", "Channel", "Parent Post Id", "Title", "Likes", "Shares", "Language", "Url"]
+
+
+def synthetic_reptech_export(path, entities: list[Entity], n_users: int = 400, *, months: int = 12,
+                             end=(2026, 9), seed: int = 0) -> Path:
+    """Export in stile Brandwatch con thread: reclami espliciti/impliciti, risposte dell'ente (con
+    parent id o solo @menzione), casi senza risposta, reiterazioni, post istituzionali, articoli.
+    Solo per demo e test: testi e numeri inventati."""
+    import datetime as dt
+
+    rng = random.Random(seed)
+    ey, em = end
+    start = dt.datetime(ey - (1 if months >= em else 0), ((em - months) % 12) + 1, 1)
+    span = (dt.datetime(ey, em, 28) - start).total_seconds()
+    rows, seq = [], [0]
+
+    def nid():
+        seq[0] += 1
+        return f"P{seq[0]:06d}"
+
+    def when():
+        return start + dt.timedelta(seconds=rng.random() * span)
+
+    def handle(e):
+        return next(iter(e.accounts.values()))[0]
+
+    def emit(author, text, t, channel="Twitter", parent="", title="", likes=0, shares=0):
+        i = nid()
+        rows.append({"Id": i, "Author": author, "Message": text, "Date": t.strftime("%Y-%m-%d %H:%M"),
+                     "Channel": channel, "Parent Post Id": parent, "Title": title, "Likes": likes, "Shares": shares,
+                     "Language": "it", "Url": f"https://example.org/{channel.lower()}/{i}"})
+        return i
+
+    weights = [6, 4, 3, 3, 2, 1][:len(entities)] + [1] * max(0, len(entities) - 6)
+    for u in range(n_users):
+        user = f"utente{u:04d}"
+        e = rng.choices(entities, weights=weights)[0]
+        kind = rng.random()
+        t = when()
+        explicit = rng.random() < 0.55
+        target = f"@{handle(e)}" if explicit else e.name.replace(" S.p.A.", "")
+        if kind < 0.55:                                   # reclamo (interlocuzione)
+            topic = rng.choice(list(_COMPLAINTS))
+            text = f"{target} {rng.choice(_COMPLAINTS[topic])}" if explicit else f"Con {target} {rng.choice(_COMPLAINTS[topic])}"
+            pid = emit(user, text, t, channel=rng.choice(["Twitter", "Twitter", "Facebook"]),
+                       likes=rng.randint(0, 40), shares=rng.randint(0, 12))
+            r = rng.random()
+            if explicit and r < 0.55:                     # risposta con metadati di thread
+                emit(handle(e), rng.choice(_REPLIES).format(u=user), t + dt.timedelta(minutes=rng.randint(12, 2880)),
+                     parent=pid, channel=rows[-1]["Channel"])
+            elif explicit and r < 0.75:                   # risposta senza parent id (euristica)
+                emit(handle(e), rng.choice(_REPLIES).format(u=user), t + dt.timedelta(minutes=rng.randint(30, 4000)),
+                     channel=rows[-1]["Channel"])
+            if rng.random() < 0.2:                        # reiterazione entro 7 giorni
+                emit(user, f"{target} ancora: {rng.choice(_COMPLAINTS[topic])}", t + dt.timedelta(days=rng.randint(1, 6)),
+                     likes=rng.randint(0, 20), shares=rng.randint(0, 5))
+        elif kind < 0.8:
+            emit(user, f"{target} {rng.choice(_PRAISE)}", t, likes=rng.randint(0, 25), shares=rng.randint(0, 4))
+        else:
+            emit(user, f"{target} {rng.choice(_QUESTIONS)}", t, channel="Facebook")
+    for e in entities:                                     # post istituzionali
+        for _ in range(rng.randint(4, 10)):
+            emit(handle(e), rng.choice(_INSTITUTIONAL), when(), likes=rng.randint(5, 200), shares=rng.randint(0, 40))
+    testate = ["Il Quotidiano Economico", "Corriere Finanza", "Notizie Oggi"]
+    for e in entities:                                     # articoli
+        for _ in range(rng.randint(3, 9)):
+            title, body = rng.choice(_NEWS)
+            name = e.name.replace(" S.p.A.", "")
+            emit(rng.choice(testate), body.format(n=name), when(), channel="News", title=title.format(n=name))
+    rows.sort(key=lambda r: r["Date"])
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=REPTECH_HEADER)
+        w.writeheader()
+        w.writerows(rows)
+    return p

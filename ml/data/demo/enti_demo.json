@@ -1,0 +1,163 @@
+{
+  "version": "demo-v1",
+  "anno_riferimento": 2025,
+  "note": "DIZIONARIO DIMOSTRATIVO: enti di fantasia, statistiche inventate. Solo per demo e test.",
+  "entities": [
+    {
+      "id": "aurora",
+      "denominazione": "Banca Aurora S.p.A.",
+      "partita_iva": null,
+      "codice_abi": null,
+      "account": {
+        "x": [
+          "bancaaurora"
+        ],
+        "facebook": [
+          "bancaaurora"
+        ]
+      },
+      "keyword": [
+        "banca aurora"
+      ],
+      "classificazione": "banca",
+      "statistiche": {
+        "reclami": 1850,
+        "esposti": 62,
+        "ricorsi_abf": 21,
+        "rapporti": 2400000,
+        "finanziamenti": 31000000000.0,
+        "raccolta": 44000000000.0
+      }
+    },
+    {
+      "id": "levante",
+      "denominazione": "Banca del Levante",
+      "partita_iva": null,
+      "codice_abi": null,
+      "account": {
+        "x": [
+          "bancalevante"
+        ],
+        "facebook": [
+          "bancalevante"
+        ]
+      },
+      "keyword": [
+        "banca del levante"
+      ],
+      "classificazione": "banca",
+      "statistiche": {
+        "reclami": 920,
+        "esposti": 40,
+        "ricorsi_abf": 12,
+        "rapporti": 1100000,
+        "finanziamenti": 12000000000.0,
+        "raccolta": 19000000000.0
+      }
+    },
+    {
+      "id": "credinord",
+      "denominazione": "CrediNord",
+      "partita_iva": null,
+      "codice_abi": null,
+      "account": {
+        "x": [
+          "credinord_it"
+        ],
+        "facebook": [
+          "credinord_it"
+        ]
+      },
+      "keyword": [
+        "credinord"
+      ],
+      "classificazione": "banca",
+      "statistiche": {
+        "reclami": 610,
+        "esposti": 18,
+        "ricorsi_abf": 9,
+        "rapporti": 650000,
+        "finanziamenti": 8000000000.0,
+        "raccolta": 10000000000.0
+      }
+    },
+    {
+      "id": "paylampo",
+      "denominazione": "PayLampo",
+      "partita_iva": null,
+      "codice_abi": null,
+      "account": {
+        "x": [
+          "paylampo"
+        ],
+        "facebook": [
+          "paylampo"
+        ]
+      },
+      "keyword": [
+        "paylampo"
+      ],
+      "classificazione": "istituto di pagamento",
+      "statistiche": {
+        "reclami": 330,
+        "esposti": 25,
+        "ricorsi_abf": 4,
+        "rapporti": 900000,
+        "finanziamenti": null,
+        "raccolta": null
+      }
+    },
+    {
+      "id": "stella",
+      "denominazione": "Fintech Stella",
+      "partita_iva": null,
+      "codice_abi": null,
+      "account": {
+        "x": [
+          "fintechstella"
+        ],
+        "facebook": [
+          "fintechstella"
+        ]
+      },
+      "keyword": [
+        "fintech stella"
+      ],
+      "classificazione": "istituto di moneta elettronica",
+      "statistiche": {
+        "reclami": 140,
+        "esposti": 9,
+        "ricorsi_abf": 2,
+        "rapporti": 300000,
+        "finanziamenti": null,
+        "raccolta": null
+      }
+    },
+    {
+      "id": "rurale",
+      "denominazione": "Cassa Rurale Esempio",
+      "partita_iva": null,
+      "codice_abi": null,
+      "account": {
+        "x": [
+          "cassaruraleesempio"
+        ],
+        "facebook": [
+          "cassaruraleesempio"
+        ]
+      },
+      "keyword": [
+        "cassa rurale esempio"
+      ],
+      "classificazione": "banca di credito cooperativo",
+      "statistiche": {
+        "reclami": 95,
+        "esposti": 3,
+        "ricorsi_abf": 1,
+        "rapporti": 120000,
+        "finanziamenti": 1100000000.0,
+        "raccolta": 1600000000.0
+      }
+    }
+  ]
+}
