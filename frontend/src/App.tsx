@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from "react";
-import { AnalyticsFilters, IngestPreview, Project, listProjects } from "@/api";
+import { AnalyticsFilters, IngestPreview, Project, ReptechFilters, listProjects } from "@/api";
 import { AppShell } from "@/components/layout/AppShell";
 import { Sidebar, Section } from "@/components/layout/Sidebar";
 import { Topbar } from "@/components/layout/Topbar";
@@ -19,6 +19,12 @@ const Dashboard = lazy(() => import("@/components/dashboard/Dashboard").then((m)
 const ThemesPanel = lazy(() => import("@/components/themes/ThemesPanel").then((m) => ({ default: m.ThemesPanel })));
 const AskPanel = lazy(() => import("@/components/ask/AskPanel").then((m) => ({ default: m.AskPanel })));
 const Report = lazy(() => import("@/components/report/Report").then((m) => ({ default: m.Report })));
+const ReptechHome = lazy(() => import("@/components/reptech/ReptechHome").then((m) => ({ default: m.ReptechHome })));
+const ReptechSocial = lazy(() => import("@/components/reptech/ReptechSocial").then((m) => ({ default: m.ReptechSocial })));
+const ReptechEntities = lazy(() => import("@/components/reptech/ReptechEntities").then((m) => ({ default: m.ReptechEntities })));
+const ReptechFiltersBar = lazy(() => import("@/components/reptech/ReptechFiltersBar").then((m) => ({ default: m.ReptechFiltersBar })));
+const DictionaryPanel = lazy(() => import("@/components/reptech/DictionaryPanel").then((m) => ({ default: m.DictionaryPanel })));
+const EnrichCard = lazy(() => import("@/components/reptech/EnrichCard").then((m) => ({ default: m.EnrichCard })));
 const SettingsPanel = lazy(() => import("@/components/settings/SettingsPanel").then((m) => ({ default: m.SettingsPanel })));
 
 const TITLES: Record<Section, string> = {
@@ -28,6 +34,9 @@ const TITLES: Record<Section, string> = {
   ask: "Chiedi ai dati",
   report: "Report",
   settings: "Impostazioni",
+  "rt-home": "Home",
+  "rt-social": "Social media e altre interazioni digitali",
+  "rt-enti": "Enti vigilati",
 };
 
 function SectionFallback() {
@@ -42,6 +51,8 @@ function AppInner() {
   const [preview, setPreview] = useState<IngestPreview | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [filters, setFilters] = useState<AnalyticsFilters>({});
+  const [rtFilters, setRtFilters] = useState<ReptechFilters>({});
+  const isReptech = projects.find((p) => p.id === projectId)?.kind === "reptech";
 
   async function refreshProjects() {
     const list = await listProjects();
@@ -57,6 +68,7 @@ function AppInner() {
     setSection("dati");
     setPreview(null);
     setFilters({});
+    setRtFilters({});
   }
 
   const sidebar = (
@@ -112,14 +124,30 @@ function AppInner() {
               />
             ) : (
               <div className="space-y-4">
+                {isReptech && (
+                  <>
+                    <EnrichCard projectId={projectId} reloadKey={reloadKey} />
+                    <div className="grid gap-4 xl:grid-cols-2">
+                      <DictionaryPanel projectId={projectId} kind="enti" onChanged={() => setReloadKey((k) => k + 1)} />
+                      <DictionaryPanel projectId={projectId} kind="tematico" onChanged={() => setReloadKey((k) => k + 1)} />
+                    </div>
+                  </>
+                )}
                 <UploadPanel projectId={projectId} onPreview={setPreview} />
                 <DatasetList projectId={projectId} reloadKey={reloadKey} onChanged={() => setReloadKey((k) => k + 1)} />
-                <SentimentEnrichCard projectId={projectId} reloadKey={reloadKey} />
-                <AgeEstimateCard projectId={projectId} reloadKey={reloadKey} />
-                <AgeRefineCard projectId={projectId} reloadKey={reloadKey} />
+                {!isReptech && <SentimentEnrichCard projectId={projectId} reloadKey={reloadKey} />}
+                {!isReptech && <AgeEstimateCard projectId={projectId} reloadKey={reloadKey} />}
+                {!isReptech && <AgeRefineCard projectId={projectId} reloadKey={reloadKey} />}
                 <MentionsTable projectId={projectId} reloadKey={reloadKey} />
               </div>
             )
+          ) : section.startsWith("rt-") ? (
+            <div className="space-y-4">
+              <ReptechFiltersBar projectId={projectId} value={rtFilters} onChange={setRtFilters} reloadKey={reloadKey} />
+              {section === "rt-home" ? <ReptechHome projectId={projectId} filters={rtFilters} onFilters={setRtFilters} />
+                : section === "rt-social" ? <ReptechSocial projectId={projectId} filters={rtFilters} onFilters={setRtFilters} />
+                : <ReptechEntities projectId={projectId} filters={rtFilters} onFilters={setRtFilters} />}
+            </div>
           ) : section === "dashboard" ? (
             <Dashboard projectId={projectId} filters={filters} onFilters={setFilters} />
           ) : section === "temi" ? (

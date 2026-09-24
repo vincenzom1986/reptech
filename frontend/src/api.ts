@@ -8,10 +8,13 @@ async function apiFetch(path: string, init: RequestInit = {}): Promise<Response>
   return r;
 }
 
+export type ProjectKind = "listening" | "reptech";
+
 export interface Project {
   id: number;
   name: string;
   description: string | null;
+  kind?: ProjectKind;
   created_at: string;
 }
 
@@ -39,11 +42,11 @@ export async function listProjects(): Promise<Project[]> {
   return r.json();
 }
 
-export async function createProject(name: string, description?: string): Promise<Project> {
+export async function createProject(name: string, description?: string, kind: ProjectKind = "listening"): Promise<Project> {
   const r = await apiFetch("/projects", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, description: description ?? null }),
+    body: JSON.stringify({ name, description: description ?? null, kind }),
   });
   if (!r.ok) throw new Error(`createProject failed: ${r.status}`);
   return r.json();
@@ -817,3 +820,171 @@ export async function startAgeRefine(projectId: number, topN?: number): Promise<
   if (!r.ok) throw new Error(`startAgeRefine failed: ${r.status}`);
   return r.json();
 }
+
+
+// ---------------------------------------------------------------------------------------------
+// RepTech (enti vigilati, interlocuzioni) — /projects/{id}/reptech/*
+
+export type SentimentClass = "fortemente negativo" | "negativo" | "neutro" | "positivo" | "fortemente positivo";
+export const SENTIMENT_CLASSES: SentimentClass[] = [
+  "fortemente negativo", "negativo", "neutro", "positivo", "fortemente positivo",
+];
+
+export interface ReptechFilters {
+  period?: string;            // "AAAA" | "AAAA-MM"
+  entities?: string[];
+  categories?: string[];
+  topics?: string[];
+  sentiments?: SentimentClass[];
+  score_min?: number;
+  score_max?: number;
+  channels?: string[];
+  langs?: string[];
+}
+
+/** Query string con chiavi ripetute per i filtri multi-valore (?entities=a&entities=b). */
+export function reptechQuery(f: ReptechFilters, extra: Record<string, string | number | undefined> = {}): string {
+  const p = new URLSearchParams();
+  if (f.period) p.set("period", f.period);
+  for (const key of ["entities", "categories", "topics", "sentiments", "channels", "langs"] as const) {
+    for (const v of f[key] ?? []) p.append(key, v);
+  }
+  if (f.score_min !== undefined) p.set("score_min", String(f.score_min));
+  if (f.score_max !== undefined) p.set("score_max", String(f.score_max));
+  for (const [k, v] of Object.entries(extra)) if (v !== undefined) p.set(k, String(v));
+  return p.toString();
+}
+
+export type SentimentSplit = Record<SentimentClass, number>;
+export interface MonthlyKind { month: string; explicit: number; implicit: number; total: number }
+export interface TopicRow { topic: string; count: number; sentiment: SentimentSplit; avg_score: number | null }
+export interface Popularity { total: number; avg: number | null; monthly_avg: { month: string; avg: number }[] }
+export interface PopularityPair { reposts: Popularity; likes: Popularity }
+export interface RankedEntity { entity: string; name: string; count: number; negative: number; negative_pct: number | null }
+
+export interface ReptechSocial {
+  posts: {
+    total: number; private: number; explicit: number; implicit: number;
+    explicit_private: number; implicit_private: number; implicit_pct: number | null;
+    monthly: MonthlyKind[]; sentiment: SentimentSplit; avg_score: number | null; avg_score_private: number | null;
+    topics: TopicRow[]; popularity: { explicit: PopularityPair; implicit: PopularityPair; all: PopularityPair };
+  };
+  entity_posts: { total: number; to_users: number; to_users_pct: number | null; monthly: { month: string; count: number }[] };
+  interlocutions: {
+    total: number; explicit: number; implicit: number; monthly: MonthlyKind[];
+    reiterations: number; reiterations_pct: number | null; topics: TopicRow[]; sentiment: SentimentSplit;
+    avg_score: number | null; popularity: PopularityPair;
+    explicit_answered: number; explicit_answered_pct: number | null; avg_first_response_minutes: number | null;
+    response_methods: Record<string, number>; resolved: number | null; avg_resolution_minutes: number | null;
+  };
+}
+
+export interface ReptechHome {
+  totals: { posts: number; interlocutions: number; articles: number };
+  posts: { top_volume: RankedEntity[]; top_negative: RankedEntity[] };
+  interlocutions: { top_volume: RankedEntity[]; top_negative: RankedEntity[] };
+  explicit_chart: { entity: string; name: string; explicit: number; unanswered: number; reclami: number | null; negative_pct: number | null }[];
+  articles: { top_volume: RankedEntity[]; top_negative: RankedEntity[]; topics: TopicRow[] };
+  topics: TopicRow[];
+}
+
+export interface EntityRow {
+  entity: string; name: string; category: string | null; abi: string | null;
+  posts: number; explicit: number; implicit: number; interlocutions: number; negative_pct: number | null;
+  articles: number; avg_score: number | null; response_rate: number | null; avg_first_response_minutes: number | null;
+}
+
+export interface EntityCard {
+  entity: { key: string; name: string; category: string | null; abi: string | null };
+  stats: { year: number; reclami: number | null; esposti: number | null; ricorsi_abf: number | null; rapporti: number | null } | null;
+  home: ReptechHome;
+  social: ReptechSocial;
+}
+
+export interface ReptechFiltersMeta {
+  entities: { key: string; name: string; category: string | null }[];
+  categories: string[]; topics: string[]; channels: string[]; langs: string[];
+  months: string[]; years: string[]; sentiments: SentimentClass[];
+}
+
+export type ReptechMentionKind = "posts" | "interlocutions" | "articles" | "entity_posts" | "all";
+export interface ReptechMention {
+  id: number; text: string | null; title: string | null; url: string | null; channel: string | null;
+  language: string | null; author: string | null; published_at: string | null; likes: number | null; reposts: number | null;
+  entity: string | null; entity_name: string | null; mention_kind: string | null; author_role: string | null;
+  sentiment_class: SentimentClass | null; sentiment_score: number | null; sentiment_rationale: string | null;
+  topic: string | null; topics: string[]; topic_evidence: string[];
+  interlocution: null | { response_text: string | null; response_at: string | null; response_minutes: number | null; match_method: string; reiteration: boolean };
+}
+
+export interface DictionaryUpload {
+  id: number; kind: "enti" | "tematico"; filename: string; note: string | null; user: string | null;
+  uploaded_at: string | null; effective_from: string; status: "valid" | "invalid"; errors: string[];
+  applied_now: boolean; deleted: boolean; can_delete: boolean; in_force: boolean;
+}
+
+export interface EnrichStatus {
+  status: "idle" | "running" | "done" | "error"; stage?: string; total?: number; done?: number;
+  failed?: number; classified?: number; warning?: string | null; error?: string | null;
+}
+
+async function rtGet<T>(projectId: number, path: string, f: ReptechFilters = {}, extra = {}): Promise<T> {
+  const r = await apiFetch(`/projects/${projectId}/reptech/${path}?${reptechQuery(f, extra)}`);
+  if (!r.ok) throw new Error(`reptech ${path} failed: ${r.status}`);
+  return r.json();
+}
+
+export const getReptechFiltersMeta = (pid: number) => rtGet<ReptechFiltersMeta>(pid, "filters-meta");
+export const getReptechHome = (pid: number, f: ReptechFilters) => rtGet<ReptechHome>(pid, "home", f);
+export const getReptechSocial = (pid: number, f: ReptechFilters) => rtGet<ReptechSocial>(pid, "social", f);
+export const getReptechEntities = (pid: number, f: ReptechFilters) => rtGet<EntityRow[]>(pid, "entities", f);
+export const getReptechEntityCard = (pid: number, key: string, f: ReptechFilters) =>
+  rtGet<EntityCard>(pid, `entities/${encodeURIComponent(key)}`, f);
+
+export async function listReptechMentions(
+  pid: number, f: ReptechFilters, kind: ReptechMentionKind, limit = 20, offset = 0,
+): Promise<{ rows: ReptechMention[]; total: number }> {
+  const r = await apiFetch(`/projects/${pid}/reptech/mentions?${reptechQuery(f, { kind, limit, offset })}`);
+  if (!r.ok) throw new Error(`reptech mentions failed: ${r.status}`);
+  return { rows: await r.json(), total: Number(r.headers.get("X-Total-Count") ?? 0) };
+}
+
+export async function listDictionaries(pid: number, kind?: "enti" | "tematico"): Promise<DictionaryUpload[]> {
+  return rtGet<DictionaryUpload[]>(pid, "dictionaries", {}, { kind });
+}
+
+export async function uploadDictionary(
+  pid: number, kind: "enti" | "tematico", file: File, note: string, applyNow: boolean,
+): Promise<DictionaryUpload> {
+  const form = new FormData();
+  form.append("kind", kind);
+  form.append("note", note);
+  form.append("apply_now", String(applyNow));
+  form.append("file", file);
+  const r = await apiFetch(`/projects/${pid}/reptech/dictionaries`, { method: "POST", body: form });
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw new Error(typeof detail.detail === "string" ? detail.detail : `upload failed: ${r.status}`);
+  }
+  return r.json();
+}
+
+export async function deleteDictionary(pid: number, uploadId: number): Promise<void> {
+  const r = await apiFetch(`/projects/${pid}/reptech/dictionaries/${uploadId}`, { method: "DELETE" });
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw new Error(typeof detail.detail === "string" ? detail.detail : `delete failed: ${r.status}`);
+  }
+}
+
+export function dictionaryFileUrl(pid: number, uploadId: number): string {
+  return `${BASE}/projects/${pid}/reptech/dictionaries/${uploadId}/file`;
+}
+
+export async function startReptechEnrich(pid: number): Promise<EnrichStatus> {
+  const r = await apiFetch(`/projects/${pid}/reptech/enrich`, { method: "POST" });
+  if (!r.ok) throw new Error(`enrich failed: ${r.status}`);
+  return r.json();
+}
+
+export const getReptechEnrichStatus = (pid: number) => rtGet<EnrichStatus>(pid, "enrich/status");

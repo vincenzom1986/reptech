@@ -1,11 +1,11 @@
-import { BarChart3, Database, FileText, MessageCircleQuestion, Settings, Tags } from "lucide-react";
+import { BarChart3, Building2, Database, FileText, Home, MessageCircleQuestion, MessagesSquare, Settings, Tags } from "lucide-react";
 import { Project } from "@/api";
 import { cn } from "@/lib/utils";
 import { Brand } from "./Brand";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { useAuthContext } from "@/auth";
 
-export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings";
+export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings" | "rt-home" | "rt-social" | "rt-enti";
 
 const NAV: { id: Section; label: string; icon: typeof Database }[] = [
   { id: "dati", label: "Dati", icon: Database },
@@ -13,6 +13,14 @@ const NAV: { id: Section; label: string; icon: typeof Database }[] = [
   { id: "temi", label: "Temi", icon: Tags },
   { id: "ask", label: "Chiedi ai dati", icon: MessageCircleQuestion },
   { id: "report", label: "Report", icon: FileText },
+];
+
+// RepTech (RF-WEB-DASH): homepage di sintesi, social e interazioni digitali, enti vigilati
+const NAV_REPTECH: { id: Section; label: string; icon: typeof Database }[] = [
+  { id: "rt-home", label: "Home", icon: Home },
+  { id: "rt-social", label: "Social e interazioni", icon: MessagesSquare },
+  { id: "rt-enti", label: "Enti vigilati", icon: Building2 },
+  { id: "dati", label: "Dati e dizionari", icon: Database },
 ];
 
 function OrgWatermark() {
@@ -37,6 +45,8 @@ export function Sidebar({
   onCreated: (p: Project) => void;
   onChanged: () => void;
 }) {
+  const kind = projects.find((p) => p.id === projectId)?.kind ?? "listening";
+  const nav = kind === "reptech" ? NAV_REPTECH : NAV;
   return (
     <aside className="flex w-64 shrink-0 flex-col gap-4 border-r border-border bg-card/60 p-3">
       <div className="pt-1">
@@ -44,7 +54,7 @@ export function Sidebar({
       </div>
       <ProjectSwitcher projectId={projectId} projects={projects} onSelect={onSelectProject} onCreated={onCreated} onChanged={onChanged} />
       <nav className="flex flex-col gap-1">
-        {NAV.map(({ id, label, icon: Icon }) => (
+        {nav.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             disabled={projectId === null}
