@@ -16,7 +16,8 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 @router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
 def create_project(payload: ProjectCreate, db: Session = Depends(get_db),
                    ctx: AuthCtx = Depends(get_current_user)) -> Project:
-    project = Project(name=payload.name, description=payload.description, org_id=ctx.org_id)
+    project = Project(name=payload.name, description=payload.description, kind=payload.kind,
+                      org_id=ctx.org_id)
     db.add(project)
     db.commit()
     db.refresh(project)
