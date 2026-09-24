@@ -39,8 +39,13 @@ def run_pipeline(db: Session, project_id: int, job: dict) -> None:
             stats = run_classification(db, project_id, classifier, org_id=org_id, job=job)
             job["classified"], job["failed"] = stats["done"], stats["failed"]
         except NoProviderConfiguredError:
-            job["warning"] = ("Nessuna chiave LLM configurata: sentiment e topic non calcolati "
-                              "(enti e interlocuzioni sì). Aggiungine una in Impostazioni.")
+            # ripiego deterministico: nessun costo né rete, dichiarato come tale
+            from app.reptech.core.lexicon import LexiconReptechClassifier
+            stats = run_classification(db, project_id, LexiconReptechClassifier(), org_id=org_id, job=job)
+            job["classified"], job["failed"] = stats["done"], stats["failed"]
+            job["warning"] = ("Nessuna chiave LLM configurata: sentiment e interlocuzioni stimati con il "
+                              "classificatore lessicale di ripiego (meno accurato). Aggiungi una chiave in "
+                              "Impostazioni e ricalcola.")
 
         job["stage"] = "interlocutions"
         run_interlocutions(db, project_id, job)

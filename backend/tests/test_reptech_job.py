@@ -58,7 +58,7 @@ def test_listening_project_has_no_reptech_job(client, inline_jobs):
     assert client.post(f"/projects/{pid}/reptech/enrich").status_code == 409
 
 
-def test_without_llm_keys_entities_and_interlocutions_still_run(client, monkeypatch, db_engine, db):
+def test_without_llm_keys_falls_back_to_lexicon(client, monkeypatch, db_engine, db):
     from app.ai.models import NoProviderConfiguredError
     from app.reptech.classifier import LiteLLMReptechClassifier
     monkeypatch.setattr(reptech_jobs, "_spawn", lambda target: target())
@@ -72,9 +72,10 @@ def test_without_llm_keys_entities_and_interlocutions_still_run(client, monkeypa
     _dict(client, pid, ENTI, "enti")
     _ingest(client, pid)
     st = client.get(f"/projects/{pid}/reptech/enrich/status").json()
-    assert st["status"] == "done" and "chiave LLM" in st["warning"]
+    assert st["status"] == "done" and "lessicale" in st["warning"]
     assert db.query(MentionEnrichment).filter(MentionEnrichment.target_entity.isnot(None)).count() == 3
-    assert db.query(MentionEnrichment).filter(MentionEnrichment.sentiment_class.isnot(None)).count() == 0
+    classified = db.query(MentionEnrichment).filter(MentionEnrichment.sentiment_class.isnot(None)).all()
+    assert len(classified) == 2 and {e.model_versions["sentiment"] for e in classified} == {"lexicon@v1"}
 
 
 def test_request_while_running_sets_rerun(monkeypatch):
