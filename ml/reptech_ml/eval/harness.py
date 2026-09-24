@@ -211,8 +211,11 @@ def run(in_path, out_path, predictor: Predictor, *, gold_col: str | None = None,
     header, texts, extra = _read(in_path)
     t0 = time.perf_counter()
     preds: list[dict] = []
-    for i in range(0, len(texts), BATCH):
-        preds += predictor.predict(texts[i:i + BATCH], extra[i:i + BATCH])
+    # Il topic modelling non supervisionato va addestrato su TUTTO il dataset in una passata:
+    # a lotti ogni batch avrebbe topic propri (id incoerenti, topics_words sovrascritte).
+    step = BATCH if getattr(predictor, "batchable", task != "topic_unsup") else max(1, len(texts))
+    for i in range(0, len(texts), step):
+        preds += predictor.predict(texts[i:i + step], extra[i:i + step])
     seconds = time.perf_counter() - t0
     check_outputs(task, preds, extra, len(texts))
     _write(in_path, out_path, header, OUTPUT_COLUMNS[task], [_cells(task, p, predictor) for p in preds])

@@ -124,6 +124,30 @@ def _cmd_golden_finalize(a) -> None:
     print(json.dumps({"tune": len(tune), "test": len(test)}, indent=2))
 
 
+def _cmd_eval_run(a) -> None:
+    from dataclasses import asdict
+
+    from reptech_ml.baselines import make_predictor
+    from reptech_ml.eval.harness import run
+
+    pred = make_predictor(a.task, a.model, dict_tematico=a.dict_tematico)
+    res = run(a.input, a.output, pred, gold_col=a.gold_col or None, report_path=a.report or None,
+              bootstrap=a.bootstrap)
+    d = asdict(res)
+    d["texts_per_second"] = round(res.texts_per_second, 1)
+    print(json.dumps(d, indent=2, ensure_ascii=False, default=str))
+
+
+def _cmd_eval_rdi(a) -> None:
+    from reptech_ml.baselines import make_predictor
+    from reptech_ml.eval.harness import simulate_rdi
+
+    specs = {"sentiment": a.sentiment, "topic_rules": a.topic_rules, "topic_unsup": a.topic_unsup}
+    preds = {t: make_predictor(t, s, dict_tematico=a.dict_tematico) for t, s in specs.items() if s}
+    rep = simulate_rdi(a.golden, preds, a.out_dir, budget_minutes=a.budget_minutes, bootstrap=a.bootstrap)
+    print(json.dumps(rep.summary(), indent=2, ensure_ascii=False))
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="reptech_ml")
     groups = p.add_subparsers(dest="group", required=True)
@@ -191,6 +215,28 @@ def build_parser() -> argparse.ArgumentParser:
     gf.add_argument("--seed", type=int, default=7)
     gf.add_argument("--out-dir", required=True)
     gf.set_defaults(func=_cmd_golden_finalize)
+
+    ev = groups.add_parser("eval").add_subparsers(dest="cmd", required=True)
+    er = ev.add_parser("run", help="Excel → Excel (playground batch / valutazione)")
+    er.add_argument("--task", required=True, choices=["sentiment", "topic_rules", "topic_unsup"])
+    er.add_argument("--model", required=True, help="llm:<modello> | rules | bertopic[:<embedding>]")
+    er.add_argument("--dict-tematico", default=None)
+    er.add_argument("--gold-col", default="")
+    er.add_argument("--report", default="")
+    er.add_argument("--bootstrap", type=int, default=0)
+    er.add_argument("input")
+    er.add_argument("output")
+    er.set_defaults(func=_cmd_eval_run)
+    rd = ev.add_parser("rdi", help="simulazione della prova RDI sul golden test")
+    rd.add_argument("--golden", required=True)
+    rd.add_argument("--sentiment", default="", help="es. llm:anthropic/claude-sonnet-4-6")
+    rd.add_argument("--topic-rules", default="", help="rules")
+    rd.add_argument("--topic-unsup", default="", help="bertopic[:<embedding>]")
+    rd.add_argument("--dict-tematico", default=None)
+    rd.add_argument("--budget-minutes", type=float, default=30)
+    rd.add_argument("--bootstrap", type=int, default=200)
+    rd.add_argument("--out-dir", required=True)
+    rd.set_defaults(func=_cmd_eval_rdi)
     return p
 
 

@@ -132,3 +132,19 @@ def test_simulate_rdi_sums_and_flags(tmp_path):
 
 def test_tokenize_drops_tags_stopwords_urls():
     assert tokenize("@[ENTE_TARGET] l'app non funziona da ieri https://x.it/abc") == ["app", "funziona"]
+
+
+def test_topic_unsup_is_fitted_on_whole_dataset_in_one_pass(tmp_path):
+    rows = [[f"mutuo tasso {i}"] if i % 2 else [f"truffa sms {i}"] for i in range(600)]
+    src = _xlsx(tmp_path / "in.xlsx", ["testo"], rows)
+    pred = FakePredictor("topic_unsup", lambda t, e: {"topic": 0 if "mutuo" in t else 1},
+                         topics_words={0: ["mutuo", "tasso"], 1: ["truffa", "sms"]})
+    run(src, tmp_path / "out.xlsx", pred)
+    assert pred.calls == 1
+
+
+def test_supervised_tasks_are_batched(tmp_path):
+    src = _xlsx(tmp_path / "in.xlsx", ["testo"], [["x"]] * 600)
+    pred = FakePredictor("topic_rules", lambda t, e: {"topic": "__none__"})
+    run(src, tmp_path / "out.xlsx", pred)
+    assert pred.calls == 3
