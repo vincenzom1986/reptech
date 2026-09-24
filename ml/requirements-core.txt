@@ -1,0 +1,2 @@
+# Nucleo ml/: solo le dipendenze del backend (openpyxl, litellm). Niente numpy/torch.
+-r ../backend/requirements.txt

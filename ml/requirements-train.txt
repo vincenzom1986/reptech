@@ -1,0 +1,6 @@
+# Dipendenze pesanti per training e metriche opzionali (C_v, BERTopic). NON in CI.
+-r requirements-core.txt
+bertopic>=0.16
+sentence-transformers>=3.0
+gensim>=4.3
+scikit-learn>=1.5
