@@ -29,6 +29,10 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       STAGING_DIR: /app/.staging
+      # marchio e modello dei report configurabili per installazione (es. demo RepTech)
+      BRAND_NAME: ${BRAND_NAME:-Research.Insight}
+      BRAND_TAGLINE: ${BRAND_TAGLINE:-social & web listening}
+      REPTECH_REPORT_TEMPLATE: ${REPTECH_REPORT_TEMPLATE:-}
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     ports:
       - "8000:8000"

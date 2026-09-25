@@ -227,9 +227,20 @@ def reptech_social(project_id: int, f: ra.ReptechFilters = Depends(filters_dep),
 
     def compute():
         from app.reptech.topic_model import general_topics
-        rows, inter, _ = _load(db, project_id, f)
-        return ra.social(rows, inter, general_topics(db, project_id)["post"])
+        rows, inter, meta = _load(db, project_id, f)
+        hist, in_scope = _history(db, project_id, f, meta, rows)
+        return ra.social(rows, inter, general_topics(db, project_id)["post"],
+                         ra.detect_social_anomalies(hist, meta, in_scope))
     return _cached(db, "social", project_id, f, compute, _run_ver(db, project_id))
+
+
+def _history(db: Session, project_id: int, f: ra.ReptechFilters, meta: dict, rows):
+    """Anomalie: servono i mesi precedenti al periodo scelto → storia senza filtro di periodo,
+    anomalie poi ristrette ai mesi del periodo."""
+    if not f.period:
+        return rows, None
+    hist = ra.fetch_rows(db, project_id, ra.ReptechFilters(**{**f.__dict__, "period": None}), meta)
+    return hist, {ra._month(r.published_at) for r in rows if r.published_at} or {f.period[:7]}
 
 
 @router.get("/news")
@@ -242,11 +253,7 @@ def reptech_news(project_id: int, f: ra.ReptechFilters = Depends(filters_dep), d
         from app.reptech.topic_model import general_topics
         meta = ra.entity_meta(db, project_id)
         rows = ra.fetch_rows(db, project_id, f, meta)
-        # anomalie: servono i mesi precedenti al periodo scelto → storia senza filtro di periodo
-        hist = rows if not f.period else ra.fetch_rows(db, project_id, ra.ReptechFilters(**{**f.__dict__, "period": None}), meta)
-        in_scope = None
-        if f.period:
-            in_scope = {ra._month(r.published_at) for r in rows if r.published_at} or {f.period[:7]}
+        hist, in_scope = _history(db, project_id, f, meta, rows)
         anomalies = ra.detect_anomalies([r for r in hist if r.source_type == "news"], meta, in_scope)
         return ra.news(rows, general_topics(db, project_id)["news"], anomalies)
     return _cached(db, "news", project_id, f, compute, _run_ver(db, project_id))

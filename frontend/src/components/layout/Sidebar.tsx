@@ -34,7 +34,7 @@ const NAV_REPTECH_SUPERVISOR: typeof NAV_REPTECH = [
 
 function OrgWatermark() {
   const { me } = useAuthContext();
-  return <div className="px-2 text-[10px] text-muted-foreground">{me?.org.name ?? "Research.Insight"}</div>;
+  return <div className="px-2 text-[10px] text-muted-foreground">{me?.org.name ?? ""}</div>;
 }
 
 export function Sidebar({

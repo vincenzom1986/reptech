@@ -7,12 +7,14 @@ import { MultiSelect } from "./MultiSelect";
 
 /** Filtri del capitolato (RF-WEB-DASH-GEN-OBB-001): periodo mensile/annuale, ente o categoria, topic,
  *  sentiment, fonte, lingua. `annualOnly`: la vista annuale accetta solo l'anno, senza topic/sentiment. */
-export function ReptechFiltersBar({ projectId, value, onChange, reloadKey = 0, annualOnly = false }: {
+export function ReptechFiltersBar({ projectId, value, onChange, reloadKey = 0, annualOnly = false, onNames }: {
   projectId: number; value: ReptechFilters; onChange: (f: ReptechFilters) => void; reloadKey?: number; annualOnly?: boolean;
+  /** i nomi dei topic arrivano con i metadati: il chiamante ridisegna le sezioni già caricate */
+  onNames?: () => void;
 }) {
   const [meta, setMeta] = useState<ReptechFiltersMeta | null>(null);
   useEffect(() => {
-    getReptechFiltersMeta(projectId).then((m) => { setTopicNames(m.topic_names); setMeta(m); }).catch(() => setMeta(null));
+    getReptechFiltersMeta(projectId).then((m) => { setTopicNames(m.topic_names); setMeta(m); onNames?.(); }).catch(() => setMeta(null));
   }, [projectId, reloadKey]);
   const set = (patch: Partial<ReptechFilters>) => onChange({ ...value, ...patch });
   const periods = annualOnly ? meta?.years ?? [] : [...(meta?.years ?? []), ...(meta?.months ?? [])].sort().reverse();

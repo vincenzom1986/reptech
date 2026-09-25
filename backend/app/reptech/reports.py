@@ -308,6 +308,7 @@ def _periodic_report(db, pid, f, meta, names) -> Report:
                                                     channels=f.channels, langs=f.langs), meta)
     months = {r[0] for r in mon}
     anomalies = ra.detect_anomalies([r for r in hist if _is_news(r)], meta, months or None)
+    social_anom = ra.detect_social_anomalies(hist, meta, months or None)
     sections = [Section("Social media e interazioni digitali", kv=_social_kv(s)), Section("News", kv=_news_kv(d)),
                 Section("Andamento mensile degli indicatori", columns=cols, rows=mon),
                 Section("Indicatori per ente", columns=["Ente", "Categoria", "Post", "Interlocuzioni", "% post negativi",
@@ -319,7 +320,12 @@ def _periodic_report(db, pid, f, meta, names) -> Report:
                 Section("Anomalie negli articoli", columns=["Mese", "Ente", "Tipo", "Valore", "Norma", "Intensità"],
                         rows=[[a["month"], a["name"], "crescita articoli" if a["kind"] == "volume" else "virata negativa",
                                a["value"], a["baseline"], a["severity"]] for a in anomalies],
-                        notes=[] if anomalies else ["Nessuna anomalia nel periodo."])]
+                        notes=[] if anomalies else ["Nessuna anomalia nel periodo."]),
+                Section("Anomalie sui social", columns=["Mese", "Ente", "Indicatore", "Valore", "Norma", "Intensità"],
+                        rows=[[a["month"], a["name"], {"interlocutions": "interlocuzioni", "reposts": "repost",
+                                                       "likes": "like"}[a["kind"]],
+                               a["value"], a["baseline"], a["severity"]] for a in social_anom],
+                        notes=[] if social_anom else ["Nessuna anomalia nel periodo."])]
     return Report("periodico", KIND_TITLES["periodico"], f.period or "Intero periodo disponibile",
                   _info(db, pid, f, meta, names), sections)
 

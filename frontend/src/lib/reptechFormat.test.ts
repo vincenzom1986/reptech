@@ -73,3 +73,10 @@ describe("esito interlocuzioni", () => {
     }
   });
 });
+
+test("socialAnomalyText", async () => {
+  const { socialAnomalyText } = await import("./reptechFormat");
+  expect(socialAnomalyText({ kind: "likes", name: "Banca X", month: "2026-05", value: 12500, baseline: 310.4 }))
+    .toBe("Banca X: 12.500 like a mag 2026, contro una media di 310,4 al mese");
+  expect(socialAnomalyText({ kind: "interlocutions", name: "B", month: "2026-01", value: 40, baseline: 3 })).toContain("40 interlocuzioni");
+});

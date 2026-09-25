@@ -235,7 +235,8 @@ def outcome_stats(il_rows) -> dict:
     }
 
 
-def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | None = None) -> dict:
+def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | None = None,
+           anomalies: list[dict] | None = None) -> dict:
     user = [r for r in rows if _is_user_post(r)]
     private = [r for r in user if r.is_private_user]
     explicit = [r for r in user if r.mention_kind == "explicit"]
@@ -272,6 +273,7 @@ def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | Non
             "monthly": _monthly_by_kind(ils),
             "reiterations": len(reiter), "reiterations_pct": _pct(len(reiter), len(ils)),
             "topics": _topics_breakdown(ils), "sentiment": _sentiment_split(ils),
+            "general_topics": _general_breakdown(ils, general or {}),
             "avg_score": _avg(r.sentiment_score for r in ils),
             "popularity": _popularity(ils),
             "explicit_answered": len(answered_ex), "explicit_answered_pct": _pct(len(answered_ex), len(ex_ils)),
@@ -279,6 +281,7 @@ def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | Non
             "response_methods": dict(Counter(il.match_method for il in il_rows)),
             **outcome_stats(il_rows),
         },
+        "anomalies": anomalies or [],
     }
 
 
@@ -412,6 +415,42 @@ def detect_anomalies(articles, meta: dict, months_in_scope: set[str] | None = No
                 if a <= SENTIMENT_NEG_AREA and b - a >= SENTIMENT_DROP:
                     out.append({"kind": "sentiment", "entity": ent, "name": name, "month": m,
                                 "value": round(a, 2), "baseline": round(b, 2), "severity": round(b - a, 2)})
+    return sorted(out, key=lambda x: (x["month"], x["severity"]), reverse=True)[:20]
+
+
+SOCIAL_ANOMALY_MIN = {"interlocutions": ANOMALY_MIN_COUNT, "reposts": 10, "likes": 10}
+SOCIAL_ANOMALY_GROWTH = 2.0    # "repentina crescita": almeno il doppio della media dei mesi precedenti
+
+
+def detect_social_anomalies(rows, meta: dict, months_in_scope: set[str] | None = None) -> list[dict]:
+    """Anomalie sui post degli utenti per ente (RF-SOCIAL-QUAN-002): crescita repentina delle
+    interlocuzioni, dei repost e dei like del mese rispetto ai mesi precedenti. Più prudente delle news
+    (molti enti × 3 indicatori × mesi = molti confronti): deviazione minima pari al rumore di un
+    conteggio (radice della media), valore almeno doppio della media e soglia minima assoluta."""
+    user = [r for r in rows if _is_user_post(r) and r.target_entity and r.published_at]
+    span = _months_span(sorted({_month(r.published_at) for r in user}))
+    by_ent: dict[str, list] = defaultdict(list)
+    for r in user:
+        by_ent[r.target_entity].append(r)
+    out = []
+    for ent, rs in by_ent.items():
+        name = meta.get(ent, {}).get("name", ent)
+        series: dict[str, Counter] = {k: Counter() for k in SOCIAL_ANOMALY_MIN}
+        for r in rs:
+            m = _month(r.published_at)
+            series["interlocutions"][m] += 1 if r.is_interlocution else 0
+            series["reposts"][m] += r.shares or 0
+            series["likes"][m] += r.likes or 0
+        for i, m in enumerate(span):
+            if (months_in_scope is not None and m not in months_in_scope) or i < ANOMALY_MIN_HISTORY:
+                continue
+            for kind, ser in series.items():
+                mu, sd = _mean_std([ser.get(h, 0) for h in span[:i]])
+                v = ser.get(m, 0)
+                z = (v - mu) / max(sd, mu ** 0.5, 1.0)
+                if v >= SOCIAL_ANOMALY_MIN[kind] and v >= SOCIAL_ANOMALY_GROWTH * mu and z >= ANOMALY_Z:
+                    out.append({"kind": kind, "entity": ent, "name": name, "month": m,
+                                "value": v, "baseline": round(mu, 1), "severity": round(z, 1)})
     return sorted(out, key=lambda x: (x["month"], x["severity"]), reverse=True)[:20]
 
 

@@ -1,3 +1,4 @@
+import { useBranding } from "@/lib/branding";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { AnalyticsFilters, IngestPreview, Project, ReptechFilters, listProjects } from "@/api";
 import { AppShell } from "@/components/layout/AppShell";
@@ -57,6 +58,8 @@ function SectionFallback() {
 
 function AppInner() {
   const { me, logout } = useAuthContext();
+  const brand = useBranding();
+  const [, setNamesTick] = useState(0);        // ridisegna le sezioni RepTech quando arrivano i nomi dei topic
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState<number | null>(null);
   const [section, setSection] = useState<Section>("dati");
@@ -98,7 +101,7 @@ function AppInner() {
     />
   );
 
-  const topbarTitle = section === "settings" ? "Impostazioni" : projectId === null ? "Research.Insight" : TITLES[section];
+  const topbarTitle = section === "settings" ? "Impostazioni" : projectId === null ? brand.name : TITLES[section];
 
   return (
     <AppShell sidebar={sidebar}>
@@ -153,6 +156,7 @@ function AppInner() {
           ) : section.startsWith("rt-") ? (
             <div className="space-y-4">
               <ReptechFiltersBar projectId={projectId} value={rtFilters} onChange={setRtFilters} reloadKey={reloadKey}
+                onNames={() => setNamesTick((t) => t + 1)}
                 annualOnly={section === "rt-annual"} />
               {section === "rt-home" ? <ReptechHome projectId={projectId} filters={rtFilters} onFilters={setRtFilters} />
                 : section === "rt-social" ? <ReptechSocial projectId={projectId} filters={rtFilters} onFilters={setRtFilters} />

@@ -84,3 +84,11 @@ def test_ready_503_when_db_ping_fails(client):
         assert r.status_code == 503 and r.json() == {"status": "not ready"}
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+def test_branding_is_public_and_configurable(raw_client, monkeypatch):
+    from app.config import settings
+    assert raw_client.get("/branding").json() == {"name": "Research.Insight", "tagline": "social & web listening"}
+    monkeypatch.setattr(settings, "brand_name", "RepTech")
+    monkeypatch.setattr(settings, "brand_tagline", "vigilanza di tutela")
+    assert raw_client.get("/branding").json() == {"name": "RepTech", "tagline": "vigilanza di tutela"}

@@ -1,5 +1,6 @@
 import { ReptechFilters, ReptechSocial as SocialData, getReptechSocial } from "@/api";
-import { OUTCOME_COLOR, OUTCOME_LABEL, OUTCOME_ORDER, formatMinutes, formatPct, formatScore } from "@/lib/reptechFormat";
+import { AlertTriangle } from "lucide-react";
+import { OUTCOME_COLOR, OUTCOME_LABEL, OUTCOME_ORDER, formatMinutes, formatPct, formatScore, socialAnomalyText } from "@/lib/reptechFormat";
 import { GeneralTopics } from "./GeneralTopics";
 import { MentionReader } from "./MentionReader";
 import { Kpi, MonthlyKindChart, MonthlyLine, n, Panel, PopularityBlock, SentimentDistribution, TopicTable } from "./widgets";
@@ -25,6 +26,18 @@ export function ReptechSocial({ projectId, filters, onFilters, data: given, show
           hint="Media degli score da -1 (fortemente negativo) a +1 (fortemente positivo)." />
         <Kpi label="Post degli enti verso utenti" value={n(e.to_users)} sub={`${formatPct(e.to_users_pct)} dei ${n(e.total)} post degli enti`} />
       </div>
+      {!given && (d.anomalies?.length ?? 0) > 0 && (
+        <Panel title="Anomalie sui social" hint="Crescita repentina, per ente, di interlocuzioni, repost o like dei post degli utenti: valore del mese oltre 2 deviazioni standard sopra la media dei mesi precedenti (almeno 3 mesi di storia; soglie minime 3 interlocuzioni, 10 repost o like).">
+          <ul className="space-y-1.5 text-sm">
+            {d.anomalies!.map((a) => (
+              <li key={`${a.kind}-${a.entity}-${a.month}`} className="flex items-start gap-2">
+                <AlertTriangle className={`mt-0.5 h-4 w-4 shrink-0 ${a.kind === "interlocutions" ? "text-neg" : "text-amber-500"}`} />
+                <span>{socialAnomalyText(a)}</span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Post degli utenti nel tempo" hint="Numero di post al mese, distinti per menzione esplicita e implicita."><MonthlyKindChart data={p.monthly} /></Panel>
         <Panel title="Sentiment dei post"><SentimentDistribution split={p.sentiment} /></Panel>
@@ -56,6 +69,11 @@ export function ReptechSocial({ projectId, filters, onFilters, data: given, show
         <Panel title="Interlocuzioni nel tempo"><MonthlyKindChart data={i.monthly} /></Panel>
         <Panel title="Sentiment delle interlocuzioni"><SentimentDistribution split={i.sentiment} /></Panel>
         <Panel title="Interlocuzioni per topic"><TopicTable items={i.topics} onPick={pickTopic} /></Panel>
+        {i.general_topics && i.general_topics.length > 0 && !given && (
+          <Panel title="Topic generali nelle interlocuzioni" hint="Gli stessi topic non supervisionati dei post, ristretti alle sole interlocuzioni: fanno emergere i temi da cui nascono le segnalazioni.">
+            <GeneralTopics projectId={projectId} items={i.general_topics} showStatus={false} />
+          </Panel>
+        )}
         <Panel title="Repost e like delle interlocuzioni">
           <div className="space-y-4">
             <PopularityBlock label="Repost" p={i.popularity.reposts} />

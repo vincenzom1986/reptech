@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     # Fonti automatiche (RSS, GDELT): scheduler in background e accesso a host privati (solo sviluppo)
     sources_scheduler_enabled: bool = False  # env SOURCES_SCHEDULER_ENABLED
     sources_allow_private_hosts: bool = False  # env SOURCES_ALLOW_PRIVATE_HOSTS
+    brand_name: str = "Research.Insight"        # env BRAND_NAME: nome del prodotto mostrato nell'interfaccia
+    brand_tagline: str = "social & web listening"  # env BRAND_TAGLINE
     reptech_report_template: str | None = None  # env REPTECH_REPORT_TEMPLATE: JSON del modello PDF
 
     @property

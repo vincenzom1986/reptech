@@ -881,11 +881,18 @@ export interface ReptechSocial {
   interlocutions: {
     total: number; explicit: number; implicit: number; monthly: MonthlyKind[];
     reiterations: number; reiterations_pct: number | null; topics: TopicRow[]; sentiment: SentimentSplit;
-    avg_score: number | null; popularity: PopularityPair;
+    general_topics?: GeneralTopicRow[]; avg_score: number | null; popularity: PopularityPair;
     explicit_answered: number; explicit_answered_pct: number | null; avg_first_response_minutes: number | null;
     response_methods: Record<string, number>; answered: number; outcomes: Record<"positivo" | "negativo" | "in_privato" | "non_determinato", number>;
     resolved: number; resolved_pct: number | null; private_handoff: number; avg_resolution_minutes: number | null;
   };
+  anomalies?: SocialAnomaly[];
+}
+
+/** Anomalia sui social (RF-SOCIAL-QUAN-002): crescita repentina di un indicatore per ente. */
+export interface SocialAnomaly {
+  kind: "interlocutions" | "reposts" | "likes"; entity: string; name: string; month: string;
+  value: number; baseline: number; severity: number;
 }
 
 export interface ReptechHome {

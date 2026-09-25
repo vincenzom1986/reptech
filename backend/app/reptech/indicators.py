@@ -61,6 +61,7 @@ SOCIAL_COLUMNS = [
     ("post_ente_verso_utenti", "di cui rivolti agli utenti (risposte)"),
     ("post_ente_verso_utenti_pct", "Quota dei post dell'ente rivolti agli utenti (%)"),
     ("topic_principali", "Ambiti di tutela più trattati nei post (Dizionario Tematico)"),
+    ("anomalie", "Anomalie del mese (crescita repentina di interlocuzioni, repost o like)"),
 ]
 
 NEWS_COLUMNS = [
@@ -90,7 +91,15 @@ def _judgement(score: float | None) -> str | None:
     return score_to_class(max(-1.0, min(1.0, score))) if score is not None else None
 
 
-def social_row(rows, inter, key, meta, names) -> dict:
+SOCIAL_ANOMALY_LABEL = {"interlocutions": "interlocuzioni", "reposts": "repost", "likes": "like"}
+
+
+def _anomalies_str(anomalies, key) -> str:
+    return "; ".join(f"crescita {SOCIAL_ANOMALY_LABEL.get(a['kind'], a['kind'])} ({a['value']} vs {a['baseline']})"
+                     for a in anomalies if key == SYSTEM_KEY or a["entity"] == key)
+
+
+def social_row(rows, inter, key, meta, names, anomalies=()) -> dict:
     s = ra.social(rows, inter)
     p, i, e = s["posts"], s["interlocutions"], s["entity_posts"]
     m = meta.get(key, {})
@@ -116,6 +125,7 @@ def social_row(rows, inter, key, meta, names) -> dict:
         "repost_interlocuzioni": i["popularity"]["reposts"]["total"], "like_interlocuzioni": i["popularity"]["likes"]["total"],
         "post_ente": e["total"], "post_ente_verso_utenti": e["to_users"], "post_ente_verso_utenti_pct": e["to_users_pct"],
         "topic_principali": _topics_str(p["topics"], names),
+        "anomalie": _anomalies_str(anomalies, key),
     }
 
 
@@ -154,7 +164,9 @@ def build(db: Session, project_id: int, kind: str, month: str) -> tuple[list[tup
     keys = [SYSTEM_KEY] + sorted(set(meta) | {k for k in by if k})
     if kind == "social":
         inter = ra.fetch_interlocutions(db, project_id, {r.id for r in rows})
-        out = [social_row(rows if k == SYSTEM_KEY else by.get(k, []), inter, k, meta, names) for k in keys]
+        hist = ra.fetch_rows(db, project_id, ra.ReptechFilters(), meta)
+        anomalies = ra.detect_social_anomalies(hist, meta, {month})
+        out = [social_row(rows if k == SYSTEM_KEY else by.get(k, []), inter, k, meta, names, anomalies) for k in keys]
         cols = SOCIAL_COLUMNS
     elif kind == "news":
         general = general_topics(db, project_id)["news"]

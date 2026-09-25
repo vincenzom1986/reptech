@@ -188,6 +188,14 @@ def synthetic_reptech_export(path, entities: list[Entity], n_users: int = 400, *
         title, body = rng.choice(_RT_WAVE)
         emit(rng.choice(testate), body.format(n=names[0]) + detail(), wave_m.replace(day=rng.randint(1, 27), hour=rng.randint(7, 20)),
              channel="News", title=title.format(n=names[0]))
+    # stessa ondata sui social: picco di interlocuzioni e un post virale (anomalie RF-SOCIAL-QUAN-002)
+    h0 = handle(entities[0])
+    for k in range(40):
+        emit(f"utente_onda{k:02d}", f"@{h0} {rng.choice(_COMPLAINTS['truffe'])}",
+             wave_m.replace(day=rng.randint(1, 27), hour=rng.randint(7, 22)),
+             likes=rng.randint(5, 60), shares=rng.randint(1, 15))
+    emit("utente_virale", f"@{h0} ATTENZIONE: sms falsi a nome vostro, a me hanno svuotato il conto. Condividete!",
+         wave_m.replace(day=3, hour=9), likes=4200, shares=1300)
     for _ in range(max(2, months // 2)):                   # rassegne (da escludere)
         cited = ", ".join(rng.sample(names, min(len(names), 5)))
         emit("Notizie Oggi", f"Rassegna stampa: oggi si parla di {cited}.", when(), channel="News",

@@ -5,10 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useBranding } from "@/lib/branding";
 import { RegisterForm } from "./RegisterForm";
 import { ResetForm } from "./ResetForm";
 
 export function LoginForm({ refresh }: { refresh: AuthState["refresh"] }) {
+  const brand = useBranding();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +41,7 @@ export function LoginForm({ refresh }: { refresh: AuthState["refresh"] }) {
     <div className="grid min-h-screen place-items-center bg-background p-4">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle className="text-center">Research.Insight</CardTitle>
+          <CardTitle className="text-center">{brand.name}</CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">

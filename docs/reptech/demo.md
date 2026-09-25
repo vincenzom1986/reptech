@@ -1,0 +1,80 @@
+# RepTech — preparazione e copione della demo
+
+Dati **dimostrativi**: enti di fantasia (`ml/data/demo/enti_demo.json`, nessun ABI/P.IVA reale),
+testi sintetici generati da `ml/reptech_ml/synthetic.py`. Non usare dati reali senza il via libera legale.
+
+## 1. Istanza
+
+```bash
+cp backend/.env.example .env           # poi valorizzare almeno quanto segue
+# BRAND_NAME=RepTech
+# BRAND_TAGLINE=vigilanza di tutela · social e news
+# REPTECH_REPORT_TEMPLATE=/app/config/modello-report.json   (facoltativo, vedi §4)
+docker compose up -d --build           # db + backend (:8000) + frontend (:5200)
+docker compose --profile ml up -d ml-worker   # topic generali (BERTopic)
+```
+
+- **Owner iniziale**: `ADMIN_EMAIL` / `ADMIN_PASSWORD` nell'ambiente del backend al primo avvio
+  (in un override compose NON versionato, come `docker-compose.local*.yml`).
+- **Chiave LLM**: in *Impostazioni → Chiavi LLM* (per organizzazione). Senza chiave il sentiment usa il
+  classificatore lessicale di ripiego e l'interfaccia lo dichiara: per la demo serve una chiave.
+- **Modello di embedding** del worker: al primo avvio scarica `paraphrase-multilingual-MiniLM-L12-v2`
+  da huggingface.co (volume `hfmodels`). Senza accesso a internet: `TOPIC_EMBEDDING=tfidf`.
+- Nome e sottotitolo si cambiano senza ricompilare (`GET /branding` legge `BRAND_NAME`/`BRAND_TAGLINE`).
+
+## 2. Dati dimostrativi in un comando
+
+```bash
+cd ml && pip install -r requirements-core.txt      # una volta
+REPTECH_DEMO_PASSWORD='…' python -m reptech_ml.demo_seed \
+    --url http://localhost:8000 --email owner@esempio.it --reset
+```
+
+Crea il progetto **"RepTech demo"** (con `--reset` lo elimina e lo ricrea: così si riparte da zero
+prima di ogni sessione), carica i dizionari con "Applica subito", importa ~2.400 contenuti su 12 mesi
+e attende l'arricchimento (pochi secondi col lessicale, qualche minuto con un LLM). La run dei topic
+generali viene accodata al worker ML (~1 minuto). Opzioni: `--users` (volume), `--months`, `--seed`,
+`--name`, `--no-wait`.
+
+Cosa contiene il dataset (per sapere dove guardare):
+- 6 enti di fantasia (banche, istituto di pagamento, IMEL, BCC) con statistiche 2024-2026;
+- reclami espliciti (@account) e impliciti (solo nome), risposte dell'ente con e senza metadati di
+  thread, **seguiti** (ringraziamenti, "ancora nulla", conferme dell'ente), reiterazioni entro 7 giorni;
+- **un'ondata negativa** sul primo ente circa un mese e mezzo prima della fine: articoli su truffe
+  via sms + picco di interlocuzioni e un post virale → anomalie News e Social;
+- articoli ripresi identici (duplicati), rassegne stampa (escluse), post istituzionali degli enti.
+
+## 3. Copione (≈20 minuti)
+
+| # | Sezione | Cosa mostrare | Requisiti |
+|---|---|---|---|
+| 1 | Accesso | Ruoli: RepTech User vs Supervisor (sezioni in più per il Supervisor) | RF-WEB-RUO-OBB-001/002 |
+| 2 | Interscambio → Upload | Dizionari Enti/Tematico: validazione, regola del giorno 10, cestino, log | RF-DIZ, RF-WEB-INTER-OBB-001/002 |
+| 3 | Home | Classifiche enti per volume e % negativi, interlocuzioni esplicite senza risposta vs reclami; clic su un topic → approfondimento | RF-WEB-DASH-HOME |
+| 4 | Social | Post espliciti/impliciti, sentiment, repost/like, **anomalie**, interlocuzioni, reiterazioni, risposte e tempi, **esito positivo e tempi di risoluzione**, topic generali anche sulle interlocuzioni; lettore con risposta ed esito abbinati | RF-WEB-DASH-SOC, RF-SOCIAL, RF-SOCIAL-QUAN-002 |
+| 5 | News | Articoli su tematiche di tutela, **anomalie** (ondata), ambiti → parole chiave → articoli dal più negativo, topic generali | RF-WEB-DASH-NEWS, RF-NEWS |
+| 6 | Comparativa | Post vs articoli nel tempo (due assi), sentiment per canale/testata | RF-WEB-DASH-COMP |
+| 7 | Enti vigilati | Tabella con risposte ed esito; scheda ente + **Report annuale** in PDF | RF-WEB-DASH-GEN |
+| 8 | Vista annuale | Interlocuzioni vs reclami/esposti/ricorsi per 100.000 rapporti, mediane, ottili, 3 anni | RF-WEB-DASH-VIS |
+| 9 | Report | I 4 report in PDF/Excel/CSV con i filtri correnti | RF-WEB-DASH-GEN-OBB-004 |
+| 10 | Monitoraggio modelli | Playground (testo mascherato, motivazione), batch Excel, valutazione con golden, bias, versioni e attivazione | RF-IA-MON, RF-IA-RETR, RF-IA-MOD |
+| 11 | Interscambio → Download | File mensili degli indicatori social e news (Excel con legenda, CSV) | RF-WEB-INTER-OBB-003/004 |
+| 12 | Dati | Import export BW/Sprinklr (wizard di mappatura), fonti automatiche RSS/GDELT | RF-SOCIAL-OBB-001, RF-NEWS-OBB-001 |
+
+Filtri utili durante la demo: periodo sul mese dell'ondata, ente = primo ente, sentiment negativo.
+
+## 4. Modello dei report PDF
+
+Copiare `docs/reptech/modello-report.example.json`, adattarlo (intestazione, piè di pagina,
+classificazione, colore, percorso del logo PNG) e montarlo nel container del backend, per esempio
+con un override compose `volumes: ["./config:/app/config:ro"]` e
+`REPTECH_REPORT_TEMPLATE=/app/config/modello-report.json`.
+
+## 5. Limiti da dichiarare
+
+- Dati sintetici: i testi sono ripetitivi, le metriche di qualità sui dati demo non sono significative
+  (il classificatore lessicale "vince" perché i testi usano il suo vocabolario).
+- L'esito delle interlocuzioni si vede solo se la conversazione prosegue in pubblico; quanto avviene
+  in privato è dichiarato come tale.
+- Ampiezza delle fonti (≥3 fonti social, ≥100 testate) = contratto con il fornitore dei dati
+  (Brandwatch/Sprinklr), non una funzione del software.

@@ -111,3 +111,60 @@ def test_anomaly_sentiment_turns_negative():
 
 def test_scores_match_labels_scale():
     assert coherent_score("negativo", -0.4, "news") == -0.4
+
+
+# --- anomalie social (RF-SOCIAL-QUAN-002) -------------------------------------------------
+
+def _posts(ent, per_month, inter=True, likes=0, shares=0):
+    out = []
+    for i, n in enumerate(per_month):
+        for _ in range(n):
+            r = row(src="post", ent=ent, cls="negativo", inter=inter, at=(2026, i + 1, 10))
+            r.likes, r.shares = likes, shares
+            out.append(r)
+    return out
+
+
+def test_social_anomaly_interlocution_spike():
+    from app.reptech.analytics import detect_social_anomalies
+    posts = _posts("xyz", [2, 3, 2, 2, 12]) + _posts("abc", [2, 2, 2, 2, 2])
+    out = detect_social_anomalies(posts, META)
+    assert [(a["kind"], a["entity"], a["month"], a["value"]) for a in out] == [("interlocutions", "xyz", "2026-05", 12)]
+    assert out[0]["baseline"] == 2.2
+    assert detect_social_anomalies(posts, META, months_in_scope={"2026-04"}) == []
+    assert detect_social_anomalies(_posts("xyz", [1, 1, 9]), META) == []              # storia troppo corta
+    # i post che non sono interlocuzioni non contano per l'indicatore "interlocuzioni"
+    assert detect_social_anomalies(_posts("xyz", [2, 2, 2, 2, 12], inter=False), META) == []
+
+
+def test_social_anomaly_likes_and_reposts_with_min_threshold():
+    from app.reptech.analytics import detect_social_anomalies
+    base = _posts("xyz", [1, 1, 1, 1], inter=False, likes=2, shares=1)
+    viral = _posts("xyz", [0, 0, 0, 0, 1], inter=False, likes=300, shares=40)
+    kinds = {a["kind"] for a in detect_social_anomalies(base + viral, META)}
+    assert kinds == {"likes", "reposts"}
+    # crescita piccola in valore assoluto (sotto la soglia di 10) → rumore, non segnalata
+    tiny = _posts("xyz", [0, 0, 0, 0, 1], inter=False, likes=8, shares=8)
+    assert detect_social_anomalies(base + tiny, META) == []
+    # gli articoli e i post dell'ente non entrano
+    news_rows = [row(src="news", ent="xyz", at=(2026, 5, 1)) for _ in range(20)]
+    assert detect_social_anomalies(base + news_rows, META) == []
+
+
+def test_social_general_topics_also_on_interlocutions():
+    from app.reptech.analytics import social
+    gen = {1: {"label": "conto bloccato", "keywords": ["conto", "bloccato"]}, 2: {"label": "app", "keywords": ["app"]}}
+    rows = [row(src="post", gen=1, inter=True), row(src="post", gen=1, inter=True), row(src="post", gen=2)]
+    s = social(rows, {}, gen, [{"kind": "likes"}])
+    assert [(g["label"], g["count"]) for g in s["posts"]["general_topics"]] == [("conto bloccato", 2), ("app", 1)]
+    assert [(g["label"], g["count"], g["pct"]) for g in s["interlocutions"]["general_topics"]] == [("conto bloccato", 2, 100.0)]
+    assert s["anomalies"] == [{"kind": "likes"}]
+
+
+def test_social_anomaly_ignores_count_noise():
+    from app.reptech.analytics import detect_social_anomalies
+    # 9 contro una media di ~5,8: z alto con la sola varianza campionaria, ma è rumore di conteggio
+    assert detect_social_anomalies(_posts("xyz", [6, 6, 5, 6, 9]), META) == []
+    # crescita sotto il raddoppio: non "repentina"
+    assert detect_social_anomalies(_posts("xyz", [20, 20, 20, 20, 36]), META) == []
+    assert [a["value"] for a in detect_social_anomalies(_posts("xyz", [20, 20, 20, 20, 45]), META)] == [45]

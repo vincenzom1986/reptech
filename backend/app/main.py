@@ -102,6 +102,13 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/branding")
+def branding() -> dict[str, str]:
+    """Nome e sottotitolo del prodotto (pubblico: servono già nella schermata di accesso).
+    Configurabili per installazione con BRAND_NAME / BRAND_TAGLINE, senza ricompilare il frontend."""
+    return {"name": settings.brand_name, "tagline": settings.brand_tagline}
+
+
 @app.get("/ready")
 def ready(db: Session = Depends(get_db)):
     try:

@@ -96,6 +96,14 @@ export function anomalyText(a: { kind: "volume" | "sentiment"; name: string; mon
   return `${a.name}: score medio degli articoli sceso a ${formatScore(a.value)} a ${when} (prima ${formatScore(a.baseline)})`;
 }
 
+const SOCIAL_ANOMALY_UNIT: Record<string, string> = { interlocutions: "interlocuzioni", reposts: "repost", likes: "like" };
+
+/** Frase leggibile di un'anomalia sui social (RF-SOCIAL-QUAN-002). */
+export function socialAnomalyText(a: { kind: string; name: string; month: string; value: number; baseline: number }): string {
+  const unit = SOCIAL_ANOMALY_UNIT[a.kind] ?? a.kind;
+  return `${a.name}: ${a.value.toLocaleString("it-IT")} ${unit} a ${periodLabel(a.month)}, contro una media di ${a.baseline.toLocaleString("it-IT")} al mese`;
+}
+
 export const RUN_STATUS_LABEL: Record<string, string> = {
   queued: "in coda per il worker ML", running: "in elaborazione", done: "completato", failed: "non riuscito",
 };
