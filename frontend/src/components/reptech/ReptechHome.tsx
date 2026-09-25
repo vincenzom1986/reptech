@@ -5,6 +5,7 @@ import { formatPct } from "@/lib/reptechFormat";
 import { TopicDetail } from "./TopicDetail";
 import { EntityRank, Kpi, n, Panel, TopicTable } from "./widgets";
 import { useReptech } from "./useReptech";
+import { ChartA11y } from "./ChartA11y";
 
 /** Homepage di sintesi (RF-WEB-DASH-HOME-OBB-001…005). */
 export function ReptechHome({ projectId, filters, onFilters, data: given, singleEntity = false }: {
@@ -41,7 +42,7 @@ export function ReptechHome({ projectId, filters, onFilters, data: given, single
       </div>}
       <Panel title="Interlocuzioni esplicite, risposte e reclami" hint="Per ente: interlocuzioni esplicite con e senza risposta dell'ente; nel tooltip anche i reclami (dati della Banca) e la % di interlocuzioni negative.">
         {chart.length === 0 ? <p className="text-sm text-muted-foreground">nessuna interlocuzione esplicita nel periodo</p> : (
-          <ResponsiveContainer width="100%" height={260}>
+          <ChartA11y label="Interlocuzioni esplicite con e senza risposta, per ente" data={chart} x="name" xName="Ente" series={[{ key: "answered", name: "Con risposta" }, { key: "unanswered", name: "Senza risposta" }, { key: "reclami", name: "Reclami" }, { key: "negative_pct", name: "% negative" }]}><ResponsiveContainer width="100%" height={260}>
             <BarChart data={chart} margin={{ left: -10, right: 8, top: 4 }}>
               <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
               <XAxis dataKey="name" fontSize={11} tickLine={false} axisLine={false} stroke="hsl(var(--muted-foreground))" />
@@ -56,7 +57,7 @@ export function ReptechHome({ projectId, filters, onFilters, data: given, single
               <Bar dataKey="answered" name="Con risposta" stackId="e" fill="hsl(var(--chart))" />
               <Bar dataKey="unanswered" name="Senza risposta" stackId="e" fill="hsl(var(--neg))" radius={[4, 4, 0, 0]} />
             </BarChart>
-          </ResponsiveContainer>
+          </ResponsiveContainer></ChartA11y>
         )}
       </Panel>
       <div className="grid gap-4 lg:grid-cols-2">

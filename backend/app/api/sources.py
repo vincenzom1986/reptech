@@ -68,9 +68,22 @@ def list_sources(project_id: int, db: Session = Depends(get_db), ctx: AuthCtx = 
     return [_out(s) for s in db.query(DataSource).filter(DataSource.project_id == project_id).order_by(DataSource.id)]
 
 
+def _enforce(db: Session, project_id: int, config: dict | None, interval: int | None) -> None:
+    """Controlli configurati dal Supervisor sui campi della fonte (RNF-ACC-OBB-005)."""
+    from app.reptech.field_rules import enforce
+    vals = {}
+    if config and config.get("url"):
+        vals["fonti.url"] = config["url"]
+    if interval is not None:
+        vals["fonti.intervallo_minuti"] = interval
+    if vals:
+        enforce(db, project_id, vals)
+
+
 @router.post("", status_code=201)
 def create_source(project_id: int, body: SourceIn, db: Session = Depends(get_db), ctx: AuthCtx = Depends(ADMIN)) -> dict:
     _require_project(db, project_id, ctx)
+    _enforce(db, project_id, body.config, body.interval_minutes)
     cfg = _validate(body.kind, body.config)
     user = ctx.user
     s = DataSource(project_id=project_id, kind=body.kind, name=body.name.strip(), config=cfg,
@@ -86,6 +99,7 @@ def update_source(project_id: int, source_id: int, body: SourcePatch, db: Sessio
                   ctx: AuthCtx = Depends(ADMIN)) -> dict:
     _require_project(db, project_id, ctx)
     s = _get(db, project_id, source_id)
+    _enforce(db, project_id, body.config, body.interval_minutes)
     if body.config is not None:
         s.config = _validate(s.kind, body.config)
     for k in ("name", "interval_minutes", "enabled"):

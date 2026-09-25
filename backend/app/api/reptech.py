@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.api.analytics import _panel_cache_key, _require_project
@@ -58,6 +59,9 @@ async def upload_dictionary(
     _reptech_project(db, project_id, ctx)
     if kind not in ds.KINDS:
         raise HTTPException(status_code=422, detail=f"kind deve essere uno di {list(ds.KINDS)}")
+    if note:
+        from app.reptech.field_rules import enforce
+        enforce(db, project_id, {"dizionari.nota": note})
     if note and len(note) > MAX_NOTE:
         raise HTTPException(status_code=422, detail=f"Le note non possono superare {MAX_NOTE} caratteri")
     content = await file.read()
@@ -166,6 +170,20 @@ def filters_dep(
     return f
 
 
+def checked_filters(project_id: int, f: ra.ReptechFilters = Depends(filters_dep),
+                    db: Session = Depends(get_db)) -> ra.ReptechFilters:
+    """Filtri + controlli configurati dal Supervisor sui campi compilati (RNF-ACC-OBB-005)."""
+    from app.reptech.field_rules import enforce
+    vals = {}
+    if f.score_min is not None:
+        vals["filtri.score_min"] = f.score_min
+    if f.score_max is not None:
+        vals["filtri.score_max"] = f.score_max
+    if vals:
+        enforce(db, project_id, vals)
+    return f
+
+
 def _check_model(db: Session, project_id: int, f: ra.ReptechFilters) -> None:
     from app.reptech.registry import get_model
     if f.model is not None and get_model(db, project_id, f.model) is None:
@@ -210,7 +228,7 @@ def reptech_filters_meta(project_id: int, db: Session = Depends(get_db),
 
 
 @router.get("/home")
-def reptech_home(project_id: int, f: ra.ReptechFilters = Depends(filters_dep), db: Session = Depends(get_db),
+def reptech_home(project_id: int, f: ra.ReptechFilters = Depends(checked_filters), db: Session = Depends(get_db),
                  ctx: AuthCtx = Depends(get_current_user)) -> dict:
     _reptech_project(db, project_id, ctx)
 
@@ -221,7 +239,7 @@ def reptech_home(project_id: int, f: ra.ReptechFilters = Depends(filters_dep), d
 
 
 @router.get("/social")
-def reptech_social(project_id: int, f: ra.ReptechFilters = Depends(filters_dep), db: Session = Depends(get_db),
+def reptech_social(project_id: int, f: ra.ReptechFilters = Depends(checked_filters), db: Session = Depends(get_db),
                    ctx: AuthCtx = Depends(get_current_user)) -> dict:
     _reptech_project(db, project_id, ctx)
 
@@ -244,7 +262,7 @@ def _history(db: Session, project_id: int, f: ra.ReptechFilters, meta: dict, row
 
 
 @router.get("/news")
-def reptech_news(project_id: int, f: ra.ReptechFilters = Depends(filters_dep), db: Session = Depends(get_db),
+def reptech_news(project_id: int, f: ra.ReptechFilters = Depends(checked_filters), db: Session = Depends(get_db),
                  ctx: AuthCtx = Depends(get_current_user)) -> dict:
     """Sezione news database (RF-WEB-DASH-NEWS-OBB-001…004) + anomalie (RF-NEWS-QUAN-002)."""
     _reptech_project(db, project_id, ctx)
@@ -261,7 +279,7 @@ def reptech_news(project_id: int, f: ra.ReptechFilters = Depends(filters_dep), d
 
 @router.get("/annual")
 def reptech_annual(project_id: int, year: int | None = Query(None, ge=2000, le=2100),
-                   f: ra.ReptechFilters = Depends(filters_dep), db: Session = Depends(get_db),
+                   f: ra.ReptechFilters = Depends(checked_filters), db: Session = Depends(get_db),
                    ctx: AuthCtx = Depends(get_current_user)) -> dict:
     """Vista annuale (RF-WEB-DASH-VIS-OBB-001…004): anno scelto e i due precedenti."""
     from app.reptech.annual import annual
@@ -281,7 +299,7 @@ def _stats_ver(db: Session, project_id: int) -> int:
 
 
 @router.get("/comparison")
-def reptech_comparison(project_id: int, f: ra.ReptechFilters = Depends(filters_dep), db: Session = Depends(get_db),
+def reptech_comparison(project_id: int, f: ra.ReptechFilters = Depends(checked_filters), db: Session = Depends(get_db),
                        ctx: AuthCtx = Depends(get_current_user)) -> dict:
     _reptech_project(db, project_id, ctx)
 
@@ -292,7 +310,7 @@ def reptech_comparison(project_id: int, f: ra.ReptechFilters = Depends(filters_d
 
 
 @router.get("/topics/{topic_id}")
-def reptech_topic_detail(project_id: int, topic_id: str, f: ra.ReptechFilters = Depends(filters_dep),
+def reptech_topic_detail(project_id: int, topic_id: str, f: ra.ReptechFilters = Depends(checked_filters),
                          db: Session = Depends(get_db), ctx: AuthCtx = Depends(get_current_user)) -> dict:
     """Approfondimento su un ambito di tutela (RF-WEB-DASH-HOME-OBB-005)."""
     _reptech_project(db, project_id, ctx)
@@ -340,7 +358,7 @@ def topic_model_enqueue(project_id: int, db: Session = Depends(get_db),
 
 
 @router.get("/entities")
-def reptech_entities(project_id: int, f: ra.ReptechFilters = Depends(filters_dep), db: Session = Depends(get_db),
+def reptech_entities(project_id: int, f: ra.ReptechFilters = Depends(checked_filters), db: Session = Depends(get_db),
                      ctx: AuthCtx = Depends(get_current_user)) -> list[dict]:
     _reptech_project(db, project_id, ctx)
 
@@ -351,7 +369,7 @@ def reptech_entities(project_id: int, f: ra.ReptechFilters = Depends(filters_dep
 
 
 @router.get("/entities/{entity_key}")
-def reptech_entity_card(project_id: int, entity_key: str, f: ra.ReptechFilters = Depends(filters_dep),
+def reptech_entity_card(project_id: int, entity_key: str, f: ra.ReptechFilters = Depends(checked_filters),
                         db: Session = Depends(get_db), ctx: AuthCtx = Depends(get_current_user)) -> dict:
     """Scheda ente (RF-WEB-DASH-GEN-OBB-003): le sezioni filtrate su quel solo ente + anagrafica."""
     _reptech_project(db, project_id, ctx)
@@ -373,10 +391,11 @@ MENTION_ORDERS = ("date", "sentiment")
 
 
 @router.get("/mentions")
-def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters = Depends(filters_dep),
+def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters = Depends(checked_filters),
                      kind: str = Query("posts"), limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
                      order: str = Query("date"), keyword: str | None = Query(None),
                      general_topic: int | None = Query(None),
+                     search: str | None = Query(None, description="ricerca libera nel testo e nel titolo"),
                      db: Session = Depends(get_db), ctx: AuthCtx = Depends(get_current_user)) -> list[dict]:
     """Testo completo dei contenuti che soddisfano i criteri (RF-WEB-DASH-SOC-OBB-010, NEWS-OBB-005)."""
     from app.models import Interlocution, Mention, MentionEnrichment
@@ -395,9 +414,19 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
         "entity_posts": lambda r: r.source_type == "post" and r.author_role == "ente",
         "all": lambda r: True,
     }[kind]
+    found = None
+    if search is not None:
+        from app.reptech.field_rules import enforce
+        enforce(db, project_id, {"contenuti.ricerca": search})       # RNF-ACC-OBB-005
+        if search.strip():
+            like = "%" + search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            found = {i for (i,) in db.query(Mention.id).filter(
+                Mention.project_id == project_id,
+                or_(Mention.text.ilike(like, escape="\\"), Mention.title.ilike(like, escape="\\")))}
     kw = (keyword or "").strip().lower()
     picked = [r for r in rows if sel(r) and (not kw or kw in (r.topic_evidence or []))
-              and (general_topic is None or r.topic_general == general_topic)]
+              and (general_topic is None or r.topic_general == general_topic)
+              and (found is None or r.id in found)]
     if order == "sentiment":
         # dal più negativo (RF-WEB-DASH-NEWS-OBB-003/004): score crescente, senza score in fondo
         picked.sort(key=lambda r: (r.sentiment_score is None, r.sentiment_score or 0, -r.id))
@@ -456,13 +485,16 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
 
 @router.get("/reports/{kind}")
 def reptech_report(project_id: int, kind: str, fmt: str = Query("pdf", alias="format"),
-                   entity: str | None = Query(None), year: int | None = Query(None, ge=2000, le=2100),
-                   topic: str | None = Query(None), f: ra.ReptechFilters = Depends(filters_dep),
+                   entity: str | None = Query(None), year: int | None = Query(None),
+                   topic: str | None = Query(None), f: ra.ReptechFilters = Depends(checked_filters),
                    db: Session = Depends(get_db), ctx: AuthCtx = Depends(get_current_user)) -> Response:
     """Report annuale per ente, tematico, periodico, classifica enti — in PDF, XLSX o CSV."""
     from app.reptech import reports as rp
+    from app.reptech.field_rules import enforce
     _reptech_project(db, project_id, ctx)
     _check_model(db, project_id, f)
+    if year is not None:
+        enforce(db, project_id, {"report.anno": year})
     if fmt not in rp.FORMATS:
         raise HTTPException(status_code=422, detail=f"format deve essere uno di {list(rp.FORMATS)}")
     try:

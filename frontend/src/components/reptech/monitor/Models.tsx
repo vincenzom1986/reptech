@@ -69,8 +69,8 @@ export function Models({ projectId, models, available, onChanged }: {
         {runs.length === 0 ? <p className="text-sm text-muted-foreground">Nessuna run.</p> : (
           <table className="w-full text-sm">
             <thead className="text-left text-xs text-muted-foreground">
-              <tr><th className="py-1 font-medium">Run</th><th className="font-medium">Stato</th><th className="font-medium">Modello</th>
-                <th className="font-medium">Fonte</th><th className="font-medium">Topic</th><th className="font-medium">Diversity</th><th className="font-medium">NPMI</th></tr>
+              <tr><th className="py-1 font-medium">Esecuzione</th><th className="font-medium">Stato</th><th className="font-medium">Modello</th>
+                <th className="font-medium">Fonte</th><th className="font-medium">Topic</th><th className="font-medium">Diversità</th><th className="font-medium">NPMI</th></tr>
             </thead>
             <tbody className="divide-y">
               {runs.flatMap((r) => {

@@ -1,6 +1,8 @@
 import threading
 from contextlib import asynccontextmanager
 
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
@@ -19,6 +21,7 @@ from app.api import reptech as reptech_routes
 from app.api import reptech_monitor as reptech_monitor_routes
 from app.api import sources as sources_routes
 from app.api import settings as settings_routes
+from app.api import ui_config
 
 validate_runtime_config(settings)
 configure_logging(settings)
@@ -82,8 +85,29 @@ app.include_router(sources_routes.router)
 app.include_router(settings_routes.router)
 app.include_router(auth.router)
 app.include_router(orgs.router)
+app.include_router(ui_config.help_router)
+app.include_router(ui_config.rules_router)
 
 install_exception_handlers(app)
+
+
+_VALIDATION_IT = {"missing": "campo obbligatorio", "int_parsing": "deve essere un numero intero",
+                  "float_parsing": "deve essere un numero", "bool_parsing": "deve essere vero o falso",
+                  "string_too_short": "testo troppo corto", "string_too_long": "testo troppo lungo",
+                  "greater_than_equal": "valore troppo basso", "less_than_equal": "valore troppo alto",
+                  "enum": "valore non ammesso", "literal_error": "valore non ammesso", "json_invalid": "JSON non valido"}
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_it(request: Request, exc: RequestValidationError):
+    """Errori di validazione in italiano (RNF-ACC-OBB-004): un messaggio leggibile in `detail`,
+    il dettaglio tecnico resta in `errors`."""
+    parts = []
+    for e in exc.errors():
+        loc = ".".join(str(x) for x in e.get("loc", ()) if x not in ("body", "query", "path", "form"))
+        parts.append(f"«{loc or 'richiesta'}»: {_VALIDATION_IT.get(e.get('type', ''), 'valore non valido')}")
+    return JSONResponse(status_code=422, content={"detail": "Dati non validi — " + "; ".join(parts),
+                                                  "errors": jsonable_encoder(exc.errors())})
 
 
 @app.exception_handler(NoProviderConfiguredError)

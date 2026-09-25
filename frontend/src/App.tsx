@@ -1,5 +1,6 @@
 import { useBranding } from "@/lib/branding";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { CircleHelp } from "lucide-react";
 import { AnalyticsFilters, IngestPreview, Project, ReptechFilters, listProjects } from "@/api";
 import { AppShell } from "@/components/layout/AppShell";
 import { Sidebar, Section } from "@/components/layout/Sidebar";
@@ -32,6 +33,8 @@ const ReptechInterchange = lazy(() => import("@/components/reptech/ReptechInterc
 const ReptechEntities = lazy(() => import("@/components/reptech/ReptechEntities").then((m) => ({ default: m.ReptechEntities })));
 const ReptechFiltersBar = lazy(() => import("@/components/reptech/ReptechFiltersBar").then((m) => ({ default: m.ReptechFiltersBar })));
 const EnrichCard = lazy(() => import("@/components/reptech/EnrichCard").then((m) => ({ default: m.EnrichCard })));
+const ReptechConfig = lazy(() => import("@/components/reptech/ReptechConfig").then((m) => ({ default: m.ReptechConfig })));
+const HelpPanel = lazy(() => import("@/components/help/HelpPanel").then((m) => ({ default: m.HelpPanel })));
 const SettingsPanel = lazy(() => import("@/components/settings/SettingsPanel").then((m) => ({ default: m.SettingsPanel })));
 
 const TITLES: Record<Section, string> = {
@@ -50,6 +53,7 @@ const TITLES: Record<Section, string> = {
   "rt-report": "Reportistica",
   "rt-monitor": "Monitoraggio dei modelli",
   "rt-inter": "Interscambio flussi",
+  "rt-config": "Configurazione",
 };
 
 function SectionFallback() {
@@ -67,6 +71,9 @@ function AppInner() {
   const [reloadKey, setReloadKey] = useState(0);
   const [filters, setFilters] = useState<AnalyticsFilters>({});
   const [rtFilters, setRtFilters] = useState<ReptechFilters>({});
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [helpTarget, setHelpTarget] = useState<string | undefined>(undefined);
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
   const isReptech = projects.find((p) => p.id === projectId)?.kind === "reptech";
 
   async function refreshProjects() {
@@ -106,6 +113,9 @@ function AppInner() {
   return (
     <AppShell sidebar={sidebar}>
       <Topbar title={topbarTitle}>
+        <Button variant="outline" size="sm" onClick={() => setHelpOpen(true)} aria-haspopup="dialog">
+          <CircleHelp className="mr-1 h-4 w-4" /> Aiuto
+        </Button>
         {me && (
           <div className="flex items-center gap-3 text-sm">
             <span className="text-muted-foreground hidden sm:inline">{me.org.name}</span>
@@ -151,6 +161,8 @@ function AppInner() {
             )
           ) : section === "rt-monitor" ? (
             <ReptechMonitor projectId={projectId} />
+          ) : section === "rt-config" ? (
+            <ReptechConfig key={helpTarget} projectId={projectId} initialSection={helpTarget} />
           ) : section === "rt-inter" ? (
             <ReptechInterchange projectId={projectId} onChanged={() => setReloadKey((k) => k + 1)} />
           ) : section.startsWith("rt-") ? (
@@ -177,6 +189,12 @@ function AppInner() {
           )}
         </Suspense>
       </div>
+      {helpOpen && (
+        <Suspense fallback={null}>
+          <HelpPanel section={section} onClose={closeHelp}
+            onConfigure={isReptech ? () => { setHelpTarget(section); setSection("rt-config"); setHelpOpen(false); } : undefined} />
+        </Suspense>
+      )}
     </AppShell>
   );
 }

@@ -49,7 +49,7 @@ Cosa contiene il dataset (per sapere dove guardare):
 | # | Sezione | Cosa mostrare | Requisiti |
 |---|---|---|---|
 | 1 | Accesso | Ruoli: RepTech User vs Supervisor (sezioni in più per il Supervisor) | RF-WEB-RUO-OBB-001/002 |
-| 2 | Interscambio → Upload | Dizionari Enti/Tematico: validazione, regola del giorno 10, cestino, log | RF-DIZ, RF-WEB-INTER-OBB-001/002 |
+| 2 | Interscambio → Caricamento dizionari | Dizionari Enti/Tematico: validazione, regola del giorno 10, cestino, log | RF-DIZ, RF-WEB-INTER-OBB-001/002 |
 | 3 | Home | Classifiche enti per volume e % negativi, interlocuzioni esplicite senza risposta vs reclami; clic su un topic → approfondimento | RF-WEB-DASH-HOME |
 | 4 | Social | Post espliciti/impliciti, sentiment, repost/like, **anomalie**, interlocuzioni, reiterazioni, risposte e tempi, **esito positivo e tempi di risoluzione**, topic generali anche sulle interlocuzioni; lettore con risposta ed esito abbinati | RF-WEB-DASH-SOC, RF-SOCIAL, RF-SOCIAL-QUAN-002 |
 | 5 | News | Articoli su tematiche di tutela, **anomalie** (ondata), ambiti → parole chiave → articoli dal più negativo, topic generali | RF-WEB-DASH-NEWS, RF-NEWS |
@@ -58,8 +58,10 @@ Cosa contiene il dataset (per sapere dove guardare):
 | 8 | Vista annuale | Interlocuzioni vs reclami/esposti/ricorsi per 100.000 rapporti, mediane, ottili, 3 anni | RF-WEB-DASH-VIS |
 | 9 | Report | I 4 report in PDF/Excel/CSV con i filtri correnti | RF-WEB-DASH-GEN-OBB-004 |
 | 10 | Monitoraggio modelli | Playground (testo mascherato, motivazione), batch Excel, valutazione con golden, bias, versioni e attivazione | RF-IA-MON, RF-IA-RETR, RF-IA-MOD |
-| 11 | Interscambio → Download | File mensili degli indicatori social e news (Excel con legenda, CSV) | RF-WEB-INTER-OBB-003/004 |
+| 11 | Interscambio → Scarico file mensili | File mensili degli indicatori social e news (Excel con legenda, CSV) | RF-WEB-INTER-OBB-003/004 |
 | 12 | Dati | Import export BW/Sprinklr (wizard di mappatura), fonti automatiche RSS/GDELT | RF-SOCIAL-OBB-001, RF-NEWS-OBB-001 |
+| 13 | Aiuto + Configurazione | Pulsante «Aiuto» in ogni sezione (testo diverso per User/Supervisor); in Configurazione il Supervisor modifica il testo e una regola di un campo (es. ricerca nei contenuti: minimo 5 caratteri + messaggio) → l'utente vede subito il nuovo messaggio; «Ripristina» | RNF-ACC-OBB-003/005 |
+| 14 | Accessibilità | Navigazione da tastiera («Vai al contenuto», Esc chiude l'aiuto), grafici con tabella equivalente per screen reader, esito dell'audit automatico | RNF-ACC-OBB-001/002 |
 
 Filtri utili durante la demo: periodo sul mese dell'ondata, ente = primo ente, sentiment negativo.
 
@@ -70,11 +72,31 @@ classificazione, colore, percorso del logo PNG) e montarlo nel container del bac
 con un override compose `volumes: ["./config:/app/config:ro"]` e
 `REPTECH_REPORT_TEMPLATE=/app/config/modello-report.json`.
 
-## 5. Limiti da dichiarare
+## 5. Accessibilità: audit automatico
+
+Con l'istanza avviata e i dati demo caricati (serve `playwright` nel Python usato e `npm ci` nel
+frontend, che installa `axe-core`):
+
+```bash
+A11Y_URL=http://localhost:5200 A11Y_EMAIL=demo@reptech.local A11Y_PASSWORD="$REPTECH_DEMO_PASSWORD" \
+  A11Y_PROJECT="RepTech demo" python scripts/a11y_audit.py --json a11y.json
+```
+
+Controlla con axe-core i criteri WCAG 2.0 e 2.1 livello A/AA su accesso, tutte le sezioni RepTech,
+i due pannelli di Configurazione e il pannello Aiuto. Esito al 25/09/2026: **0 violazioni**
+(prima degli interventi: 4 tipi, soprattutto contrasto dei colori).
+
+## 6. Limiti da dichiarare
 
 - Dati sintetici: i testi sono ripetitivi, le metriche di qualità sui dati demo non sono significative
   (il classificatore lessicale "vince" perché i testi usano il suo vocabolario).
 - L'esito delle interlocuzioni si vede solo se la conversazione prosegue in pubblico; quanto avviene
   in privato è dichiarato come tale.
+- Accessibilità: l'audit automatico copre le regole verificabili da software (circa metà dei criteri
+  WCAG); la prova manuale con JAWS (RNF-ACC-OBB-002) e i browser Firefox/Edge (RNF-ACC-OBB-006)
+  vanno eseguiti su una postazione Windows prima del collaudo: qui è stato verificato solo Chromium.
+- I PDF dei report non sono ancora "tagged PDF" (RNF-ACC-QUAN-002, migliorativo): i contenuti sono
+  comunque disponibili anche in Excel/CSV, formati accessibili.
+- Accesso federato SAML 2.0 (RNF-ID): da descrivere nell'offerta tecnica, non realizzato nell'MVP.
 - Ampiezza delle fonti (≥3 fonti social, ≥100 testate) = contratto con il fornitore dei dati
   (Brandwatch/Sprinklr), non una funzione del software.

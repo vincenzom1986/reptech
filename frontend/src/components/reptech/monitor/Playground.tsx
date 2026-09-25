@@ -2,9 +2,12 @@ import { useState } from "react";
 import { Download, FlaskConical } from "lucide-react";
 import { AnalysisKind, AnalyzeResult, RegistryModel, playgroundAnalyze, playgroundBatch } from "@/api";
 import { Button } from "@/components/ui/button";
-import { confidenceText, formatScore, saveBlob, SENTIMENT_COLORS, SENTIMENT_SHORT, TONE_COLOR } from "@/lib/reptechFormat";
+import { chipStyle, confidenceText, formatScore, saveBlob, SENTIMENT_COLORS, SENTIMENT_SHORT, TONE_COLOR, TONE_TEXT } from "@/lib/reptechFormat";
 import { Panel } from "../widgets";
 import { ModelPicker } from "./ModelPicker";
+import { FileInput } from "@/components/ui/file-input";
+import { FieldMessage } from "../FieldMessage";
+import { useFieldRules } from "../useFieldRules";
 
 const ANALYSES: { id: AnalysisKind; label: string }[] = [
   { id: "all", label: "Tutte" }, { id: "sentiment", label: "Sentiment" },
@@ -27,7 +30,11 @@ export function Playground({ projectId, models, entities }: {
   const [file, setFile] = useState<File | null>(null);
   const [batchMsg, setBatchMsg] = useState<string | null>(null);
 
+  const check = useFieldRules(projectId);
+  const [textErr, setTextErr] = useState<string | null>(null);
   const run = () => {
+    const bad = check("playground.testo", text);
+    if (bad) { setTextErr(bad); return; }
     setBusy(true); setErr(null);
     playgroundAnalyze(projectId, { text, analysis, target: target || undefined, source, model_id: modelId })
       .then(setRes).catch((e) => setErr(String(e.message ?? e))).finally(() => setBusy(false));
@@ -53,7 +60,10 @@ export function Playground({ projectId, models, entities }: {
         <Panel title="Singola istanza" hint="Testo da analizzare (post, articolo, sequenza di post di un'interazione) con l'ente target opzionale: se non indicato si usa il primo ente riconosciuto.">
           <div className="space-y-2">
             <textarea aria-label="Testo da analizzare" className="min-h-32 w-full rounded-md border bg-background p-2 text-sm"
-              placeholder="Es. @bancaxyz mi avete bloccato il conto da giorni e nessuno risponde" value={text} onChange={(e) => setText(e.target.value)} />
+              placeholder="Es. @bancaxyz mi avete bloccato il conto da giorni e nessuno risponde" value={text}
+              onChange={(e) => { setText(e.target.value); setTextErr(null); }}
+              aria-invalid={!!textErr} aria-describedby={textErr ? "testo-err" : undefined} />
+            <FieldMessage id="testo-err" message={textErr} />
             <div className="flex flex-wrap gap-2">
               <select aria-label="Ente target" className={SELECT} value={target} onChange={(e) => setTarget(e.target.value)}>
                 <option value="">Ente target: automatico</option>
@@ -62,14 +72,14 @@ export function Playground({ projectId, models, entities }: {
               <select aria-label="Tipo di fonte" className={SELECT} value={source} onChange={(e) => setSource(e.target.value)}>
                 <option value="post">Post / interazione</option><option value="news">Articolo</option>
               </select>
-              <Button size="sm" className="h-8 gap-1" disabled={busy || !text.trim()} onClick={run}><FlaskConical className="h-3.5 w-3.5" /> Analizza</Button>
+              <Button size="sm" className="h-8 gap-1" disabled={busy} onClick={run}><FlaskConical className="h-3.5 w-3.5" /> Analizza</Button>
             </div>
           </div>
           {res && <ResultCard r={res} />}
         </Panel>
         <Panel title="Istanze multiple (Excel)" hint="Prima colonna: testi da analizzare; colonne facoltative 'ente' (chiave, nome o @account) e 'fonte'. Si scarica lo stesso file con le colonne dei risultati accodate. Massimo 1.000 righe.">
           <div className="space-y-2 text-sm">
-            <input aria-label="File Excel" type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block text-sm" />
+            <FileInput accept=".xlsx" label="File Excel" file={file} onFile={setFile} />
             <Button size="sm" className="h-8 gap-1" disabled={busy || !file} onClick={runBatch}><Download className="h-3.5 w-3.5" /> Analizza e scarica</Button>
             {batchMsg && <p className="text-pos">{batchMsg}</p>}
           </div>
@@ -90,7 +100,7 @@ function ResultCard({ r }: { r: AnalyzeResult }) {
       <dd className="font-mono text-xs">{r.masked_text}</dd>
       {r.sentiment_class !== undefined && <>
         <dt className="text-muted-foreground">Sentiment</dt>
-        <dd>{r.sentiment_class ? <span className="rounded px-1.5 text-white" style={{ background: SENTIMENT_COLORS[r.sentiment_class] }}>
+        <dd>{r.sentiment_class ? <span className="rounded px-1.5" style={chipStyle(SENTIMENT_COLORS[r.sentiment_class])}>
           {SENTIMENT_SHORT[r.sentiment_class]} {formatScore(r.sentiment_score)}</span> : <span className="text-destructive">{r.error}</span>}</dd>
         <dt className="text-muted-foreground">Motivazione</dt><dd>{r.rationale ?? "—"}</dd>
         <dt className="text-muted-foreground">Interlocuzione</dt>
@@ -98,7 +108,7 @@ function ResultCard({ r }: { r: AnalyzeResult }) {
       </>}
       {r.tone !== undefined && <>
         <dt className="text-muted-foreground">Tono</dt>
-        <dd>{r.tone ? <><span className="rounded px-1.5 text-white" style={{ background: TONE_COLOR[r.tone] }}>{r.tone_label}</span>
+        <dd>{r.tone ? <><span className="rounded px-1.5" style={chipStyle(TONE_COLOR[r.tone], TONE_TEXT[r.tone])}>{r.tone_label}</span>
           <span className="text-muted-foreground"> · confidenza {confidenceText(r.tone_confidence)}</span></> : "— (solo per i post)"}</dd>
         {r.tone && <><dt className="text-muted-foreground">Evidenze del tono</dt>
           <dd>{r.tone_evidence?.length ? r.tone_evidence.map((e) => <mark key={e} className="mr-1 rounded bg-amber-100 px-1 dark:bg-amber-900/40">{e}</mark>) : "nessun indizio specifico"}

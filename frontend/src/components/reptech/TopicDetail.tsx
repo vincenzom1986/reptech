@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { formatPct, formatScore, periodLabel } from "@/lib/reptechFormat";
 import { n, Panel, SentimentBar, SentimentLegend } from "./widgets";
 import { useReptech } from "./useReptech";
+import { ChartA11y } from "./ChartA11y";
 
 const AXIS = { fontSize: 11, tickLine: false, axisLine: false, stroke: "hsl(var(--muted-foreground))" } as const;
 
@@ -49,7 +50,7 @@ export function TopicDetail({ projectId, topic, filters, onClose, onPickEntity }
             <div>
               <h4 className="mb-2 text-xs font-medium text-muted-foreground">Post e articoli nel tempo</h4>
               {d.monthly.length === 0 ? <p className="text-sm text-muted-foreground">nessun dato</p> : (
-                <ResponsiveContainer width="100%" height={200}>
+                <ChartA11y label="Post e articoli al mese sul topic" data={d.monthly.map((m) => ({ ...m, label: periodLabel(m.month) }))} x="label" xName="Mese" series={[{ key: "posts", name: "Post" }, { key: "articles", name: "Articoli" }]}><ResponsiveContainer width="100%" height={200}>
                   <BarChart data={d.monthly.map((m) => ({ ...m, label: periodLabel(m.month) }))} margin={{ left: -20, right: 8, top: 4 }}>
                     <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
                     <XAxis dataKey="label" {...AXIS} />
@@ -59,7 +60,7 @@ export function TopicDetail({ projectId, topic, filters, onClose, onPickEntity }
                     <Bar dataKey="posts" name="Post" fill="hsl(var(--chart))" />
                     <Bar dataKey="articles" name="Articoli" fill="hsl(var(--muted-foreground) / 0.6)" />
                   </BarChart>
-                </ResponsiveContainer>
+                </ResponsiveContainer></ChartA11y>
               )}
             </div>
           </div>

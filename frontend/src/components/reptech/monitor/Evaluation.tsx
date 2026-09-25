@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { base64ToBlob, formatPct, saveBlob } from "@/lib/reptechFormat";
 import { Panel } from "../widgets";
 import { ModelPicker } from "./ModelPicker";
+import { FileInput } from "@/components/ui/file-input";
 
 const POINT_LABEL: Record<string, string> = {
   neg_precision: "Precision negativi", neg_recall: "Recall negativi", macro_f1: "Macro-F1",
@@ -37,7 +38,7 @@ export function Evaluation({ projectId, models }: { projectId: number; models: R
   return (
     <Panel title="Valutazione su dataset di test" hint="Excel con i testi in prima colonna e i valori attesi (golden) nelle colonne 'sentiment' (5 classi), 'topic' (ambito del Dizionario Tematico o 'nessuno') e/o 'tono' (uno degli 8 toni delle linee guida). Calcola le metriche della RDI e i punti delle tabelle del bando (All. B.2 rettificato).">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <input aria-label="Dataset di test" type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        <FileInput accept=".xlsx" label="Dataset di test" file={file} onFile={setFile} />
         <ModelPicker models={models} value={modelId} onChange={setModelId} />
         <Button size="sm" className="h-8 gap-1" disabled={busy || !file} onClick={run}><ShieldCheck className="h-3.5 w-3.5" /> Valuta</Button>
       </div>
@@ -108,7 +109,7 @@ export function Bias({ projectId, models }: { projectId: number; models: Registr
   return (
     <Panel title="Bias verso gli enti" hint="Per ogni testo il nome dell'ente target viene sostituito con quello di altri enti e il testo viene riclassificato: una variazione del sentiment dovuta solo al nome è un effetto distorsivo. Si misura con il mascheramento dell'ente usato in produzione e senza, per vedere il comportamento del modello nudo.">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <input aria-label="Dataset per il bias" type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        <FileInput accept=".xlsx" label="Dataset per il bias" file={file} onFile={setFile} />
         <input aria-label="Enti sostituti" className="h-8 w-64 rounded-md border bg-background px-2" placeholder="Enti sostituti (facoltativo, separati da virgola)"
           value={subs} onChange={(e) => setSubs(e.target.value)} />
         <ModelPicker models={models} value={modelId} onChange={setModelId} />

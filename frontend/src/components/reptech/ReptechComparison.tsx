@@ -3,6 +3,7 @@ import { ReptechComparison as CompData, ReptechFilters, SourceCount, getReptechC
 import { formatPct, formatScore, periodLabel, SENTIMENT_SHORT } from "@/lib/reptechFormat";
 import { Kpi, n, Panel } from "./widgets";
 import { useReptech } from "./useReptech";
+import { ChartA11y } from "./ChartA11y";
 
 const AXIS = { fontSize: 11, tickLine: false, axisLine: false, stroke: "hsl(var(--muted-foreground))" } as const;
 const POSTS = "hsl(var(--chart))";
@@ -42,7 +43,7 @@ export function ReptechComparison({ projectId, filters }: { projectId: number; f
       </div>
       <Panel title="Post e articoli nel tempo" hint="Numero totale di post degli utenti e di articoli di stampa per mese.">
         {monthly.length === 0 ? <p className="text-sm text-muted-foreground">nessun dato nel periodo</p> : (
-          <ResponsiveContainer width="100%" height={260}>
+          <ChartA11y label="Post e articoli per mese" data={monthly} x="label" xName="Mese" series={[{ key: "posts", name: "Post" }, { key: "articles", name: "Articoli" }]}><ResponsiveContainer width="100%" height={260}>
             <LineChart data={monthly} margin={{ left: -10, right: -10, top: 4 }}>
               <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
               <XAxis dataKey="label" {...AXIS} />
@@ -54,12 +55,12 @@ export function ReptechComparison({ projectId, filters }: { projectId: number; f
               <Line yAxisId="p" type="monotone" dataKey="posts" name="Post (asse sinistro)" stroke={POSTS} strokeWidth={2.5} dot />
               <Line yAxisId="a" type="monotone" dataKey="articles" name="Articoli (asse destro)" stroke={ARTICLES} strokeWidth={2.5} dot />
             </LineChart>
-          </ResponsiveContainer>
+          </ResponsiveContainer></ChartA11y>
         )}
       </Panel>
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Post e articoli per sentiment" hint="Per classe di sentiment: volumi di post e di articoli; nel tooltip il dettaglio per fonte (canale social o testata).">
-          <ResponsiveContainer width="100%" height={240}>
+          <ChartA11y label="Post e articoli per classe di sentiment" data={sentiment} x="label" xName="Classe" series={[{ key: "posts", name: "Post" }, { key: "articles", name: "Articoli" }]}><ResponsiveContainer width="100%" height={240}>
             <BarChart data={sentiment} margin={{ left: -10, right: 8, top: 4 }}>
               <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
               <XAxis dataKey="label" {...AXIS} />
@@ -69,11 +70,11 @@ export function ReptechComparison({ projectId, filters }: { projectId: number; f
               <Bar dataKey="posts" name="Post" fill={POSTS} radius={[4, 4, 0, 0]} />
               <Bar dataKey="articles" name="Articoli" fill={ARTICLES} radius={[4, 4, 0, 0]} />
             </BarChart>
-          </ResponsiveContainer>
+          </ResponsiveContainer></ChartA11y>
         </Panel>
         <Panel title="Score medio nel tempo" hint="Media mensile degli score di sentiment (da -1 a +1) di post e articoli.">
           {monthly.length === 0 ? <p className="text-sm text-muted-foreground">nessun dato nel periodo</p> : (
-            <ResponsiveContainer width="100%" height={240}>
+            <ChartA11y label="Score medio per mese" data={monthly} x="label" xName="Mese" series={[{ key: "posts_score", name: "Post" }, { key: "articles_score", name: "Articoli" }]}><ResponsiveContainer width="100%" height={240}>
               <LineChart data={monthly} margin={{ left: -10, right: 8, top: 4 }}>
                 <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
                 <XAxis dataKey="label" {...AXIS} />
@@ -84,7 +85,7 @@ export function ReptechComparison({ projectId, filters }: { projectId: number; f
                 <Line type="monotone" dataKey="posts_score" name="Post" stroke={POSTS} strokeWidth={2.5} dot connectNulls />
                 <Line type="monotone" dataKey="articles_score" name="Articoli" stroke={ARTICLES} strokeWidth={2.5} dot connectNulls />
               </LineChart>
-            </ResponsiveContainer>
+            </ResponsiveContainer></ChartA11y>
           )}
         </Panel>
       </div>

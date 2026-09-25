@@ -20,6 +20,14 @@ export function formatScore(v: number | null | undefined): string {
 }
 
 /** Colori delle 5 classi (token --neg/--neu/--pos, intensità per le classi "fortemente"). */
+/** Colore del testo leggibile (contrasto ≥ 4,5:1, WCAG 1.4.3) sopra un'etichetta colorata:
+ *  scuro sui colori chiari/medi, bianco sui colori scuri. */
+const DARK = "hsl(var(--foreground))";
+const LIGHT = "#ffffff";
+export function chipStyle(background: string | undefined, text: string = DARK): { background: string; color: string } {
+  return { background: background ?? "hsl(var(--neu))", color: text };
+}
+
 export const SENTIMENT_COLORS: Record<SentimentClass, string> = {
   "fortemente negativo": "hsl(var(--neg))",
   negativo: "hsl(var(--neg) / 0.55)",
@@ -53,6 +61,7 @@ export const OUTCOME_ORDER = ["positivo", "negativo", "in_privato", "non_determi
 export const OUTCOME_LABEL: Record<string, string> = {
   positivo: "Esito positivo", negativo: "Esito negativo", in_privato: "In privato, senza seguito", non_determinato: "Non determinato",
 };
+export const OUTCOME_TEXT: Record<string, string> = { positivo: DARK, negativo: DARK, in_privato: LIGHT, non_determinato: DARK };
 export const OUTCOME_COLOR: Record<string, string> = {
   positivo: "hsl(var(--pos))", negativo: "hsl(var(--neg))", in_privato: "hsl(var(--primary))", non_determinato: "hsl(var(--neu))",
 };
@@ -103,9 +112,15 @@ export const TONE_LABEL: Record<string, string> = {
   richiesta: "Richiesta di aiuto", apprezzamento: "Apprezzamento", neutro: "Neutro / informativo",
 };
 export const TONE_COLOR: Record<string, string> = {
-  minaccia: "hsl(345 80% 38%)", rabbia: "hsl(var(--neg))", sarcasmo: "hsl(280 55% 55%)",
+  minaccia: "hsl(345 80% 38%)", rabbia: "hsl(var(--neg))", sarcasmo: "hsl(280 55% 42%)",
   frustrazione: "hsl(25 90% 55%)", preoccupazione: "hsl(45 90% 50%)", richiesta: "hsl(var(--primary))",
   apprezzamento: "hsl(var(--pos))", neutro: "hsl(var(--neu))",
+};
+
+/** Testo delle etichette dei toni: bianco sui toni scuri (minaccia, sarcasmo, richiesta), scuro sugli altri. */
+export const TONE_TEXT: Record<string, string> = {
+  minaccia: LIGHT, sarcasmo: LIGHT, richiesta: LIGHT, rabbia: DARK, frustrazione: DARK, preoccupazione: DARK,
+  apprezzamento: DARK, neutro: DARK,
 };
 
 /** "0,82" → "alta (0,82)": fasce di confidenza del tono. */

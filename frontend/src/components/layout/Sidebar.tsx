@@ -1,11 +1,11 @@
-import { ArrowLeftRight, BarChart3, Building2, CalendarRange, Database, FileText, FlaskConical, GitCompare, Home, MessageCircleQuestion, MessagesSquare, Newspaper, Settings, Tags } from "lucide-react";
+import { ArrowLeftRight, SlidersHorizontal, BarChart3, Building2, CalendarRange, Database, FileText, FlaskConical, GitCompare, Home, MessageCircleQuestion, MessagesSquare, Newspaper, Settings, Tags } from "lucide-react";
 import { Project } from "@/api";
 import { cn } from "@/lib/utils";
 import { Brand } from "./Brand";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { useAuthContext } from "@/auth";
 
-export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings" | "rt-home" | "rt-social" | "rt-news" | "rt-comp" | "rt-enti" | "rt-annual" | "rt-report" | "rt-monitor" | "rt-inter";
+export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings" | "rt-home" | "rt-social" | "rt-news" | "rt-comp" | "rt-enti" | "rt-annual" | "rt-report" | "rt-monitor" | "rt-inter" | "rt-config";
 
 const NAV: { id: Section; label: string; icon: typeof Database }[] = [
   { id: "dati", label: "Dati", icon: Database },
@@ -30,6 +30,7 @@ const NAV_REPTECH: { id: Section; label: string; icon: typeof Database }[] = [
 const NAV_REPTECH_SUPERVISOR: typeof NAV_REPTECH = [
   { id: "rt-monitor", label: "Monitoraggio modelli", icon: FlaskConical },
   { id: "rt-inter", label: "Interscambio flussi", icon: ArrowLeftRight },
+  { id: "rt-config", label: "Configurazione", icon: SlidersHorizontal },
 ];
 
 function OrgWatermark() {

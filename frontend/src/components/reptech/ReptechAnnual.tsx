@@ -4,6 +4,7 @@ import { AnnualEntity, ReptechAnnual as AnnualData, ReptechFilters, getReptechAn
 import { correlationLabel, formatAmount, formatRate } from "@/lib/reptechFormat";
 import { Kpi, n, Panel } from "./widgets";
 import { useReptech } from "./useReptech";
+import { ChartA11y } from "./ChartA11y";
 
 const AXIS = { fontSize: 11, tickLine: false, axisLine: false, stroke: "hsl(var(--muted-foreground))" } as const;
 const TIP = { contentStyle: { borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12 } };
@@ -44,7 +45,7 @@ export function ReptechAnnual({ projectId, filters }: { projectId: number; filte
 
       <Panel title="Post, interlocuzioni e rapporti per ente" hint="RF-WEB-DASH-VIS-OBB-001: numero di post e di interlocuzioni dell'anno (asse sinistro) a confronto con i rapporti aperti presso l'ente (asse destro, dato della Banca).">
         {cur.entities.length === 0 ? <p className="text-sm text-muted-foreground">nessun ente</p> : (
-          <ResponsiveContainer width="100%" height={280}>
+          <ChartA11y label={`Post, interlocuzioni e rapporti per ente, ${d.year}`} data={cur.entities as unknown as Record<string, unknown>[]} x="name" xName="Ente" series={[{ key: "posts", name: "Post" }, { key: "interlocutions", name: "Interlocuzioni" }, { key: "rapporti", name: "Rapporti" }]}><ResponsiveContainer width="100%" height={280}>
             <ComposedChart data={cur.entities} margin={{ left: -10, right: 0, top: 4 }}>
               <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
               <XAxis dataKey="name" {...AXIS} interval={0} angle={-20} textAnchor="end" height={56} />
@@ -56,7 +57,7 @@ export function ReptechAnnual({ projectId, filters }: { projectId: number; filte
               <Bar yAxisId="c" dataKey="interlocutions" name="Interlocuzioni" fill="hsl(var(--chart))" radius={[4, 4, 0, 0]} />
               <Line yAxisId="r" dataKey="rapporti" name="Rapporti (asse destro)" stroke="hsl(var(--muted-foreground))" strokeWidth={2} dot />
             </ComposedChart>
-          </ResponsiveContainer>
+          </ResponsiveContainer></ChartA11y>
         )}
       </Panel>
 
@@ -86,7 +87,7 @@ export function ReptechAnnual({ projectId, filters }: { projectId: number; filte
         </Panel>
         <Panel title="Conflittualità ogni 100.000 rapporti" hint="RF-WEB-DASH-VIS-OBB-003: reclami, esposti, ricorsi e interlocuzioni dell'anno scelto, scalati sui rapporti aperti presso ciascun ente.">
           {withStats.length === 0 ? <p className="text-sm text-muted-foreground">nessun ente con i dati della Banca per {d.year}</p> : (
-            <ResponsiveContainer width="100%" height={260}>
+            <ChartA11y label={`Conflittualità ogni 100.000 rapporti, ${d.year}`} data={withStats as unknown as Record<string, unknown>[]} x="name" xName="Ente" series={[{ key: "reclami_100k", name: "Reclami" }, { key: "esposti_100k", name: "Esposti" }, { key: "ricorsi_abf_100k", name: "Ricorsi ABF" }, { key: "interlocutions_100k", name: "Interlocuzioni" }]}><ResponsiveContainer width="100%" height={260}>
               <BarChart data={withStats} margin={{ left: -10, right: 8, top: 4 }}>
                 <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
                 <XAxis dataKey="name" {...AXIS} interval={0} angle={-20} textAnchor="end" height={56} />
@@ -98,7 +99,7 @@ export function ReptechAnnual({ projectId, filters }: { projectId: number; filte
                 <Bar dataKey="ricorsi_abf_100k" name="Ricorsi ABF" fill="hsl(var(--neg) / 0.3)" />
                 <Bar dataKey="interlocutions_100k" name="Interlocuzioni" fill="hsl(var(--chart))" />
               </BarChart>
-            </ResponsiveContainer>
+            </ResponsiveContainer></ChartA11y>
           )}
         </Panel>
       </div>
@@ -109,7 +110,7 @@ export function ReptechAnnual({ projectId, filters }: { projectId: number; filte
             <div key={c.key}>
               <h4 className="text-sm font-medium">Interlocuzioni vs {c.lower}</h4>
               <p className="mb-1 text-xs text-muted-foreground">{d.year}: {correlationLabel(cur.correlations[c.key]?.spearman)}</p>
-              <ResponsiveContainer width="100%" height={220}>
+              <ChartA11y label={`Interlocuzioni e ${c.lower} ogni 100.000 rapporti, per ente e anno`} data={scatterRows(d, c.key)} x="label" xName="Ente e anno" series={[{ key: "x", name: "Interlocuzioni /100k" }, { key: "y", name: `${c.label} /100k` }]}><ResponsiveContainer width="100%" height={220}>
                 <ScatterChart margin={{ left: -10, right: 8, top: 8, bottom: 8 }}>
                   <CartesianGrid stroke="hsl(var(--border))" />
                   <XAxis type="number" dataKey="x" name="Interlocuzioni /100k" {...AXIS} />
@@ -128,7 +129,7 @@ export function ReptechAnnual({ projectId, filters }: { projectId: number; filte
                         .map((e) => ({ name: e.name, year: y, x: e.interlocutions_100k, y: e[`${c.key}_100k` as keyof AnnualEntity] }))} />
                   ))}
                 </ScatterChart>
-              </ResponsiveContainer>
+              </ResponsiveContainer></ChartA11y>
             </div>
           ))}
         </div>
@@ -175,4 +176,11 @@ function OctileTable({ data: d }: { data: AnnualData }) {
       </table>
     </div>
   );
+}
+
+/** Punti dei grafici a dispersione anche come righe di tabella (screen reader). */
+function scatterRows(d: AnnualData, key: string): Record<string, unknown>[] {
+  return d.years.flatMap((y) => (d.by_year[String(y)]?.entities ?? [])
+    .filter((e) => e.interlocutions_100k !== null && e[`${key}_100k` as keyof AnnualEntity] !== null)
+    .map((e) => ({ label: `${e.name} · ${y}`, x: e.interlocutions_100k, y: e[`${key}_100k` as keyof AnnualEntity] })));
 }

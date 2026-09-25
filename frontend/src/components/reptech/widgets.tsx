@@ -4,6 +4,7 @@ import { SENTIMENT_CLASSES } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoHint } from "@/components/dashboard/InfoHint";
 import { formatPct, formatScore, periodLabel, SENTIMENT_COLORS, SENTIMENT_SHORT, topicLabel } from "@/lib/reptechFormat";
+import { ChartA11y } from "./ChartA11y";
 
 const AXIS = { fontSize: 11, tickLine: false, axisLine: false, stroke: "hsl(var(--muted-foreground))" } as const;
 const TIP = { contentStyle: { borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12 } };
@@ -64,7 +65,7 @@ export function SentimentLegend() {
 export function SentimentDistribution({ split }: { split: SentimentSplit }) {
   const data = SENTIMENT_CLASSES.map((c) => ({ name: SENTIMENT_SHORT[c], value: split[c] ?? 0, fill: SENTIMENT_COLORS[c] }));
   return (
-    <ResponsiveContainer width="100%" height={180}>
+    <ChartA11y label="Distribuzione per classe di sentiment" data={data} x="name" xName="Classe" series={[{ key: "value", name: "Contenuti" }]}><ResponsiveContainer width="100%" height={180}>
       <BarChart data={data} margin={{ left: -20, right: 8, top: 4 }}>
         <XAxis dataKey="name" {...AXIS} />
         <YAxis allowDecimals={false} {...AXIS} />
@@ -73,7 +74,7 @@ export function SentimentDistribution({ split }: { split: SentimentSplit }) {
           {data.map((d) => <Cell key={d.name} fill={d.fill} />)}
         </Bar>
       </BarChart>
-    </ResponsiveContainer>
+    </ResponsiveContainer></ChartA11y>
   );
 }
 
@@ -82,7 +83,7 @@ export function MonthlyKindChart({ data }: { data: MonthlyKind[] }) {
   if (!data.length) return <p className="text-sm text-muted-foreground">nessun dato nel periodo</p>;
   const rows = data.map((d) => ({ ...d, label: periodLabel(d.month) }));
   return (
-    <ResponsiveContainer width="100%" height={220}>
+    <ChartA11y label="Andamento mensile per tipo di menzione" data={rows} x="label" xName="Mese" series={[{ key: "explicit", name: "Esplicite" }, { key: "implicit", name: "Implicite" }, { key: "total", name: "Totale" }]}><ResponsiveContainer width="100%" height={220}>
       <BarChart data={rows} margin={{ left: -20, right: 8, top: 4 }}>
         <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
         <XAxis dataKey="label" {...AXIS} />
@@ -92,7 +93,7 @@ export function MonthlyKindChart({ data }: { data: MonthlyKind[] }) {
         <Bar dataKey="explicit" name="Esplicite" stackId="k" fill="hsl(var(--chart))" />
         <Bar dataKey="implicit" name="Implicite" stackId="k" fill="hsl(var(--chart) / 0.4)" radius={[4, 4, 0, 0]} />
       </BarChart>
-    </ResponsiveContainer>
+    </ResponsiveContainer></ChartA11y>
   );
 }
 
@@ -100,14 +101,14 @@ export function MonthlyLine({ data, dataKey, name }: { data: { month: string }[]
   if (!data.length) return <p className="text-sm text-muted-foreground">nessun dato nel periodo</p>;
   const rows = data.map((d) => ({ ...d, label: periodLabel(d.month) }));
   return (
-    <ResponsiveContainer width="100%" height={160}>
+    <ChartA11y label={`${name} per mese`} data={rows} x="label" xName="Mese" series={[{ key: dataKey, name }]}><ResponsiveContainer width="100%" height={160}>
       <LineChart data={rows} margin={{ left: -20, right: 8, top: 4 }}>
         <XAxis dataKey="label" {...AXIS} />
         <YAxis {...AXIS} />
         <Tooltip {...TIP} />
         <Line type="monotone" dataKey={dataKey} name={name} stroke="hsl(var(--chart))" strokeWidth={2.5} dot />
       </LineChart>
-    </ResponsiveContainer>
+    </ResponsiveContainer></ChartA11y>
   );
 }
 

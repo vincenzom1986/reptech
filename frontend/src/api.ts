@@ -1019,7 +1019,7 @@ export async function requestTopicModel(pid: number): Promise<TopicModelRun> {
 }
 
 /** Opzioni della lettura contenuti: ordinamento per sentiment, parola chiave, topic generale. */
-export interface MentionQuery { order?: "date" | "sentiment"; keyword?: string; general_topic?: number }
+export interface MentionQuery { order?: "date" | "sentiment"; keyword?: string; general_topic?: number; search?: string }
 
 export async function listReptechMentions(
   pid: number, f: ReptechFilters, kind: ReptechMentionKind, limit = 20, offset = 0, q: MentionQuery = {},
@@ -1214,3 +1214,33 @@ export const updateSource = (pid: number, id: number, body: Partial<Pick<DataSou
 export const deleteSource = (pid: number, id: number) => srcJson<void>(pid, `/${id}`, { method: "DELETE" });
 export const runSource = (pid: number, id: number) =>
   srcJson<{ status: string; fetched: number; new: number; error: string | null; source: DataSourceRow }>(pid, `/${id}/run`, { method: "POST" });
+
+// --- Configurazione: help online (RNF-ACC-OBB-003) e controlli sui campi (RNF-ACC-OBB-005) ---
+
+export interface HelpEntry { audience: "tutti" | "utente" | "supervisor"; audience_label: string; title: string; body: string;
+  customized: boolean; has_default: boolean; updated_by: string | null }
+export interface HelpSection { section: string; label: string; entries: HelpEntry[]; editable: boolean }
+export interface HelpIndexRow { section: string; label: string; entries: number }
+
+async function jsonOrError<T>(r: Response, what: string): Promise<T> {
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw new Error(typeof detail.detail === "string" ? detail.detail : `${what}: ${r.status}`);
+  }
+  return r.json();
+}
+export const getHelpIndex = async () => jsonOrError<HelpIndexRow[]>(await apiFetch("/help"), "help");
+export const getHelp = async (section: string) => jsonOrError<HelpSection>(await apiFetch(`/help/${encodeURIComponent(section)}`), "help");
+export const saveHelp = async (section: string, audience: string, title: string, body: string) =>
+  jsonOrError<HelpSection>(await apiFetch(`/help/${encodeURIComponent(section)}/${audience}`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, body }) }), "help");
+export const resetHelp = async (section: string, audience: string) =>
+  jsonOrError<HelpSection>(await apiFetch(`/help/${encodeURIComponent(section)}/${audience}`, { method: "DELETE" }), "help");
+
+export const getFieldRules = async (pid: number) =>
+  jsonOrError<import("@/lib/fieldRules").FieldRuleRow[]>(await apiFetch(`/projects/${pid}/reptech/field-rules`), "regole");
+export const saveFieldRule = async (pid: number, field: string, rule: import("@/lib/fieldRules").FieldRule) =>
+  jsonOrError<import("@/lib/fieldRules").FieldRuleRow[]>(await apiFetch(`/projects/${pid}/reptech/field-rules/${field}`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(rule) }), "regole");
+export const resetFieldRule = async (pid: number, field: string) =>
+  jsonOrError<import("@/lib/fieldRules").FieldRuleRow[]>(await apiFetch(`/projects/${pid}/reptech/field-rules/${field}`, { method: "DELETE" }), "regole");

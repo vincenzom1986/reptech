@@ -144,6 +144,8 @@ class AnalyzeIn(BaseModel):
 def playground_analyze(project_id: int, body: AnalyzeIn, db: Session = Depends(get_db),
                        ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
     _reptech_project(db, project_id, ctx)
+    from app.reptech.field_rules import enforce
+    enforce(db, project_id, {"playground.testo": body.text})
     clf = _classifier(db, project_id, body.model_id) if body.analysis != "topic" else None
     try:
         res = mon.analyze(db, project_id, [{"text": body.text, "target": body.target, "source": body.source}], clf,

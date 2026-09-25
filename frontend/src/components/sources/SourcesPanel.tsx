@@ -5,6 +5,8 @@ import { useAuthContext } from "@/auth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoHint } from "@/components/dashboard/InfoHint";
+import { FieldMessage } from "@/components/reptech/FieldMessage";
+import { useFieldRules } from "@/components/reptech/useFieldRules";
 
 const INPUT = "h-8 rounded-md border bg-background px-2 text-sm";
 
@@ -23,6 +25,8 @@ export function SourcesPanel({ projectId, onCollected }: { projectId: number; on
   const [interval, setInterval] = useState(60);
   const [busy, setBusy] = useState<number | "new" | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [fieldErr, setFieldErr] = useState<string | null>(null);
+  const check = useFieldRules(projectId);
   const refresh = useCallback(() => { listSources(projectId).then(setRows).catch(() => setRows([])); }, [projectId]);
   useEffect(() => { if (admin) refresh(); }, [admin, refresh]);
   if (!admin) return null;
@@ -37,7 +41,13 @@ export function SourcesPanel({ projectId, onCollected }: { projectId: number; on
       refresh();
     }).catch((e) => setMsg({ ok: false, text: String(e.message ?? e) })).finally(() => setBusy(null));
   };
-  const add = () => act("new", createSource(projectId, {
+  const add = () => {
+    const bad = (kind === "rss" ? check("fonti.url", target) : null) ?? check("fonti.intervallo_minuti", interval);
+    setFieldErr(bad);
+    if (bad) return;
+    doAdd();
+  };
+  const doAdd = () => act("new", createSource(projectId, {
     kind, name: name || (kind === "gdelt" ? `GDELT: ${target}` : target), interval_minutes: interval,
     config: kind === "gdelt" ? { query: target, language: "it", timespan: "1d" } : { url: target },
   }).then(() => { setName(""); setTarget(""); }), "Fonte aggiunta");
@@ -81,13 +91,16 @@ export function SourcesPanel({ projectId, onCollected }: { projectId: number; on
           <select aria-label="Tipo di fonte" className={INPUT} value={kind} onChange={(e) => setKind(e.target.value)}>
             <option value="rss">Feed RSS/Atom</option><option value="gdelt">GDELT (parole chiave)</option>
           </select>
-          <input aria-label="Indirizzo o parole chiave" className={`${INPUT} w-80`} value={target} onChange={(e) => setTarget(e.target.value)}
+          <input aria-label="Indirizzo o parole chiave" className={`${INPUT} w-80`} value={target}
+            onChange={(e) => { setTarget(e.target.value); setFieldErr(null); }} aria-invalid={!!fieldErr} aria-describedby={fieldErr ? "fonte-err" : undefined}
             placeholder={kind === "gdelt" ? "Parole chiave, es. \"banca aurora\" OR \"credinord\"" : "https://www.testata.it/feed/economia.xml"} />
           <input aria-label="Nome" className={`${INPUT} w-44`} value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome (facoltativo)" />
           <label className="flex items-center gap-1 text-xs text-muted-foreground">ogni
-            <input aria-label="Intervallo in minuti" type="number" min={15} className={`${INPUT} w-20`} value={interval} onChange={(e) => setInterval(Number(e.target.value))} /> min</label>
+            <input aria-label="Intervallo in minuti" type="number" min={15} className={`${INPUT} w-20`} value={interval}
+              onChange={(e) => { setInterval(Number(e.target.value)); setFieldErr(null); }} aria-invalid={!!fieldErr} aria-describedby={fieldErr ? "fonte-err" : undefined} /> min</label>
           <Button size="sm" className="h-8 gap-1" disabled={busy !== null || !target.trim()} onClick={add}><Plus className="h-3.5 w-3.5" /> Aggiungi</Button>
         </div>
+        <FieldMessage id="fonte-err" message={fieldErr} />
         {msg && <p className={msg.ok ? "text-pos" : "text-destructive"} role="status">{msg.text}</p>}
       </CardContent>
     </Card>

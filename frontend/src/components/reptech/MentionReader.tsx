@@ -2,9 +2,11 @@ import { useState } from "react";
 import { ExternalLink, Reply } from "lucide-react";
 import { MentionQuery, ReptechFilters, ReptechMentionKind, listReptechMentions } from "@/api";
 import { Button } from "@/components/ui/button";
-import { formatMinutes, formatScore, MATCH_METHOD_LABEL, OUTCOME_COLOR, OUTCOME_LABEL, TONE_COLOR, TONE_LABEL, confidenceText, SENTIMENT_COLORS, SENTIMENT_SHORT, topicLabel } from "@/lib/reptechFormat";
+import { formatMinutes, formatScore, MATCH_METHOD_LABEL, OUTCOME_COLOR, OUTCOME_LABEL, OUTCOME_TEXT, TONE_COLOR, TONE_LABEL, TONE_TEXT, chipStyle, confidenceText, SENTIMENT_COLORS, SENTIMENT_SHORT, topicLabel } from "@/lib/reptechFormat";
 import { Panel } from "./widgets";
 import { useReptech } from "./useReptech";
+import { FieldMessage } from "./FieldMessage";
+import { useFieldRules } from "./useFieldRules";
 
 const KINDS: { id: ReptechMentionKind; label: string }[] = [
   { id: "interlocutions", label: "Interlocuzioni" },
@@ -24,7 +26,17 @@ export function MentionReader({ projectId, filters, initialKind = "interlocution
   const [kind, setKind] = useState<ReptechMentionKind>(initialKind);
   const [order, setOrder] = useState<"date" | "sentiment">(initialOrder);
   const [offset, setOffset] = useState(0);
-  const q = { ...query, order };
+  const [draft, setDraft] = useState("");
+  const [search, setSearch] = useState("");
+  const [searchErr, setSearchErr] = useState<string | null>(null);
+  const check = useFieldRules(projectId);
+  const q = { ...query, order, ...(search ? { search } : {}) };
+  const applySearch = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const bad = draft.trim() ? check("contenuti.ricerca", draft) : null;
+    setSearchErr(bad);
+    if (!bad) { setSearch(draft.trim()); setOffset(0); }
+  };
   const { data, loading, error } = useReptech(() => listReptechMentions(projectId, filters, kind, PAGE, offset, q),
     [projectId, filters, kind, offset, q]);
   return (
@@ -40,6 +52,17 @@ export function MentionReader({ projectId, filters, initialKind = "interlocution
           <Button size="sm" variant={order === "sentiment" ? "secondary" : "ghost"} className="h-7" onClick={() => { setOrder("sentiment"); setOffset(0); }}>più negativi</Button>
         </span>
       </div>
+      <form role="search" className="mb-3 flex flex-wrap items-start gap-2" onSubmit={applySearch}>
+        <div className="space-y-1">
+          <input type="search" aria-label="Cerca nel testo dei contenuti" placeholder="Cerca nel testo (es. rimborso)"
+            className="h-8 w-72 rounded-md border bg-background px-2 text-sm" value={draft}
+            onChange={(e) => { setDraft(e.target.value); setSearchErr(null); if (!e.target.value) { setSearch(""); setOffset(0); } }}
+            aria-invalid={!!searchErr} aria-describedby={searchErr ? "ricerca-err" : undefined} />
+          <FieldMessage id="ricerca-err" message={searchErr} />
+        </div>
+        <Button type="submit" size="sm" variant="outline" className="h-8">Cerca</Button>
+        {search && <span className="self-center text-xs text-muted-foreground">risultati per «{search}»</span>}
+      </form>
       {(query.keyword || query.general_topic !== undefined) && (
         <p className="mb-2 text-xs text-muted-foreground">
           Filtrati per {query.keyword ? <>parola chiave <b className="text-foreground">«{query.keyword}»</b></> : "topic generale"}
@@ -58,19 +81,19 @@ export function MentionReader({ projectId, filters, initialKind = "interlocution
               <span>{m.published_at ? new Date(m.published_at).toLocaleString("it-IT") : "—"}</span>
               {m.entity_name && <span className="rounded bg-muted px-1.5">{m.entity_name}{m.mention_kind ? ` · ${m.mention_kind === "explicit" ? "esplicita" : "implicita"}` : ""}</span>}
               {m.sentiment_class && (
-                <span className="rounded px-1.5 text-white" style={{ background: SENTIMENT_COLORS[m.sentiment_class] }}
+                <span className="rounded px-1.5" style={chipStyle(SENTIMENT_COLORS[m.sentiment_class])}
                   title={m.sentiment_rationale ?? undefined}>
                   {SENTIMENT_SHORT[m.sentiment_class]} {formatScore(m.sentiment_score)}
                 </span>
               )}
               {m.tone && (
-                <span className="rounded px-1.5 text-white" style={{ background: TONE_COLOR[m.tone] ?? "hsl(var(--neu))" }}
+                <span className="rounded px-1.5" style={chipStyle(TONE_COLOR[m.tone], TONE_TEXT[m.tone])}
                   title={`Tono: ${TONE_LABEL[m.tone] ?? m.tone} · confidenza ${confidenceText(m.tone_confidence)}${m.tone_evidence?.length ? ` · evidenze: ${m.tone_evidence.join(", ")}` : ""}${m.tone_source ? ` · ${m.tone_source}` : ""}`}>
                   {TONE_LABEL[m.tone] ?? m.tone}
                 </span>
               )}
               {m.topic && <span className="rounded border px-1.5" title={m.topic_evidence.length ? `Parole chiave: ${m.topic_evidence.join(", ")}` : undefined}>{topicLabel(m.topic)}</span>}
-              {m.url && <a href={m.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-primary hover:underline">fonte <ExternalLink className="h-3 w-3" /></a>}
+              {m.url && <a href={m.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-primary underline underline-offset-2">fonte <ExternalLink className="h-3 w-3" /></a>}
             </div>
             {m.title && <p className="font-medium">{m.title}</p>}
             <p className="whitespace-pre-wrap">{m.text}</p>
@@ -88,7 +111,7 @@ export function MentionReader({ projectId, filters, initialKind = "interlocution
                     <p className="mt-1 whitespace-pre-wrap">{m.interlocution.response_text}</p>
                     {m.interlocution.outcome && (
                       <p className="mt-1">
-                        <span className="rounded px-1.5 font-medium text-white" style={{ background: OUTCOME_COLOR[m.interlocution.outcome] }}>{OUTCOME_LABEL[m.interlocution.outcome] ?? m.interlocution.outcome}</span>
+                        <span className="rounded px-1.5 font-medium" style={chipStyle(OUTCOME_COLOR[m.interlocution.outcome], OUTCOME_TEXT[m.interlocution.outcome])}>{OUTCOME_LABEL[m.interlocution.outcome] ?? m.interlocution.outcome}</span>
                         {m.interlocution.resolution_minutes != null && <span className="ml-1 text-muted-foreground">risolta in {formatMinutes(m.interlocution.resolution_minutes)}</span>}
                         {m.interlocution.outcome_text && <span className="ml-1 italic text-muted-foreground">«{m.interlocution.outcome_text}»</span>}
                       </p>

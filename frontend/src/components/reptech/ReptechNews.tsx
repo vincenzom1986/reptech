@@ -7,6 +7,7 @@ import { GeneralTopics } from "./GeneralTopics";
 import { MentionReader } from "./MentionReader";
 import { Kpi, n, Panel, SentimentBar, SentimentLegend } from "./widgets";
 import { useReptech } from "./useReptech";
+import { ChartA11y } from "./ChartA11y";
 
 const AXIS = { fontSize: 11, tickLine: false, axisLine: false, stroke: "hsl(var(--muted-foreground))" } as const;
 const TIP = { contentStyle: { borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12 } };
@@ -67,7 +68,7 @@ export function ReptechNews({ projectId, filters }: { projectId: number; filters
         </Panel>
         <Panel title="Articoli nel tempo per sentiment" hint="Numero di articoli al mese, per classe di sentiment.">
           {monthly.length === 0 ? <p className="text-sm text-muted-foreground">nessun articolo nel periodo</p> : (
-            <ResponsiveContainer width="100%" height={220}>
+            <ChartA11y label="Articoli al mese per classe di sentiment" data={monthly} x="label" xName="Mese" series={SENTIMENT_CLASSES.map((c) => ({ key: c, name: SENTIMENT_SHORT[c] }))}><ResponsiveContainer width="100%" height={220}>
               <BarChart data={monthly} margin={{ left: -20, right: 8, top: 4 }}>
                 <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
                 <XAxis dataKey="label" {...AXIS} />
@@ -78,7 +79,7 @@ export function ReptechNews({ projectId, filters }: { projectId: number; filters
                     radius={i === SENTIMENT_CLASSES.length - 1 ? [4, 4, 0, 0] : undefined} />
                 ))}
               </BarChart>
-            </ResponsiveContainer>
+            </ResponsiveContainer></ChartA11y>
           )}
           <SentimentLegend />
         </Panel>
@@ -121,7 +122,7 @@ export function ReptechNews({ projectId, filters }: { projectId: number; filters
 
       <Panel title="Ambiti di tutela nel tempo" hint="Articoli al mese per i principali ambiti di tutela.">
         {monthlyTopics.length === 0 ? <p className="text-sm text-muted-foreground">nessun articolo nel periodo</p> : (
-          <ResponsiveContainer width="100%" height={240}>
+          <ChartA11y label="Articoli al mese per ambito di tutela" data={monthlyTopics} x="label" xName="Mese" series={series.map((s) => ({ key: s, name: topicSeriesLabel(s) }))}><ResponsiveContainer width="100%" height={240}>
             <BarChart data={monthlyTopics} margin={{ left: -20, right: 8, top: 4 }}>
               <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
               <XAxis dataKey="label" {...AXIS} />
@@ -132,7 +133,7 @@ export function ReptechNews({ projectId, filters }: { projectId: number; filters
                 <Bar key={s} dataKey={s} name={topicSeriesLabel(s)} stackId="t" fill={SERIES_COLORS[i % SERIES_COLORS.length]} />
               ))}
             </BarChart>
-          </ResponsiveContainer>
+          </ResponsiveContainer></ChartA11y>
         )}
       </Panel>
 

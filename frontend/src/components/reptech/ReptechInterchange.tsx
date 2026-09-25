@@ -20,7 +20,7 @@ export function ReptechInterchange({ projectId, onChanged }: { projectId: number
   return (
     <div className="space-y-6">
       <section className="space-y-3">
-        <h3 className="text-base font-semibold">Upload</h3>
+        <h3 className="text-base font-semibold">Caricamento dizionari</h3>
         <div className="grid gap-4 xl:grid-cols-2">
           <DictionaryPanel projectId={projectId} kind="enti" onChanged={onChanged} />
           <DictionaryPanel projectId={projectId} kind="tematico" onChanged={onChanged} />
@@ -28,7 +28,7 @@ export function ReptechInterchange({ projectId, onChanged }: { projectId: number
       </section>
       <section className="space-y-3">
         <div className="flex flex-wrap items-center gap-3">
-          <h3 className="text-base font-semibold">Download</h3>
+          <h3 className="text-base font-semibold">Scarico file mensili</h3>
           <label className="flex items-center gap-1 text-xs text-muted-foreground">Mese
             <select aria-label="Mese degli indicatori" className="h-8 rounded-md border bg-background px-2 text-sm text-foreground"
               value={month} onChange={(e) => setMonth(e.target.value)}>
@@ -41,10 +41,10 @@ export function ReptechInterchange({ projectId, onChanged }: { projectId: number
             <Panel key={f.kind} title={f.title} hint={f.hint}>
               {!month ? <p className="text-sm text-muted-foreground">Caricamento…</p> : (
                 <ul className="space-y-2 text-sm">
-                  <li><a className="inline-flex items-center gap-1.5 text-primary hover:underline" href={indicatorFileUrl(projectId, f.kind, month, "xlsx")}>
+                  <li><a className="inline-flex items-center gap-1.5 text-primary underline underline-offset-2" href={indicatorFileUrl(projectId, f.kind, month, "xlsx")}>
                     <FileSpreadsheet className="h-4 w-4" /> reptech_indicatori_{f.kind}_{month}.xlsx</a>
                     <span className="ml-2 text-xs text-muted-foreground">indicatori + legenda + informazioni di produzione</span></li>
-                  <li><a className="inline-flex items-center gap-1.5 text-primary hover:underline" href={indicatorFileUrl(projectId, f.kind, month, "csv")}>
+                  <li><a className="inline-flex items-center gap-1.5 text-primary underline underline-offset-2" href={indicatorFileUrl(projectId, f.kind, month, "csv")}>
                     <FileText className="h-4 w-4" /> reptech_indicatori_{f.kind}_{month}.csv</a>
                     <span className="ml-2 text-xs text-muted-foreground">UTF-8, separatore ";"</span></li>
                 </ul>

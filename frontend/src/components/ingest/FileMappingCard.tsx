@@ -75,7 +75,7 @@ export function FileMappingCard({
                 <tr className="border-b border-border text-left text-xs text-muted-foreground">
                   <th className="py-1 pr-3 font-medium">Colonna · esempio</th>
                   <th className="py-1 pr-3 font-medium">Campo canonico</th>
-                  <th className="py-1 pr-3 font-medium">Confidence</th>
+                  <th className="py-1 pr-3 font-medium">Affidabilità</th>
                   <th className="py-1 font-medium">Fonte</th>
                 </tr>
               </thead>

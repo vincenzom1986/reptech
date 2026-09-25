@@ -20,7 +20,7 @@ class AuthCtx:
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> AuthCtx:
     raw = request.cookies.get(settings.session_cookie_name)
     if not raw:
-        raise HTTPException(status_code=401, detail="Not authenticated")
+        raise HTTPException(status_code=401, detail="Accesso richiesto: effettua il login")
     sess = db.query(DbSession).filter(DbSession.token_hash == hash_token(raw)).first()
     if sess is None:
         raise HTTPException(status_code=401, detail="Session expired")
@@ -33,7 +33,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> AuthCtx
         raise HTTPException(status_code=401, detail="Session expired")
     user = db.get(User, sess.user_id)
     if user is None:
-        raise HTTPException(status_code=401, detail="Not authenticated")
+        raise HTTPException(status_code=401, detail="Accesso richiesto: effettua il login")
     return AuthCtx(user=user, org_id=user.org_id, role=user.role)
 
 
@@ -41,6 +41,6 @@ def require_role(*roles: str):
     def _dep(ctx: AuthCtx = Depends(get_current_user)) -> AuthCtx:
         allowed = set(roles) | {"owner"}  # owner sempre incluso
         if ctx.role not in allowed:
-            raise HTTPException(status_code=403, detail="Forbidden")
+            raise HTTPException(status_code=403, detail="Operazione non consentita per il tuo ruolo")
         return ctx
     return _dep

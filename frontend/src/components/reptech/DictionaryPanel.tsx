@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Download, Trash2, Upload } from "lucide-react";
 import { DictionaryUpload, deleteDictionary, dictionaryFileUrl, listDictionaries, uploadDictionary } from "@/api";
 import { useAuthContext } from "@/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Panel } from "./widgets";
+import { FileInput } from "@/components/ui/file-input";
+import { FieldMessage } from "./FieldMessage";
+import { useFieldRules } from "./useFieldRules";
 
 const KIND_LABEL = { enti: "Dizionario Enti", tematico: "Dizionario Tematico" } as const;
 
@@ -20,7 +23,8 @@ export function DictionaryPanel({ projectId, kind, onChanged }: {
   const [applyNow, setApplyNow] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
+  const [noteErr, setNoteErr] = useState<string | null>(null);
+  const check = useFieldRules(projectId);
 
   const refresh = useCallback(() => {
     listDictionaries(projectId, kind).then(setLog).catch(() => setLog([]));
@@ -29,13 +33,15 @@ export function DictionaryPanel({ projectId, kind, onChanged }: {
 
   async function send() {
     if (!file) return;
+    const err = check("dizionari.nota", note);
+    if (err) { setNoteErr(err); return; }
     setBusy(true); setMsg(null);
     try {
       const up = await uploadDictionary(projectId, kind, file, note, applyNow);
       setMsg(up.status === "valid"
         ? { ok: true, text: `Caricato: valido dal ${new Date(up.effective_from).toLocaleDateString("it-IT")}${up.applied_now ? " (applicato subito — solo demo)" : ""}. Arricchimento avviato.` }
         : { ok: false, text: `File non valido: ${up.errors.join("; ")}` });
-      setFile(null); setNote(""); if (input.current) input.current.value = "";
+      setFile(null); setNote("");
       refresh(); onChanged?.();
     } catch (e) {
       setMsg({ ok: false, text: String((e as Error).message) });
@@ -52,11 +58,12 @@ export function DictionaryPanel({ projectId, kind, onChanged }: {
       hint="I caricamenti entro il giorno 10 del mese si applicano dal mese successivo, quelli dopo il 10 dal mese seguente. La cancellazione è possibile solo entro il giorno 10 e prima dell'entrata in vigore.">
       {supervisor ? (
         <div className="mb-4 flex flex-wrap items-end gap-2">
-          <input ref={input} type="file" accept=".json,application/json" aria-label={`File ${KIND_LABEL[kind]}`}
-            className="text-sm file:mr-2 file:rounded-md file:border file:bg-background file:px-2 file:py-1 file:text-sm"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          <Input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="Note (max 200 caratteri)"
-            aria-label="Note di caricamento" className="h-8 w-64" />
+          <FileInput accept=".json,application/json" label={`File ${KIND_LABEL[kind]}`} file={file} onFile={setFile} />
+          <span className="space-y-1">
+            <Input value={note} maxLength={200} onChange={(e) => { setNote(e.target.value); setNoteErr(null); }} placeholder="Note (max 200 caratteri)"
+              aria-label="Note di caricamento" className="h-8 w-64" aria-invalid={!!noteErr} aria-describedby={noteErr ? `nota-${kind}` : undefined} />
+            <FieldMessage id={`nota-${kind}`} message={noteErr} />
+          </span>
           <label className="flex items-center gap-1 text-xs text-muted-foreground" title="Solo per demo: la versione vale dal mese corrente">
             <input type="checkbox" checked={applyNow} onChange={(e) => setApplyNow(e.target.checked)} /> Applica subito (demo)
           </label>
@@ -77,7 +84,7 @@ export function DictionaryPanel({ projectId, kind, onChanged }: {
                 <tr key={u.id} className={`border-b last:border-0 ${u.deleted ? "opacity-50" : ""}`}>
                   <td className="px-2 py-1.5 whitespace-nowrap">{u.uploaded_at ? new Date(u.uploaded_at + "Z").toLocaleString("it-IT") : "—"}</td>
                   <td className="px-2 py-1.5">{u.user ?? "—"}</td>
-                  <td className="px-2 py-1.5"><a className="inline-flex items-center gap-1 text-primary hover:underline" href={dictionaryFileUrl(projectId, u.id)}>
+                  <td className="px-2 py-1.5"><a className="inline-flex items-center gap-1 text-primary underline underline-offset-2" href={dictionaryFileUrl(projectId, u.id)}>
                     <Download className="h-3 w-3" />{u.filename}</a></td>
                   <td className="px-2 py-1.5 text-muted-foreground">{u.note ?? ""}</td>
                   <td className="px-2 py-1.5 text-xs">
