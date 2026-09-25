@@ -118,6 +118,12 @@ class MentionEnrichment(Base):
     excluded_reason: Mapped[str | None] = mapped_column(String(16), default=None)
     # cluster del topic modelling non supervisionato (general_topic.topic_id dell'ultima run riuscita)
     topic_general: Mapped[int | None] = mapped_column(Integer, default=None)
+    # tono del post verso l'ente (RF-SOCIAL-QUAL-001): prevalente, confidenza 0-1, evidenze testuali
+    tone: Mapped[str | None] = mapped_column(String(24), default=None)
+    tone_confidence: Mapped[float | None] = mapped_column(Float, default=None)
+    tone_evidence: Mapped[list | None] = mapped_column(JSON, default=None)
+    tone_source: Mapped[str | None] = mapped_column(String(64), default=None)
+    sentiment_refined_from: Mapped[str | None] = mapped_column(String(24), default=None)   # prima dell'affinamento
 
 
 class Interlocution(Base):
@@ -215,4 +221,9 @@ class MentionPrediction(Base):
     sentiment_rationale: Mapped[str | None] = mapped_column(Text, default=None)
     is_interlocution: Mapped[bool | None] = mapped_column(Boolean, default=None)
     llm_topics: Mapped[list | None] = mapped_column(JSON, default=None)
+    tone: Mapped[str | None] = mapped_column(String(24), default=None)
+    tone_confidence: Mapped[float | None] = mapped_column(Float, default=None)
+    tone_evidence: Mapped[list | None] = mapped_column(JSON, default=None)
+    tone_source: Mapped[str | None] = mapped_column(String(64), default=None)
+    sentiment_refined_from: Mapped[str | None] = mapped_column(String(24), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

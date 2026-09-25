@@ -141,7 +141,7 @@ def activate(db: Session, project_id: int, model_id: int, job: dict | None = Non
     """Attiva un modello: le sue predizioni sostituiscono i risultati della dashboard (righe senza
     predizione di quel modello restano col modello precedente), poi topic e interlocuzioni si
     ricalcolano. Ritorna le righe aggiornate."""
-    from app.reptech.classifier import apply_topic_rules
+    from app.reptech.classifier import TONE_FIELDS, apply_tone, apply_topic_rules
     from app.reptech.interlocutions import run_interlocutions
     m = get_model(db, project_id, model_id)
     if m is None:
@@ -159,6 +159,8 @@ def activate(db: Session, project_id: int, model_id: int, job: dict | None = Non
         for e, p in chunk:
             e.sentiment_class, e.sentiment_score = p.sentiment_class, p.sentiment_score
             e.sentiment_rationale, e.is_interlocution = p.sentiment_rationale, p.is_interlocution
+            for f in TONE_FIELDS:                      # il tono segue il modello (None → regole dopo)
+                setattr(e, f, getattr(p, f))
             e.model_versions = {**(e.model_versions or {}), "sentiment": m.version, "llm_topics": list(p.llm_topics or [])}
             e.classified_at = now
             n += 1
@@ -168,6 +170,7 @@ def activate(db: Session, project_id: int, model_id: int, job: dict | None = Non
     if job is not None:
         job["stage"] = "topics"
     apply_topic_rules(db, project_id)
+    apply_tone(db, project_id)
     if job is not None:
         job["stage"] = "interlocutions"
     run_interlocutions(db, project_id)

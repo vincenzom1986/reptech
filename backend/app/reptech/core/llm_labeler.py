@@ -15,9 +15,10 @@ from dataclasses import dataclass
 
 from app.reptech.core import guidelines as g
 from app.reptech.core.dictionaries import Topic
+from app.reptech.core import tone as tn
 from app.reptech.core.labels import SENTIMENT_CLASSES, normalize_label
 
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"   # v2: tono con citazione e confidenza (RF-SOCIAL-QUAL-001)
 MAX_TEXT_CHARS = 1500
 
 
@@ -26,6 +27,7 @@ def system_prompt(topics: list[Topic]) -> str:
     principles = "\n".join(f"- {p}" for p in g.GENERAL_PRINCIPLES)
     topic_rules = "\n".join(f"- {r}" for r in g.TOPIC_RULES)
     topic_list = "\n".join(f"- {t.id}: {t.name} — {t.description}" for t in topics)
+    tones = "\n".join(f"- \"{tid}\": {d['definizione']}" for tid, d in tn.TONES.items())
     return (
         "Sei un analista della vigilanza di tutela della clientela bancaria. Annoti testi italiani "
         "(post social, recensioni, articoli) che riguardano intermediari finanziari.\n\n"
@@ -34,9 +36,13 @@ def system_prompt(topics: list[Topic]) -> str:
         f"INTERLOCUZIONE: {g.INTERLOCUTION_DEFINITION['definizione']} "
         "Per gli articoli di stampa (fonte=news) usa null.\n\n"
         f"TOPIC (dal dizionario; primo = primario, max 3):\n{topic_rules}\n{topic_list}\n\n"
+        f"TONO (solo fonte=post, altrimenti null). {tn.TONE_DEFINITION}\n{tones}\n"
+        "tone_evidence = la parola o frase del testo, copiata ALLA LETTERA, che più giustifica il tono; "
+        "tone_confidence = quanto sei sicuro del tono, da 0 a 1.\n\n"
         "Rispondi SOLO con un array JSON, un oggetto per testo, nell'ordine dei testi:\n"
         '[{"i": 1, "sentiment": "<classe>", "rationale": "<max 20 parole>", '
-        '"topics": ["<id>", ...], "interlocution": true|false|null}]'
+        '"topics": ["<id>", ...], "interlocution": true|false|null, '
+        '"tone": "<id tono>"|null, "tone_evidence": "<citazione>", "tone_confidence": 0.0}]'
     )
 
 
@@ -72,6 +78,9 @@ class Label:
     rationale: str | None
     topics: tuple[str, ...]
     interlocution: bool | None
+    tone: str | None = None
+    tone_evidence: str | None = None
+    tone_confidence: float | None = None
 
 
 
@@ -119,7 +128,11 @@ def parse_response(out: str, batch: list, topics: list[Topic],
         inter = obj.get("interlocution")
         inter = inter if isinstance(inter, bool) and rec.source_type == "post" else None
         rationale = obj.get("rationale")
+        tone = tn.normalize_tone(obj.get("tone")) if rec.source_type == "post" else None
+        conf = obj.get("tone_confidence")
         labels.append(Label(uid=rec.uid, labeler=labeler, prompt_version=PROMPT_VERSION,
                             sentiment=sentiment, rationale=str(rationale)[:300] if rationale else None,
-                            topics=tps[:3], interlocution=inter))
+                            topics=tps[:3], interlocution=inter, tone=tone,
+                            tone_evidence=str(obj.get("tone_evidence"))[:200] if tone and obj.get("tone_evidence") else None,
+                            tone_confidence=conf if tone and isinstance(conf, (int, float)) else None))
     return labels

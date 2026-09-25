@@ -16,6 +16,9 @@ from typing import Callable, Protocol
 from sqlalchemy.orm import Session
 
 from app.models import DictionaryUpload, Mention, MentionEnrichment
+from dataclasses import replace
+
+from app.reptech.core import tone as tn
 from app.reptech.core.dictionaries import Topic
 from app.reptech.core.labels import CLASS_VALUES, SENTIMENT_CLASSES, coherent_score
 from app.reptech.core.sources import content_of
@@ -137,6 +140,49 @@ def apply_topic_rules(db: Session, project_id: int, batch: int = 1000) -> int:
     return n
 
 
+_REFINED_MARK = " · affinato dal tono: "
+
+
+def apply_tone(db: Session, project_id: int, batch: int = 1000) -> int:
+    """Ricalcola tono e affinamento del sentiment su TUTTI i post degli utenti già classificati
+    (come i topic a regole): una regola nuova o corretta si applica anche allo storico, senza costo
+    LLM. Si parte sempre dal sentiment ORIGINALE del modello (`sentiment_refined_from` se c'è); il
+    tono proposto dall'LLM si conserva, il resto si ricalcola con le regole. Ritorna le righe cambiate."""
+    ents = _Versions(db, project_id)
+    base = (db.query(MentionEnrichment, Mention.text, Mention.published_at, Mention.title)
+            .join(Mention, Mention.id == MentionEnrichment.mention_id)
+            .filter(MentionEnrichment.project_id == project_id, MentionEnrichment.source_type == "post",
+                    MentionEnrichment.author_role == "utente", MentionEnrichment.sentiment_class.isnot(None)))
+    last_id, changed = 0, 0
+    while True:
+        chunk = (base.filter(MentionEnrichment.mention_id > last_id)
+                 .order_by(MentionEnrichment.mention_id).limit(batch).all())
+        if not chunk:
+            break
+        last_id = chunk[-1][0].mention_id
+        for enr, text, published, title in chunk:
+            before = (enr.tone, enr.tone_confidence, enr.tone_source, enr.sentiment_class, enr.sentiment_refined_from)
+            if (enr.tone_source or "").startswith("llm:") and enr.tone:
+                tone = tn.ToneResult(enr.tone, enr.tone_confidence or 0.0, tuple(enr.tone_evidence or ()), enr.tone_source)
+            else:
+                text = content_of(title, text, enr.source_type) or ""
+                _, matcher, _ = ents.for_date(published.date() if published else None)
+                tone = tn.detect_tone(matcher.mask(text, enr.target_entity) if matcher else text)
+            original = enr.sentiment_refined_from or enr.sentiment_class
+            new, reason = tn.refine_sentiment(original, tone)
+            rationale = (enr.sentiment_rationale or "").split(_REFINED_MARK)[0].removeprefix("affinato dal tono: ")
+            if reason:
+                rationale = f"{rationale}{_REFINED_MARK}{reason}" if rationale else f"affinato dal tono: {reason}"
+            enr.sentiment_class = new
+            enr.sentiment_score = coherent_score(new, CLASS_VALUES[SENTIMENT_CLASSES.index(new)], enr.source_type)
+            enr.sentiment_rationale = rationale or None
+            _set_tone(enr, tone, original if reason else None)
+            if before != (enr.tone, enr.tone_confidence, enr.tone_source, enr.sentiment_class, enr.sentiment_refined_from):
+                changed += 1
+        db.commit()
+    return changed
+
+
 def _eligible(db: Session, project_id: int):
     """Mention da classificare: utenti (i post degli enti si contano, non si classificano) verso un
     ente, nel perimetro (non escluse), con testo."""
@@ -175,13 +221,35 @@ def _score(lbl: Label, source_type: str) -> float:
     return coherent_score(lbl.sentiment, CLASS_VALUES[SENTIMENT_CLASSES.index(lbl.sentiment)], source_type)
 
 
+def refine_with_tone(lbl: Label, masked: str | None, source_type: str, version: str | None):
+    """(label col sentiment affinato dal tono, ToneResult|None, sentiment originale se cambiato)."""
+    tone = tn.tone_for(lbl, masked, source_type, version)
+    new, reason = tn.refine_sentiment(lbl.sentiment, tone)
+    if reason is None:
+        return lbl, tone, None
+    why = f"{lbl.rationale}{_REFINED_MARK}{reason}" if lbl.rationale else f"affinato dal tono: {reason}"
+    return replace(lbl, sentiment=new, rationale=why[:300]), tone, lbl.sentiment
+
+
+TONE_FIELDS = ("tone", "tone_confidence", "tone_evidence", "tone_source", "sentiment_refined_from")
+
+
+def _set_tone(enr, tone, refined_from: str | None) -> None:
+    """Scrive il tono su una riga arricchita o su una predizione del registro (stessi campi)."""
+    enr.tone = tone.tone if tone else None
+    enr.tone_confidence = tone.confidence if tone else None
+    enr.tone_evidence = list(tone.evidence) if tone else None
+    enr.tone_source = tone.source if tone else None
+    enr.sentiment_refined_from = refined_from
+
+
 def _upsert_predictions(db: Session, project_id: int, model_id: int, rows: list[tuple]) -> None:
-    """rows = (enrichment, label) già validati."""
+    """rows = (enrichment, label, tono, sentiment prima dell'affinamento) già validati."""
     from app.models import MentionPrediction
-    ids = [e.mention_id for e, _ in rows]
+    ids = [r[0].mention_id for r in rows]
     existing = {p.mention_id: p for p in db.query(MentionPrediction)
                 .filter(MentionPrediction.model_id == model_id, MentionPrediction.mention_id.in_(ids))}
-    for enr, lbl in rows:
+    for enr, lbl, tone, refined_from in rows:
         p = existing.get(enr.mention_id)
         if p is None:
             p = MentionPrediction(project_id=project_id, mention_id=enr.mention_id, model_id=model_id)
@@ -190,6 +258,7 @@ def _upsert_predictions(db: Session, project_id: int, model_id: int, rows: list[
         p.sentiment_rationale = lbl.rationale
         p.is_interlocution = bool(lbl.interlocution) if enr.source_type == "post" else None
         p.llm_topics = list(lbl.topics)
+        _set_tone(p, tone, refined_from)
 
 
 def run_classification(db: Session, project_id: int, classifier: ReptechClassifier, *,
@@ -222,6 +291,9 @@ def run_classification(db: Session, project_id: int, classifier: ReptechClassifi
             if lbl is None or lbl.sentiment not in SENTIMENT_CLASSES:
                 stats["failed"] += 1
                 continue
+            lbl, tone, refined_from = refine_with_tone(lbl, masked_by_id[enr.mention_id], enr.source_type,
+                                                       classifier.version)
+            _set_tone(enr, tone, refined_from)
             enr.sentiment_class = lbl.sentiment
             enr.sentiment_score = _score(lbl, enr.source_type)
             enr.sentiment_rationale = lbl.rationale
@@ -229,7 +301,7 @@ def run_classification(db: Session, project_id: int, classifier: ReptechClassifi
             enr.model_versions = {"sentiment": classifier.version, "llm_topics": list(lbl.topics)}
             _assign_topics(enr, masked_by_id[enr.mention_id], published, topic_versions)
             enr.classified_at = now
-            ok.append((enr, lbl))
+            ok.append((enr, lbl, tone, refined_from))
             stats["done"] += 1
         _upsert_predictions(db, project_id, model.id, ok)
         db.commit()
@@ -261,8 +333,9 @@ def classify_into_predictions(db: Session, project_id: int, classifier: ReptechC
         if not chunk:
             break
         last_id = chunk[-1][0].mention_id
-        _, labels = _classify_chunk(db, chunk, classifier, ents, topic_versions, org_id)
-        ok = [(enr, lbl) for (enr, _, _), lbl in zip(chunk, labels)
+        items, labels = _classify_chunk(db, chunk, classifier, ents, topic_versions, org_id)
+        ok = [(enr, *refine_with_tone(lbl, it.text_masked, enr.source_type, classifier.version))
+              for (enr, _, _), it, lbl in zip(chunk, items, labels)
               if lbl is not None and lbl.sentiment in SENTIMENT_CLASSES]
         stats["done"] += len(ok)
         stats["failed"] += len(chunk) - len(ok)

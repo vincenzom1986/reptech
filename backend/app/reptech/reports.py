@@ -167,6 +167,16 @@ def _social_kv(s: dict) -> list[tuple[str, Any]]:
             ("Tempo medio di risoluzione (min)", _minutes(i["avg_resolution_minutes"]))]
 
 
+def _tone_section(s: dict) -> Section:
+    il = {t["tone"]: t for t in s["interlocutions"]["tones"]}
+    rows = [[t["label"], t["count"], t["pct"], (il.get(t["tone"]) or {}).get("count", 0), t["avg_score"], t["negative_pct"]]
+            for t in s["posts"]["tones"]]
+    return Section("Tono dei post degli utenti", columns=["Tono", "Post", "Quota (%)", "di cui interlocuzioni",
+                                                          "Score medio", "% negativi"], rows=rows,
+                   notes=[f"Sentiment affinato dal tono (es. ironia) su {s['posts']['tone_refined']} post."]
+                   if s["posts"]["tone_refined"] else [])
+
+
 def _news_kv(d: dict) -> list[tuple[str, Any]]:
     t = d["totals"]
     return [("Articoli", t["articles"]), ("di cui su tematiche di tutela", t["tutela"]),
@@ -229,6 +239,7 @@ def _entity_report(db, pid, f, meta, names, entity: str | None, year: int | None
     cols, mon = _monthly(rows, inter)
     sections.append(Section("Andamento mensile", columns=cols, rows=mon))
     sections.append(Section("Ambiti di tutela", columns=_TOPIC_COLS, rows=_topic_rows(rows, names, meta)))
+    sections.append(_tone_section(s))
     # dati della Banca e posizionamento: confronto con tutti gli enti (non solo quello del report)
     ann = annual(db, pid, ra.ReptechFilters(channels=f.channels, langs=f.langs), year)
     hist = []
@@ -310,7 +321,7 @@ def _periodic_report(db, pid, f, meta, names) -> Report:
     anomalies = ra.detect_anomalies([r for r in hist if _is_news(r)], meta, months or None)
     social_anom = ra.detect_social_anomalies(hist, meta, months or None)
     sections = [Section("Social media e interazioni digitali", kv=_social_kv(s)), Section("News", kv=_news_kv(d)),
-                Section("Andamento mensile degli indicatori", columns=cols, rows=mon),
+                Section("Andamento mensile degli indicatori", columns=cols, rows=mon), _tone_section(s),
                 Section("Indicatori per ente", columns=["Ente", "Categoria", "Post", "Interlocuzioni", "% post negativi",
                                                         "Articoli", "Articoli negativi", "% esplicite con risposta",
                                                         "Prima risposta (min)", "% esito positivo", "Score medio post"],

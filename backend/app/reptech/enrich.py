@@ -24,7 +24,8 @@ from app.reptech.dictionaries_store import entities_of
 
 BATCH = 1000
 _RESET_ON_TARGET_CHANGE = ("sentiment_class", "sentiment_score", "sentiment_rationale", "is_interlocution",
-                           "topic_primary", "topics", "topic_evidence", "model_versions", "classified_at")
+                           "topic_primary", "topics", "topic_evidence", "model_versions", "classified_at",
+                           "tone", "tone_confidence", "tone_evidence", "tone_source", "sentiment_refined_from")
 
 
 @dataclass

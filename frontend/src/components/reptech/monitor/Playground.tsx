@@ -2,13 +2,13 @@ import { useState } from "react";
 import { Download, FlaskConical } from "lucide-react";
 import { AnalysisKind, AnalyzeResult, RegistryModel, playgroundAnalyze, playgroundBatch } from "@/api";
 import { Button } from "@/components/ui/button";
-import { formatScore, saveBlob, SENTIMENT_COLORS, SENTIMENT_SHORT } from "@/lib/reptechFormat";
+import { confidenceText, formatScore, saveBlob, SENTIMENT_COLORS, SENTIMENT_SHORT, TONE_COLOR } from "@/lib/reptechFormat";
 import { Panel } from "../widgets";
 import { ModelPicker } from "./ModelPicker";
 
 const ANALYSES: { id: AnalysisKind; label: string }[] = [
   { id: "all", label: "Tutte" }, { id: "sentiment", label: "Sentiment" },
-  { id: "topic", label: "Topic" }, { id: "interlocution", label: "Interlocuzione" },
+  { id: "topic", label: "Topic" }, { id: "interlocution", label: "Interlocuzione" }, { id: "tone", label: "Tono" },
 ];
 const SELECT = "h-8 rounded-md border bg-background px-2 text-sm";
 
@@ -95,6 +95,16 @@ function ResultCard({ r }: { r: AnalyzeResult }) {
         <dt className="text-muted-foreground">Motivazione</dt><dd>{r.rationale ?? "—"}</dd>
         <dt className="text-muted-foreground">Interlocuzione</dt>
         <dd>{r.interlocution === null || r.interlocution === undefined ? "— (solo per i post)" : r.interlocution ? "sì: l'utente manifesta un problema verso l'ente" : "no"}</dd>
+      </>}
+      {r.tone !== undefined && <>
+        <dt className="text-muted-foreground">Tono</dt>
+        <dd>{r.tone ? <><span className="rounded px-1.5 text-white" style={{ background: TONE_COLOR[r.tone] }}>{r.tone_label}</span>
+          <span className="text-muted-foreground"> · confidenza {confidenceText(r.tone_confidence)}</span></> : "— (solo per i post)"}</dd>
+        {r.tone && <><dt className="text-muted-foreground">Evidenze del tono</dt>
+          <dd>{r.tone_evidence?.length ? r.tone_evidence.map((e) => <mark key={e} className="mr-1 rounded bg-amber-100 px-1 dark:bg-amber-900/40">{e}</mark>) : "nessun indizio specifico"}
+            {r.tone_source && <span className="ml-1 text-xs text-muted-foreground">({r.tone_source})</span>}</dd></>}
+        {r.sentiment_refined_from && <><dt className="text-muted-foreground">Affinamento</dt>
+          <dd>il modello aveva dato «{r.sentiment_refined_from}»: il tono ha corretto il sentiment</dd></>}
       </>}
       {r.topic !== undefined && <>
         <dt className="text-muted-foreground">Ambito di tutela</dt>

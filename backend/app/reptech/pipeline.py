@@ -69,9 +69,11 @@ def run_pipeline(db: Session, project_id: int, job: dict) -> None:
                               "classificatore lessicale di ripiego (meno accurato). Aggiungi una chiave in "
                               "Impostazioni e ricalcola con un modello LLM da Monitoraggio modelli.")
 
-        from app.reptech.classifier import apply_topic_rules
+        from app.reptech.classifier import apply_tone, apply_topic_rules
         job["stage"] = "topics"
         apply_topic_rules(db, project_id)       # anche lo storico già classificato (solo regex)
+        job["stage"] = "tone"
+        apply_tone(db, project_id)              # tono con le regole per i post che non l'hanno (storico)
 
         job["stage"] = "interlocutions"
         run_interlocutions(db, project_id, job)

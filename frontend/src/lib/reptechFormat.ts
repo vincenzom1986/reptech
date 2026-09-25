@@ -96,6 +96,25 @@ export function anomalyText(a: { kind: "volume" | "sentiment"; name: string; mon
   return `${a.name}: score medio degli articoli sceso a ${formatScore(a.value)} a ${when} (prima ${formatScore(a.baseline)})`;
 }
 
+/** Toni (RF-SOCIAL-QUAL-001): etichette e colori (caldi = carica negativa crescente). */
+export const TONE_LABEL: Record<string, string> = {
+  minaccia: "Minaccia di azione", rabbia: "Rabbia / indignazione", sarcasmo: "Sarcasmo / ironia",
+  frustrazione: "Frustrazione / esasperazione", preoccupazione: "Preoccupazione / ansia",
+  richiesta: "Richiesta di aiuto", apprezzamento: "Apprezzamento", neutro: "Neutro / informativo",
+};
+export const TONE_COLOR: Record<string, string> = {
+  minaccia: "hsl(345 80% 38%)", rabbia: "hsl(var(--neg))", sarcasmo: "hsl(280 55% 55%)",
+  frustrazione: "hsl(25 90% 55%)", preoccupazione: "hsl(45 90% 50%)", richiesta: "hsl(var(--primary))",
+  apprezzamento: "hsl(var(--pos))", neutro: "hsl(var(--neu))",
+};
+
+/** "0,82" → "alta (0,82)": fasce di confidenza del tono. */
+export function confidenceText(c: number | null | undefined): string {
+  if (c === null || c === undefined) return "—";
+  const band = c >= 0.85 ? "alta" : c >= 0.7 ? "buona" : c >= 0.5 ? "media" : "bassa";
+  return `${band} (${c.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`;
+}
+
 const SOCIAL_ANOMALY_UNIT: Record<string, string> = { interlocutions: "interlocuzioni", reposts: "repost", likes: "like" };
 
 /** Frase leggibile di un'anomalia sui social (RF-SOCIAL-QUAN-002). */

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ExternalLink, Reply } from "lucide-react";
 import { MentionQuery, ReptechFilters, ReptechMentionKind, listReptechMentions } from "@/api";
 import { Button } from "@/components/ui/button";
-import { formatMinutes, formatScore, MATCH_METHOD_LABEL, OUTCOME_COLOR, OUTCOME_LABEL, SENTIMENT_COLORS, SENTIMENT_SHORT, topicLabel } from "@/lib/reptechFormat";
+import { formatMinutes, formatScore, MATCH_METHOD_LABEL, OUTCOME_COLOR, OUTCOME_LABEL, TONE_COLOR, TONE_LABEL, confidenceText, SENTIMENT_COLORS, SENTIMENT_SHORT, topicLabel } from "@/lib/reptechFormat";
 import { Panel } from "./widgets";
 import { useReptech } from "./useReptech";
 
@@ -63,12 +63,22 @@ export function MentionReader({ projectId, filters, initialKind = "interlocution
                   {SENTIMENT_SHORT[m.sentiment_class]} {formatScore(m.sentiment_score)}
                 </span>
               )}
+              {m.tone && (
+                <span className="rounded px-1.5 text-white" style={{ background: TONE_COLOR[m.tone] ?? "hsl(var(--neu))" }}
+                  title={`Tono: ${TONE_LABEL[m.tone] ?? m.tone} · confidenza ${confidenceText(m.tone_confidence)}${m.tone_evidence?.length ? ` · evidenze: ${m.tone_evidence.join(", ")}` : ""}${m.tone_source ? ` · ${m.tone_source}` : ""}`}>
+                  {TONE_LABEL[m.tone] ?? m.tone}
+                </span>
+              )}
               {m.topic && <span className="rounded border px-1.5" title={m.topic_evidence.length ? `Parole chiave: ${m.topic_evidence.join(", ")}` : undefined}>{topicLabel(m.topic)}</span>}
               {m.url && <a href={m.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-primary hover:underline">fonte <ExternalLink className="h-3 w-3" /></a>}
             </div>
             {m.title && <p className="font-medium">{m.title}</p>}
             <p className="whitespace-pre-wrap">{m.text}</p>
             {m.topic_evidence.length > 0 && <p className="text-xs text-muted-foreground">Topic determinato da: {m.topic_evidence.join(", ")}</p>}
+            {m.tone && m.tone !== "neutro" && (m.tone_evidence?.length ?? 0) > 0 && (
+              <p className="text-xs text-muted-foreground">Tono «{TONE_LABEL[m.tone] ?? m.tone}» (confidenza {confidenceText(m.tone_confidence)}) da: {m.tone_evidence!.join(", ")}</p>
+            )}
+            {m.sentiment_refined_from && <p className="text-xs text-muted-foreground">Sentiment affinato dal tono (dal modello: {m.sentiment_refined_from})</p>}
             {m.interlocution && (
               <div className="rounded-md border-l-2 border-primary/60 bg-muted/40 p-2 text-xs">
                 {m.interlocution.response_text ? (

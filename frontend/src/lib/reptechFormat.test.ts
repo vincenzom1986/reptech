@@ -80,3 +80,12 @@ test("socialAnomalyText", async () => {
     .toBe("Banca X: 12.500 like a mag 2026, contro una media di 310,4 al mese");
   expect(socialAnomalyText({ kind: "interlocutions", name: "B", month: "2026-01", value: 40, baseline: 3 })).toContain("40 interlocuzioni");
 });
+
+test("confidenceText e toni", async () => {
+  const { confidenceText, TONE_COLOR, TONE_LABEL } = await import("./reptechFormat");
+  expect(confidenceText(0.9)).toBe("alta (0,90)");
+  expect(confidenceText(0.5)).toBe("media (0,50)");
+  expect(confidenceText(0.45)).toBe("bassa (0,45)");
+  expect(confidenceText(null)).toBe("—");
+  expect(Object.keys(TONE_LABEL).sort()).toEqual(Object.keys(TONE_COLOR).sort());
+});

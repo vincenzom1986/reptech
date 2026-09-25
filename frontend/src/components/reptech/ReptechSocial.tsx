@@ -2,6 +2,7 @@ import { ReptechFilters, ReptechSocial as SocialData, getReptechSocial } from "@
 import { AlertTriangle } from "lucide-react";
 import { OUTCOME_COLOR, OUTCOME_LABEL, OUTCOME_ORDER, formatMinutes, formatPct, formatScore, socialAnomalyText } from "@/lib/reptechFormat";
 import { GeneralTopics } from "./GeneralTopics";
+import { ToneBreakdown } from "./ToneBreakdown";
 import { MentionReader } from "./MentionReader";
 import { Kpi, MonthlyKindChart, MonthlyLine, n, Panel, PopularityBlock, SentimentDistribution, TopicTable } from "./widgets";
 import { useReptech } from "./useReptech";
@@ -49,6 +50,12 @@ export function ReptechSocial({ projectId, filters, onFilters, data: given, show
           </div>
         </Panel>
         <Panel title="Post degli enti nel tempo"><MonthlyLine data={e.monthly} dataKey="count" name="Post degli enti" /></Panel>
+        {p.tones && (
+          <Panel title="Tono dei post" hint="Atteggiamento con cui l'utente si rivolge all'ente (come lo dice), distinto dal sentiment (cosa ne pensa). Un tono per post, con confidenza ed evidenze testuali visibili nel lettore dei contenuti. Il tono affina anche il sentiment (es. l'ironia).">
+            <ToneBreakdown items={p.tones} />
+            {(p.tone_refined ?? 0) > 0 && <p className="mt-2 text-xs text-muted-foreground">Sentiment affinato dal tono su {n(p.tone_refined ?? 0)} post (ironia, rabbia o minaccia).</p>}
+          </Panel>
+        )}
       </div>
       {p.general_topics && !given && (
         <Panel title="Topic generali nei post" hint="Argomenti individuati senza regole prestabilite (topic modelling non supervisionato) sui post degli utenti, con il nome dell'ente mascherato.">
@@ -69,6 +76,9 @@ export function ReptechSocial({ projectId, filters, onFilters, data: given, show
         <Panel title="Interlocuzioni nel tempo"><MonthlyKindChart data={i.monthly} /></Panel>
         <Panel title="Sentiment delle interlocuzioni"><SentimentDistribution split={i.sentiment} /></Panel>
         <Panel title="Interlocuzioni per topic"><TopicTable items={i.topics} onPick={pickTopic} /></Panel>
+        {i.tones && <Panel title="Tono delle interlocuzioni" hint="Il tono distingue, a parità di problema, chi chiede aiuto da chi è esasperato, arrabbiato o annuncia un reclamo: segnala le interlocuzioni più a rischio di escalation.">
+          <ToneBreakdown items={i.tones} />
+        </Panel>}
         {i.general_topics && i.general_topics.length > 0 && !given && (
           <Panel title="Topic generali nelle interlocuzioni" hint="Gli stessi topic non supervisionati dei post, ristretti alle sole interlocuzioni: fanno emergere i temi da cui nascono le segnalazioni.">
             <GeneralTopics projectId={projectId} items={i.general_topics} showStatus={false} />

@@ -17,11 +17,13 @@ from reptech_ml import guidelines as g
 from reptech_ml.corpus import CorpusRecord
 from reptech_ml.dictionaries import Topic
 from reptech_ml.labels import SENTIMENT_CLASSES, normalize_label
+from app.reptech.core.tone import TONE_IDS, normalize_tone
 
 NONE_LABEL = "nessuno"
 YES_NO = ("sì", "no")
 COLUMNS = ("uid", "fonte", "testo", "sentiment", "topic_primario", "topic_secondari",
-           "interlocuzione", "note")
+           "interlocuzione", "note", "tono")
+_BASE = 8                     # colonne obbligatorie: i fogli senza "tono" (campagne precedenti) restano validi
 _EXTREMES = ("fortemente negativo", "fortemente positivo")
 
 
@@ -37,6 +39,7 @@ class Annotation:
     secondary: tuple[str, ...]
     interlocution: bool | None  # None per le news
     note: str = ""
+    tone: str | None = None     # id tono (solo post, facoltativo: RF-SOCIAL-QUAL-001)
 
 
 @dataclass
@@ -47,6 +50,7 @@ class GoldItem:
     sentiment: str
     topic: str
     interlocution: bool | None
+    tone: str | None = None
 
 
 # --- campionamento -------------------------------------------------------------------------
@@ -93,7 +97,7 @@ def write_annotation_sheet(records: list[CorpusRecord], topics: list[Topic], pat
     ws.title = "Annotazione"
     ws.append(COLUMNS)
     for r in rows:
-        ws.append([r.uid, r.source_type, r.text_masked, None, None, None, None, None])
+        ws.append([r.uid, r.source_type, r.text_masked, None, None, None, None, None, None])
     last = len(rows) + 1
 
     lists = wb.create_sheet("Liste")
@@ -104,10 +108,13 @@ def write_annotation_sheet(records: list[CorpusRecord], topics: list[Topic], pat
         lists.cell(row=i, column=2, value=v)
     for i, v in enumerate(YES_NO, 1):
         lists.cell(row=i, column=3, value=v)
+    for i, v in enumerate(TONE_IDS, 1):
+        lists.cell(row=i, column=4, value=v)
     lists.sheet_state = "hidden"
     for col, ref in (("D", f"Liste!$A$1:$A${len(SENTIMENT_CLASSES)}"),
                      ("E", f"Liste!$B$1:$B${len(topic_ids)}"),
-                     ("G", f"Liste!$C$1:$C${len(YES_NO)}")):
+                     ("G", f"Liste!$C$1:$C${len(YES_NO)}"),
+                     ("I", f"Liste!$D$1:$D${len(TONE_IDS)}")):
         dv = DataValidation(type="list", formula1=ref, allow_blank=True, showErrorMessage=True)
         ws.add_data_validation(dv)
         dv.add(f"{col}2:{col}{last}")
@@ -128,12 +135,13 @@ def read_annotation_sheet(path: str | Path, topics: list[Topic]) -> dict[str, An
     ws = load_workbook(path, read_only=True)["Annotazione"]
     it = ws.iter_rows(values_only=True)
     header = tuple(next(it))
-    if header[:len(COLUMNS)] != COLUMNS:
+    if header[:_BASE] != COLUMNS[:_BASE]:
         raise AnnotationError(f"intestazione inattesa: {header}")
+    has_tone = len(header) > _BASE and header[_BASE] == "tono"
     known = {t.id for t in topics} | {NONE_LABEL}
     out, errors = {}, []
     for n, row in enumerate(it, 2):
-        uid, src, _, sent, topic, secondary, inter, note = (list(row) + [None] * 8)[:8]
+        uid, src, _, sent, topic, secondary, inter, note, tone_raw = (list(row) + [None] * 9)[:9]
         if not uid:
             continue
         try:
@@ -154,8 +162,14 @@ def read_annotation_sheet(path: str | Path, topics: list[Topic]) -> dict[str, An
         if src == "post" and iv not in YES_NO:
             errors.append(f"riga {n}: interlocuzione mancante (sì/no)")
             continue
+        tone = None
+        if has_tone and src == "post" and tone_raw not in (None, ""):
+            tone = normalize_tone(tone_raw)
+            if tone is None:
+                errors.append(f"riga {n}: tono sconosciuto ({tone_raw!r}); ammessi: {', '.join(TONE_IDS)}")
+                continue
         out[str(uid)] = Annotation(str(uid), s, t, sec,
-                                   (iv == "sì") if src == "post" else None, str(note or ""))
+                                   (iv == "sì") if src == "post" else None, str(note or ""), tone)
     if errors:
         raise AnnotationError(f"{path}: {len(errors)} righe da correggere\n" + "\n".join(errors[:50]))
     return out
@@ -206,14 +220,27 @@ def agreement(a: dict[str, Annotation], b: dict[str, Annotation]) -> dict:
         "topic_kappa": cohen_kappa([a[u].topic for u in uids], [b[u].topic for u in uids], topics),
         "interlocution_kappa": (cohen_kappa([a[u].interlocution for u in pi],
                                             [b[u].interlocution for u in pi], [True, False]) if pi else None),
+        **_tone_agreement(a, b, uids),
         "confusion": confusion,
     }
+
+
+def _tone_agreement(a, b, uids) -> dict:
+    """Accordo sul tono sulle righe annotate da entrambi (il tono è facoltativo)."""
+    both = [u for u in uids if a[u].tone and b[u].tone]
+    if not both:
+        return {"tone_n": 0, "tone_exact": None, "tone_kappa": None}
+    ta, tb = [a[u].tone for u in both], [b[u].tone for u in both]
+    cats = [t for t in TONE_IDS if t in set(ta) | set(tb)]
+    return {"tone_n": len(both), "tone_exact": 100.0 * sum(x == y for x, y in zip(ta, tb)) / len(both),
+            "tone_kappa": cohen_kappa(ta, tb, cats)}
 
 
 def disagreements(a: dict[str, Annotation], b: dict[str, Annotation]) -> list[str]:
     return [u for u in sorted(set(a) & set(b))
             if a[u].sentiment != b[u].sentiment or a[u].topic != b[u].topic
-            or a[u].interlocution != b[u].interlocution]
+            or a[u].interlocution != b[u].interlocution
+            or (a[u].tone and b[u].tone and a[u].tone != b[u].tone)]
 
 
 def adjudication_sheet(a, b, records: dict[str, CorpusRecord], topics: list[Topic],
@@ -224,13 +251,13 @@ def adjudication_sheet(a, b, records: dict[str, CorpusRecord], topics: list[Topi
     write_annotation_sheet([records[u] for u in uids], topics, path, "adjudicator")
     wb = load_workbook(path)
     ws = wb["Annotazione"]
-    ws.cell(row=1, column=9, value="proposta_A")
-    ws.cell(row=1, column=10, value="proposta_B")
+    ws.cell(row=1, column=10, value="proposta_A")
+    ws.cell(row=1, column=11, value="proposta_B")
     for row in range(2, ws.max_row + 1):
         u = ws.cell(row=row, column=1).value
-        for col, ann in ((9, a[u]), (10, b[u])):
+        for col, ann in ((10, a[u]), (11, b[u])):
             ws.cell(row=row, column=col,
-                    value=f"{ann.sentiment} | {ann.topic} | {ann.interlocution}")
+                    value=f"{ann.sentiment} | {ann.topic} | {ann.interlocution} | {ann.tone or '-'}")
     wb.save(path)
     return len(uids)
 
@@ -248,7 +275,7 @@ def finalize(a, b, adjudicated: dict[str, Annotation], records: dict[str, Corpus
         elif u not in disagreements({u: a[u]}, {u: b[u]}):
             final[u] = a[u]
     items = [GoldItem(u, records[u].source_type, records[u].text_masked, x.sentiment, x.topic,
-                      x.interlocution) for u, x in sorted(final.items())]
+                      x.interlocution, x.tone) for u, x in sorted(final.items())]
     rng = random.Random(seed)
     strata: dict[tuple, list[GoldItem]] = {}
     for it in items:
@@ -269,10 +296,10 @@ def write_gold(items: list[GoldItem], path: str | Path) -> None:
     wb = Workbook()
     ws = wb.active
     ws.title = "gold"
-    ws.append(["testo", "uid", "fonte", "sentiment_atteso", "topic_atteso", "interlocuzione_attesa"])
+    ws.append(["testo", "uid", "fonte", "sentiment_atteso", "topic_atteso", "interlocuzione_attesa", "tono_atteso"])
     for it in items:
         ws.append([it.text, it.uid, it.source_type, it.sentiment,
                    "__none__" if it.topic == NONE_LABEL else it.topic,
-                   None if it.interlocution is None else ("sì" if it.interlocution else "no")])
+                   None if it.interlocution is None else ("sì" if it.interlocution else "no"), it.tone])
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     wb.save(path)

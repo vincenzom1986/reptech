@@ -71,7 +71,8 @@ def test_batch_workbook_appends_result_columns(db, pid):
     ws = load_workbook(io.BytesIO(data)).active
     rows = list(ws.iter_rows(values_only=True))
     assert n == 2
-    assert rows[0] == ("Testo", "Ente", "Fonte", "sentiment_giudizio", "sentiment_score", "motivazione")
+    assert rows[0] == ("Testo", "Ente", "Fonte", "sentiment_giudizio", "sentiment_score", "motivazione",
+                       "sentiment_prima_del_tono")
     assert rows[1][3:5] == ("fortemente negativo", -1.0)
     assert rows[2][3] is None                                                         # riga vuota lasciata vuota
     assert rows[3][3:5] == ("positivo", 0.5)

@@ -1,0 +1,64 @@
+{"id": "T001", "tono": "minaccia", "sentiment": "fortemente negativo", "testo": "@[ENTE_TARGET] se entro venerdì non riaccreditate l'importo mi rivolgo all'ABF."}
+{"id": "T002", "tono": "minaccia", "sentiment": "fortemente negativo", "testo": "Ho già preparato l'esposto alla Banca d'Italia, [ENTE_TARGET] non può trattare così i clienti."}
+{"id": "T003", "tono": "minaccia", "sentiment": "negativo", "testo": "Domani vado in filiale e chiudo il conto, basta con [ENTE_TARGET]."}
+{"id": "T004", "tono": "minaccia", "sentiment": "fortemente negativo", "testo": "Mi sono rivolto a un avvocato per l'addebito non autorizzato di [ENTE_TARGET]."}
+{"id": "T005", "tono": "minaccia", "sentiment": "negativo", "testo": "Sto valutando di passare a un'altra banca, @[ENTE_TARGET] fatemi sapere entro oggi."}
+{"id": "T006", "tono": "minaccia", "sentiment": "fortemente negativo", "testo": "Segnalerò tutto ad Altroconsumo, questa pratica di [ENTE_TARGET] è scorretta."}
+{"id": "T007", "tono": "minaccia", "sentiment": "fortemente negativo", "testo": "@[ENTE_TARGET] ultimo avviso prima della diffida formale."}
+{"id": "T008", "tono": "minaccia", "sentiment": "negativo", "testo": "Porto via i miei soldi da [ENTE_TARGET] appena possibile."}
+{"id": "T009", "tono": "rabbia", "sentiment": "fortemente negativo", "testo": "VERGOGNATEVI @[ENTE_TARGET]!!! Mi avete svuotato il conto."}
+{"id": "T010", "tono": "rabbia", "sentiment": "fortemente negativo", "testo": "[ENTE_TARGET] è una banda di incompetenti, altro che banca."}
+{"id": "T011", "tono": "rabbia", "sentiment": "fortemente negativo", "testo": "Siete dei ladri, ecco cosa siete. @[ENTE_TARGET]"}
+{"id": "T012", "tono": "rabbia", "sentiment": "fortemente negativo", "testo": "Che schifo di assistenza, [ENTE_TARGET] non si merita clienti."}
+{"id": "T013", "tono": "rabbia", "sentiment": "negativo", "testo": "Inaccettabile che [ENTE_TARGET] chiuda la filiale senza avvisare nessuno!"}
+{"id": "T014", "tono": "rabbia", "sentiment": "fortemente negativo", "testo": "SCANDALOSO. @[ENTE_TARGET] mi addebita commissioni mai concordate."}
+{"id": "T015", "tono": "rabbia", "sentiment": "fortemente negativo", "testo": "Mi fate proprio arrabbiare, @[ENTE_TARGET], gente senza rispetto per i clienti."}
+{"id": "T016", "tono": "rabbia", "sentiment": "fortemente negativo", "testo": "Basta! Siete una presa in giro continua @[ENTE_TARGET]"}
+{"id": "T017", "tono": "sarcasmo", "sentiment": "negativo", "testo": "Complimenti @[ENTE_TARGET], quinto giorno con l'app down. Un record."}
+{"id": "T018", "tono": "sarcasmo", "sentiment": "negativo", "testo": "Grazie tante [ENTE_TARGET] per avermi bloccato la carta proprio all'estero."}
+{"id": "T019", "tono": "sarcasmo", "sentiment": "negativo", "testo": "Ma bravi @[ENTE_TARGET], come sempre nessuna risposta al telefono."}
+{"id": "T020", "tono": "sarcasmo", "sentiment": "negativo", "testo": "Servizio clienti eccellente: 40 minuti di attesa e poi cade la linea. Grazie [ENTE_TARGET] 👏"}
+{"id": "T021", "tono": "sarcasmo", "sentiment": "negativo", "testo": "Che bello pagare commissioni nuove ogni mese, @[ENTE_TARGET] siete generosi."}
+{"id": "T022", "tono": "sarcasmo", "sentiment": "negativo", "testo": "Ovviamente l'accredito dello stipendio con [ENTE_TARGET] arriva in ritardo, che sorpresa."}
+{"id": "T023", "tono": "sarcasmo", "sentiment": "negativo", "testo": "Fantastica l'app nuova di [ENTE_TARGET]: non si riesce più a fare un bonifico 🙃"}
+{"id": "T024", "tono": "sarcasmo", "sentiment": "negativo", "testo": "Adoro quando @[ENTE_TARGET] mi chiede per la quinta volta gli stessi documenti."}
+{"id": "T025", "tono": "frustrazione", "sentiment": "negativo", "testo": "È la quarta volta che scrivo a @[ENTE_TARGET] e ancora nessuna risposta."}
+{"id": "T026", "tono": "frustrazione", "sentiment": "negativo", "testo": "Da tre settimane aspetto la surroga del mutuo con [ENTE_TARGET], non se ne può più."}
+{"id": "T027", "tono": "frustrazione", "sentiment": "negativo", "testo": "@[ENTE_TARGET] di nuovo l'app non va, sono stanca."}
+{"id": "T028", "tono": "frustrazione", "sentiment": "negativo", "testo": "Per l'ennesima volta mi ritrovo la carta bloccata, @[ENTE_TARGET]."}
+{"id": "T029", "tono": "frustrazione", "sentiment": "negativo", "testo": "Sto aspettando da giorni il rimborso di [ENTE_TARGET], che pazienza."}
+{"id": "T030", "tono": "frustrazione", "sentiment": "negativo", "testo": "Chiamo il numero di [ENTE_TARGET] da stamattina, sempre occupato."}
+{"id": "T031", "tono": "frustrazione", "sentiment": "negativo", "testo": "@[ENTE_TARGET] ancora nulla sulla pratica aperta a marzo."}
+{"id": "T032", "tono": "frustrazione", "sentiment": "negativo", "testo": "Ogni mese la stessa storia con gli addebiti di [ENTE_TARGET], esasperante."}
+{"id": "T033", "tono": "preoccupazione", "sentiment": "negativo", "testo": "Ho paura che qualcuno abbia i miei dati, @[ENTE_TARGET] cosa devo fare?"}
+{"id": "T034", "tono": "preoccupazione", "sentiment": "negativo", "testo": "Sono preoccupato: vedo un prelievo che non ho fatto sul conto [ENTE_TARGET]."}
+{"id": "T035", "tono": "preoccupazione", "sentiment": "neutro", "testo": "@[ENTE_TARGET] domani scade la rata e il bonifico non risulta, come faccio ora?"}
+{"id": "T036", "tono": "preoccupazione", "sentiment": "negativo", "testo": "Temo di aver cliccato su un sms falso a nome di [ENTE_TARGET]."}
+{"id": "T037", "tono": "preoccupazione", "sentiment": "negativo", "testo": "Sono in ansia, i miei risparmi sono tutti su [ENTE_TARGET] e l'app mostra saldo zero."}
+{"id": "T038", "tono": "preoccupazione", "sentiment": "neutro", "testo": "Con la fusione di [ENTE_TARGET] che fine faranno i nostri conti?"}
+{"id": "T039", "tono": "preoccupazione", "sentiment": "negativo", "testo": "Sono disperata, devo pagare l'affitto e il conto [ENTE_TARGET] è bloccato."}
+{"id": "T040", "tono": "preoccupazione", "sentiment": "neutro", "testo": "Non capisco se il mio mutuo con [ENTE_TARGET] cambierà con i nuovi tassi, mi preoccupa."}
+{"id": "T041", "tono": "richiesta", "sentiment": "neutro", "testo": "Buongiorno @[ENTE_TARGET], come posso attivare il bonifico istantaneo?"}
+{"id": "T042", "tono": "richiesta", "sentiment": "neutro", "testo": "Qualcuno sa se [ENTE_TARGET] permette di aprire un conto cointestato online?"}
+{"id": "T043", "tono": "richiesta", "sentiment": "neutro", "testo": "@[ENTE_TARGET] potete dirmi gli orari della filiale di via Garibaldi?"}
+{"id": "T044", "tono": "richiesta", "sentiment": "neutro", "testo": "Vorrei sapere come si richiede il duplicato della carta [ENTE_TARGET]."}
+{"id": "T045", "tono": "richiesta", "sentiment": "neutro", "testo": "Salve, chiedo gentilmente informazioni sul PIN dispositivo @[ENTE_TARGET]."}
+{"id": "T046", "tono": "richiesta", "sentiment": "neutro", "testo": "@[ENTE_TARGET] dove trovo l'estratto conto annuale nell'app?"}
+{"id": "T047", "tono": "richiesta", "sentiment": "neutro", "testo": "Come si fa a disattivare le notifiche push dell'app [ENTE_TARGET]?"}
+{"id": "T048", "tono": "richiesta", "sentiment": "neutro", "testo": "Mi serve aiuto per il 730, [ENTE_TARGET] rilascia la certificazione interessi?"}
+{"id": "T049", "tono": "apprezzamento", "sentiment": "positivo", "testo": "Grazie @[ENTE_TARGET], problema risolto in dieci minuti."}
+{"id": "T050", "tono": "apprezzamento", "sentiment": "fortemente positivo", "testo": "Personale di [ENTE_TARGET] gentilissimo, mi hanno seguito passo passo."}
+{"id": "T051", "tono": "apprezzamento", "sentiment": "positivo", "testo": "Devo dire che la nuova app di [ENTE_TARGET] è ottima."}
+{"id": "T052", "tono": "apprezzamento", "sentiment": "positivo", "testo": "Complimenti a [ENTE_TARGET] per il corso di educazione finanziaria, utilissimo."}
+{"id": "T053", "tono": "apprezzamento", "sentiment": "fortemente positivo", "testo": "Rimborsato tutto in giornata dopo la truffa, grazie di cuore @[ENTE_TARGET]."}
+{"id": "T054", "tono": "apprezzamento", "sentiment": "positivo", "testo": "Mi trovo davvero bene con [ENTE_TARGET], la consiglio."}
+{"id": "T055", "tono": "apprezzamento", "sentiment": "positivo", "testo": "Bravi @[ENTE_TARGET], finalmente l'accredito immediato."}
+{"id": "T056", "tono": "apprezzamento", "sentiment": "positivo", "testo": "Consulente di [ENTE_TARGET] preparato e disponibile, soddisfatto."}
+{"id": "T057", "tono": "neutro", "sentiment": "neutro", "testo": "[ENTE_TARGET] ha aperto una nuova filiale a Bari."}
+{"id": "T058", "tono": "neutro", "sentiment": "neutro", "testo": "Oggi ho aperto il conto con [ENTE_TARGET]."}
+{"id": "T059", "tono": "neutro", "sentiment": "neutro", "testo": "Leggo che [ENTE_TARGET] ha aggiornato le condizioni del conto base."}
+{"id": "T060", "tono": "neutro", "sentiment": "neutro", "testo": "Il bonifico da [ENTE_TARGET] è arrivato stamattina."}
+{"id": "T061", "tono": "neutro", "sentiment": "neutro", "testo": "[ENTE_TARGET] e [ENTE_ALTRO] hanno firmato un accordo sui pagamenti digitali."}
+{"id": "T062", "tono": "neutro", "sentiment": "neutro", "testo": "Uso [ENTE_TARGET] per lo stipendio e [ENTE_ALTRO] per i risparmi."}
+{"id": "T063", "tono": "neutro", "sentiment": "neutro", "testo": "La sede di [ENTE_TARGET] resterà chiusa il 2 giugno."}
+{"id": "T064", "tono": "neutro", "sentiment": "neutro", "testo": "Nuovo spot di [ENTE_TARGET] in tv stasera."}

@@ -33,9 +33,9 @@ export function Evaluation({ projectId, models }: { projectId: number; models: R
     setBusy(true); setErr(null);
     monitorEvaluate(projectId, file, modelId).then(setRes).catch((e) => setErr(String(e.message ?? e))).finally(() => setBusy(false));
   };
-  const s = res?.sentiment, t = res?.topic;
+  const s = res?.sentiment, t = res?.topic, tone = res?.tone, ref = res?.tone_refinement;
   return (
-    <Panel title="Valutazione su dataset di test" hint="Excel con i testi in prima colonna e i valori attesi (golden) nelle colonne 'sentiment' (5 classi) e/o 'topic' (ambito del Dizionario Tematico o 'nessuno'). Calcola le metriche della RDI e i punti delle tabelle del bando (All. B.2 rettificato).">
+    <Panel title="Valutazione su dataset di test" hint="Excel con i testi in prima colonna e i valori attesi (golden) nelle colonne 'sentiment' (5 classi), 'topic' (ambito del Dizionario Tematico o 'nessuno') e/o 'tono' (uno degli 8 toni delle linee guida). Calcola le metriche della RDI e i punti delle tabelle del bando (All. B.2 rettificato).">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <input aria-label="Dataset di test" type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         <ModelPicker models={models} value={modelId} onChange={setModelId} />
@@ -61,6 +61,26 @@ export function Evaluation({ projectId, models }: { projectId: number; models: R
               <Metric label={POINT_LABEL.misclassification} value={formatPct(t.misclassification)} points={t.points.misclassification} />
               <Metric label={POINT_LABEL.unclassified} value={formatPct(t.unclassified)} points={t.points.unclassified} />
               <Metric label="Accuratezza" value={formatPct(t.accuracy)} />
+            </div>
+          </div>}
+          {tone && <div>
+            <h4 className="mb-1 text-sm font-medium">Tono ({tone.n} testi)</h4>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <Metric label="Accuratezza" value={formatPct(tone.accuracy)} />
+              <Metric label="Macro-F1 sui toni" value={formatPct(tone.macro_f1)} />
+            </div>
+            <table className="mt-2 w-full text-xs">
+              <thead className="text-muted-foreground"><tr><th className="text-left font-medium">Tono</th><th className="text-right font-medium">Supporto</th><th className="text-right font-medium">Precision</th><th className="text-right font-medium">Recall</th><th className="text-right font-medium">F1</th></tr></thead>
+              <tbody>{tone.per_tone.map((x) => <tr key={x.tone}><td>{x.label}</td><td className="text-right tabular-nums">{x.support}</td><td className="text-right tabular-nums">{formatPct(x.precision)}</td><td className="text-right tabular-nums">{formatPct(x.recall)}</td><td className="text-right tabular-nums">{formatPct(x.f1)}</td></tr>)}</tbody>
+            </table>
+            {tone.calibration.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Calibrazione (accuratezza per fascia di confidenza): {tone.calibration.map((b) => `${b.from.toLocaleString("it-IT")}–${b.to.toLocaleString("it-IT")}: ${formatPct(b.accuracy)} su ${b.n}`).join(" · ")}</p>}
+          </div>}
+          {ref && <div>
+            <h4 className="mb-1 text-sm font-medium">Contributo del tono alla sentiment analysis</h4>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <Metric label="Macro-F1 senza → con tono" value={`${formatPct(ref.macro_f1_without_tone)} → ${formatPct(ref.macro_f1_with_tone)}`} />
+              <Metric label="Recall negativi senza → con tono" value={`${formatPct(ref.neg_recall_without_tone)} → ${formatPct(ref.neg_recall_with_tone)}`} />
+              <Metric label="Testi corretti dal tono" value={String(ref.changed)} />
             </div>
           </div>}
           <Button size="sm" variant="outline" className="h-8 gap-1" onClick={() => saveBlob(base64ToBlob(res.file.content_base64), res.file.name)}>

@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 
 from app.reptech.core import metrics as M
+from app.reptech.core import tone as tn
 from app.reptech.core import points as P
 from app.reptech.core.entities import EntityMatcher, target_of
 from app.reptech.core.labels import CLASS_VALUES, SENTIMENT_CLASSES, coherent_score, normalize_label
@@ -27,7 +28,7 @@ from app.reptech.core.llm_labeler import LabelItem
 from app.reptech.core.sources import NEWS_CHANNELS
 from app.reptech.core.topics_rules import NONE_TOPIC
 
-ANALYSES = ("all", "sentiment", "topic", "interlocution")
+ANALYSES = ("all", "sentiment", "topic", "interlocution", "tone")
 MAX_BATCH = 1000               # righe per file (playground/valutazione/bias)
 MAX_BIAS_SUBSTITUTES = 5
 _WORD_RE = re.compile(r"[^\W\d_]{3,}", re.UNICODE)
@@ -143,8 +144,27 @@ def analyze(db: Session, project_id: int, rows: list[dict], classifier, *, analy
                "entity_name": ctx.entities.get(target, {}).get("name") if target else None,
                "mention_kind": hit.kind if hit else None, "masked_text": m_text,
                "model": getattr(classifier, "version", None) if analysis != "topic" else None}
-        if analysis in ("all", "sentiment", "interlocution"):
+        tone = None
+        if analysis in ("all", "sentiment", "interlocution", "tone"):
             ok = lbl is not None and lbl.sentiment in SENTIMENT_CLASSES
+            refined_from = None
+            if ok:
+                from app.reptech.classifier import refine_with_tone
+                lbl, tone, refined_from = refine_with_tone(lbl, m_text, st, getattr(classifier, "version", None))
+            elif analysis == "tone":
+                tone = tn.tone_for(None, m_text, st)
+            res.update({
+                "tone": tone.tone if tone else None,
+                "tone_label": tn.TONES[tone.tone]["label"] if tone else None,
+                "tone_confidence": tone.confidence if tone else None,
+                "tone_evidence": list(tone.evidence) if tone else [],
+                "tone_source": tone.source if tone else None,
+                "sentiment_refined_from": refined_from,
+            })
+        if analysis == "tone":
+            out.append(res)
+            continue
+        if analysis in ("all", "sentiment", "interlocution"):
             res.update({
                 "sentiment_class": lbl.sentiment if ok else None,
                 "sentiment_score": coherent_score(lbl.sentiment, CLASS_VALUES[SENTIMENT_CLASSES.index(lbl.sentiment)], st) if ok else None,
@@ -171,6 +191,7 @@ _TARGET_HEADERS = ("ente", "intermediario", "target", "account", "ente target", 
 _SOURCE_HEADERS = ("fonte", "tipo", "source", "tipo fonte", "source_type", "canale", "channel")
 _GOLD_SENT_HEADERS = ("sentiment", "giudizio", "gold_sentiment", "sentiment atteso", "classe", "gold")
 _GOLD_TOPIC_HEADERS = ("topic", "gold_topic", "topic atteso", "ambito")
+_GOLD_TONE_HEADERS = ("tono", "tone", "gold_tone", "tono atteso", "tono_atteso")
 
 
 def _norm_header(h) -> str:
@@ -217,8 +238,12 @@ RESULT_COLUMNS = {
     "topic": [("topic", "topic_name"), ("topic_parole_chiave", "topic_evidence"),
               ("topic_generale", "general_topic")],
 }
+RESULT_COLUMNS["tone"] = [("tono", "tone_label"), ("tono_confidenza", "tone_confidence"),
+                          ("tono_evidenze", "tone_evidence"), ("tono_fonte", "tone_source")]
+RESULT_COLUMNS["sentiment"] = RESULT_COLUMNS["sentiment"] + [("sentiment_prima_del_tono", "sentiment_refined_from")]
 RESULT_COLUMNS["all"] = ([("ente_target", "entity_name")] + RESULT_COLUMNS["sentiment"]
-                         + [("interlocuzione", "interlocution")] + RESULT_COLUMNS["topic"] + [("modello", "model")])
+                         + [("interlocuzione", "interlocution")] + RESULT_COLUMNS["topic"]
+                         + RESULT_COLUMNS["tone"] + [("modello", "model")])
 
 
 def _cell(v):
@@ -277,9 +302,21 @@ def _gold_topic(v, names: dict[str, str]) -> str | None:
     return s if s in names else by_name.get(s.lower(), s)
 
 
-def evaluate(results: list[dict], gold_sent: list, gold_topic: list) -> dict:
+def _gold_tone(v) -> str | None:
+    if v in (None, ""):
+        return None
+    t = tn.normalize_tone(v)
+    if t is None:
+        raise InputError(f"Valore di tono non riconosciuto nel golden: {v!r} (ammessi: {', '.join(tn.TONE_IDS)})")
+    return t
+
+
+def evaluate(results: list[dict], gold_sent: list, gold_topic: list, gold_tone: list | None = None) -> dict:
     """Metriche e punti RDI sulle righe che hanno il valore atteso."""
     out: dict = {}
+    if gold_tone and any(gold_tone):
+        out["tone"] = tn.evaluate_tone(gold_tone, [r.get("tone") for r in results],
+                                       [r.get("tone_confidence") for r in results])
     pairs = [(g, r.get("sentiment_class")) for g, r in zip(gold_sent, results) if g]
     if pairs:
         yt = [g for g, _ in pairs]
@@ -296,6 +333,17 @@ def evaluate(results: list[dict], gold_sent: list, gold_topic: list) -> dict:
             "confusion": [{"gold": g, "pred": p, "n": conf.get((g, p), 0)}
                           for g in SENTIMENT_CLASSES for p in SENTIMENT_CLASSES if conf.get((g, p))],
         }
+        # contributo del tono alla sentiment analysis: stesse righe, sentiment PRIMA dell'affinamento
+        raw = [(g, r.get("sentiment_refined_from") or r.get("sentiment_class") or "neutro")
+               for g, r in zip(gold_sent, results) if g]
+        changed = sum(1 for g, r in zip(gold_sent, results) if g and r.get("sentiment_refined_from"))
+        f1_raw = M.macro_f1([g for g, _ in raw], [p for _, p in raw])
+        p_raw, r_raw = M.negative_precision_recall([g for g, _ in raw], [p for _, p in raw])
+        out["tone_refinement"] = {
+            "changed": changed, "macro_f1_without_tone": round(f1_raw, 1), "macro_f1_with_tone": round(f1, 1),
+            "delta_macro_f1": round(f1 - f1_raw, 1), "neg_recall_without_tone": round(r_raw, 1),
+            "neg_recall_with_tone": round(rec, 1), "neg_precision_without_tone": round(p_raw, 1),
+            "neg_precision_with_tone": round(prec, 1)}
     tpairs = [(g, r.get("topic")) for g, r in zip(gold_topic, results) if g]
     if tpairs:
         rates = M.topic_rates([g for g, _ in tpairs], [p for _, p in tpairs])
@@ -311,25 +359,31 @@ def evaluate_workbook(db, project_id, content: bytes, classifier, *, org_id=None
     from openpyxl import Workbook
     _, _, headers, data = read_workbook(content)
     gs, gt = _col(headers, _GOLD_SENT_HEADERS), _col(headers, _GOLD_TOPIC_HEADERS)
-    if gs is None and gt is None:
-        raise InputError("Serve almeno una colonna con i valori attesi: 'sentiment' e/o 'topic'")
+    gn = _col(headers, _GOLD_TONE_HEADERS)
+    if gs is None and gt is None and gn is None:
+        raise InputError("Serve almeno una colonna con i valori attesi: 'sentiment', 'topic' e/o 'tono'")
     ctx = load_context(db, project_id)
-    analysis = "all" if gs is not None else "topic"
+    # sentiment o tono attesi → stessa catena della produzione (modello scelto + tono + affinamento)
+    analysis = "all" if gs is not None or gn is not None else "topic"
     results = analyze(db, project_id, _rows_from(headers, data), classifier, analysis=analysis, org_id=org_id, ctx=ctx)
     gold_sent = [_gold_sentiment(r[gs]) if gs is not None and gs < len(r) else None for r in data]
     gold_topic = [_gold_topic(r[gt], ctx.topic_names) if gt is not None and gt < len(r) else None for r in data]
-    summary = evaluate(results, gold_sent, gold_topic)
+    gold_tone = [_gold_tone(r[gn]) if gn is not None and gn < len(r) else None for r in data]
+    summary = evaluate(results, gold_sent, gold_topic, gold_tone)
     summary["model"] = getattr(classifier, "version", None) if analysis == "all" else None
     summary["rows"] = len(data)
     wb = Workbook()
     ws = wb.active
     ws.title = "Risultati"
     ws.append(["testo", "sentiment atteso", "sentiment previsto", "score", "corretto", "topic atteso",
-               "topic previsto", "parole chiave", "motivazione"])
-    for r, g, t in zip(results, gold_sent, gold_topic):
+               "topic previsto", "parole chiave", "motivazione", "tono atteso", "tono previsto",
+               "tono confidenza", "tono evidenze", "sentiment prima del tono"])
+    for r, g, t, gt_ in zip(results, gold_sent, gold_topic, gold_tone):
         ws.append([r["text"], g, r.get("sentiment_class"), r.get("sentiment_score"),
                    None if not g else ("sì" if g == r.get("sentiment_class") else "no"), t,
-                   r.get("topic") or (NONE_TOPIC if t else None), _cell(r.get("topic_evidence")), r.get("rationale")])
+                   r.get("topic") or (NONE_TOPIC if t else None), _cell(r.get("topic_evidence")), r.get("rationale"),
+                   gt_, r.get("tone"), r.get("tone_confidence"), _cell(r.get("tone_evidence")),
+                   r.get("sentiment_refined_from")])
     wm = wb.create_sheet("Metriche")
     wm.append(["modello", summary.get("model")])
     wm.append(["righe", summary["rows"]])
@@ -342,6 +396,23 @@ def evaluate_workbook(db, project_id, content: bytes, classifier, *, org_id=None
                     wm.append([k, v])
             for k, v in summary[task]["points"].items():
                 wm.append([f"punti {k}", v])
+    if "tone_refinement" in summary:
+        wm.append([])
+        wm.append(["contributo del tono al sentiment"])
+        for k, v in summary["tone_refinement"].items():
+            wm.append([k, v])
+    if summary.get("tone"):
+        t = summary["tone"]
+        wm.append([])
+        wm.append(["tono"])
+        for k in ("n", "accuracy", "macro_f1"):
+            wm.append([k, t[k]])
+        wm.append(["tono", "supporto", "precision", "recall", "f1"])
+        for x in t["per_tone"]:
+            wm.append([x["label"], x["support"], x["precision"], x["recall"], x["f1"]])
+        wm.append(["confidenza da", "a", "n", "accuratezza"])
+        for b in t["calibration"]:
+            wm.append([b["from"], b["to"], b["n"], b["accuracy"]])
     return _save(wb), summary
 
 

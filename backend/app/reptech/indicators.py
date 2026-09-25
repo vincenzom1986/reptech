@@ -61,6 +61,7 @@ SOCIAL_COLUMNS = [
     ("post_ente_verso_utenti", "di cui rivolti agli utenti (risposte)"),
     ("post_ente_verso_utenti_pct", "Quota dei post dell'ente rivolti agli utenti (%)"),
     ("topic_principali", "Ambiti di tutela più trattati nei post (Dizionario Tematico)"),
+    ("tono_prevalente_interlocuzioni", "Tono prevalente delle interlocuzioni, escluso il neutro (quota %)"),
     ("anomalie", "Anomalie del mese (crescita repentina di interlocuzioni, repost o like)"),
 ]
 
@@ -125,6 +126,8 @@ def social_row(rows, inter, key, meta, names, anomalies=()) -> dict:
         "repost_interlocuzioni": i["popularity"]["reposts"]["total"], "like_interlocuzioni": i["popularity"]["likes"]["total"],
         "post_ente": e["total"], "post_ente_verso_utenti": e["to_users"], "post_ente_verso_utenti_pct": e["to_users_pct"],
         "topic_principali": _topics_str(p["topics"], names),
+        "tono_prevalente_interlocuzioni": next((f"{t['label']} ({t['pct']}%)" for t in i["tones"]
+                                                if t["tone"] != "neutro"), None),
         "anomalie": _anomalies_str(anomalies, key),
     }
 

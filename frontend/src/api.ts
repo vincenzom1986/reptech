@@ -874,14 +874,14 @@ export interface ReptechSocial {
     total: number; private: number; explicit: number; implicit: number;
     explicit_private: number; implicit_private: number; implicit_pct: number | null;
     monthly: MonthlyKind[]; sentiment: SentimentSplit; avg_score: number | null; avg_score_private: number | null;
-    topics: TopicRow[]; general_topics?: GeneralTopicRow[];
+    topics: TopicRow[]; general_topics?: GeneralTopicRow[]; tones?: TonePoint[]; tone_refined?: number;
     popularity: { explicit: PopularityPair; implicit: PopularityPair; all: PopularityPair };
   };
   entity_posts: { total: number; to_users: number; to_users_pct: number | null; monthly: { month: string; count: number }[] };
   interlocutions: {
     total: number; explicit: number; implicit: number; monthly: MonthlyKind[];
     reiterations: number; reiterations_pct: number | null; topics: TopicRow[]; sentiment: SentimentSplit;
-    general_topics?: GeneralTopicRow[]; avg_score: number | null; popularity: PopularityPair;
+    general_topics?: GeneralTopicRow[]; tones?: TonePoint[]; avg_score: number | null; popularity: PopularityPair;
     explicit_answered: number; explicit_answered_pct: number | null; avg_first_response_minutes: number | null;
     response_methods: Record<string, number>; answered: number; outcomes: Record<"positivo" | "negativo" | "in_privato" | "non_determinato", number>;
     resolved: number; resolved_pct: number | null; private_handoff: number; avg_resolution_minutes: number | null;
@@ -926,7 +926,7 @@ export interface ReptechFiltersMeta {
 }
 
 export type ReptechMentionKind = "posts" | "interlocutions" | "articles" | "entity_posts" | "all";
-export interface ReptechMention {
+export interface ReptechMention extends ToneFields {
   id: number; text: string | null; title: string | null; url: string | null; channel: string | null;
   language: string | null; author: string | null; published_at: string | null; likes: number | null; reposts: number | null;
   entity: string | null; entity_name: string | null; mention_kind: string | null; author_role: string | null;
@@ -1075,8 +1075,14 @@ export interface RegistryModel {
   id: number; version: string; backend: string; label: string; params: Record<string, string>;
   active: boolean; predictions: number; created_at: string | null; rebuildable: boolean;
 }
-export type AnalysisKind = "all" | "sentiment" | "topic" | "interlocution";
-export interface AnalyzeResult {
+export type AnalysisKind = "all" | "sentiment" | "topic" | "interlocution" | "tone";
+/** Campi del tono (RF-SOCIAL-QUAL-001), comuni a contenuti, playground e dashboard. */
+export interface ToneFields {
+  tone?: string | null; tone_label?: string | null; tone_confidence?: number | null; tone_evidence?: string[];
+  tone_source?: string | null; sentiment_refined_from?: string | null;
+}
+export interface TonePoint { tone: string; label: string; count: number; pct: number | null; avg_score: number | null; negative_pct: number | null }
+export interface AnalyzeResult extends ToneFields {
   text: string; source_type: string; entity: string | null; entity_name: string | null; mention_kind: string | null;
   masked_text: string; model: string | null;
   sentiment_class?: SentimentClass | null; sentiment_score?: number | null; rationale?: string | null;
@@ -1091,6 +1097,11 @@ export interface EvalSummary {
     points: Record<string, number>; requirement_points: number; confusion: { gold: string; pred: string; n: number }[] };
   topic?: { n: number; misclassification: number; unclassified: number; accuracy: number;
     points: Record<string, number>; requirement_points: number };
+  tone?: { n: number; accuracy: number; macro_f1: number;
+    per_tone: { tone: string; label: string; support: number; precision: number; recall: number; f1: number }[];
+    calibration: { from: number; to: number; n: number; accuracy: number }[] };
+  tone_refinement?: { changed: number; macro_f1_without_tone: number; macro_f1_with_tone: number; delta_macro_f1: number;
+    neg_recall_without_tone: number; neg_recall_with_tone: number; neg_precision_without_tone: number; neg_precision_with_tone: number };
 }
 export interface BiasMode { n: number; changed_pct: number | null; by_substitute: { substitute: string; n: number; changed_pct: number; mean_delta: number }[] }
 export interface BiasSummary { rows: number; substitutes: string[]; model: string | null; file: FileResult; modes: Record<string, BiasMode> }

@@ -87,7 +87,9 @@ def test_pipeline_uses_active_llm_model(db, db_org_id, monkeypatch):
     from app.reptech import pipeline
     from app.reptech.classifier import LiteLLMReptechClassifier
     pid, _ = _seed(db, db_org_id)
-    m = ReptechModel(project_id=pid, version="llm:x/y@v1", backend="llm", params={"llm_model": "x/y"}, active=True)
+    from app.reptech.core.llm_labeler import PROMPT_VERSION
+    m = ReptechModel(project_id=pid, version=f"llm:x/y@{PROMPT_VERSION}", backend="llm", params={"llm_model": "x/y"},
+                     active=True)
     db.add(m)
     db.commit()
     seen = []

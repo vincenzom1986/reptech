@@ -10,8 +10,9 @@ Rigenerare il documento:  cd backend && python -m app.reptech.core.guidelines > 
 from __future__ import annotations
 
 from app.reptech.core.labels import SENTIMENT_CLASSES
+from app.reptech.core.tone import TONE_DEFINITION, TONES
 
-VERSION = "v1"
+VERSION = "v2"   # v2: tono (RF-SOCIAL-QUAL-001)
 
 GENERAL_PRINCIPLES: tuple[str, ...] = (
     "Il testo è mostrato con i nomi degli intermediari mascherati: [ENTE_TARGET] è l'ente vigilato "
@@ -128,7 +129,11 @@ def render_markdown() -> str:
     lines += [f"- «{e}»" for e in INTERLOCUTION_DEFINITION["esempi_no"]]
     lines += ["", INTERLOCUTION_DEFINITION["esplicita_implicita"], "", "## Topic", ""]
     lines += [f"{i}. {r}" for i, r in enumerate(TOPIC_RULES, 1)]
-    lines.append("")
+    lines += ["", "## Tono (solo post degli utenti)", "", TONE_DEFINITION, ""]
+    for tid, d in TONES.items():
+        lines += [f"### {d['label']} (`{tid}`)", "", d["definizione"], "", "Esempi:", ""]
+        lines += [f"- «{e}»" for e in d["esempi"]]
+        lines.append("")
     return "\n".join(lines)
 
 

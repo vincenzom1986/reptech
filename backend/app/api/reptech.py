@@ -437,6 +437,9 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
             "topic": e.topic_primary if e else None, "topics": (e.topics or []) if e else [],
             "topic_evidence": (e.topic_evidence or []) if e else [],
             "topic_general": e.topic_general if e else None,
+            "tone": s.tone if s else None, "tone_confidence": s.tone_confidence if s else None,
+            "tone_evidence": (s.tone_evidence or []) if s else [], "tone_source": s.tone_source if s else None,
+            "sentiment_refined_from": s.sentiment_refined_from if s else None,
             "interlocution": None if il is None else {
                 "response_text": r.text if r else None, "response_at": iso(il.response_at),
                 "response_minutes": il.response_minutes, "match_method": il.match_method,

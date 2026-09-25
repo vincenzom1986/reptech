@@ -90,7 +90,8 @@ def fetch_rows(db: Session, project_id: int, f: ReptechFilters, meta: dict[str, 
                   E.source_type, E.author_role, E.author_entity, E.is_private_user, E.target_entity,
                   E.mention_kind, S.sentiment_class.label("sentiment_class"),
                   S.sentiment_score.label("sentiment_score"), S.is_interlocution.label("is_interlocution"),
-                  E.topic_primary, E.topic_evidence, E.topic_general)
+                  E.topic_primary, E.topic_evidence, E.topic_general,
+                  S.tone.label("tone"), S.sentiment_refined_from.label("sentiment_refined_from"))
          .join(E, E.mention_id == M.id))
     if f.model is not None:
         q = q.outerjoin(S, (S.mention_id == M.id) & (S.model_id == f.model))
@@ -235,6 +236,22 @@ def outcome_stats(il_rows) -> dict:
     }
 
 
+def tone_breakdown(rows) -> list[dict]:
+    """Ripartizione per tono (RF-SOCIAL-QUAL-001) con sentiment medio e % negativi per tono;
+    "neutro" e i contenuti senza tono in fondo."""
+    from app.reptech.core.tone import NEUTRAL, TONES
+    by: dict[str, list] = defaultdict(list)
+    for r in rows:
+        t = getattr(r, "tone", None)
+        if t:
+            by[t].append(r)
+    total = sum(len(v) for v in by.values())
+    out = [{"tone": t, "label": TONES.get(t, {}).get("label", t), "count": len(v), "pct": _pct(len(v), total),
+            "avg_score": _avg(x.sentiment_score for x in v),
+            "negative_pct": _pct(sum(_is_neg(x) for x in v), len(v))} for t, v in by.items()]
+    return sorted(out, key=lambda x: (x["tone"] == NEUTRAL, -x["count"], x["tone"]))
+
+
 def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | None = None,
            anomalies: list[dict] | None = None) -> dict:
     user = [r for r in rows if _is_user_post(r)]
@@ -261,6 +278,8 @@ def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | Non
             "avg_score_private": _avg(r.sentiment_score for r in private),
             "topics": _topics_breakdown(user),
             "general_topics": _general_breakdown(user, general or {}),
+            "tones": tone_breakdown(user),
+            "tone_refined": sum(1 for r in user if getattr(r, "sentiment_refined_from", None)),
             "popularity": {"explicit": _popularity(explicit), "implicit": _popularity(implicit),
                            "all": _popularity(user)},
         },
@@ -274,6 +293,7 @@ def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | Non
             "reiterations": len(reiter), "reiterations_pct": _pct(len(reiter), len(ils)),
             "topics": _topics_breakdown(ils), "sentiment": _sentiment_split(ils),
             "general_topics": _general_breakdown(ils, general or {}),
+            "tones": tone_breakdown(ils),
             "avg_score": _avg(r.sentiment_score for r in ils),
             "popularity": _popularity(ils),
             "explicit_answered": len(answered_ex), "explicit_answered_pct": _pct(len(answered_ex), len(ex_ils)),
