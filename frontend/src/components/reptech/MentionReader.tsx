@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ExternalLink, Reply } from "lucide-react";
 import { MentionQuery, ReptechFilters, ReptechMentionKind, listReptechMentions } from "@/api";
 import { Button } from "@/components/ui/button";
-import { formatMinutes, formatScore, MATCH_METHOD_LABEL, SENTIMENT_COLORS, SENTIMENT_SHORT, topicLabel } from "@/lib/reptechFormat";
+import { formatMinutes, formatScore, MATCH_METHOD_LABEL, OUTCOME_COLOR, OUTCOME_LABEL, SENTIMENT_COLORS, SENTIMENT_SHORT, topicLabel } from "@/lib/reptechFormat";
 import { Panel } from "./widgets";
 import { useReptech } from "./useReptech";
 
@@ -76,6 +76,13 @@ export function MentionReader({ projectId, filters, initialKind = "interlocution
                     <div className="flex items-center gap-1 font-medium"><Reply className="h-3 w-3" /> Risposta dell'ente dopo {formatMinutes(m.interlocution.response_minutes)}
                       <span className="font-normal text-muted-foreground">— {MATCH_METHOD_LABEL[m.interlocution.match_method] ?? m.interlocution.match_method}</span></div>
                     <p className="mt-1 whitespace-pre-wrap">{m.interlocution.response_text}</p>
+                    {m.interlocution.outcome && (
+                      <p className="mt-1">
+                        <span className="rounded px-1.5 font-medium text-white" style={{ background: OUTCOME_COLOR[m.interlocution.outcome] }}>{OUTCOME_LABEL[m.interlocution.outcome] ?? m.interlocution.outcome}</span>
+                        {m.interlocution.resolution_minutes != null && <span className="ml-1 text-muted-foreground">risolta in {formatMinutes(m.interlocution.resolution_minutes)}</span>}
+                        {m.interlocution.outcome_text && <span className="ml-1 italic text-muted-foreground">«{m.interlocution.outcome_text}»</span>}
+                      </p>
+                    )}
                   </>
                 ) : <span className="text-muted-foreground">Nessuna risposta dell'ente rilevata</span>}
                 {m.interlocution.reiteration && <p className="mt-1 font-medium text-neg">Reiterazione: l'utente aveva già segnalato lo stesso tema nei 7 giorni precedenti</p>}

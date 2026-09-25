@@ -48,6 +48,15 @@ export const MATCH_METHOD_LABEL: Record<string, string> = {
   metadata: "dai metadati del thread", heuristic: "stimata (risposta entro 7 gg che cita l'utente)", none: "nessuna risposta",
 };
 
+/** Esito delle interlocuzioni con risposta (RF-WEB-DASH-SOC-OBB-009). */
+export const OUTCOME_ORDER = ["positivo", "negativo", "in_privato", "non_determinato"] as const;
+export const OUTCOME_LABEL: Record<string, string> = {
+  positivo: "Esito positivo", negativo: "Esito negativo", in_privato: "In privato, senza seguito", non_determinato: "Non determinato",
+};
+export const OUTCOME_COLOR: Record<string, string> = {
+  positivo: "hsl(var(--pos))", negativo: "hsl(var(--neg))", in_privato: "hsl(var(--primary))", non_determinato: "hsl(var(--neu))",
+};
+
 /** "2026-05" → "mag 2026"; "2026" resta "2026". */
 export function periodLabel(p: string): string {
   if (p.length === 4) return p;

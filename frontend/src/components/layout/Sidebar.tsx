@@ -5,7 +5,7 @@ import { Brand } from "./Brand";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { useAuthContext } from "@/auth";
 
-export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings" | "rt-home" | "rt-social" | "rt-news" | "rt-comp" | "rt-enti" | "rt-annual" | "rt-monitor" | "rt-inter";
+export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings" | "rt-home" | "rt-social" | "rt-news" | "rt-comp" | "rt-enti" | "rt-annual" | "rt-report" | "rt-monitor" | "rt-inter";
 
 const NAV: { id: Section; label: string; icon: typeof Database }[] = [
   { id: "dati", label: "Dati", icon: Database },
@@ -23,6 +23,7 @@ const NAV_REPTECH: { id: Section; label: string; icon: typeof Database }[] = [
   { id: "rt-comp", label: "Comparativa", icon: GitCompare },
   { id: "rt-enti", label: "Enti vigilati", icon: Building2 },
   { id: "rt-annual", label: "Vista annuale", icon: CalendarRange },
+  { id: "rt-report", label: "Report", icon: FileText },
   { id: "dati", label: "Dati", icon: Database },
 ];
 // RF-WEB-RUO-OBB-002: monitoraggio modelli e interscambio flussi solo per il RepTech Supervisor

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import { anomalyText, base64ToBlob, correlationLabel, formatAmount, formatRate, exclusionSummary, formatMinutes, formatPct, formatScore, periodLabel, setTopicNames, topicLabel, topicSeriesLabel } from "./reptechFormat";
 
 test("formatMinutes", () => {
@@ -61,4 +61,15 @@ test("formatAmount / formatRate / correlationLabel", () => {
   expect(correlationLabel(0.82)).toBe("correlazione forte positiva (ρ 0,82)");
   expect(correlationLabel(-0.5)).toBe("correlazione moderata negativa (ρ -0,5)");
   expect(correlationLabel(0.1)).toBe("nessuna correlazione (ρ 0,1)");
+});
+
+describe("esito interlocuzioni", () => {
+  it("ogni esito ha etichetta e colore", async () => {
+    const { OUTCOME_ORDER, OUTCOME_LABEL, OUTCOME_COLOR } = await import("./reptechFormat");
+    expect(OUTCOME_ORDER.length).toBe(4);
+    for (const k of OUTCOME_ORDER) {
+      expect(OUTCOME_LABEL[k]).toBeTruthy();
+      expect(OUTCOME_COLOR[k]).toMatch(/^hsl\(var\(--/);
+    }
+  });
 });

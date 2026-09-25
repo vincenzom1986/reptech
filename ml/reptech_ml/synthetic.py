@@ -76,6 +76,10 @@ _QUESTIONS = ["qualcuno sa come posso aprire un conto online?", "come faccio a b
 _REPLIES = ["@{u} ci dispiace per il disagio, ci scriva in privato con i suoi dati così verifichiamo",
             "@{u} buongiorno, abbiamo preso in carico la segnalazione, la contattiamo a breve",
             "@{u} grazie della segnalazione, ci invii un messaggio diretto"]
+# seguito dopo la risposta dell'ente (esito, RF-WEB-DASH-SOC-OBB-009)
+_FOLLOW_OK = ["@{e} grazie, problema risolto!", "@{e} tutto a posto ora, grazie per l'aiuto", "@{e} sbloccato, gentilissimi"]
+_FOLLOW_KO = ["@{e} ancora nulla, nessuna risposta in privato", "@{e} non è stato risolto niente, il problema persiste"]
+_ENTITY_CONFIRM = ["@{u} siamo lieti che il problema sia stato risolto, a presto!"]
 _INSTITUTIONAL = ["Nuova app più veloce e sicura: scoprila!", "Ricorda: non chiediamo mai codici via SMS. Attenzione al phishing.",
                   "Filiali aperte anche il sabato mattina in tutta Italia."]
 _RT_NEWS = [("{n} multata per pratiche scorrette sui conti", "L'autorità ha sanzionato {n} per pratiche commerciali scorrette nella gestione dei conti correnti dei clienti."),
@@ -138,12 +142,22 @@ def synthetic_reptech_export(path, entities: list[Entity], n_users: int = 400, *
             pid = emit(user, text, t, channel=rng.choice(["Twitter", "Twitter", "Facebook"]),
                        likes=rng.randint(0, 40), shares=rng.randint(0, 12))
             r = rng.random()
+            reply = None
             if explicit and r < 0.55:                     # risposta con metadati di thread
-                emit(handle(e), rng.choice(_REPLIES).format(u=user), t + dt.timedelta(minutes=rng.randint(12, 2880)),
-                     parent=pid, channel=rows[-1]["Channel"])
+                rt = t + dt.timedelta(minutes=rng.randint(12, 2880))
+                reply = (emit(handle(e), rng.choice(_REPLIES).format(u=user), rt, parent=pid, channel=rows[-1]["Channel"]), rt)
             elif explicit and r < 0.75:                   # risposta senza parent id (euristica)
-                emit(handle(e), rng.choice(_REPLIES).format(u=user), t + dt.timedelta(minutes=rng.randint(30, 4000)),
-                     channel=rows[-1]["Channel"])
+                rt = t + dt.timedelta(minutes=rng.randint(30, 4000))
+                reply = (emit(handle(e), rng.choice(_REPLIES).format(u=user), rt, channel=rows[-1]["Channel"]), rt)
+            if reply:                                     # seguito: esito positivo, negativo o nessuno
+                f, ch = rng.random(), rows[-1]["Channel"]
+                ft = reply[1] + dt.timedelta(minutes=rng.randint(60, 5 * 1440))
+                if f < 0.4:
+                    emit(user, rng.choice(_FOLLOW_OK).format(e=handle(e)), ft, parent=reply[0], channel=ch)
+                elif f < 0.55:
+                    emit(user, rng.choice(_FOLLOW_KO).format(e=handle(e)), ft, parent=reply[0], channel=ch)
+                elif f < 0.65:
+                    emit(handle(e), rng.choice(_ENTITY_CONFIRM).format(u=user), ft, channel=ch)
             if rng.random() < 0.2:                        # reiterazione entro 7 giorni
                 emit(user, f"{target} ancora: {rng.choice(_COMPLAINTS[topic])}", t + dt.timedelta(days=rng.randint(1, 6)),
                      likes=rng.randint(0, 20), shares=rng.randint(0, 5))

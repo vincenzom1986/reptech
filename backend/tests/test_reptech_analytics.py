@@ -81,6 +81,10 @@ def test_social_all(db, data):
     assert (i["total"], i["explicit"], i["implicit"]) == (4, 3, 1)
     assert (i["explicit_answered"], i["explicit_answered_pct"], i["avg_first_response_minutes"]) == (1, 33.3, 120.0)
     assert i["response_methods"] == {"metadata": 1, "none": 3}
+    # l'unica risposta sposta in DM e non c'è seguito pubblico → esito non osservabile
+    assert (i["answered"], i["resolved"], i["resolved_pct"], i["private_handoff"]) == (1, 0, 0.0, 1)
+    assert i["outcomes"] == {"positivo": 0, "negativo": 0, "in_privato": 1, "non_determinato": 0}
+    assert i["avg_resolution_minutes"] is None
     assert {t["topic"]: t["count"] for t in p["topics"]} == {"conti": 2, "app": 2, "truffe": 1, "__none__": 1}
 
 

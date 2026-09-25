@@ -24,6 +24,7 @@ const ReptechSocial = lazy(() => import("@/components/reptech/ReptechSocial").th
 const ReptechNews = lazy(() => import("@/components/reptech/ReptechNews").then((m) => ({ default: m.ReptechNews })));
 const ReptechComparison = lazy(() => import("@/components/reptech/ReptechComparison").then((m) => ({ default: m.ReptechComparison })));
 const ReptechAnnual = lazy(() => import("@/components/reptech/ReptechAnnual").then((m) => ({ default: m.ReptechAnnual })));
+const ReptechReports = lazy(() => import("@/components/reptech/ReptechReports").then((m) => ({ default: m.ReptechReports })));
 const SourcesPanel = lazy(() => import("@/components/sources/SourcesPanel").then((m) => ({ default: m.SourcesPanel })));
 const ReptechMonitor = lazy(() => import("@/components/reptech/ReptechMonitor").then((m) => ({ default: m.ReptechMonitor })));
 const ReptechInterchange = lazy(() => import("@/components/reptech/ReptechInterchange").then((m) => ({ default: m.ReptechInterchange })));
@@ -45,6 +46,7 @@ const TITLES: Record<Section, string> = {
   "rt-comp": "Comparativa social e news",
   "rt-enti": "Enti vigilati",
   "rt-annual": "Vista annuale",
+  "rt-report": "Reportistica",
   "rt-monitor": "Monitoraggio dei modelli",
   "rt-inter": "Interscambio flussi",
 };
@@ -157,6 +159,7 @@ function AppInner() {
                 : section === "rt-news" ? <ReptechNews projectId={projectId} filters={rtFilters} />
                 : section === "rt-comp" ? <ReptechComparison projectId={projectId} filters={rtFilters} />
                 : section === "rt-annual" ? <ReptechAnnual projectId={projectId} filters={rtFilters} />
+                : section === "rt-report" ? <ReptechReports projectId={projectId} filters={rtFilters} />
                 : <ReptechEntities projectId={projectId} filters={rtFilters} onFilters={setRtFilters} />}
             </div>
           ) : section === "dashboard" ? (

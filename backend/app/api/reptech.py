@@ -408,7 +408,7 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
         pred = {p.mention_id: p for p in db.query(MentionPrediction)
                 .filter(MentionPrediction.model_id == f.model, MentionPrediction.mention_id.in_(page))}
     ils = {i.mention_id: i for i in db.query(Interlocution).filter(Interlocution.mention_id.in_(page))}
-    resp_ids = [i.response_mention_id for i in ils.values() if i.response_mention_id]
+    resp_ids = [x for i in ils.values() for x in (i.response_mention_id, i.outcome_mention_id) if x]
     responses = {m.id: m for m in db.query(Mention).filter(Mention.id.in_(resp_ids))} if resp_ids else {}
 
     def iso(dt):
@@ -433,6 +433,32 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
             "interlocution": None if il is None else {
                 "response_text": r.text if r else None, "response_at": iso(il.response_at),
                 "response_minutes": il.response_minutes, "match_method": il.match_method,
+                "outcome": il.outcome, "private_handoff": bool(il.private_handoff),
+                "outcome_text": responses[il.outcome_mention_id].text
+                if il.outcome_mention_id in responses else None,
+                "resolution_minutes": il.resolution_minutes,
                 "reiteration": il.reiteration_of is not None},
         })
     return out
+
+
+# --- reportistica (RF-WEB-DASH-GEN-OBB-004) ---------------------------------------------------
+
+@router.get("/reports/{kind}")
+def reptech_report(project_id: int, kind: str, fmt: str = Query("pdf", alias="format"),
+                   entity: str | None = Query(None), year: int | None = Query(None, ge=2000, le=2100),
+                   topic: str | None = Query(None), f: ra.ReptechFilters = Depends(filters_dep),
+                   db: Session = Depends(get_db), ctx: AuthCtx = Depends(get_current_user)) -> Response:
+    """Report annuale per ente, tematico, periodico, classifica enti — in PDF, XLSX o CSV."""
+    from app.reptech import reports as rp
+    _reptech_project(db, project_id, ctx)
+    _check_model(db, project_id, f)
+    if fmt not in rp.FORMATS:
+        raise HTTPException(status_code=422, detail=f"format deve essere uno di {list(rp.FORMATS)}")
+    try:
+        rep = rp.build(db, project_id, kind, f, entity=entity, year=year, topic=topic)
+        body, media = rp.render(rep, fmt)
+    except rp.ReportError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    name = f"reptech_{rep.slug}_{datetime.now(timezone.utc):%Y%m%d}.{fmt}"
+    return Response(content=body, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})

@@ -1,5 +1,5 @@
 import { ReptechFilters, ReptechSocial as SocialData, getReptechSocial } from "@/api";
-import { formatMinutes, formatPct, formatScore } from "@/lib/reptechFormat";
+import { OUTCOME_COLOR, OUTCOME_LABEL, OUTCOME_ORDER, formatMinutes, formatPct, formatScore } from "@/lib/reptechFormat";
 import { GeneralTopics } from "./GeneralTopics";
 import { MentionReader } from "./MentionReader";
 import { Kpi, MonthlyKindChart, MonthlyLine, n, Panel, PopularityBlock, SentimentDistribution, TopicTable } from "./widgets";
@@ -63,8 +63,43 @@ export function ReptechSocial({ projectId, filters, onFilters, data: given, show
           </div>
         </Panel>
       </div>
-      <p className="text-xs text-muted-foreground">Esito favorevole e tempi di risoluzione: in arrivo con l'analisi del passaggio in privato e della risoluzione.</p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Kpi label="Esito positivo" value={formatPct(i.resolved_pct)} sub={`${n(i.resolved)} su ${n(i.answered)} interlocuzioni con risposta`}
+          hint="Quota di interlocuzioni risolte sul totale di quelle che hanno ricevuto risposta: l'utente dichiara risolto o ringrazia (o scrive in positivo verso l'ente), oppure l'ente conferma la risoluzione, entro 14 giorni dalla risposta." />
+        <Kpi label="Tempo medio di risoluzione" value={formatMinutes(i.avg_resolution_minutes)}
+          hint="Dalla pubblicazione del post dell'utente al contenuto che attesta l'esito positivo." />
+        <Kpi label="Risposte che invitano al privato" value={n(i.private_handoff)}
+          sub={`${formatPct(i.answered ? (100 * i.private_handoff) / i.answered : null)} delle risposte · ${n(i.outcomes.in_privato)} senza seguito pubblico`}
+          hint="Risposte che spostano la conversazione in DM, messaggio privato, e-mail o numero verde. Se poi non segue altro in pubblico l'esito non è osservabile e resta 'in privato, senza seguito'." />
+        <Kpi label="Esito negativo" value={n(i.outcomes.negativo)}
+          hint="Dopo la risposta l'utente dichiara che il problema persiste, scrive in negativo verso l'ente o riapre l'interlocuzione sullo stesso tema." />
+      </div>
+      <Panel title="Esito delle interlocuzioni con risposta" hint="Primo segnale decisivo nei 14 giorni successivi alla risposta dell'ente.">
+        <OutcomeBar outcomes={i.outcomes} />
+      </Panel>
       {showReader && <MentionReader projectId={projectId} filters={filters} />}
+    </div>
+  );
+}
+
+function OutcomeBar({ outcomes }: { outcomes: Record<string, number> }) {
+  const total = OUTCOME_ORDER.reduce((a, k) => a + (outcomes[k] ?? 0), 0);
+  if (!total) return <p className="text-sm text-muted-foreground">Nessuna interlocuzione con risposta nel perimetro selezionato.</p>;
+  return (
+    <div className="space-y-2">
+      <div className="flex h-4 overflow-hidden rounded">
+        {OUTCOME_ORDER.map((k) => (outcomes[k] ?? 0) > 0 && (
+          <div key={k} style={{ width: `${(100 * outcomes[k]) / total}%`, background: OUTCOME_COLOR[k] }} title={`${OUTCOME_LABEL[k]}: ${outcomes[k]}`} />
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+        {OUTCOME_ORDER.map((k) => (
+          <span key={k} className="inline-flex items-center gap-1">
+            <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: OUTCOME_COLOR[k] }} />
+            {OUTCOME_LABEL[k]} <span className="tabular-nums text-muted-foreground">{n(outcomes[k] ?? 0)} ({formatPct((100 * (outcomes[k] ?? 0)) / total)})</span>
+          </span>
+        ))}
+      </div>
     </div>
   );
 }

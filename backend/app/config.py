@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     # Fonti automatiche (RSS, GDELT): scheduler in background e accesso a host privati (solo sviluppo)
     sources_scheduler_enabled: bool = False  # env SOURCES_SCHEDULER_ENABLED
     sources_allow_private_hosts: bool = False  # env SOURCES_ALLOW_PRIVATE_HOSTS
+    reptech_report_template: str | None = None  # env REPTECH_REPORT_TEMPLATE: JSON del modello PDF
 
     @property
     def is_prod(self) -> bool:

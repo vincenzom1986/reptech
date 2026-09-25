@@ -13,6 +13,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.models import DictionaryUpload, EntityStats, Interlocution, Mention, MentionEnrichment, SupervisedEntity
+from app.reptech.core import outcome as oc
 from app.reptech.core.labels import NEGATIVE_CLASSES, SENTIMENT_CLASSES
 
 TOP_N = 10
@@ -221,6 +222,19 @@ def _general_breakdown(rows, general: dict[int, dict]) -> list[dict]:
     return _with_pct(sorted(out, key=lambda x: (-x["count"], x["topic"])), len(rows))
 
 
+def outcome_stats(il_rows) -> dict:
+    """Esito sul totale delle interlocuzioni che hanno ricevuto risposta (RF-WEB-DASH-SOC-OBB-009)."""
+    answered = [il for il in il_rows if il.response_mention_id]
+    c = Counter(il.outcome or oc.UNKNOWN for il in answered)
+    return {
+        "answered": len(answered),
+        "outcomes": {k: c.get(k, 0) for k in oc.OUTCOMES},
+        "resolved": c.get(oc.POSITIVE, 0), "resolved_pct": _pct(c.get(oc.POSITIVE, 0), len(answered)),
+        "private_handoff": sum(bool(il.private_handoff) for il in answered),
+        "avg_resolution_minutes": _avg(il.resolution_minutes for il in answered if il.outcome == oc.POSITIVE),
+    }
+
+
 def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | None = None) -> dict:
     user = [r for r in rows if _is_user_post(r)]
     private = [r for r in user if r.is_private_user]
@@ -263,8 +277,7 @@ def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | Non
             "explicit_answered": len(answered_ex), "explicit_answered_pct": _pct(len(answered_ex), len(ex_ils)),
             "avg_first_response_minutes": _avg(inter[r.id].response_minutes for r in answered_ex),
             "response_methods": dict(Counter(il.match_method for il in il_rows)),
-            # esito favorevole / risoluzione: seconda fase (passaggio in privato + NLP di risoluzione)
-            "resolved": None, "avg_resolution_minutes": None,
+            **outcome_stats(il_rows),
         },
     }
 
@@ -308,6 +321,7 @@ def entities_table(rows, inter: dict[int, Interlocution], meta: dict) -> list[di
         ils = [r for r in user if r.is_interlocution]
         ex = [r for r in ils if r.mention_kind == "explicit"]
         answered = [r for r in ex if r.id in inter and inter[r.id].response_mention_id]
+        outc = outcome_stats([inter[r.id] for r in ils if r.id in inter])
         m = meta.get(k, {})
         out.append({
             "entity": k, "name": m.get("name", k), "category": m.get("category"), "abi": m.get("abi"),
@@ -318,6 +332,7 @@ def entities_table(rows, inter: dict[int, Interlocution], meta: dict) -> list[di
             "avg_score": _avg(r.sentiment_score for r in user),
             "response_rate": _pct(len(answered), len(ex)),
             "avg_first_response_minutes": _avg(inter[r.id].response_minutes for r in answered),
+            "resolved_pct": outc["resolved_pct"], "avg_resolution_minutes": outc["avg_resolution_minutes"],
         })
     return sorted(out, key=lambda x: (-x["posts"], -x["articles"], x["entity"]))
 

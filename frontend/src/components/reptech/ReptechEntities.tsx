@@ -3,13 +3,14 @@ import { ArrowLeft } from "lucide-react";
 import { ReptechFilters, getReptechEntities, getReptechEntityCard } from "@/api";
 import { Button } from "@/components/ui/button";
 import { formatMinutes, formatPct, formatScore } from "@/lib/reptechFormat";
+import { ReportButtons } from "./ReptechReports";
 import { MentionReader } from "./MentionReader";
 import { ReptechHome } from "./ReptechHome";
 import { ReptechSocial } from "./ReptechSocial";
 import { Kpi, n, Panel } from "./widgets";
 import { useReptech } from "./useReptech";
 
-type SortKey = "posts" | "interlocutions" | "negative_pct" | "articles" | "response_rate";
+type SortKey = "posts" | "interlocutions" | "negative_pct" | "articles" | "response_rate" | "resolved_pct";
 
 /** Lista enti (ordinabile) e scheda ente (RF-WEB-DASH-GEN-OBB-003). */
 export function ReptechEntities({ projectId, filters, onFilters }: {
@@ -43,6 +44,7 @@ export function ReptechEntities({ projectId, filters, onFilters }: {
                 {th("articles", "Articoli")}
                 {th("response_rate", "% risposte")}
                 <th className="px-2 py-2 text-right font-medium">Prima risposta</th>
+                {th("resolved_pct", "% esito positivo")}
               </tr>
             </thead>
             <tbody>
@@ -56,6 +58,7 @@ export function ReptechEntities({ projectId, filters, onFilters }: {
                   <td className="px-2 py-1.5 text-right tabular-nums">{n(r.articles)}</td>
                   <td className="px-2 py-1.5 text-right tabular-nums">{formatPct(r.response_rate)}</td>
                   <td className="px-2 py-1.5 text-right tabular-nums">{formatMinutes(r.avg_first_response_minutes)}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums" title={r.avg_resolution_minutes != null ? `Risoluzione media ${formatMinutes(r.avg_resolution_minutes)}` : undefined}>{formatPct(r.resolved_pct)}</td>
                 </tr>
               ))}
             </tbody>
@@ -82,6 +85,11 @@ function EntityCardView({ projectId, entityKey, filters, onFilters, onBack }: {
           <div>
             <h2 className="text-xl font-semibold">{d.entity.name}</h2>
             <p className="text-sm text-muted-foreground">{d.entity.category ?? "categoria n.d."}{d.entity.abi ? ` · ABI ${d.entity.abi}` : ""}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              Report annuale {filters.period ? filters.period.slice(0, 4) : "(ultimo anno)"}:
+              <ReportButtons projectId={projectId} kind="ente" filters={{ ...filters, period: undefined, entities: [], categories: [] }}
+                params={{ entity: entityKey, year: filters.period ? Number(filters.period.slice(0, 4)) : undefined }} />
+            </div>
           </div>
           {d.stats && (
             <div className="grid gap-3 sm:grid-cols-4">

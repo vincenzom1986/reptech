@@ -10,18 +10,26 @@ ogni interlocuzione prende la risposta più vicina ancora libera. Il metodo è s
 
 Reiterazione: stesso utente → stesso ente, stesso argomento (topic primario), entro 7 giorni
 dall'interlocuzione precedente; ognuna punta alla precedente (catena).
+
+Esito (RF-WEB-DASH-SOC-OBB-009): per le interlocuzioni con risposta, il primo segnale decisivo nei
+14 giorni successivi alla risposta (regole in `core/outcome.py`) tra i contenuti collegati allo
+scambio: post dell'utente in risposta alla risposta, nello stesso thread o verso lo stesso ente
+sullo stesso canale; post dell'ente che citano l'utente o stanno nello stesso thread.
 """
 from __future__ import annotations
 
 import re
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
 from app.models import Interlocution, Mention, MentionEnrichment
+from app.reptech.core import outcome as oc
 
 RESPONSE_WINDOW = timedelta(days=7)
 REITERATION_WINDOW = timedelta(days=7)
+RESOLUTION_WINDOW = timedelta(days=14)
 _MENTION_RE = re.compile(r"(?<![\w@])@([A-Za-z0-9_][A-Za-z0-9_.]*[A-Za-z0-9_]|[A-Za-z0-9_])")
 
 
@@ -87,6 +95,61 @@ def find_reiterations(interlocutions: list[dict]) -> dict[int, int]:
     return out
 
 
+def _handle(h: str | None) -> str:
+    return (h or "").strip().lstrip("@").lower()
+
+
+def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, str]],
+                    entity_posts: list[dict], user_posts: list[dict], reiterations: dict[int, int]) -> dict[int, dict]:
+    """Esito delle interlocuzioni con risposta → {id: {outcome, mention_id, at, private_handoff}}."""
+    ep = {p["id"]: p for p in entity_posts}
+    by_author: dict[str, list[dict]] = defaultdict(list)
+    for u in user_posts:
+        if u["published_at"] is not None:
+            by_author[u["author"]].append(u)
+    children: dict[int, set[int]] = defaultdict(set)
+    for cur, prev in reiterations.items():
+        children[prev].add(cur)
+    out: dict[int, dict] = {}
+    for il in interlocutions:
+        resp = responses.get(il["id"])
+        if not resp or ep.get(resp[0], {}).get("published_at") is None:
+            continue
+        r = ep[resp[0]]
+        t0, t1 = r["published_at"], r["published_at"] + RESOLUTION_WINDOW
+        refs = {x for x in (r.get("external_id"), il.get("external_id")) if x}
+        events: list[tuple] = []
+        mine = set()
+        for u in by_author.get(il["author"], []):
+            if u["id"] == il["id"] or not (t0 < u["published_at"] <= t1):
+                continue
+            reit = u["id"] in children[il["id"]]
+            linked = (reit or (u.get("parent_external_id") in refs)
+                      or (il.get("thread_id") and u.get("thread_id") == il["thread_id"])
+                      or (u.get("target_entity") == il["entity_key"] and _ch(u["channel"]) == _ch(il["channel"])))
+            if not linked:
+                continue
+            if u.get("external_id"):
+                mine.add(u["external_id"])
+            sig = oc.NEGATIVE if reit else oc.user_signal(u.get("text"), u.get("sentiment_class"))
+            events.append((u["published_at"], u["id"], sig))
+        for p in entity_posts:
+            if (p["id"] == r["id"] or p["entity_key"] != il["entity_key"] or p["published_at"] is None
+                    or not (t0 < p["published_at"] <= t1)):
+                continue
+            if (il["author"] in p["mentions"] or (il.get("thread_id") and p.get("thread_id") == il["thread_id"])
+                    or (p.get("parent_external_id") and p["parent_external_id"] in mine)):
+                events.append((p["published_at"], p["id"], oc.entity_signal(p.get("text"))))
+        private = oc.is_private_handoff(r.get("text"))
+        hit = next((e for e in sorted(events, key=lambda e: (e[0], e[1])) if e[2]), None)
+        if hit:
+            out[il["id"]] = {"outcome": hit[2], "mention_id": hit[1], "at": hit[0], "private_handoff": private}
+        else:
+            out[il["id"]] = {"outcome": oc.PRIVATE if private else oc.UNKNOWN, "mention_id": None, "at": None,
+                             "private_handoff": private}
+    return out
+
+
 def run_interlocutions(db: Session, project_id: int, job: dict | None = None) -> int:
     """Ricostruisce la tabella `interlocution` del progetto (idempotente)."""
     cand = (db.query(Mention.id, Mention.external_id, Mention.thread_id, Mention.author_handle,
@@ -96,23 +159,39 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
             .filter(MentionEnrichment.project_id == project_id, MentionEnrichment.is_interlocution.is_(True),
                     MentionEnrichment.excluded_reason.is_(None),
                     MentionEnrichment.target_entity.isnot(None)).all())
-    posts = (db.query(Mention.id, Mention.parent_external_id, Mention.thread_id, Mention.channel,
+    posts = (db.query(Mention.id, Mention.external_id, Mention.parent_external_id, Mention.thread_id, Mention.channel,
                       Mention.published_at, Mention.text, MentionEnrichment.author_entity)
              .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
              .filter(MentionEnrichment.project_id == project_id, MentionEnrichment.author_role == "ente",
                      MentionEnrichment.excluded_reason.is_(None)).all())
     ils = [{"id": r.id, "external_id": (r.external_id or "").strip() or None,
             "thread_id": (r.thread_id or "").strip() or None, "entity_key": r.target_entity,
-            "author": (r.author_handle or "").strip().lstrip("@").lower(), "channel": r.channel,
+            "author": _handle(r.author_handle), "channel": r.channel,
             "published_at": _naive(r.published_at), "topic": r.topic_primary, "kind": r.mention_kind or "implicit"}
            for r in cand]
-    eps = [{"id": r.id, "entity_key": r.author_entity,
+    eps = [{"id": r.id, "entity_key": r.author_entity, "text": r.text,
+            "external_id": (r.external_id or "").strip() or None,
             "parent_external_id": (r.parent_external_id or "").strip() or None,
             "thread_id": (r.thread_id or "").strip() or None, "channel": r.channel,
             "published_at": _naive(r.published_at), "mentions": extract_mentions(r.text)} for r in posts]
     responses = match_responses(ils, eps)
     reiter = find_reiterations(ils)
     post_at = {p["id"]: p["published_at"] for p in eps}
+    handles = {r.author_handle for r in cand if r.id in responses and r.author_handle}
+    ups = []
+    if handles:
+        for r in (db.query(Mention.id, Mention.external_id, Mention.parent_external_id, Mention.thread_id,
+                           Mention.author_handle, Mention.channel, Mention.published_at, Mention.text,
+                           MentionEnrichment.target_entity, MentionEnrichment.sentiment_class)
+                  .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
+                  .filter(MentionEnrichment.project_id == project_id, MentionEnrichment.author_role == "utente",
+                          MentionEnrichment.excluded_reason.is_(None), Mention.author_handle.in_(handles))):
+            ups.append({"id": r.id, "external_id": (r.external_id or "").strip() or None,
+                        "parent_external_id": (r.parent_external_id or "").strip() or None,
+                        "thread_id": (r.thread_id or "").strip() or None, "author": _handle(r.author_handle),
+                        "channel": r.channel, "published_at": _naive(r.published_at), "text": r.text,
+                        "target_entity": r.target_entity, "sentiment_class": r.sentiment_class})
+    outcomes = detect_outcomes(ils, responses, eps, ups, reiter)
 
     db.query(Interlocution).filter(Interlocution.project_id == project_id).delete(synchronize_session=False)
     by_mention: dict[int, Interlocution] = {}
@@ -125,6 +204,12 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
             response_minutes=round((resp_at - il["published_at"]).total_seconds() / 60, 1)
             if resp and resp_at and il["published_at"] else None,
             match_method=resp[1] if resp else "none")
+        o = outcomes.get(il["id"])
+        if o:
+            row.outcome, row.outcome_mention_id, row.outcome_at = o["outcome"], o["mention_id"], o["at"]
+            row.private_handoff = o["private_handoff"]
+            if o["outcome"] == oc.POSITIVE and o["at"] and il["published_at"]:
+                row.resolution_minutes = round((o["at"] - il["published_at"]).total_seconds() / 60, 1)
         db.add(row)
         by_mention[il["id"]] = row
     db.flush()

@@ -883,7 +883,8 @@ export interface ReptechSocial {
     reiterations: number; reiterations_pct: number | null; topics: TopicRow[]; sentiment: SentimentSplit;
     avg_score: number | null; popularity: PopularityPair;
     explicit_answered: number; explicit_answered_pct: number | null; avg_first_response_minutes: number | null;
-    response_methods: Record<string, number>; resolved: number | null; avg_resolution_minutes: number | null;
+    response_methods: Record<string, number>; answered: number; outcomes: Record<"positivo" | "negativo" | "in_privato" | "non_determinato", number>;
+    resolved: number; resolved_pct: number | null; private_handoff: number; avg_resolution_minutes: number | null;
   };
 }
 
@@ -900,6 +901,7 @@ export interface EntityRow {
   entity: string; name: string; category: string | null; abi: string | null;
   posts: number; explicit: number; implicit: number; interlocutions: number; negative_pct: number | null;
   articles: number; avg_score: number | null; response_rate: number | null; avg_first_response_minutes: number | null;
+  resolved_pct: number | null; avg_resolution_minutes: number | null;
 }
 
 export interface EntityCard {
@@ -923,7 +925,8 @@ export interface ReptechMention {
   entity: string | null; entity_name: string | null; mention_kind: string | null; author_role: string | null;
   sentiment_class: SentimentClass | null; sentiment_score: number | null; sentiment_rationale: string | null;
   topic: string | null; topics: string[]; topic_evidence: string[]; topic_general?: number | null;
-  interlocution: null | { response_text: string | null; response_at: string | null; response_minutes: number | null; match_method: string; reiteration: boolean };
+  interlocution: null | { response_text: string | null; response_at: string | null; response_minutes: number | null; match_method: string; reiteration: boolean;
+    outcome: string | null; private_handoff: boolean; resolution_minutes: number | null; outcome_text: string | null };
 }
 
 export interface Anomaly {
@@ -1131,6 +1134,21 @@ export async function playgroundBatch(pid: number, file: File, analysis: Analysi
 export const listIndicatorMonths = (pid: number) => rtGet<{ current: string; months: string[] }>(pid, "interchange/indicators");
 export function indicatorFileUrl(pid: number, kind: "social" | "news", month: string, format: "xlsx" | "csv"): string {
   return `${BASE}/projects/${pid}/reptech/interchange/indicators/${kind}/${month}?format=${format}`;
+}
+
+// --- Reportistica (RF-WEB-DASH-GEN-OBB-004) ------------------------------------------------
+
+export type ReportKind = "ente" | "tematico" | "periodico" | "classifica";
+export type ReportFormat = "pdf" | "xlsx" | "csv";
+export async function downloadReptechReport(pid: number, kind: ReportKind, format: ReportFormat, f: ReptechFilters,
+  params: { entity?: string; year?: number; topic?: string } = {}): Promise<{ blob: Blob; name: string }> {
+  const r = await apiFetch(`/projects/${pid}/reptech/reports/${kind}?${reptechQuery(f, { format, ...params })}`);
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw new Error(typeof detail.detail === "string" ? detail.detail : `report failed: ${r.status}`);
+  }
+  const name = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? `report.${format}`;
+  return { blob: await r.blob(), name };
 }
 
 // --- Vista annuale (RF-WEB-DASH-VIS-OBB-001…004) -------------------------------------------

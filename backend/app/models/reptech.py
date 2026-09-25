@@ -137,6 +137,13 @@ class Interlocution(Base):
     response_minutes: Mapped[float | None] = mapped_column(Float, default=None)
     match_method: Mapped[str] = mapped_column(String(16), default="none")   # metadata | heuristic | none
     reiteration_of: Mapped[int | None] = mapped_column(Integer, default=None)   # id interlocuzione precedente
+    # esito (solo interlocuzioni con risposta): positivo | negativo | in_privato | non_determinato
+    outcome: Mapped[str | None] = mapped_column(String(16), default=None)
+    outcome_mention_id: Mapped[int | None] = mapped_column(
+        ForeignKey("mentions.id", ondelete="SET NULL"), default=None)
+    outcome_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    resolution_minutes: Mapped[float | None] = mapped_column(Float, default=None)   # apertura → esito positivo
+    private_handoff: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class TopicModelRun(Base):
