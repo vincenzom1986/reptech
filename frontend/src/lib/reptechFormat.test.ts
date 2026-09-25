@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { anomalyText, base64ToBlob, exclusionSummary, formatMinutes, formatPct, formatScore, periodLabel, setTopicNames, topicLabel, topicSeriesLabel } from "./reptechFormat";
+import { anomalyText, base64ToBlob, correlationLabel, formatAmount, formatRate, exclusionSummary, formatMinutes, formatPct, formatScore, periodLabel, setTopicNames, topicLabel, topicSeriesLabel } from "./reptechFormat";
 
 test("formatMinutes", () => {
   expect(formatMinutes(null)).toBe("—");
@@ -48,4 +48,17 @@ test("base64ToBlob", async () => {
   const b = base64ToBlob(btoa("ciao"), "text/plain");
   expect(b.size).toBe(4);
   expect(await b.text()).toBe("ciao");
+});
+
+test("formatAmount / formatRate / correlationLabel", () => {
+  expect(formatAmount(31e9)).toBe("31 mld €");
+  expect(formatAmount(4.5e8)).toBe("450 mln €");
+  expect(formatAmount(null)).toBe("—");
+  expect(formatRate(0.456)).toBe("0,46");
+  expect(formatRate(12.34)).toBe("12,3");
+  expect(formatRate(154.2)).toBe("154");
+  expect(correlationLabel(null)).toMatch(/non calcolabile/);
+  expect(correlationLabel(0.82)).toBe("correlazione forte positiva (ρ 0,82)");
+  expect(correlationLabel(-0.5)).toBe("correlazione moderata negativa (ρ -0,5)");
+  expect(correlationLabel(0.1)).toBe("nessuna correlazione (ρ 0,1)");
 });

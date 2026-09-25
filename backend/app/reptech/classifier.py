@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.models import DictionaryUpload, Mention, MentionEnrichment
 from app.reptech.core.dictionaries import Topic
 from app.reptech.core.labels import CLASS_VALUES, SENTIMENT_CLASSES, coherent_score
+from app.reptech.core.sources import content_of
 from app.reptech.core.llm_labeler import PROMPT_VERSION, Label, LabelItem, build_messages, parse_response
 from app.reptech.core.topics_rules import NONE_TOPIC, RulesTopicClassifier
 from app.reptech.dictionaries_store import topics_of
@@ -116,7 +117,7 @@ def apply_topic_rules(db: Session, project_id: int, batch: int = 1000) -> int:
     senza ripagare l'LLM."""
     ents = _Versions(db, project_id)
     topic_versions = _TopicVersions(db, project_id)
-    base = (db.query(MentionEnrichment, Mention.text, Mention.published_at)
+    base = (db.query(MentionEnrichment, Mention.text, Mention.published_at, Mention.title)
             .join(Mention, Mention.id == MentionEnrichment.mention_id)
             .filter(MentionEnrichment.project_id == project_id, MentionEnrichment.sentiment_class.isnot(None)))
     last_id, n = 0, 0
@@ -126,7 +127,8 @@ def apply_topic_rules(db: Session, project_id: int, batch: int = 1000) -> int:
         if not chunk:
             break
         last_id = chunk[-1][0].mention_id
-        for enr, text, published in chunk:
+        for enr, text, published, title in chunk:
+            text = content_of(title, text, enr.source_type)
             _, matcher, _ = ents.for_date(published.date() if published else None)
             masked = matcher.mask(text or "", enr.target_entity) if matcher else (text or "")
             _assign_topics(enr, masked, published, topic_versions)
@@ -138,13 +140,18 @@ def apply_topic_rules(db: Session, project_id: int, batch: int = 1000) -> int:
 def _eligible(db: Session, project_id: int):
     """Mention da classificare: utenti (i post degli enti si contano, non si classificano) verso un
     ente, nel perimetro (non escluse), con testo."""
-    return (db.query(MentionEnrichment, Mention.text, Mention.published_at)
+    return (db.query(MentionEnrichment, Mention.text, Mention.published_at, Mention.title)
             .join(Mention, Mention.id == MentionEnrichment.mention_id)
             .filter(MentionEnrichment.project_id == project_id,
                     MentionEnrichment.target_entity.isnot(None),
                     MentionEnrichment.author_role == "utente",
                     MentionEnrichment.excluded_reason.is_(None),     # fuori perimetro: niente costo LLM
                     Mention.text.isnot(None)))
+
+
+def _with_content(chunk):
+    """(enrichment, testo analizzato, data) — per gli articoli il titolo entra nel testo."""
+    return [(e, content_of(title, text, e.source_type), published) for e, text, published, title in chunk]
 
 
 def _classify_chunk(db, chunk, classifier, ents, topic_versions, org_id):
@@ -202,8 +209,8 @@ def run_classification(db: Session, project_id: int, classifier: ReptechClassifi
         job["done"] = job["failed"] = 0
     last_id = 0
     while True:
-        chunk = (base.filter(MentionEnrichment.mention_id > last_id)
-                 .order_by(MentionEnrichment.mention_id).limit(classifier.batch_size).all())
+        chunk = _with_content(base.filter(MentionEnrichment.mention_id > last_id)
+                              .order_by(MentionEnrichment.mention_id).limit(classifier.batch_size).all())
         if not chunk:
             break
         last_id = chunk[-1][0].mention_id
@@ -249,8 +256,8 @@ def classify_into_predictions(db: Session, project_id: int, classifier: ReptechC
         job["total"], job["done"], job["failed"] = base.count(), 0, 0
     last_id = 0
     while True:
-        chunk = (base.filter(MentionEnrichment.mention_id > last_id)
-                 .order_by(MentionEnrichment.mention_id).limit(classifier.batch_size).all())
+        chunk = _with_content(base.filter(MentionEnrichment.mention_id > last_id)
+                              .order_by(MentionEnrichment.mention_id).limit(classifier.batch_size).all())
         if not chunk:
             break
         last_id = chunk[-1][0].mention_id

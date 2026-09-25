@@ -44,7 +44,7 @@ export function ReptechFiltersBar({ projectId, value, onChange, reloadKey = 0, a
         options={(meta?.channels ?? []).map((c) => ({ value: c, label: c }))} />
       <MultiSelect label="Lingua" value={value.langs ?? []} onChange={(v) => set({ langs: v })}
         options={(meta?.langs ?? []).map((c) => ({ value: c, label: c }))} />
-      {(meta?.models?.length ?? 0) > 1 && (
+      {!annualOnly && (meta?.models?.length ?? 0) > 1 && (
         <label className="flex items-center gap-1 text-xs text-muted-foreground" title="Risultati calcolati con un altro modello del registro (verifica del retraining)">
           Modello
           <select aria-label="Modello" className="h-8 max-w-56 rounded-md border bg-background px-2 text-sm text-foreground"

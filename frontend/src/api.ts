@@ -1132,3 +1132,49 @@ export const listIndicatorMonths = (pid: number) => rtGet<{ current: string; mon
 export function indicatorFileUrl(pid: number, kind: "social" | "news", month: string, format: "xlsx" | "csv"): string {
   return `${BASE}/projects/${pid}/reptech/interchange/indicators/${kind}/${month}?format=${format}`;
 }
+
+// --- Vista annuale (RF-WEB-DASH-VIS-OBB-001…004) -------------------------------------------
+
+export interface AnnualEntity {
+  entity: string; name: string; category: string | null; posts: number; interlocutions: number;
+  rapporti: number | null; reclami: number | null; esposti: number | null; ricorsi_abf: number | null;
+  finanziamenti: number | null; raccolta: number | null; has_stats: boolean; octile: number | null;
+  posts_100k: number | null; interlocutions_100k: number | null; reclami_100k: number | null; esposti_100k: number | null;
+  ricorsi_abf_100k: number | null; finanziamenti_100k: number | null; raccolta_100k: number | null;
+}
+export interface AnnualYear {
+  entities: AnnualEntity[];
+  medians: Record<string, { raw: number | null; per_100k: number | null }>;
+  correlations: Record<string, { spearman: number | null; n: number }>;
+  totals: { posts: number; interlocutions: number; entities_with_stats: number };
+}
+export interface ReptechAnnual { year: number | null; years: number[]; available_years: number[]; by_year: Record<string, AnnualYear> }
+
+export const getReptechAnnual = (pid: number, f: ReptechFilters, year?: number) =>
+  rtGet<ReptechAnnual>(pid, "annual", { ...f, period: undefined, topics: undefined, sentiments: undefined }, { year });
+
+// --- Fonti automatiche (/projects/{id}/sources) ---------------------------------------------
+
+export interface DataSourceRow {
+  id: number; kind: string; name: string; config: Record<string, string | number | null>; interval_minutes: number;
+  enabled: boolean; created_by: string | null; created_at: string | null; last_run_at: string | null;
+  last_status: "ok" | "error" | null; last_fetched: number | null; last_new: number | null; last_error: string | null; total_new: number;
+}
+
+async function srcJson<T>(pid: number, path: string, init?: RequestInit): Promise<T> {
+  const r = await apiFetch(`/projects/${pid}/sources${path}`, init);
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw new Error(typeof detail.detail === "string" ? detail.detail : `sources failed: ${r.status}`);
+  }
+  return r.status === 204 ? (undefined as T) : r.json();
+}
+export const listSourceKinds = (pid: number) => srcJson<{ kind: string; label: string }[]>(pid, "/kinds");
+export const listSources = (pid: number) => srcJson<DataSourceRow[]>(pid, "");
+export const createSource = (pid: number, body: { kind: string; name: string; config: Record<string, unknown>; interval_minutes: number }) =>
+  srcJson<DataSourceRow>(pid, "", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+export const updateSource = (pid: number, id: number, body: Partial<Pick<DataSourceRow, "enabled" | "interval_minutes" | "name">>) =>
+  srcJson<DataSourceRow>(pid, `/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+export const deleteSource = (pid: number, id: number) => srcJson<void>(pid, `/${id}`, { method: "DELETE" });
+export const runSource = (pid: number, id: number) =>
+  srcJson<{ status: string; fetched: number; new: number; error: string | null; source: DataSourceRow }>(pid, `/${id}/run`, { method: "POST" });

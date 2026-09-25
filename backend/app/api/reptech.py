@@ -252,6 +252,27 @@ def reptech_news(project_id: int, f: ra.ReptechFilters = Depends(filters_dep), d
     return _cached(db, "news", project_id, f, compute, _run_ver(db, project_id))
 
 
+@router.get("/annual")
+def reptech_annual(project_id: int, year: int | None = Query(None, ge=2000, le=2100),
+                   f: ra.ReptechFilters = Depends(filters_dep), db: Session = Depends(get_db),
+                   ctx: AuthCtx = Depends(get_current_user)) -> dict:
+    """Vista annuale (RF-WEB-DASH-VIS-OBB-001…004): anno scelto e i due precedenti."""
+    from app.reptech.annual import annual
+    _reptech_project(db, project_id, ctx)
+    if f.topics or f.sentiments or f.period:
+        raise HTTPException(status_code=422, detail="La vista annuale si filtra per anno, ente, categoria, fonte e lingua")
+    return _cached(db, "annual", project_id, f, lambda: annual(db, project_id, f, year), year,
+                   _stats_ver(db, project_id))
+
+
+def _stats_ver(db: Session, project_id: int) -> int:
+    """Le statistiche della Banca arrivano coi caricamenti del Dizionario Enti e possono essere
+    aggiornate SUL POSTO (stesso ente e anno: né count né id cambiano) → versione = ultimo upload."""
+    from sqlalchemy import func
+    return db.query(func.max(DictionaryUpload.id)).filter(DictionaryUpload.project_id == project_id,
+                                                         DictionaryUpload.kind == "enti").scalar() or 0
+
+
 @router.get("/comparison")
 def reptech_comparison(project_id: int, f: ra.ReptechFilters = Depends(filters_dep), db: Session = Depends(get_db),
                        ctx: AuthCtx = Depends(get_current_user)) -> dict:

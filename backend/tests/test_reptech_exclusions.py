@@ -60,3 +60,20 @@ def test_run_exclusions_marks_rows_and_skips_classification(db, db_org_id):
     assert {int(i.uid) for i in fake.seen} == {ok, short, post}
     # idempotente: un secondo run dà lo stesso risultato
     assert run_exclusions(db, pid) == counts
+
+
+def test_articles_are_analysed_with_their_title(db, db_org_id):
+    from app.reptech.core.sources import content_of
+    assert content_of("Titolo", "Corpo", "news") == "Titolo. Corpo"
+    assert content_of("Titolo", "Titolo e poi corpo", "news") == "Titolo e poi corpo"      # non si ripete
+    assert content_of("Titolo", None, "news") == "Titolo"
+    assert content_of("Titolo", "Corpo", "post") == "Corpo"
+    pid, ds = make_project(db, db_org_id)
+    upload(db, pid, ENTI)
+    mid = add(db, pid, ds, "L'istituto invita alla prudenza dopo le segnalazioni.", author="Il Giornale",
+              channel="News", title="Banca XYZ, clienti truffati con sms falsi")
+    run_entities(db, pid)
+    assert db.get(MentionEnrichment, mid).target_entity == "xyz"                        # ente solo nel titolo
+    fake = FakeReptechClassifier()
+    run_classification(db, pid, fake)
+    assert fake.seen[0].text_masked.startswith("[ENTE_TARGET], clienti truffati")

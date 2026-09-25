@@ -39,7 +39,9 @@ class Entity:
     accounts: dict[str, tuple[str, ...]]       # d) account per fonte (handle senza @, lowercase)
     keywords: tuple[str, ...]                  # e) keyword di ricerca aggiuntive
     category: str | None                       # l) classificazione di vigilanza
-    stats: dict[str, float | None] = field(default_factory=dict)  # f)–k)
+    stats: dict[str, float | None] = field(default_factory=dict)  # f)–k) dell'anno di riferimento
+    # f)–k) per più anni (vista annuale: anno scelto + 2 precedenti), quando il file li fornisce
+    stats_by_year: dict[int, dict[str, float | None]] = field(default_factory=dict)
 
 
 def _pick(obj: dict, *keys: str, default: Any = None) -> Any:
@@ -147,12 +149,18 @@ def entities_from_data(raw: Any) -> list[Entity]:
         if not keywords and not accounts:
             raise DictionaryError(f"ente {eid!r}: servono keyword o account per individuarlo")
         raw_stats = _pick(e, "stats", "statistiche", default={}) or {}
-        stats: dict[str, float | None] = {}
-        for k in STAT_FIELDS:
-            v = raw_stats.get(k)
-            if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float))):
-                raise DictionaryError(f"ente {eid!r}: statistica {k!r} non numerica ({v!r})")
-            stats[k] = v
+        if not isinstance(raw_stats, dict):
+            raise DictionaryError(f"ente {eid!r}: 'statistiche' deve essere un oggetto")
+        by_year: dict[int, dict[str, float | None]] = {}
+        if raw_stats and all(str(k).strip().isdigit() for k in raw_stats):
+            # statistiche per anno: {"2024": {...}, "2025": {...}}
+            for y, vals in raw_stats.items():
+                if not isinstance(vals, dict):
+                    raise DictionaryError(f"ente {eid!r}: statistiche {y} non valide")
+                by_year[int(y)] = _stats(eid, vals, f" ({y})")
+            stats = {}
+        else:
+            stats = _stats(eid, raw_stats)
         name = str(_pick(e, "name", "denominazione", default="")).strip()
         if not name:
             raise DictionaryError(f"ente {eid!r}: denominazione mancante")
@@ -160,10 +168,22 @@ def entities_from_data(raw: Any) -> list[Entity]:
             id=eid, name=name,
             vat=_pick(e, "vat", "partita_iva"), abi=_pick(e, "abi", "codice_abi"),
             accounts=accounts, keywords=keywords,
-            category=_pick(e, "category", "classificazione"), stats=stats,
+            category=_pick(e, "category", "classificazione"), stats=stats, stats_by_year=by_year,
         ))
     _check_unique([x.id for x in entities], "Dizionario Enti")
     return entities
+
+
+def _stats(eid: str, raw: dict, where: str = "") -> dict[str, float | None]:
+    out: dict[str, float | None] = {}
+    for k in STAT_FIELDS:
+        v = raw.get(k)
+        if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float))):
+            raise DictionaryError(f"ente {eid!r}: statistica {k!r}{where} non numerica ({v!r})")
+        if v is not None and v < 0:
+            raise DictionaryError(f"ente {eid!r}: statistica {k!r}{where} negativa ({v!r})")
+        out[k] = v
+    return out
 
 
 def topics_to_taxonomy(topics: list[Topic]) -> list[dict]:

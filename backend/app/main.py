@@ -17,6 +17,7 @@ from app.api import projects, ingest, mentions, schema, analytics, output, theme
 from app.api import age_llm
 from app.api import reptech as reptech_routes
 from app.api import reptech_monitor as reptech_monitor_routes
+from app.api import sources as sources_routes
 from app.api import settings as settings_routes
 
 validate_runtime_config(settings)
@@ -47,6 +48,9 @@ def _startup_warm() -> None:
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     _startup_warm()
+    if settings.sources_scheduler_enabled:           # raccolta continua dalle fonti automatiche
+        from app.ingest.sources.runner import start_scheduler
+        start_scheduler()
     yield
 
 
@@ -74,6 +78,7 @@ app.include_router(age.router)
 app.include_router(age_llm.router)
 app.include_router(reptech_routes.router)
 app.include_router(reptech_monitor_routes.router)
+app.include_router(sources_routes.router)
 app.include_router(settings_routes.router)
 app.include_router(auth.router)
 app.include_router(orgs.router)

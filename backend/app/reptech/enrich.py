@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from app.models import DictionaryUpload, Mention, MentionEnrichment, MentionEntity
 from app.reptech.core.dictionaries import Entity
 from app.reptech.core.entities import EntityHit, EntityMatcher, target_of
-from app.reptech.core.sources import source_type_of
+from app.reptech.core.sources import content_of, source_type_of
 from app.reptech.dictionaries_store import entities_of
 
 BATCH = 1000
@@ -90,7 +90,8 @@ class _Versions:
 def run_entities(db: Session, project_id: int, job: dict | None = None) -> int:
     """Stadio A per tutte le mention del progetto. Ritorna il numero di mention elaborate."""
     versions = _Versions(db, project_id)
-    base = (db.query(Mention.id, Mention.text, Mention.author_handle, Mention.channel, Mention.published_at)
+    base = (db.query(Mention.id, Mention.text, Mention.title, Mention.author_handle, Mention.channel,
+                     Mention.published_at)
             .filter(Mention.project_id == project_id))
     if job is not None:
         job["total"] = base.count()
@@ -108,7 +109,8 @@ def run_entities(db: Session, project_id: int, job: dict | None = None) -> int:
                 res = EntityResult([], None, None, source_type_of(r.channel), "utente", None,
                                    source_type_of(r.channel) == "post")
             else:
-                res = classify_entities(r.text, r.author_handle, r.channel, matcher, handles)
+                res = classify_entities(content_of(r.title, r.text, source_type_of(r.channel)), r.author_handle,
+                                        r.channel, matcher, handles)
             for h in res.hits:
                 db.add(MentionEntity(project_id=project_id, mention_id=r.id, entity_key=h.entity_id,
                                      kind=h.kind, is_target=(h.entity_id == res.target),

@@ -51,3 +51,14 @@ def exclusion_reason(source_type: str, title: str | None, text: str | None, n_en
     if n_entities > MAX_ENTITIES_NEWS:
         return "multi_entity"
     return None
+
+
+def content_of(title: str | None, text: str | None, source_type: str) -> str:
+    """Testo da analizzare: per gli articoli titolo + corpo (nel giornalismo il titolo porta spesso
+    l'ente e il giudizio: "Clienti truffati, …"), senza ripetere il titolo se il corpo già lo apre.
+    Per i post solo il testo."""
+    body = text or ""
+    t = " ".join((title or "").split())
+    if source_type != "news" or not t or body.lstrip().lower().startswith(t.lower()):
+        return body
+    return f"{t}. {body}" if body.strip() else t

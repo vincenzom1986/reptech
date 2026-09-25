@@ -54,7 +54,7 @@ def store_upload(db: Session, project_id: int, kind: str, filename: str, content
                  apply_now: bool = False, user_label: str | None = None) -> DictionaryUpload:
     """Valida e registra un caricamento. Se valido e di tipo "enti", materializza gli enti della
     versione e aggiorna le statistiche dell'anno di riferimento (`anno_riferimento`, altrimenti
-    l'anno precedente a quello di validità)."""
+    l'anno precedente a quello di validità) oppure di ogni anno se il file le dà per anno."""
     if kind not in KINDS:
         raise ValueError(f"tipo di dizionario sconosciuto: {kind!r}")
     now = now or datetime.now(timezone.utc)
@@ -79,14 +79,19 @@ def store_upload(db: Session, project_id: int, kind: str, filename: str, content
                                     vat=e.vat, abi=e.abi, category=e.category,
                                     accounts={k: list(v) for k, v in e.accounts.items()},
                                     keywords=list(e.keywords)))
+            per_year = dict(e.stats_by_year)
             if any(e.stats.get(k) is not None for k in STAT_FIELDS):
+                per_year.setdefault(year, e.stats)
+            for y, vals in per_year.items():
+                if not any(vals.get(k) is not None for k in STAT_FIELDS):
+                    continue
                 row = (db.query(EntityStats)
-                       .filter_by(project_id=project_id, entity_key=e.id, year=year).one_or_none())
+                       .filter_by(project_id=project_id, entity_key=e.id, year=y).one_or_none())
                 if row is None:
-                    row = EntityStats(project_id=project_id, entity_key=e.id, year=year)
+                    row = EntityStats(project_id=project_id, entity_key=e.id, year=y)
                     db.add(row)
                 for k in STAT_FIELDS:
-                    setattr(row, k, e.stats.get(k))
+                    setattr(row, k, vals.get(k))
     db.commit()
     db.refresh(up)
     return up

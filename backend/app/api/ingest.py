@@ -154,6 +154,42 @@ def ingest_preview(
     return IngestPreview(upload_id=upload_id, files=previews)
 
 
+def after_ingest(db: Session, project, dataset_ids: list[int], org_id: int | None) -> None:
+    """Passaggi dopo il commit di nuove mention (file caricati o fonti automatiche): duplicati,
+    temi e brand materializzati, metrics_daily, warmer della cache, arricchimento RepTech."""
+    project_id = project.id
+    from app.metrics.dedup import recompute_duplicates
+    recompute_duplicates(db, project_id, dataset_ids)
+
+    from app.metrics.theme_store import append_assignments
+    append_assignments(db, project_id, dataset_ids)
+
+    from app.metrics.brand_store import append_brand_assignments
+    append_brand_assignments(db, project_id, dataset_ids)
+
+    from app.metrics.daily_store import rebuild_metrics_daily
+    rebuild_metrics_daily(db, project_id)
+
+    from app.metrics import warmer
+    warmer.enqueue(project_id, "ingest")
+
+    if project.kind == "reptech" and dataset_ids:
+        from app.api.reptech_jobs import start_enrichment_background
+        start_enrichment_background(project_id, org_id)
+
+
+def existing_dedup_keys(db: Session, project_id: int) -> set[str]:
+    keys: set[str] = set()
+    for (ext_id, url) in db.execute(
+        select(Mention.external_id, Mention.url).where(Mention.project_id == project_id)
+    ):
+        if ext_id:
+            keys.add(f"ext:{ext_id}")
+        elif url:
+            keys.add(f"url:{url}")
+    return keys
+
+
 @router.post("/projects/{project_id}/ingest/confirm", response_model=IngestResults)
 def ingest_confirm(
     project_id: int,
@@ -171,14 +207,7 @@ def ingest_confirm(
     # Carica una volta sola le chiavi di dedup già presenti nel progetto; verrà
     # aggiornato in-memory dopo ogni file confermato così il dedup funziona
     # anche tra file diversi dello stesso upload (dedup "dentro il batch").
-    existing_keys: set[str] = set()
-    for (ext_id, url) in db.execute(
-        select(Mention.external_id, Mention.url).where(Mention.project_id == project_id)
-    ):
-        if ext_id:
-            existing_keys.add(f"ext:{ext_id}")
-        elif url:
-            existing_keys.add(f"url:{url}")
+    existing_keys = existing_dedup_keys(db, project_id)
 
     for item in payload.files:
         ds = db.get(Dataset, item.dataset_id)
@@ -271,25 +300,7 @@ def ingest_confirm(
         ))
 
     db.commit()
-
-    from app.metrics.dedup import recompute_duplicates
-    recompute_duplicates(db, project_id, done_dataset_ids)
-
-    from app.metrics.theme_store import append_assignments
-    append_assignments(db, project_id, done_dataset_ids)
-
-    from app.metrics.brand_store import append_brand_assignments
-    append_brand_assignments(db, project_id, done_dataset_ids)
-
-    from app.metrics.daily_store import rebuild_metrics_daily
-    rebuild_metrics_daily(db, project_id)
-
-    from app.metrics import warmer
-    warmer.enqueue(project_id, "ingest")
-
-    if project.kind == "reptech" and done_dataset_ids:
-        from app.api.reptech_jobs import start_enrichment_background
-        start_enrichment_background(project_id, ctx.org_id)
+    after_ingest(db, project, done_dataset_ids, ctx.org_id)
 
     # Cleanup staging dell'upload
     staging_root = Path(settings.staging_dir) / payload.upload_id

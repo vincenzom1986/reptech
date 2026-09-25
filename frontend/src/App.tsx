@@ -23,6 +23,8 @@ const ReptechHome = lazy(() => import("@/components/reptech/ReptechHome").then((
 const ReptechSocial = lazy(() => import("@/components/reptech/ReptechSocial").then((m) => ({ default: m.ReptechSocial })));
 const ReptechNews = lazy(() => import("@/components/reptech/ReptechNews").then((m) => ({ default: m.ReptechNews })));
 const ReptechComparison = lazy(() => import("@/components/reptech/ReptechComparison").then((m) => ({ default: m.ReptechComparison })));
+const ReptechAnnual = lazy(() => import("@/components/reptech/ReptechAnnual").then((m) => ({ default: m.ReptechAnnual })));
+const SourcesPanel = lazy(() => import("@/components/sources/SourcesPanel").then((m) => ({ default: m.SourcesPanel })));
 const ReptechMonitor = lazy(() => import("@/components/reptech/ReptechMonitor").then((m) => ({ default: m.ReptechMonitor })));
 const ReptechInterchange = lazy(() => import("@/components/reptech/ReptechInterchange").then((m) => ({ default: m.ReptechInterchange })));
 const ReptechEntities = lazy(() => import("@/components/reptech/ReptechEntities").then((m) => ({ default: m.ReptechEntities })));
@@ -42,6 +44,7 @@ const TITLES: Record<Section, string> = {
   "rt-news": "News database",
   "rt-comp": "Comparativa social e news",
   "rt-enti": "Enti vigilati",
+  "rt-annual": "Vista annuale",
   "rt-monitor": "Monitoraggio dei modelli",
   "rt-inter": "Interscambio flussi",
 };
@@ -133,6 +136,7 @@ function AppInner() {
               <div className="space-y-4">
                 {isReptech && <EnrichCard projectId={projectId} reloadKey={reloadKey} />}
                 <UploadPanel projectId={projectId} onPreview={setPreview} />
+                <SourcesPanel projectId={projectId} onCollected={() => setReloadKey((k) => k + 1)} />
                 <DatasetList projectId={projectId} reloadKey={reloadKey} onChanged={() => setReloadKey((k) => k + 1)} />
                 {!isReptech && <SentimentEnrichCard projectId={projectId} reloadKey={reloadKey} />}
                 {!isReptech && <AgeEstimateCard projectId={projectId} reloadKey={reloadKey} />}
@@ -146,11 +150,13 @@ function AppInner() {
             <ReptechInterchange projectId={projectId} onChanged={() => setReloadKey((k) => k + 1)} />
           ) : section.startsWith("rt-") ? (
             <div className="space-y-4">
-              <ReptechFiltersBar projectId={projectId} value={rtFilters} onChange={setRtFilters} reloadKey={reloadKey} />
+              <ReptechFiltersBar projectId={projectId} value={rtFilters} onChange={setRtFilters} reloadKey={reloadKey}
+                annualOnly={section === "rt-annual"} />
               {section === "rt-home" ? <ReptechHome projectId={projectId} filters={rtFilters} onFilters={setRtFilters} />
                 : section === "rt-social" ? <ReptechSocial projectId={projectId} filters={rtFilters} onFilters={setRtFilters} />
                 : section === "rt-news" ? <ReptechNews projectId={projectId} filters={rtFilters} />
                 : section === "rt-comp" ? <ReptechComparison projectId={projectId} filters={rtFilters} />
+                : section === "rt-annual" ? <ReptechAnnual projectId={projectId} filters={rtFilters} />
                 : <ReptechEntities projectId={projectId} filters={rtFilters} onFilters={setRtFilters} />}
             </div>
           ) : section === "dashboard" ? (

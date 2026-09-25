@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     # embedding, oppure "tfidf" (offline, nessun download: TF-IDF + SVD)
     topic_embedding: str = "paraphrase-multilingual-MiniLM-L12-v2"  # env TOPIC_EMBEDDING
     topic_worker_poll_seconds: float = 10.0  # env TOPIC_WORKER_POLL_SECONDS
+    # Fonti automatiche (RSS, GDELT): scheduler in background e accesso a host privati (solo sviluppo)
+    sources_scheduler_enabled: bool = False  # env SOURCES_SCHEDULER_ENABLED
+    sources_allow_private_hosts: bool = False  # env SOURCES_ALLOW_PRIVATE_HOSTS
 
     @property
     def is_prod(self) -> bool:

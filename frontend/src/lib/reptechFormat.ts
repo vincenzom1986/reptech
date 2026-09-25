@@ -111,3 +111,27 @@ export function saveBlob(blob: Blob, name: string): void {
 export const BACKEND_LABEL: Record<string, string> = {
   llm: "LLM", lexicon: "Lessicale (ripiego)", trained: "Addestrato", fake: "Test", other: "Storico",
 };
+
+/** Importi (finanziamenti, raccolta): "31 mld €", "450 mln €". */
+export function formatAmount(v: number | null | undefined): string {
+  if (v === null || v === undefined) return "—";
+  if (Math.abs(v) >= 1e9) return `${(v / 1e9).toLocaleString("it-IT", { maximumFractionDigits: 1 })} mld €`;
+  if (Math.abs(v) >= 1e6) return `${(v / 1e6).toLocaleString("it-IT", { maximumFractionDigits: 1 })} mln €`;
+  return `${v.toLocaleString("it-IT", { maximumFractionDigits: 0 })} €`;
+}
+
+/** Valori per 100.000 rapporti: due decimali sotto 10, uno sotto 100, interi oltre. */
+export function formatRate(v: number | null | undefined): string {
+  if (v === null || v === undefined) return "—";
+  const d = Math.abs(v) < 10 ? 2 : Math.abs(v) < 100 ? 1 : 0;
+  return v.toLocaleString("it-IT", { maximumFractionDigits: d, minimumFractionDigits: 0 });
+}
+
+/** Correlazione di rango → lettura in parole. */
+export function correlationLabel(rho: number | null | undefined): string {
+  if (rho === null || rho === undefined) return "non calcolabile (servono almeno 3 enti con dati)";
+  const a = Math.abs(rho);
+  const force = a >= 0.7 ? "forte" : a >= 0.4 ? "moderata" : a >= 0.2 ? "debole" : "assente";
+  return force === "assente" ? `nessuna correlazione (ρ ${rho.toLocaleString("it-IT")})`
+    : `correlazione ${force} ${rho > 0 ? "positiva" : "negativa"} (ρ ${rho.toLocaleString("it-IT")})`;
+}
