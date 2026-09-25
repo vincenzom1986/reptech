@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { anomalyText, exclusionSummary, formatMinutes, formatPct, formatScore, periodLabel, setTopicNames, topicLabel, topicSeriesLabel } from "./reptechFormat";
+import { anomalyText, base64ToBlob, exclusionSummary, formatMinutes, formatPct, formatScore, periodLabel, setTopicNames, topicLabel, topicSeriesLabel } from "./reptechFormat";
 
 test("formatMinutes", () => {
   expect(formatMinutes(null)).toBe("—");
@@ -42,4 +42,10 @@ test("anomalyText", () => {
     .toBe(`Banca XYZ: 6 articoli su tematiche di tutela a ${periodLabel("2026-05")}, contro una media di 1,2 al mese`);
   expect(anomalyText({ kind: "sentiment", name: "Banca XYZ", month: "2026-03", value: -0.8, baseline: 0.4 }))
     .toBe(`Banca XYZ: score medio degli articoli sceso a -0,80 a ${periodLabel("2026-03")} (prima 0,40)`);
+});
+
+test("base64ToBlob", async () => {
+  const b = base64ToBlob(btoa("ciao"), "text/plain");
+  expect(b.size).toBe(4);
+  expect(await b.text()).toBe("ciao");
 });

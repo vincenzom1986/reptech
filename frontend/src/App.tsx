@@ -23,9 +23,10 @@ const ReptechHome = lazy(() => import("@/components/reptech/ReptechHome").then((
 const ReptechSocial = lazy(() => import("@/components/reptech/ReptechSocial").then((m) => ({ default: m.ReptechSocial })));
 const ReptechNews = lazy(() => import("@/components/reptech/ReptechNews").then((m) => ({ default: m.ReptechNews })));
 const ReptechComparison = lazy(() => import("@/components/reptech/ReptechComparison").then((m) => ({ default: m.ReptechComparison })));
+const ReptechMonitor = lazy(() => import("@/components/reptech/ReptechMonitor").then((m) => ({ default: m.ReptechMonitor })));
+const ReptechInterchange = lazy(() => import("@/components/reptech/ReptechInterchange").then((m) => ({ default: m.ReptechInterchange })));
 const ReptechEntities = lazy(() => import("@/components/reptech/ReptechEntities").then((m) => ({ default: m.ReptechEntities })));
 const ReptechFiltersBar = lazy(() => import("@/components/reptech/ReptechFiltersBar").then((m) => ({ default: m.ReptechFiltersBar })));
-const DictionaryPanel = lazy(() => import("@/components/reptech/DictionaryPanel").then((m) => ({ default: m.DictionaryPanel })));
 const EnrichCard = lazy(() => import("@/components/reptech/EnrichCard").then((m) => ({ default: m.EnrichCard })));
 const SettingsPanel = lazy(() => import("@/components/settings/SettingsPanel").then((m) => ({ default: m.SettingsPanel })));
 
@@ -41,6 +42,8 @@ const TITLES: Record<Section, string> = {
   "rt-news": "News database",
   "rt-comp": "Comparativa social e news",
   "rt-enti": "Enti vigilati",
+  "rt-monitor": "Monitoraggio dei modelli",
+  "rt-inter": "Interscambio flussi",
 };
 
 function SectionFallback() {
@@ -128,15 +131,7 @@ function AppInner() {
               />
             ) : (
               <div className="space-y-4">
-                {isReptech && (
-                  <>
-                    <EnrichCard projectId={projectId} reloadKey={reloadKey} />
-                    <div className="grid gap-4 xl:grid-cols-2">
-                      <DictionaryPanel projectId={projectId} kind="enti" onChanged={() => setReloadKey((k) => k + 1)} />
-                      <DictionaryPanel projectId={projectId} kind="tematico" onChanged={() => setReloadKey((k) => k + 1)} />
-                    </div>
-                  </>
-                )}
+                {isReptech && <EnrichCard projectId={projectId} reloadKey={reloadKey} />}
                 <UploadPanel projectId={projectId} onPreview={setPreview} />
                 <DatasetList projectId={projectId} reloadKey={reloadKey} onChanged={() => setReloadKey((k) => k + 1)} />
                 {!isReptech && <SentimentEnrichCard projectId={projectId} reloadKey={reloadKey} />}
@@ -145,6 +140,10 @@ function AppInner() {
                 <MentionsTable projectId={projectId} reloadKey={reloadKey} />
               </div>
             )
+          ) : section === "rt-monitor" ? (
+            <ReptechMonitor projectId={projectId} />
+          ) : section === "rt-inter" ? (
+            <ReptechInterchange projectId={projectId} onChanged={() => setReloadKey((k) => k + 1)} />
           ) : section.startsWith("rt-") ? (
             <div className="space-y-4">
               <ReptechFiltersBar projectId={projectId} value={rtFilters} onChange={setRtFilters} reloadKey={reloadKey} />

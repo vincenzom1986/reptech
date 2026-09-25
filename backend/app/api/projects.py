@@ -7,7 +7,8 @@ from app.api.deps import get_current_user, AuthCtx
 from app.db import get_db
 from app.models import (AiInsight, Dataset, DictionaryUpload, EntityStats, GeneralTopic, IndexConfig,
                         Interlocution, Mention, MentionBrand, MentionEnrichment, MentionEntity, MentionTheme,
-                        MetricsDaily, Project, ProjectThemes, SupervisedEntity, TopicModelRun)
+                        MentionPrediction, MetricsDaily, Project, ProjectThemes, ReptechModel, SupervisedEntity,
+                        TopicModelRun)
 from app.schemas.dataset import DatasetOut
 from app.schemas.project import ProjectCreate, ProjectOut, ProjectUpdate
 
@@ -41,8 +42,8 @@ def delete_project_cascade(db: Session, project_id: int) -> None:
     # di caricare le righe in memoria.
     db.query(MetricsDaily).filter(MetricsDaily.project_id == project_id).delete(synchronize_session=False)
     # RepTech: figli prima dei padri (interlocuzioni → arricchimento → enti per mention → dizionari)
-    for model in (Interlocution, MentionEnrichment, MentionEntity, EntityStats, SupervisedEntity,
-                  DictionaryUpload, GeneralTopic, TopicModelRun):
+    for model in (Interlocution, MentionPrediction, ReptechModel, MentionEnrichment, MentionEntity, EntityStats,
+                  SupervisedEntity, DictionaryUpload, GeneralTopic, TopicModelRun):
         db.query(model).filter(model.project_id == project_id).delete(synchronize_session=False)
     db.query(MentionBrand).filter(MentionBrand.project_id == project_id).delete(synchronize_session=False)
     db.query(MentionTheme).filter(MentionTheme.project_id == project_id).delete(synchronize_session=False)
@@ -79,7 +80,7 @@ def delete_dataset_cascade(db: Session, dataset_id: int) -> None:
     db.query(Interlocution).filter(
         Interlocution.mention_id.in_(ids) | Interlocution.response_mention_id.in_(ids)
     ).delete(synchronize_session=False)
-    for model in (MentionEnrichment, MentionEntity):
+    for model in (MentionPrediction, MentionEnrichment, MentionEntity):
         db.query(model).filter(model.mention_id.in_(ids)).delete(synchronize_session=False)
     db.query(Mention).filter(Mention.dataset_id == dataset_id).delete(synchronize_session=False)
     db.query(Dataset).filter(Dataset.id == dataset_id).delete(synchronize_session=False)

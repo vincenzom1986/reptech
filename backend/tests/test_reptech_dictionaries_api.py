@@ -56,13 +56,15 @@ def test_note_too_long_and_bad_kind(client, rt, spawned):
     assert _up(client, rt, kind="altro").status_code == 422
 
 
-def test_member_can_read_but_not_upload(client, rt, spawned, db_org_id):
+def test_member_cannot_see_interchange(client, rt, spawned, db_org_id):
+    """Interscambio flussi (upload, log, download) solo per il RepTech Supervisor (RF-WEB-INTER-OBB-001)."""
     from app.models import User
     member = User(id=2, org_id=db_org_id, email="m@t.io", password_hash="x", name="M", role="member",
                   email_verified=True)
     app.dependency_overrides[get_current_user] = lambda: AuthCtx(user=member, org_id=db_org_id, role="member")
     assert _up(client, rt).status_code == 403
-    assert client.get(f"/projects/{rt}/reptech/dictionaries").status_code == 200
+    assert client.get(f"/projects/{rt}/reptech/dictionaries").status_code == 403
+    assert client.get(f"/projects/{rt}/reptech/home").status_code == 200          # la dashboard sì (RepTech User)
 
 
 def test_listening_project_rejected(client, spawned):

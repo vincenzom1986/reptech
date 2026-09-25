@@ -33,6 +33,8 @@ class ReptechClassifier(Protocol):
 
 
 class LiteLLMReptechClassifier:
+    backend = "llm"
+
     def __init__(self, model: str | None = None, batch_size: int = 20, timeout: float = 120.0):
         self.model, self.batch_size, self.timeout = model, batch_size, timeout
         self.version = f"llm:{model or 'default'}@{PROMPT_VERSION}"
@@ -46,6 +48,8 @@ class LiteLLMReptechClassifier:
 
 class FakeReptechClassifier:
     """Deterministico per i test: `fn(item) -> (sentiment, topics, interlocution)` oppure None (fallito)."""
+
+    backend = "fake"
 
     def __init__(self, fn: Callable | None = None, batch_size: int = 20, version: str = "fake@0"):
         self.fn = fn or (lambda item: ("neutro", (), False))
@@ -131,20 +135,67 @@ def apply_topic_rules(db: Session, project_id: int, batch: int = 1000) -> int:
     return n
 
 
-def run_classification(db: Session, project_id: int, classifier: ReptechClassifier, *,
-                       org_id: int | None = None, job: dict | None = None) -> dict:
-    """Classifica le mention con ente target e sentiment ancora assente. Batch fallito → righe
-    lasciate NULL (ritentate al prossimo run). Ritorna {done, failed}."""
-    ents = _Versions(db, project_id)
-    topic_versions = _TopicVersions(db, project_id)
-    base = (db.query(MentionEnrichment, Mention.text, Mention.published_at)
+def _eligible(db: Session, project_id: int):
+    """Mention da classificare: utenti (i post degli enti si contano, non si classificano) verso un
+    ente, nel perimetro (non escluse), con testo."""
+    return (db.query(MentionEnrichment, Mention.text, Mention.published_at)
             .join(Mention, Mention.id == MentionEnrichment.mention_id)
             .filter(MentionEnrichment.project_id == project_id,
                     MentionEnrichment.target_entity.isnot(None),
-                    MentionEnrichment.author_role == "utente",     # i post degli enti si contano, non si classificano
-                    MentionEnrichment.sentiment_class.is_(None),
+                    MentionEnrichment.author_role == "utente",
                     MentionEnrichment.excluded_reason.is_(None),     # fuori perimetro: niente costo LLM
                     Mention.text.isnot(None)))
+
+
+def _classify_chunk(db, chunk, classifier, ents, topic_versions, org_id):
+    """(items, labels) per un blocco di righe: testo mascherato verso l'ente target."""
+    # il batch LLM condivide un dizionario tematico: si usa quello della prima riga, le regole
+    # invece girano per riga con la versione in vigore alla sua data
+    _, batch_topics, _ = topic_versions.for_date(chunk[0][2].date() if chunk[0][2] else None)
+    items = []
+    for enr, text, published in chunk:
+        _, matcher, _ = ents.for_date(published.date() if published else None)
+        masked = matcher.mask(text, enr.target_entity) if matcher else text
+        items.append(LabelItem(str(enr.mention_id), enr.source_type, masked))
+    try:
+        labels = classifier.classify(items, batch_topics, db=db, org_id=org_id)
+    except Exception:  # noqa: BLE001 — errore del provider: batch ritentabile
+        labels = [None] * len(items)
+    return items, labels
+
+
+def _score(lbl: Label, source_type: str) -> float:
+    return coherent_score(lbl.sentiment, CLASS_VALUES[SENTIMENT_CLASSES.index(lbl.sentiment)], source_type)
+
+
+def _upsert_predictions(db: Session, project_id: int, model_id: int, rows: list[tuple]) -> None:
+    """rows = (enrichment, label) già validati."""
+    from app.models import MentionPrediction
+    ids = [e.mention_id for e, _ in rows]
+    existing = {p.mention_id: p for p in db.query(MentionPrediction)
+                .filter(MentionPrediction.model_id == model_id, MentionPrediction.mention_id.in_(ids))}
+    for enr, lbl in rows:
+        p = existing.get(enr.mention_id)
+        if p is None:
+            p = MentionPrediction(project_id=project_id, mention_id=enr.mention_id, model_id=model_id)
+            db.add(p)
+        p.sentiment_class, p.sentiment_score = lbl.sentiment, _score(lbl, enr.source_type)
+        p.sentiment_rationale = lbl.rationale
+        p.is_interlocution = bool(lbl.interlocution) if enr.source_type == "post" else None
+        p.llm_topics = list(lbl.topics)
+
+
+def run_classification(db: Session, project_id: int, classifier: ReptechClassifier, *,
+                       org_id: int | None = None, job: dict | None = None,
+                       activate_if_none: bool = True) -> dict:
+    """Classifica le mention con ente target e sentiment ancora assente (righe della dashboard) e
+    registra il risultato anche come predizione del modello (registro, RF-IA-RETR-OBB-001).
+    Batch fallito → righe lasciate NULL (ritentate al prossimo run). Ritorna {done, failed}."""
+    from app.reptech import registry
+    model = registry.register(db, project_id, classifier, activate_if_none=activate_if_none)
+    ents = _Versions(db, project_id)
+    topic_versions = _TopicVersions(db, project_id)
+    base = _eligible(db, project_id).filter(MentionEnrichment.sentiment_class.is_(None))
     stats = {"done": 0, "failed": 0}
     if job is not None:
         job["total"] = base.count()
@@ -156,33 +207,59 @@ def run_classification(db: Session, project_id: int, classifier: ReptechClassifi
         if not chunk:
             break
         last_id = chunk[-1][0].mention_id
-        # il batch LLM condivide un dizionario tematico: si usa quello della prima riga, le regole
-        # invece girano per riga con la versione in vigore alla sua data
-        _, batch_topics, _ = topic_versions.for_date(chunk[0][2].date() if chunk[0][2] else None)
-        items = []
-        for enr, text, published in chunk:
-            _, matcher, _ = ents.for_date(published.date() if published else None)
-            masked = matcher.mask(text, enr.target_entity) if matcher else text
-            items.append(LabelItem(str(enr.mention_id), enr.source_type, masked))
+        items, labels = _classify_chunk(db, chunk, classifier, ents, topic_versions, org_id)
         masked_by_id = {int(i.uid): i.text_masked for i in items}
-        try:
-            labels = classifier.classify(items, batch_topics, db=db, org_id=org_id)
-        except Exception:  # noqa: BLE001 — errore del provider: batch ritentabile
-            labels = [None] * len(items)
         now = datetime.now(timezone.utc)
+        ok = []
         for (enr, text, published), lbl in zip(chunk, labels):
             if lbl is None or lbl.sentiment not in SENTIMENT_CLASSES:
                 stats["failed"] += 1
                 continue
-            raw = CLASS_VALUES[SENTIMENT_CLASSES.index(lbl.sentiment)]
             enr.sentiment_class = lbl.sentiment
-            enr.sentiment_score = coherent_score(lbl.sentiment, raw, enr.source_type)
+            enr.sentiment_score = _score(lbl, enr.source_type)
             enr.sentiment_rationale = lbl.rationale
             enr.is_interlocution = bool(lbl.interlocution) if enr.source_type == "post" else None
             enr.model_versions = {"sentiment": classifier.version, "llm_topics": list(lbl.topics)}
             _assign_topics(enr, masked_by_id[enr.mention_id], published, topic_versions)
             enr.classified_at = now
+            ok.append((enr, lbl))
             stats["done"] += 1
+        _upsert_predictions(db, project_id, model.id, ok)
+        db.commit()
+        if job is not None:
+            job["done"], job["failed"] = stats["done"], stats["failed"]
+    return stats
+
+
+def classify_into_predictions(db: Session, project_id: int, classifier: ReptechClassifier, *,
+                              org_id: int | None = None, job: dict | None = None) -> dict:
+    """Classifica con un modello SENZA toccare la dashboard: solo predizioni (confronto tra
+    modelli, retraining). Salta le righe che hanno già una predizione di questo modello."""
+    from app.models import MentionPrediction
+    from app.reptech import registry
+    model = registry.register(db, project_id, classifier, activate_if_none=False)
+    ents = _Versions(db, project_id)
+    topic_versions = _TopicVersions(db, project_id)
+    has = (db.query(MentionPrediction.id).filter(MentionPrediction.model_id == model.id,
+                                                  MentionPrediction.mention_id == MentionEnrichment.mention_id)
+           .exists())
+    base = _eligible(db, project_id).filter(~has)
+    stats = {"done": 0, "failed": 0, "model_id": model.id}
+    if job is not None:
+        job["total"], job["done"], job["failed"] = base.count(), 0, 0
+    last_id = 0
+    while True:
+        chunk = (base.filter(MentionEnrichment.mention_id > last_id)
+                 .order_by(MentionEnrichment.mention_id).limit(classifier.batch_size).all())
+        if not chunk:
+            break
+        last_id = chunk[-1][0].mention_id
+        _, labels = _classify_chunk(db, chunk, classifier, ents, topic_versions, org_id)
+        ok = [(enr, lbl) for (enr, _, _), lbl in zip(chunk, labels)
+              if lbl is not None and lbl.sentiment in SENTIMENT_CLASSES]
+        stats["done"] += len(ok)
+        stats["failed"] += len(chunk) - len(ok)
+        _upsert_predictions(db, project_id, model.id, ok)
         db.commit()
         if job is not None:
             job["done"], job["failed"] = stats["done"], stats["failed"]

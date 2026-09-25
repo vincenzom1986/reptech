@@ -209,6 +209,22 @@ def merge_same_label(assign: list[int | None], words: dict[int, list[str]]) -> t
             {t: w for t, w in words.items() if remap[t] == t})
 
 
+def quality_metrics(words: dict[int, list[str]], docs: list[str]) -> dict:
+    """Coherence (NPMI, UMass) e diversity dei topic sul corpus della run (RF-IA-MON-OBB-004):
+    stesse funzioni della valutazione RDI. La scala di coherence usata dalla Banca non è nota:
+    si riporta il valore grezzo più la mappatura provvisoria in %."""
+    from app.reptech.core import metrics as M
+    from app.reptech.core.text import tokenize
+    topics = [w for _, w in sorted(words.items()) if w]
+    if len(topics) < 2:
+        return {"n_topics": len(topics)}
+    toks = [tokenize(d) for d in docs]
+    npmi, umass = M.coherence_npmi(topics, toks), M.coherence_umass(topics, toks)
+    return {"n_topics": len(topics), "diversity_pct": round(M.topic_diversity(topics), 1),
+            "coherence_npmi": round(npmi, 3), "coherence_umass": round(umass, 3),
+            "coherence_npmi_pct": (lambda v: None if v is None else round(v, 1))(M.to_percent_coherence(npmi, "npmi"))}
+
+
 def process_run(db: Session, run: TopicModelRun, modeler: TopicModeler) -> TopicModelRun:
     """Addestra i modelli per fonte e salva cluster e assegnazioni; errore → run `failed`."""
     project_id = run.project_id
@@ -245,7 +261,9 @@ def process_run(db: Session, run: TopicModelRun, modeler: TopicModeler) -> Topic
         run.status, run.finished_at = "done", _now()
         run.model_version = modeler.version
         run.n_docs = {s: len(docs[s]) for s in SCOPES}
-        run.params = {"min_docs": MIN_DOCS, "max_chars": MAX_CHARS}
+        run.params = {"min_docs": MIN_DOCS, "max_chars": MAX_CHARS,
+                      "metrics": {scope: quality_metrics(words, [d for _, d in docs[scope]])
+                                  for scope, (_, _, words) in results.items()}}
         db.commit()
     except Exception as exc:  # noqa: BLE001 — la run fallita resta tracciata, il worker prosegue
         logger.exception("topic model: run %s fallita", run.id)

@@ -116,3 +116,14 @@ def test_merge_same_label():
     words = {0: ["truffa", "sms", "conto", "x"], 3: ["truffa", "sms", "conto", "y"], 5: ["mutuo", "rata", "tasso"]}
     assign, merged = tm.merge_same_label([3, 0, None, 5, 3], words)
     assert assign == [0, 0, None, 5, 0] and sorted(merged) == [0, 5]
+
+
+def test_run_stores_quality_metrics(db, db_org_id):
+    pid = _seed(db, db_org_id)
+    tm.enqueue_run(db, pid)
+    run = tm.process_run(db, tm.claim_next_run(db),
+                         tm.FakeTopicModeler(lambda d: 1 if "phishing" in d else (2 if "utile" in d else None)))
+    m = run.params["metrics"]["news"]
+    assert m["n_topics"] == 2 and 0 < m["diversity_pct"] <= 100
+    assert -1 <= m["coherence_npmi"] <= 1 and "coherence_umass" in m
+    assert tm.quality_metrics({0: ["a"]}, ["a b"]) == {"n_topics": 1}

@@ -172,3 +172,40 @@ class GeneralTopic(Base):
     label: Mapped[str] = mapped_column(Text)
     keywords: Mapped[list] = mapped_column(JSON, default=list)
     size: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class ReptechModel(Base):
+    """Versione di un modello di classificazione (sentiment 5 classi + interlocuzione + topic
+    proposti) registrata per progetto (RF-IA-RETR-OBB-001: selezionabile nei risultati e nel
+    playground). `active` = modello i cui risultati alimentano la dashboard."""
+    __tablename__ = "reptech_model"
+    __table_args__ = (UniqueConstraint("project_id", "version", name="uq_reptech_model_version"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    version: Mapped[str] = mapped_column(Text)                    # es. "llm:openrouter/deepseek/deepseek-chat@p1"
+    backend: Mapped[str] = mapped_column(String(16))              # "llm" | "lexicon" | "trained" | "fake"
+    params: Mapped[dict | None] = mapped_column(JSON, default=None)
+    label: Mapped[str | None] = mapped_column(Text, default=None)
+    active: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class MentionPrediction(Base):
+    """Risultato di UN modello su una mention: più modelli convivono (confronto, retraining)."""
+    __tablename__ = "mention_prediction"
+    __table_args__ = (
+        UniqueConstraint("mention_id", "model_id", name="uq_mention_prediction_pair"),
+        Index("ix_mention_prediction_model", "model_id", "mention_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    mention_id: Mapped[int] = mapped_column(ForeignKey("mentions.id", ondelete="CASCADE"))
+    model_id: Mapped[int] = mapped_column(ForeignKey("reptech_model.id", ondelete="CASCADE"))
+    sentiment_class: Mapped[str | None] = mapped_column(String(24), default=None)
+    sentiment_score: Mapped[float | None] = mapped_column(Float, default=None)
+    sentiment_rationale: Mapped[str | None] = mapped_column(Text, default=None)
+    is_interlocution: Mapped[bool | None] = mapped_column(Boolean, default=None)
+    llm_topics: Mapped[list | None] = mapped_column(JSON, default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

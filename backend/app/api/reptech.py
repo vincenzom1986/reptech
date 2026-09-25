@@ -74,7 +74,8 @@ async def upload_dictionary(
 
 @router.get("/dictionaries")
 def list_dictionaries(project_id: int, kind: str | None = Query(None), db: Session = Depends(get_db),
-                      ctx: AuthCtx = Depends(get_current_user)) -> list[dict]:
+                      ctx: AuthCtx = Depends(require_role("admin"))) -> list[dict]:
+    """Log dei caricamenti (sezione Interscambio flussi: solo Supervisor, RF-WEB-INTER-OBB-001)."""
     _reptech_project(db, project_id, ctx)
     q = db.query(DictionaryUpload).filter(DictionaryUpload.project_id == project_id)
     if kind:
@@ -93,7 +94,7 @@ def _get_upload(db: Session, project_id: int, upload_id: int) -> DictionaryUploa
 
 @router.get("/dictionaries/{upload_id}/file")
 def download_dictionary(project_id: int, upload_id: int, db: Session = Depends(get_db),
-                        ctx: AuthCtx = Depends(get_current_user)) -> Response:
+                        ctx: AuthCtx = Depends(require_role("admin"))) -> Response:
     _reptech_project(db, project_id, ctx)
     up = _get_upload(db, project_id, upload_id)
     return Response(up.content, media_type="application/json",
@@ -137,8 +138,8 @@ def enrich_status(project_id: int, db: Session = Depends(get_db),
 
 
 def _job_out(job: dict) -> dict:
-    return {k: job.get(k) for k in ("status", "stage", "total", "done", "failed", "classified", "excluded",
-                                    "warning", "error")}
+    return {k: job.get(k) for k in ("status", "kind", "stage", "total", "done", "failed", "classified", "excluded",
+                                    "warning", "error", "model_id")}
 
 
 # --- sezioni della dashboard -----------------------------------------------------------------
@@ -153,10 +154,11 @@ def filters_dep(
     score_max: float | None = Query(None, ge=-1, le=1),
     channels: list[str] = Query(default=[]),
     langs: list[str] = Query(default=[]),
+    model: int | None = Query(None, description="id del modello del registro (RF-IA-RETR-OBB-001)"),
 ) -> ra.ReptechFilters:
     f = ra.ReptechFilters(period=period or None, entities=tuple(entities), categories=tuple(categories),
                           topics=tuple(topics), sentiments=tuple(sentiments), score_min=score_min,
-                          score_max=score_max, channels=tuple(channels), langs=tuple(langs))
+                          score_max=score_max, channels=tuple(channels), langs=tuple(langs), model=model)
     try:
         f.validate()
     except ValueError as exc:
@@ -164,7 +166,14 @@ def filters_dep(
     return f
 
 
+def _check_model(db: Session, project_id: int, f: ra.ReptechFilters) -> None:
+    from app.reptech.registry import get_model
+    if f.model is not None and get_model(db, project_id, f.model) is None:
+        raise HTTPException(status_code=422, detail="Modello non presente nel registro del progetto")
+
+
 def _cached(db: Session, endpoint: str, project_id: int, f: ra.ReptechFilters, compute, *extra):
+    _check_model(db, project_id, f)
     key = _panel_cache_key(db, f"reptech-{endpoint}", project_id, None, f, *extra)
     hit = graph_cache.panels.get(key)
     if hit is not None:
@@ -348,6 +357,7 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
         raise HTTPException(status_code=422, detail=f"kind deve essere uno di {list(MENTION_KINDS)}")
     if order not in MENTION_ORDERS:
         raise HTTPException(status_code=422, detail=f"order deve essere uno di {list(MENTION_ORDERS)}")
+    _check_model(db, project_id, f)
     meta = ra.entity_meta(db, project_id)
     rows = ra.fetch_rows(db, project_id, f, meta)
     sel = {
@@ -371,6 +381,11 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
         return []
     mentions = {m.id: m for m in db.query(Mention).filter(Mention.id.in_(page))}
     enr = {e.mention_id: e for e in db.query(MentionEnrichment).filter(MentionEnrichment.mention_id.in_(page))}
+    pred = {}
+    if f.model is not None:           # risultati del modello scelto al posto di quelli correnti
+        from app.models import MentionPrediction
+        pred = {p.mention_id: p for p in db.query(MentionPrediction)
+                .filter(MentionPrediction.model_id == f.model, MentionPrediction.mention_id.in_(page))}
     ils = {i.mention_id: i for i in db.query(Interlocution).filter(Interlocution.mention_id.in_(page))}
     resp_ids = [i.response_mention_id for i in ils.values() if i.response_mention_id]
     responses = {m.id: m for m in db.query(Mention).filter(Mention.id.in_(resp_ids))} if resp_ids else {}
@@ -380,6 +395,7 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
     out = []
     for mid in page:
         m, e, il = mentions[mid], enr.get(mid), ils.get(mid)
+        s = pred.get(mid) if f.model is not None else e
         r = responses.get(il.response_mention_id) if il and il.response_mention_id else None
         out.append({
             "id": m.id, "text": m.text, "title": m.title, "url": m.url, "channel": m.channel,
@@ -388,8 +404,8 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
             "entity": e.target_entity if e else None,
             "entity_name": meta.get(e.target_entity, {}).get("name") if e else None,
             "mention_kind": e.mention_kind if e else None, "author_role": e.author_role if e else None,
-            "sentiment_class": e.sentiment_class if e else None, "sentiment_score": e.sentiment_score if e else None,
-            "sentiment_rationale": e.sentiment_rationale if e else None,
+            "sentiment_class": s.sentiment_class if s else None, "sentiment_score": s.sentiment_score if s else None,
+            "sentiment_rationale": s.sentiment_rationale if s else None,
             "topic": e.topic_primary if e else None, "topics": (e.topics or []) if e else [],
             "topic_evidence": (e.topic_evidence or []) if e else [],
             "topic_general": e.topic_general if e else None,

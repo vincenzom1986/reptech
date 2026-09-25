@@ -90,3 +90,24 @@ export function anomalyText(a: { kind: "volume" | "sentiment"; name: string; mon
 export const RUN_STATUS_LABEL: Record<string, string> = {
   queued: "in coda per il worker ML", running: "in elaborazione", done: "completato", failed: "non riuscito",
 };
+
+/** Salva un file ricevuto dal server (Blob o base64) con il nome indicato. */
+export function base64ToBlob(b64: string, type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"): Blob {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type });
+}
+
+export function saveBlob(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export const BACKEND_LABEL: Record<string, string> = {
+  llm: "LLM", lexicon: "Lessicale (ripiego)", trained: "Addestrato", fake: "Test", other: "Storico",
+};

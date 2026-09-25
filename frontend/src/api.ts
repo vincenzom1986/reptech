@@ -840,6 +840,7 @@ export interface ReptechFilters {
   score_max?: number;
   channels?: string[];
   langs?: string[];
+  model?: number;             // RF-IA-RETR-OBB-001: risultati di un modello del registro (default: attivo)
 }
 
 /** Query string con chiavi ripetute per i filtri multi-valore (?entities=a&entities=b). */
@@ -851,6 +852,7 @@ export function reptechQuery(f: ReptechFilters, extra: Record<string, string | n
   }
   if (f.score_min !== undefined) p.set("score_min", String(f.score_min));
   if (f.score_max !== undefined) p.set("score_max", String(f.score_max));
+  if (f.model !== undefined) p.set("model", String(f.model));
   for (const [k, v] of Object.entries(extra)) if (v !== undefined) p.set(k, String(v));
   return p.toString();
 }
@@ -911,6 +913,7 @@ export interface ReptechFiltersMeta {
   entities: { key: string; name: string; category: string | null }[];
   categories: string[]; topics: string[]; channels: string[]; langs: string[];
   months: string[]; years: string[]; sentiments: SentimentClass[]; topic_names?: Record<string, string>;
+  models?: { id: number; label: string; version: string; active: boolean; predictions: number }[];
 }
 
 export type ReptechMentionKind = "posts" | "interlocutions" | "articles" | "entity_posts" | "all";
@@ -976,7 +979,7 @@ export interface DictionaryUpload {
 
 export interface EnrichStatus {
   status: "idle" | "running" | "done" | "error"; stage?: string; total?: number; done?: number;
-  failed?: number; classified?: number; excluded?: Record<string, number> | null;
+  failed?: number; classified?: number; excluded?: Record<string, number> | null; kind?: string; model_id?: number | null;
   warning?: string | null; error?: string | null;
 }
 
@@ -1055,3 +1058,77 @@ export async function startReptechEnrich(pid: number): Promise<EnrichStatus> {
 }
 
 export const getReptechEnrichStatus = (pid: number) => rtGet<EnrichStatus>(pid, "enrich/status");
+
+// --- Area Supervisor: monitoraggio modelli e interscambio flussi ------------------------------
+
+export interface RegistryModel {
+  id: number; version: string; backend: string; label: string; params: Record<string, string>;
+  active: boolean; predictions: number; created_at: string | null; rebuildable: boolean;
+}
+export type AnalysisKind = "all" | "sentiment" | "topic" | "interlocution";
+export interface AnalyzeResult {
+  text: string; source_type: string; entity: string | null; entity_name: string | null; mention_kind: string | null;
+  masked_text: string; model: string | null;
+  sentiment_class?: SentimentClass | null; sentiment_score?: number | null; rationale?: string | null;
+  interlocution?: boolean | null; error?: string | null;
+  topic?: string | null; topic_name?: string | null; topic_confidence?: number; topic_evidence?: string[]; topics?: string[];
+  general_topic?: { id: number; label: string; matched: string[] } | null;
+}
+export interface FileResult { name: string; content_base64: string }
+export interface EvalSummary {
+  rows: number; model: string | null; file: FileResult;
+  sentiment?: { n: number; missing: number; neg_precision: number; neg_recall: number; macro_f1: number;
+    points: Record<string, number>; requirement_points: number; confusion: { gold: string; pred: string; n: number }[] };
+  topic?: { n: number; misclassification: number; unclassified: number; accuracy: number;
+    points: Record<string, number>; requirement_points: number };
+}
+export interface BiasMode { n: number; changed_pct: number | null; by_substitute: { substitute: string; n: number; changed_pct: number; mean_delta: number }[] }
+export interface BiasSummary { rows: number; substitutes: string[]; model: string | null; file: FileResult; modes: Record<string, BiasMode> }
+export interface TopicRunRow extends TopicModelRun {
+  metrics: Record<string, { n_topics: number; diversity_pct?: number; coherence_npmi?: number; coherence_umass?: number; coherence_npmi_pct?: number | null }> | null;
+}
+
+async function rtJson<T>(pid: number, path: string, init: RequestInit): Promise<T> {
+  const r = await apiFetch(`/projects/${pid}/reptech/${path}`, init);
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw new Error(typeof detail.detail === "string" ? detail.detail : `${path} failed: ${r.status}`);
+  }
+  return r.json();
+}
+const jsonBody = (body: unknown): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+function form(fields: Record<string, string | number | undefined | null>, file: File): FormData {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(fields)) if (v !== undefined && v !== null && v !== "") f.append(k, String(v));
+  f.append("file", file);
+  return f;
+}
+
+export const listModels = (pid: number) => rtGet<RegistryModel[]>(pid, "models");
+export const runModel = (pid: number, body: { backend: "llm" | "lexicon"; llm_model?: string; activate?: boolean }) =>
+  rtJson<EnrichStatus>(pid, "models/run", jsonBody(body));
+export const activateModel = (pid: number, id: number) => rtJson<EnrichStatus>(pid, `models/${id}/activate`, { method: "POST" });
+export const listTopicRuns = (pid: number) => rtGet<TopicRunRow[]>(pid, "topic-model/runs");
+export const playgroundAnalyze = (pid: number, body: { text: string; analysis: AnalysisKind; target?: string; source?: string; model_id?: number }) =>
+  rtJson<AnalyzeResult>(pid, "playground/analyze", jsonBody(body));
+export const monitorEvaluate = (pid: number, file: File, modelId?: number) =>
+  rtJson<EvalSummary>(pid, "monitor/evaluate", { method: "POST", body: form({ model_id: modelId }, file) });
+export const monitorBias = (pid: number, file: File, substitutes: string, modelId?: number) =>
+  rtJson<BiasSummary>(pid, "monitor/bias", { method: "POST", body: form({ model_id: modelId, substitutes }, file) });
+
+/** Playground batch: stesso Excel con le colonne dei risultati (download). */
+export async function playgroundBatch(pid: number, file: File, analysis: AnalysisKind, modelId?: number): Promise<{ blob: Blob; name: string; rows: number }> {
+  const r = await apiFetch(`/projects/${pid}/reptech/playground/batch`, { method: "POST", body: form({ analysis, model_id: modelId }, file) });
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw new Error(typeof detail.detail === "string" ? detail.detail : `batch failed: ${r.status}`);
+  }
+  const name = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? "risultati.xlsx";
+  return { blob: await r.blob(), name, rows: Number(r.headers.get("X-Rows") ?? 0) };
+}
+
+export const listIndicatorMonths = (pid: number) => rtGet<{ current: string; months: string[] }>(pid, "interchange/indicators");
+export function indicatorFileUrl(pid: number, kind: "social" | "news", month: string, format: "xlsx" | "csv"): string {
+  return `${BASE}/projects/${pid}/reptech/interchange/indicators/${kind}/${month}?format=${format}`;
+}

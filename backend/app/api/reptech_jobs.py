@@ -33,21 +33,39 @@ def start_enrichment_background(project_id: int, org_id: int | None = None) -> d
         if job and job["status"] == "running":
             job["rerun"] = True
             return job
-        job = {"status": "running", "stage": "queued", "total": 0, "done": 0, "failed": 0,
+        job = {"status": "running", "stage": "queued", "kind": "enrich", "total": 0, "done": 0, "failed": 0,
                "rerun": False, "error": None, "org_id": org_id}
         _JOBS[project_id] = job
     _spawn(lambda: _run_job(project_id))
     return job
 
 
-def _run_job(project_id: int) -> None:
+def start_model_job(project_id: int, org_id: int | None, kind: str, work) -> dict | None:
+    """Job sul registro modelli (classificazione con un modello, attivazione) nello STESSO slot
+    dell'arricchimento: mai due scritture concorrenti sulle righe del progetto. None se occupato.
+    `work(db, job)`; un arricchimento richiesto nel frattempo parte subito dopo (rerun)."""
+    with _LOCK:
+        job = _JOBS.get(project_id)
+        if job and job["status"] == "running":
+            return None
+        job = {"status": "running", "stage": kind, "kind": kind, "total": 0, "done": 0, "failed": 0,
+               "rerun": False, "error": None, "org_id": org_id}
+        _JOBS[project_id] = job
+    _spawn(lambda: _run_job(project_id, work))
+    return job
+
+
+def _run_job(project_id: int, work=None) -> None:
     from app.reptech.pipeline import run_pipeline
     job = _JOBS[project_id]
     while True:
         db = None
         try:
             db = _session_factory()()
-            run_pipeline(db, project_id, job)
+            if work is not None:
+                work(db, job)
+            else:
+                run_pipeline(db, project_id, job)
             job["status"] = "done"
         except Exception as exc:  # noqa: BLE001 — il job non deve abbattere il processo
             logger.exception("reptech: arricchimento fallito per il progetto %s", project_id)
@@ -57,6 +75,7 @@ def _run_job(project_id: int) -> None:
                 db.close()
         with _LOCK:
             if job["status"] == "done" and job.get("rerun"):
-                job.update(status="running", rerun=False, stage="queued", done=0, failed=0)
+                job.update(status="running", rerun=False, stage="queued", done=0, failed=0, kind="enrich")
+                work = None                          # dopo un job modelli, l'arricchimento richiesto
                 continue
             break

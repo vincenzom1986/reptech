@@ -30,6 +30,7 @@ class ReptechFilters:
     score_max: float | None = None
     channels: tuple[str, ...] = ()
     langs: tuple[str, ...] = ()
+    model: int | None = None                  # RF-IA-RETR-OBB-001: risultati di un modello del registro
 
     def date_range(self) -> tuple[datetime, datetime] | None:
         if not self.period:
@@ -75,13 +76,24 @@ def _entity_filter(f: ReptechFilters, meta: dict[str, dict]) -> set[str] | None:
 
 
 def fetch_rows(db: Session, project_id: int, f: ReptechFilters, meta: dict[str, dict]):
+    """Righe per gli indicatori. Con `f.model` sentiment e interlocuzione vengono dalle predizioni
+    di quel modello del registro (stesse mention, stessi filtri): confronto tra versioni e verifica
+    del retraining. Enti, topic a regole e abbinamento delle risposte restano quelli correnti."""
+    from app.models import MentionPrediction
     E, M = MentionEnrichment, Mention
+    S = E
+    if f.model is not None:
+        S = MentionPrediction
     q = (db.query(M.id, M.published_at, M.channel, M.language, M.likes, M.shares, M.parent_external_id,
                   M.author_handle,
                   E.source_type, E.author_role, E.author_entity, E.is_private_user, E.target_entity,
-                  E.mention_kind, E.sentiment_class, E.sentiment_score, E.is_interlocution, E.topic_primary,
-                  E.topic_evidence, E.topic_general)
-         .join(E, E.mention_id == M.id)
+                  E.mention_kind, S.sentiment_class.label("sentiment_class"),
+                  S.sentiment_score.label("sentiment_score"), S.is_interlocution.label("is_interlocution"),
+                  E.topic_primary, E.topic_evidence, E.topic_general)
+         .join(E, E.mention_id == M.id))
+    if f.model is not None:
+        q = q.outerjoin(S, (S.mention_id == M.id) & (S.model_id == f.model))
+    q = (q
          .filter(M.project_id == project_id, M.spam.isnot(True),
                  # promo/duplicati esclusi solo per gli utenti: le risposte standard del customer care
                  # dell'ente ("@utente ci scriva in DM") sono testi ripetuti ma sono risposte vere
@@ -97,11 +109,11 @@ def fetch_rows(db: Session, project_id: int, f: ReptechFilters, meta: dict[str, 
     if f.topics:
         q = q.filter(E.topic_primary.in_(f.topics))
     if f.sentiments:
-        q = q.filter(E.sentiment_class.in_(f.sentiments))
+        q = q.filter(S.sentiment_class.in_(f.sentiments))
     if f.score_min is not None:
-        q = q.filter(E.sentiment_score >= f.score_min)
+        q = q.filter(S.sentiment_score >= f.score_min)
     if f.score_max is not None:
-        q = q.filter(E.sentiment_score <= f.score_max)
+        q = q.filter(S.sentiment_score <= f.score_max)
     if f.channels:
         q = q.filter(M.channel.in_(f.channels))
     if f.langs:
@@ -533,4 +545,11 @@ def filters_meta(db: Session, project_id: int, meta: dict) -> dict:
         "months": months, "years": sorted({m[:4] for m in months}),
         "sentiments": list(SENTIMENT_CLASSES),
         "topic_names": topic_names(db, project_id),
+        "models": _models_meta(db, project_id),
     }
+
+
+def _models_meta(db: Session, project_id: int) -> list[dict]:
+    from app.reptech.registry import list_models
+    return [{"id": m["id"], "label": m["label"], "version": m["version"], "active": m["active"],
+             "predictions": m["predictions"]} for m in list_models(db, project_id) if m["predictions"]]

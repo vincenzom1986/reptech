@@ -23,6 +23,19 @@ def _clear_caches() -> None:
     graph_cache.exec_summary.clear()
 
 
+def _pick_classifier(db: Session, project_id: int):
+    """Il modello ATTIVO del progetto se ricostruibile (LLM con id salvato); altrimenti il default
+    (anche quando l'attivo è il ripiego lessicale: appena ci sono chiavi si torna all'LLM)."""
+    from app.reptech import registry
+    registry.ensure_registry(db, project_id)
+    active = registry.active_model(db, project_id)
+    if active is not None and active.backend == "llm":
+        clf = registry.classifier_for(active)
+        if clf is not None:
+            return clf
+    return CLASSIFIER_FACTORY()
+
+
 def run_pipeline(db: Session, project_id: int, job: dict) -> None:
     from app.ai.models import NoProviderConfiguredError, resolve_default_model
     from app.reptech.classifier import run_classification
@@ -36,10 +49,15 @@ def run_pipeline(db: Session, project_id: int, job: dict) -> None:
 
         job["stage"] = "classification"
         org_id = job.get("org_id")
-        classifier = CLASSIFIER_FACTORY()
+        classifier = _pick_classifier(db, project_id)
         try:
-            if org_id is not None and getattr(classifier, "model", "fake") is None:
-                resolve_default_model(db, org_id)      # pre-flight: org senza chiavi LLM
+            if org_id is not None and getattr(classifier, "backend", None) == "llm":
+                # pre-flight (org senza chiavi → ripiego) e modello concreto: nel registro finisce
+                # l'id reale del modello, non un "default" che cambierebbe nel tempo
+                default = resolve_default_model(db, org_id)
+                if classifier.model is None:
+                    from app.reptech.classifier import LiteLLMReptechClassifier
+                    classifier = LiteLLMReptechClassifier(model=default)
             stats = run_classification(db, project_id, classifier, org_id=org_id, job=job)
             job["classified"], job["failed"] = stats["done"], stats["failed"]
         except NoProviderConfiguredError:
@@ -49,7 +67,7 @@ def run_pipeline(db: Session, project_id: int, job: dict) -> None:
             job["classified"], job["failed"] = stats["done"], stats["failed"]
             job["warning"] = ("Nessuna chiave LLM configurata: sentiment e interlocuzioni stimati con il "
                               "classificatore lessicale di ripiego (meno accurato). Aggiungi una chiave in "
-                              "Impostazioni e ricalcola.")
+                              "Impostazioni e ricalcola con un modello LLM da Monitoraggio modelli.")
 
         from app.reptech.classifier import apply_topic_rules
         job["stage"] = "topics"

@@ -1,11 +1,11 @@
-import { BarChart3, Building2, Database, FileText, GitCompare, Home, MessageCircleQuestion, MessagesSquare, Newspaper, Settings, Tags } from "lucide-react";
+import { ArrowLeftRight, BarChart3, Building2, Database, FileText, FlaskConical, GitCompare, Home, MessageCircleQuestion, MessagesSquare, Newspaper, Settings, Tags } from "lucide-react";
 import { Project } from "@/api";
 import { cn } from "@/lib/utils";
 import { Brand } from "./Brand";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { useAuthContext } from "@/auth";
 
-export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings" | "rt-home" | "rt-social" | "rt-news" | "rt-comp" | "rt-enti";
+export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings" | "rt-home" | "rt-social" | "rt-news" | "rt-comp" | "rt-enti" | "rt-monitor" | "rt-inter";
 
 const NAV: { id: Section; label: string; icon: typeof Database }[] = [
   { id: "dati", label: "Dati", icon: Database },
@@ -22,7 +22,12 @@ const NAV_REPTECH: { id: Section; label: string; icon: typeof Database }[] = [
   { id: "rt-news", label: "News", icon: Newspaper },
   { id: "rt-comp", label: "Comparativa", icon: GitCompare },
   { id: "rt-enti", label: "Enti vigilati", icon: Building2 },
-  { id: "dati", label: "Dati e dizionari", icon: Database },
+  { id: "dati", label: "Dati", icon: Database },
+];
+// RF-WEB-RUO-OBB-002: monitoraggio modelli e interscambio flussi solo per il RepTech Supervisor
+const NAV_REPTECH_SUPERVISOR: typeof NAV_REPTECH = [
+  { id: "rt-monitor", label: "Monitoraggio modelli", icon: FlaskConical },
+  { id: "rt-inter", label: "Interscambio flussi", icon: ArrowLeftRight },
 ];
 
 function OrgWatermark() {
@@ -48,7 +53,9 @@ export function Sidebar({
   onChanged: () => void;
 }) {
   const kind = projects.find((p) => p.id === projectId)?.kind ?? "listening";
-  const nav = kind === "reptech" ? NAV_REPTECH : NAV;
+  const { me } = useAuthContext();
+  const supervisor = me?.user.role === "admin" || me?.user.role === "owner";
+  const nav = kind === "reptech" ? [...NAV_REPTECH, ...(supervisor ? NAV_REPTECH_SUPERVISOR : [])] : NAV;
   return (
     <aside className="flex w-64 shrink-0 flex-col gap-4 border-r border-border bg-card/60 p-3">
       <div className="pt-1">

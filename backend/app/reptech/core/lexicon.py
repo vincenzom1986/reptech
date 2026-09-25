@@ -54,6 +54,7 @@ def classify_text(text: str, source_type: str) -> tuple[str, bool | None]:
 class LexiconReptechClassifier:
     """Stessa interfaccia del backend LLM (`ReptechClassifier`)."""
     version = VERSION
+    backend = "lexicon"
     batch_size = 200
     model = "lexicon"
 
