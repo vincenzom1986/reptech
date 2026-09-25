@@ -627,14 +627,26 @@ export async function verifyEmail(token: string): Promise<{ ok: boolean }> {
   return r.json();
 }
 
-export async function login(email: string, password: string): Promise<{ ok: boolean }> {
+export async function login(email: string, password: string, noticeVersion?: string): Promise<{ ok: boolean }> {
   const r = await apiFetch("/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, ...(noticeVersion ? { notice_version: noticeVersion } : {}) }),
   });
-  if (!r.ok) throw Object.assign(new Error(`login failed: ${r.status}`), { status: r.status });
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw Object.assign(new Error(typeof detail.detail === "string" ? detail.detail : `login failed: ${r.status}`),
+      { status: r.status, detail: typeof detail.detail === "string" ? detail.detail : undefined });
+  }
   return r.json();
+}
+
+/** Banner informativo della pagina di accesso (RNF-PRIV-OBB-003). */
+export interface LoginNotice { title: string; text: string; require_accept: boolean; version: string }
+export async function getLoginNotice(): Promise<LoginNotice | null> {
+  const r = await apiFetch("/login-notice");
+  if (!r.ok) return null;
+  return (await r.json()).notice ?? null;
 }
 
 export async function logout(): Promise<void> {
@@ -869,19 +881,29 @@ export interface GeneralTopicRow {
   sentiment: SentimentSplit; avg_score: number | null;
 }
 
+/** Utenti che scrivono agli enti (RF-SOCIAL-OBB-015). */
+export interface AuthorStats {
+  users: number; multi_post_users: number; multi_entity_users: number; avg_posts_per_user: number | null;
+  top: { author: string; posts: number; entities: string[]; entity_names?: string[] }[];
+}
+
 export interface ReptechSocial {
   posts: {
     total: number; private: number; explicit: number; implicit: number;
     explicit_private: number; implicit_private: number; implicit_pct: number | null;
     monthly: MonthlyKind[]; sentiment: SentimentSplit; avg_score: number | null; avg_score_private: number | null;
-    topics: TopicRow[]; general_topics?: GeneralTopicRow[]; tones?: TonePoint[]; tone_refined?: number;
-    popularity: { explicit: PopularityPair; implicit: PopularityPair; all: PopularityPair };
+    topics: TopicRow[]; topics_private?: TopicRow[]; general_topics?: GeneralTopicRow[]; tones?: TonePoint[]; tone_refined?: number;
+    authors?: AuthorStats;
+    popularity: { explicit: PopularityPair; implicit: PopularityPair; all: PopularityPair;
+      explicit_private?: PopularityPair; implicit_private?: PopularityPair; private?: PopularityPair };
   };
-  entity_posts: { total: number; to_users: number; to_users_pct: number | null; monthly: { month: string; count: number }[] };
+  entity_posts: { total: number; to_users: number; to_users_pct: number | null; monthly: { month: string; count: number }[];
+    replies_to_private?: number; no_repost?: number; reposts?: number; citing_users?: number };
   interlocutions: {
     total: number; explicit: number; implicit: number; monthly: MonthlyKind[];
     reiterations: number; reiterations_pct: number | null; topics: TopicRow[]; sentiment: SentimentSplit;
     general_topics?: GeneralTopicRow[]; tones?: TonePoint[]; avg_score: number | null; popularity: PopularityPair;
+    authors?: AuthorStats;
     explicit_answered: number; explicit_answered_pct: number | null; avg_first_response_minutes: number | null;
     response_methods: Record<string, number>; answered: number; outcomes: Record<"positivo" | "negativo" | "in_privato" | "non_determinato", number>;
     resolved: number; resolved_pct: number | null; private_handoff: number; avg_resolution_minutes: number | null;
@@ -1244,3 +1266,28 @@ export const saveFieldRule = async (pid: number, field: string, rule: import("@/
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(rule) }), "regole");
 export const resetFieldRule = async (pid: number, field: string) =>
   jsonOrError<import("@/lib/fieldRules").FieldRuleRow[]>(await apiFetch(`/projects/${pid}/reptech/field-rules/${field}`, { method: "DELETE" }), "regole");
+
+// --- Registro di sicurezza (RNF-SEC-OBB-010/011/012) ---
+
+export interface AuditRow { id: number; ts: string; event: string; label: string; outcome: "ok" | "fail"; user: string | null;
+  ip: string | null; detail: Record<string, unknown> | null; request_id: string | null }
+export interface AuditQuery { event?: string; outcome?: string; user?: string; from?: string; to?: string }
+const auditParams = (q: AuditQuery, extra: Record<string, string> = {}) =>
+  new URLSearchParams(Object.entries({ ...q, ...extra }).filter(([, v]) => v) as [string, string][]).toString();
+export async function listAudit(q: AuditQuery, limit: number, offset: number): Promise<{ rows: AuditRow[]; total: number }> {
+  const r = await apiFetch(`/audit/events?${auditParams(q, { limit: String(limit), offset: String(offset) })}`);
+  const rows = await jsonOrError<AuditRow[]>(r, "registro");
+  return { rows, total: Number(r.headers.get("X-Total-Count") ?? rows.length) };
+}
+export async function exportAudit(q: AuditQuery): Promise<Blob> {
+  const r = await apiFetch(`/audit/events.csv?${auditParams(q)}`);
+  if (!r.ok) throw new Error(`esportazione: ${r.status}`);
+  return r.blob();
+}
+export const verifyAudit = async () =>
+  jsonOrError<{ ok: boolean; checked: number; broken_at: number | null }>(await apiFetch("/audit/verify"), "verifica");
+export const auditAlerts = async () =>
+  jsonOrError<{ hours: number; failed_logins: number; locked_accounts: number; denied_access: number; alert: boolean }>(
+    await apiFetch("/audit/alerts"), "allarmi");
+export const auditEventTypes = async () =>
+  jsonOrError<{ event: string; label: string }[]>(await apiFetch("/audit/event-types"), "eventi");

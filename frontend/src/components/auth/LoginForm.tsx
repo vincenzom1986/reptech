@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { login } from "@/api";
+import { useEffect, useState } from "react";
+import { getLoginNotice, login, LoginNotice } from "@/api";
+import { parseHelpBody } from "@/lib/helpText";
 import { AuthState } from "@/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +17,9 @@ export function LoginForm({ refresh }: { refresh: AuthState["refresh"] }) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [view, setView] = useState<"login" | "register" | "reset">("login");
+  const [notice, setNotice] = useState<LoginNotice | null>(null);
+  const [accepted, setAccepted] = useState(false);
+  useEffect(() => { getLoginNotice().then(setNotice).catch(() => setNotice(null)); }, []);
 
   if (view === "register") return <RegisterForm onBack={() => setView("login")} />;
   if (view === "reset") return <ResetForm mode="request" onBack={() => setView("login")} />;
@@ -23,14 +27,19 @@ export function LoginForm({ refresh }: { refresh: AuthState["refresh"] }) {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (notice?.require_accept && !accepted) {
+      setError("Per accedere occorre accettare le condizioni d'uso.");
+      return;
+    }
     setLoading(true);
     try {
-      await login(email, password);
+      await login(email, password, notice?.require_accept ? notice.version : undefined);
       await refresh();
     } catch (err: unknown) {
-      const status = (err as { status?: number }).status;
-      if (status === 401) setError("Credenziali non valide.");
-      else if (status === 403) setError("Email non verificata. Controlla la tua casella di posta.");
+      const { status, detail } = err as { status?: number; detail?: string };
+      if (detail && (status === 401 || status === 403 || status === 422)) setError(detail);
+      else if (status === 401) setError("Credenziali non valide.");
+      else if (status === 403) setError("E-mail non verificata: controlla la tua casella di posta.");
       else setError("Errore di accesso. Riprova.");
     } finally {
       setLoading(false);
@@ -39,11 +48,21 @@ export function LoginForm({ refresh }: { refresh: AuthState["refresh"] }) {
 
   return (
     <div className="grid min-h-screen place-items-center bg-background p-4">
-      <Card className="w-full max-w-sm">
+      <Card className={`w-full ${notice ? "max-w-md" : "max-w-sm"}`}>
         <CardHeader>
           <CardTitle className="text-center">{brand.name}</CardTitle>
         </CardHeader>
         <CardContent>
+          {notice && (
+            <section aria-labelledby="notice-title" className="mb-4 max-h-60 overflow-y-auto rounded-md border border-border bg-muted/40 p-3 text-sm" tabIndex={0}>
+              <h2 id="notice-title" className="mb-1 font-medium">{notice.title || "Informativa"}</h2>
+              <div className="space-y-2 leading-relaxed">
+                {parseHelpBody(notice.text).map((b, i) => b.kind === "p"
+                  ? <p key={i}>{b.text}</p>
+                  : <ul key={i} className="list-disc pl-5">{b.items.map((it, j) => <li key={j}>{it}</li>)}</ul>)}
+              </div>
+            </section>
+          )}
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1">
               <Label htmlFor="email">Email</Label>
@@ -53,7 +72,13 @@ export function LoginForm({ refresh }: { refresh: AuthState["refresh"] }) {
               <Label htmlFor="password">Password</Label>
               <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
             </div>
-            {error && <p className="text-sm text-red-600">{error}</p>}
+            {notice?.require_accept && (
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} aria-required="true" />
+                <span>Ho letto e accetto {notice.title ? `«${notice.title}»` : "le condizioni d'uso"}.</span>
+              </label>
+            )}
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <Button type="submit" className="w-full" disabled={loading}>
               {loading ? "Accesso…" : "Accedi"}
             </Button>

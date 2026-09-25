@@ -19,6 +19,7 @@ from app.schemas.orgs import AcceptInvite
 from app.security.passwords import dummy_verify, hash_password, verify_password
 from app.security.tokens import hash_token, new_token
 from app.api.deps import AuthCtx, get_current_user
+from app.security import audit
 
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -38,7 +39,7 @@ def register(
 
     existing = db.query(User).filter(User.email == email).first()
     if existing:
-        raise HTTPException(status_code=409, detail="Email already registered")
+        raise HTTPException(status_code=409, detail="E-mail già registrata")
 
     org = Organization(name=body.org_name or email)
     db.add(org)
@@ -64,6 +65,7 @@ def register(
     )
     db.add(auth_token)
     db.commit()
+    audit.record(db, "auth.register", user=user)
 
     link = f"{settings.app_base_url}/auth/verify?token={plain}"
     sent = email_sender.send(email, "Verifica", link)
@@ -86,11 +88,11 @@ def verify(body: VerifyRequest, db: Session = Depends(get_db)):
         .first()
     )
     if auth_token is None:
-        raise HTTPException(status_code=400, detail="Invalid or expired token")
+        raise HTTPException(status_code=400, detail="Collegamento non valido o scaduto")
 
     user = db.get(User, auth_token.user_id)
     if user is None:
-        raise HTTPException(status_code=400, detail="User not found")
+        raise HTTPException(status_code=400, detail="Utente non trovato")
 
     user.email_verified = True
     auth_token.used_at = datetime.now(timezone.utc)
@@ -99,18 +101,50 @@ def verify(body: VerifyRequest, db: Session = Depends(get_db)):
     return {"ok": True}
 
 
+def _aware(dt: datetime | None) -> datetime | None:
+    return dt.replace(tzinfo=timezone.utc) if dt is not None and dt.tzinfo is None else dt
+
+
+BAD_CREDENTIALS = ("Credenziali non valide. Dopo {n} tentativi errati consecutivi l'accesso viene bloccato "
+                   "per {m} minuti.")
+
+
 @router.post("/login")
 def login(body: LoginRequest, response: Response, db: Session = Depends(get_db)):
+    from app.security.notice import current_notice
     email = body.email.lower()
+    notice = current_notice()
+    if notice and notice["require_accept"] and body.notice_version != notice["version"]:
+        raise HTTPException(status_code=422, detail="Per accedere occorre accettare le condizioni d'uso.")
     user = db.query(User).filter(User.email == email).first()
+    bad = BAD_CREDENTIALS.format(n=settings.login_max_attempts, m=settings.login_lock_minutes)
+    now = datetime.now(timezone.utc)
 
     if user is None:
         dummy_verify()  # constant-time: do the bcrypt work anyway
-        raise HTTPException(status_code=401, detail="Invalid credentials")
+        audit.record(db, "auth.login", outcome="fail", email=email, detail={"reason": "utente sconosciuto"})
+        raise HTTPException(status_code=401, detail=bad)
+    locked = _aware(user.locked_until)
+    if locked is not None and locked > now:
+        # stesso messaggio delle credenziali errate: non rivela se l'account esiste o è bloccato
+        dummy_verify()
+        audit.record(db, "auth.login", outcome="fail", user=user, detail={"reason": "account bloccato"})
+        raise HTTPException(status_code=401, detail=bad)
     if not verify_password(body.password, user.password_hash):
-        raise HTTPException(status_code=401, detail="Invalid credentials")
+        user.failed_logins = (user.failed_logins or 0) + 1
+        lock = user.failed_logins >= settings.login_max_attempts
+        if lock:
+            user.locked_until, user.failed_logins = now + timedelta(minutes=settings.login_lock_minutes), 0
+        db.commit()
+        audit.record(db, "auth.login", outcome="fail", user=user, detail={"reason": "password errata"})
+        if lock:
+            audit.record(db, "auth.locked", outcome="fail", user=user,
+                         detail={"minutes": settings.login_lock_minutes, "attempts": settings.login_max_attempts})
+        raise HTTPException(status_code=401, detail=bad)
     if not user.email_verified:
-        raise HTTPException(status_code=403, detail="Email not verified")
+        audit.record(db, "auth.login", outcome="fail", user=user, detail={"reason": "e-mail non verificata"})
+        raise HTTPException(status_code=403, detail="E-mail non verificata: controlla la tua casella di posta.")
+    user.failed_logins, user.locked_until = 0, None
 
     plain, token_hash = new_token()
     sess = DbSession(
@@ -129,7 +163,8 @@ def login(body: LoginRequest, response: Response, db: Session = Depends(get_db))
         secure=settings.cookie_secure,
         max_age=settings.session_ttl_days * 86400,
     )
-
+    audit.record(db, "auth.login", user=user,
+                 detail={"notice_version": body.notice_version} if notice and body.notice_version else None)
     return {"ok": True}
 
 
@@ -140,8 +175,10 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
         token_hash = hash_token(raw)
         sess = db.query(DbSession).filter(DbSession.token_hash == token_hash).first()
         if sess:
+            user = db.get(User, sess.user_id)
             db.delete(sess)
             db.commit()
+            audit.record(db, "auth.logout", user=user)
 
     response.delete_cookie(settings.session_cookie_name)
     return {"ok": True}
@@ -151,7 +188,7 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
 def me(ctx: AuthCtx = Depends(get_current_user), db: Session = Depends(get_db)):
     org = db.get(Organization, ctx.org_id)
     if org is None:
-        raise HTTPException(status_code=500, detail="Organization missing")
+        raise HTTPException(status_code=500, detail="Organizzazione non trovata")
     return {
         "user": {
             "id": ctx.user.id,
@@ -207,12 +244,12 @@ def accept_invite(body: AcceptInvite, response: Response, db: Session = Depends(
         .first()
     )
     if invitation is None:
-        raise HTTPException(status_code=400, detail="Invalid, expired, or already-used invitation token")
+        raise HTTPException(status_code=400, detail="Invito non valido, scaduto o già usato")
 
     # Guard: globally unique email
     existing = db.query(User).filter(User.email == invitation.email).first()
     if existing is not None:
-        raise HTTPException(status_code=409, detail="Email already registered")
+        raise HTTPException(status_code=409, detail="E-mail già registrata")
 
     user = User(
         org_id=invitation.org_id,
@@ -235,6 +272,7 @@ def accept_invite(body: AcceptInvite, response: Response, db: Session = Depends(
     )
     db.add(sess)
     db.commit()
+    audit.record(db, "auth.accept_invite", user=user, detail={"role": user.role})
 
     response.set_cookie(
         settings.session_cookie_name,
@@ -262,18 +300,20 @@ def password_reset_confirm(body: PasswordResetConfirmRequest, db: Session = Depe
         .first()
     )
     if auth_token is None:
-        raise HTTPException(status_code=400, detail="Invalid or expired token")
+        raise HTTPException(status_code=400, detail="Collegamento non valido o scaduto")
 
     user = db.get(User, auth_token.user_id)
     if user is None:
-        raise HTTPException(status_code=400, detail="User not found")
+        raise HTTPException(status_code=400, detail="Utente non trovato")
 
     user.password_hash = hash_password(body.new_password)
+    user.failed_logins, user.locked_until = 0, None      # la reimpostazione sblocca l'account
     auth_token.used_at = datetime.now(timezone.utc)
 
     # Invalidate all sessions
     db.query(DbSession).filter(DbSession.user_id == user.id).delete()
 
     db.commit()
+    audit.record(db, "auth.password_reset", user=user)
 
     return {"ok": True}

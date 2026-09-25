@@ -22,6 +22,7 @@ from app.api import reptech_monitor as reptech_monitor_routes
 from app.api import sources as sources_routes
 from app.api import settings as settings_routes
 from app.api import ui_config
+from app.api import audit as audit_routes
 
 validate_runtime_config(settings)
 configure_logging(settings)
@@ -87,6 +88,7 @@ app.include_router(auth.router)
 app.include_router(orgs.router)
 app.include_router(ui_config.help_router)
 app.include_router(ui_config.rules_router)
+app.include_router(audit_routes.router)
 
 install_exception_handlers(app)
 
@@ -131,6 +133,13 @@ def branding() -> dict[str, str]:
     """Nome e sottotitolo del prodotto (pubblico: servono già nella schermata di accesso).
     Configurabili per installazione con BRAND_NAME / BRAND_TAGLINE, senza ricompilare il frontend."""
     return {"name": settings.brand_name, "tagline": settings.brand_tagline}
+
+
+@app.get("/login-notice")
+def login_notice() -> dict:
+    """Banner informativo della pagina di accesso (pubblico). `notice` null se non configurato."""
+    from app.security.notice import current_notice
+    return {"notice": current_notice()}
 
 
 @app.get("/ready")

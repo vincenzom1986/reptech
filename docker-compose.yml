@@ -33,6 +33,12 @@ services:
       BRAND_NAME: ${BRAND_NAME:-Research.Insight}
       BRAND_TAGLINE: ${BRAND_TAGLINE:-social & web listening}
       REPTECH_REPORT_TEMPLATE: ${REPTECH_REPORT_TEMPLATE:-}
+      # sicurezza degli accessi e banner nella pagina di accesso (RNF-SEC-OBB-012, RNF-PRIV-OBB-003)
+      LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:-5}
+      LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}
+      LOGIN_NOTICE_TITLE: ${LOGIN_NOTICE_TITLE:-}
+      LOGIN_NOTICE_TEXT: ${LOGIN_NOTICE_TEXT:-}
+      LOGIN_NOTICE_REQUIRE_ACCEPT: ${LOGIN_NOTICE_REQUIRE_ACCEPT:-false}
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     ports:
       - "8000:8000"

@@ -31,6 +31,8 @@ SOCIAL_COLUMNS = [
     ("post_utenti_privati", "di cui da utenti privati"),
     ("post_espliciti", "Post con menzione esplicita (account dell'ente)"),
     ("post_impliciti", "Post con menzione implicita (ente solo nominato)"),
+    ("post_espliciti_privati", "Post con menzione esplicita da utenti privati"),
+    ("post_impliciti_privati", "Post con menzione implicita da utenti privati"),
     ("quota_impliciti_pct", "Quota di post impliciti sul totale (%)"),
     ("score_medio_post", "Score di sentiment medio dei post (-1…+1)"),
     ("giudizio_medio_post", "Giudizio corrispondente allo score medio"),
@@ -55,12 +57,30 @@ SOCIAL_COLUMNS = [
     ("repost_medi", "Repost medi per post"),
     ("like_totali", "Like dei post degli utenti"),
     ("like_medi", "Like medi per post"),
+    ("repost_espliciti", "Repost dei post con menzione esplicita"),
+    ("like_espliciti", "Like dei post con menzione esplicita"),
+    ("repost_impliciti", "Repost dei post con menzione implicita"),
+    ("like_impliciti", "Like dei post con menzione implicita"),
+    ("repost_espliciti_privati", "Repost dei post con menzione esplicita da utenti privati"),
+    ("like_espliciti_privati", "Like dei post con menzione esplicita da utenti privati"),
+    ("repost_impliciti_privati", "Repost dei post con menzione implicita da utenti privati"),
+    ("like_impliciti_privati", "Like dei post con menzione implicita da utenti privati"),
+    ("repost_medi_privati", "Repost medi per post degli utenti privati"),
+    ("like_medi_privati", "Like medi per post degli utenti privati"),
     ("repost_interlocuzioni", "Repost delle interlocuzioni"),
     ("like_interlocuzioni", "Like delle interlocuzioni"),
     ("post_ente", "Post pubblicati dagli account dell'ente"),
-    ("post_ente_verso_utenti", "di cui rivolti agli utenti (risposte)"),
-    ("post_ente_verso_utenti_pct", "Quota dei post dell'ente rivolti agli utenti (%)"),
+    ("post_ente_verso_utenti", "di cui inviati a utenti specifici (risposte o citazioni @)"),
+    ("post_ente_verso_utenti_pct", "Quota dei post dell'ente inviati a utenti specifici (%)"),
+    ("post_ente_risposte_privati", "Risposte dell'ente a post di utenti privati"),
+    ("post_ente_senza_repost", "Post dell'ente, repost esclusi"),
+    ("post_ente_citazione_utente", "Post dell'ente che citano un utente con menzione esplicita (@)"),
     ("topic_principali", "Ambiti di tutela più trattati nei post (Dizionario Tematico)"),
+    ("topic_principali_privati", "Ambiti di tutela più trattati nei post degli utenti privati"),
+    ("utenti_distinti", "Utenti distinti che hanno scritto all'ente"),
+    ("utenti_con_piu_post", "Utenti con più di un post verso l'ente"),
+    ("utenti_verso_piu_enti", "Utenti che hanno scritto a più enti (solo riga SISTEMA)"),
+    ("post_medi_per_utente", "Post medi per utente"),
     ("tono_prevalente_interlocuzioni", "Tono prevalente delle interlocuzioni, escluso il neutro (quota %)"),
     ("anomalie", "Anomalie del mese (crescita repentina di interlocuzioni, repost o like)"),
 ]
@@ -100,8 +120,8 @@ def _anomalies_str(anomalies, key) -> str:
                      for a in anomalies if key == SYSTEM_KEY or a["entity"] == key)
 
 
-def social_row(rows, inter, key, meta, names, anomalies=()) -> dict:
-    s = ra.social(rows, inter)
+def social_row(rows, inter, key, meta, names, anomalies=(), replies_to_private=None) -> dict:
+    s = ra.social(rows, inter, replies_to_private=replies_to_private)
     p, i, e = s["posts"], s["interlocutions"], s["entity_posts"]
     m = meta.get(key, {})
     return {
@@ -109,6 +129,7 @@ def social_row(rows, inter, key, meta, names, anomalies=()) -> dict:
         "abi": m.get("abi"), "categoria": m.get("category"),
         "post_utenti": p["total"], "post_utenti_privati": p["private"], "post_espliciti": p["explicit"],
         "post_impliciti": p["implicit"], "quota_impliciti_pct": p["implicit_pct"],
+        "post_espliciti_privati": p["explicit_private"], "post_impliciti_privati": p["implicit_private"],
         "score_medio_post": p["avg_score"], "giudizio_medio_post": _judgement(p["avg_score"]),
         "score_medio_privati": p["avg_score_private"],
         **{k: p["sentiment"][c] for (k, _), c in zip(_CLASS_COLS, SENTIMENT_CLASSES)},
@@ -123,9 +144,21 @@ def social_row(rows, inter, key, meta, names, anomalies=()) -> dict:
         "score_medio_interlocuzioni": i["avg_score"],
         "repost_totali": p["popularity"]["all"]["reposts"]["total"], "repost_medi": p["popularity"]["all"]["reposts"]["avg"],
         "like_totali": p["popularity"]["all"]["likes"]["total"], "like_medi": p["popularity"]["all"]["likes"]["avg"],
+        **{f"{w}_{k}": p["popularity"][src][pk]["total"]
+           for k, src in (("espliciti", "explicit"), ("impliciti", "implicit"),
+                          ("espliciti_privati", "explicit_private"), ("impliciti_privati", "implicit_private"))
+           for w, pk in (("repost", "reposts"), ("like", "likes"))},
+        "repost_medi_privati": p["popularity"]["private"]["reposts"]["avg"],
+        "like_medi_privati": p["popularity"]["private"]["likes"]["avg"],
         "repost_interlocuzioni": i["popularity"]["reposts"]["total"], "like_interlocuzioni": i["popularity"]["likes"]["total"],
         "post_ente": e["total"], "post_ente_verso_utenti": e["to_users"], "post_ente_verso_utenti_pct": e["to_users_pct"],
+        "post_ente_risposte_privati": e["replies_to_private"], "post_ente_senza_repost": e["no_repost"],
+        "post_ente_citazione_utente": e["citing_users"],
         "topic_principali": _topics_str(p["topics"], names),
+        "topic_principali_privati": _topics_str(p["topics_private"], names),
+        "utenti_distinti": p["authors"]["users"], "utenti_con_piu_post": p["authors"]["multi_post_users"],
+        "utenti_verso_piu_enti": p["authors"]["multi_entity_users"] if key == SYSTEM_KEY else None,
+        "post_medi_per_utente": p["authors"]["avg_posts_per_user"],
         "tono_prevalente_interlocuzioni": next((f"{t['label']} ({t['pct']}%)" for t in i["tones"]
                                                 if t["tone"] != "neutro"), None),
         "anomalie": _anomalies_str(anomalies, key),
@@ -169,7 +202,9 @@ def build(db: Session, project_id: int, kind: str, month: str) -> tuple[list[tup
         inter = ra.fetch_interlocutions(db, project_id, {r.id for r in rows})
         hist = ra.fetch_rows(db, project_id, ra.ReptechFilters(), meta)
         anomalies = ra.detect_social_anomalies(hist, meta, {month})
-        out = [social_row(rows if k == SYSTEM_KEY else by.get(k, []), inter, k, meta, names, anomalies) for k in keys]
+        replies = ra.entity_replies_to_private(db, project_id, rows, inter)
+        out = [social_row(rows if k == SYSTEM_KEY else by.get(k, []), inter, k, meta, names, anomalies, replies)
+               for k in keys]
         cols = SOCIAL_COLUMNS
     elif kind == "news":
         general = general_topics(db, project_id)["news"]

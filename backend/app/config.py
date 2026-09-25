@@ -34,6 +34,13 @@ class Settings(BaseSettings):
     sources_allow_private_hosts: bool = False  # env SOURCES_ALLOW_PRIVATE_HOSTS
     brand_name: str = "Research.Insight"        # env BRAND_NAME: nome del prodotto mostrato nell'interfaccia
     brand_tagline: str = "social & web listening"  # env BRAND_TAGLINE
+    # sicurezza degli accessi (RNF-SEC-OBB-012): blocco dopo N tentativi errati consecutivi
+    login_max_attempts: int = 5                    # env LOGIN_MAX_ATTEMPTS
+    login_lock_minutes: int = 15                   # env LOGIN_LOCK_MINUTES
+    # banner informativo nella pagina di accesso (RNF-PRIV-OBB-003)
+    login_notice_title: str = ""                   # env LOGIN_NOTICE_TITLE
+    login_notice_text: str = ""                    # env LOGIN_NOTICE_TEXT (paragrafi separati da riga vuota)
+    login_notice_require_accept: bool = False      # env LOGIN_NOTICE_REQUIRE_ACCEPT: accettazione esplicita
     reptech_report_template: str | None = None  # env REPTECH_REPORT_TEMPLATE: JSON del modello PDF
 
     @property

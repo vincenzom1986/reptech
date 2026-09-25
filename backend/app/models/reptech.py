@@ -124,6 +124,9 @@ class MentionEnrichment(Base):
     tone_evidence: Mapped[list | None] = mapped_column(JSON, default=None)
     tone_source: Mapped[str | None] = mapped_column(String(64), default=None)
     sentiment_refined_from: Mapped[str | None] = mapped_column(String(24), default=None)   # prima dell'affinamento
+    # solo post degli enti (RF-SOCIAL-OBB-014): repost, citazione @ di un utente
+    is_repost: Mapped[bool | None] = mapped_column(Boolean, default=None)
+    mentions_user: Mapped[bool | None] = mapped_column(Boolean, default=None)
 
 
 class Interlocution(Base):

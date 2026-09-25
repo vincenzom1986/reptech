@@ -11,6 +11,7 @@ azzerati e ricalcolati dallo stadio B; se non cambia si conservano (niente costo
 from __future__ import annotations
 
 import bisect
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 
@@ -45,6 +46,22 @@ def handle_index(entities: list[Entity]) -> dict[str, str]:
 
 def norm_handle(h: str | None) -> str:
     return (h or "").strip().lstrip("@").lower()
+
+
+_HANDLE_RE = re.compile(r"(?<![\w.@])@([A-Za-z0-9_][A-Za-z0-9_.]{1,49})")
+_RT_RE = re.compile(r"^\s*RT\s+@", re.IGNORECASE)
+
+
+def entity_post_flags(text: str | None, post_type: str | None, handles: dict[str, str]) -> tuple[bool, bool]:
+    """Per i post degli ENTI (RF-SOCIAL-OBB-014): (è un repost, cita con @ un utente che non è un
+    account di un ente). Il "RT @utente" iniziale del repost non conta come citazione."""
+    t = text or ""
+    is_repost = (post_type or "").lower() == "repost" or bool(_RT_RE.match(t))
+    body = _RT_RE.sub("", t, count=1) if is_repost else t
+    if is_repost:
+        body = re.sub(r"^[A-Za-z0-9_.]+:?", "", body, count=1)
+    cited = {h.rstrip(".").lower() for h in _HANDLE_RE.findall(body)}
+    return is_repost, any(h and h not in handles for h in cited)
 
 
 def classify_entities(text: str | None, author_handle: str | None, channel: str | None,
@@ -92,7 +109,7 @@ def run_entities(db: Session, project_id: int, job: dict | None = None) -> int:
     """Stadio A per tutte le mention del progetto. Ritorna il numero di mention elaborate."""
     versions = _Versions(db, project_id)
     base = (db.query(Mention.id, Mention.text, Mention.title, Mention.author_handle, Mention.channel,
-                     Mention.published_at)
+                     Mention.published_at, Mention.post_type)
             .filter(Mention.project_id == project_id))
     if job is not None:
         job["total"] = base.count()
@@ -126,6 +143,10 @@ def run_entities(db: Session, project_id: int, job: dict | None = None) -> int:
             enr.source_type, enr.author_role = res.source_type, res.author_role
             enr.author_entity, enr.is_private_user = res.author_entity, res.is_private_user
             enr.target_entity, enr.mention_kind = res.target, res.kind
+            if res.author_role == "ente" and res.source_type == "post":
+                enr.is_repost, enr.mentions_user = entity_post_flags(r.text, r.post_type, handles)
+            else:
+                enr.is_repost, enr.mentions_user = None, None
         db.commit()
 
     last_id = 0

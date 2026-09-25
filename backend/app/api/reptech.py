@@ -71,6 +71,10 @@ async def upload_dictionary(
     up = ds.store_upload(db, project_id, kind, file.filename or "dizionario.json", content, note,
                          user.id if user else None, apply_now=apply_now,
                          user_label=(user.name or user.email) if user else None)
+    from app.security import audit
+    audit.record(db, "config.dictionary", user=ctx.user, outcome="ok" if up.status == "valid" else "fail",
+                 detail={"project_id": project_id, "kind": kind, "upload_id": up.id, "status": up.status,
+                         "file": file.filename, "apply_now": apply_now})
     if up.status == "valid":
         on_dictionary_changed(project_id, ctx.org_id)
     return _upload_out(up, datetime.now(timezone.utc).date())
@@ -115,6 +119,9 @@ def delete_dictionary(project_id: int, upload_id: int, db: Session = Depends(get
                             detail="Cancellazione consentita solo entro il giorno 10 e prima dell'entrata in vigore")
     up.deleted_at = datetime.now(timezone.utc)
     db.commit()
+    from app.security import audit
+    audit.record(db, "config.dictionary", user=ctx.user,
+                 detail={"project_id": project_id, "upload_id": upload_id, "action": "delete"})
     if up.status == "valid":
         on_dictionary_changed(project_id, ctx.org_id)
 
@@ -247,8 +254,13 @@ def reptech_social(project_id: int, f: ra.ReptechFilters = Depends(checked_filte
         from app.reptech.topic_model import general_topics
         rows, inter, meta = _load(db, project_id, f)
         hist, in_scope = _history(db, project_id, f, meta, rows)
-        return ra.social(rows, inter, general_topics(db, project_id)["post"],
-                         ra.detect_social_anomalies(hist, meta, in_scope))
+        out = ra.social(rows, inter, general_topics(db, project_id)["post"],
+                        ra.detect_social_anomalies(hist, meta, in_scope),
+                        ra.entity_replies_to_private(db, project_id, rows, inter))
+        for block in (out["posts"]["authors"], out["interlocutions"]["authors"]):
+            for a in block["top"]:
+                a["entity_names"] = [meta.get(k, {}).get("name", k) for k in a["entities"]]
+        return out
     return _cached(db, "social", project_id, f, compute, _run_ver(db, project_id))
 
 
@@ -382,7 +394,7 @@ def reptech_entity_card(project_id: int, entity_key: str, f: ra.ReptechFilters =
         rows, inter, _ = _load(db, project_id, fe)
         stats = ra.latest_stats(db, project_id, _period_year(fe))
         return {"entity": meta[entity_key], "stats": stats.get(entity_key),
-                "home": ra.home(rows, inter, meta, stats), "social": ra.social(rows, inter)}
+                "home": ra.home(rows, inter, meta, stats), "social": ra.social(rows, inter, replies_to_private=ra.entity_replies_to_private(db, project_id, rows, inter))}
     return _cached(db, "entity", project_id, fe, compute)
 
 

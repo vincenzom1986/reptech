@@ -62,7 +62,7 @@ export function InsightPanel({ projectId, filters }: { projectId: number; filter
             <Section title="Temi" items={c.themes} />
             <Section title="Anomalie" items={c.anomalies} />
             <Section title="Raccomandazioni" items={c.recommendations} />
-            {c.caveats.length > 0 && <p className="text-xs text-amber-600">Note: {c.caveats.join(" · ")}</p>}
+            {c.caveats.length > 0 && <p className="text-xs text-amber-800">Note: {c.caveats.join(" · ")}</p>}
           </>
         )}
       </CardContent>

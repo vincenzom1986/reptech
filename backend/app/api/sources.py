@@ -91,6 +91,9 @@ def create_source(project_id: int, body: SourceIn, db: Session = Depends(get_db)
                    created_by=(user.name or user.email) if user else None)
     db.add(s)
     db.commit()
+    from app.security import audit
+    audit.record(db, "config.source", user=ctx.user, detail={"project_id": project_id, "source_id": s.id,
+                                                              "kind": s.kind, "action": "create"})
     return _out(s)
 
 
@@ -107,6 +110,9 @@ def update_source(project_id: int, source_id: int, body: SourcePatch, db: Sessio
         if v is not None:
             setattr(s, k, v.strip() if isinstance(v, str) else v)
     db.commit()
+    from app.security import audit
+    audit.record(db, "config.source", user=ctx.user, detail={"project_id": project_id, "source_id": source_id,
+                                                              "action": "update"})
     return _out(s)
 
 
@@ -116,6 +122,9 @@ def delete_source(project_id: int, source_id: int, db: Session = Depends(get_db)
     _require_project(db, project_id, ctx)
     db.delete(_get(db, project_id, source_id))
     db.commit()
+    from app.security import audit
+    audit.record(db, "config.source", user=ctx.user, detail={"project_id": project_id, "source_id": source_id,
+                                                              "action": "delete"})
 
 
 @router.post("/{source_id}/run")

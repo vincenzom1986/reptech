@@ -54,7 +54,7 @@ export function Evaluation({ projectId, models }: { projectId: number; models: R
               <Metric label={POINT_LABEL.neg_recall} value={formatPct(s.neg_recall)} points={s.points.neg_recall} />
               <Metric label={POINT_LABEL.macro_f1} value={formatPct(s.macro_f1)} points={s.points.macro_f1} />
             </div>
-            {s.missing > 0 && <p className="mt-1 text-xs text-amber-600">{s.missing} testi senza risposta dal modello (contati come errore).</p>}
+            {s.missing > 0 && <p className="mt-1 text-xs text-amber-800">{s.missing} testi senza risposta dal modello (contati come errore).</p>}
           </div>}
           {t && <div>
             <h4 className="mb-1 text-sm font-medium">Topic a regole ({t.n} testi) · {t.requirement_points.toLocaleString("it-IT")}/10 punti</h4>

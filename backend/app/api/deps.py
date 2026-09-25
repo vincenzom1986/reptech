@@ -23,14 +23,14 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> AuthCtx
         raise HTTPException(status_code=401, detail="Accesso richiesto: effettua il login")
     sess = db.query(DbSession).filter(DbSession.token_hash == hash_token(raw)).first()
     if sess is None:
-        raise HTTPException(status_code=401, detail="Session expired")
+        raise HTTPException(status_code=401, detail="Sessione scaduta: effettua di nuovo il login")
     # SQLite stores naive datetimes; compare as naive UTC
     expires = sess.expires_at
     now = datetime.now(timezone.utc)
     if expires.tzinfo is None:
         now = now.replace(tzinfo=None)
     if expires < now:
-        raise HTTPException(status_code=401, detail="Session expired")
+        raise HTTPException(status_code=401, detail="Sessione scaduta: effettua di nuovo il login")
     user = db.get(User, sess.user_id)
     if user is None:
         raise HTTPException(status_code=401, detail="Accesso richiesto: effettua il login")
@@ -38,9 +38,12 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> AuthCtx
 
 
 def require_role(*roles: str):
-    def _dep(ctx: AuthCtx = Depends(get_current_user)) -> AuthCtx:
+    def _dep(request: Request, ctx: AuthCtx = Depends(get_current_user), db: Session = Depends(get_db)) -> AuthCtx:
         allowed = set(roles) | {"owner"}  # owner sempre incluso
         if ctx.role not in allowed:
+            from app.security import audit
+            audit.record(db, "access.denied", outcome="fail", user=ctx.user,
+                         detail={"method": request.method, "path": request.url.path, "role": ctx.role})
             raise HTTPException(status_code=403, detail="Operazione non consentita per il tuo ruolo")
         return ctx
     return _dep

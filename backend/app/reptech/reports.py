@@ -154,9 +154,14 @@ def _most_negative(db: Session, rows, meta, names, n: int = TOP_CONTENTS) -> Sec
 
 
 def _social_kv(s: dict) -> list[tuple[str, Any]]:
-    p, i = s["posts"], s["interlocutions"]
+    p, i, e = s["posts"], s["interlocutions"], s["entity_posts"]
     return [("Post degli utenti", p["total"]), ("di cui menzioni esplicite", p["explicit"]),
             ("di cui menzioni implicite", p["implicit"]),
+            ("Utenti distinti", p["authors"]["users"]), ("Utenti con più di un post", p["authors"]["multi_post_users"]),
+            ("Post pubblicati dall'ente", e["total"]), ("di cui repost esclusi", e["no_repost"]),
+            ("di cui inviati a utenti specifici", e["to_users"]),
+            ("Risposte dell'ente a post di utenti privati", e["replies_to_private"]),
+            ("Post dell'ente che citano un utente (@)", e["citing_users"]),
             ("Score medio dei post", p["avg_score"]), ("Giudizio medio dei post", _judgement(p["avg_score"])),
             ("Interlocuzioni", i["total"]), ("Reiterazioni", i["reiterations"]),
             ("Esplicite con risposta dell'ente (%)", i["explicit_answered_pct"]),
@@ -230,7 +235,8 @@ def _entity_report(db, pid, f, meta, names, entity: str | None, year: int | None
     rows = ra.fetch_rows(db, pid, fy, meta)
     inter = ra.fetch_interlocutions(db, pid, {r.id for r in rows})
     m = meta[entity]
-    s, d = ra.social(rows, inter), ra.news(rows, {})
+    s = ra.social(rows, inter, replies_to_private=ra.entity_replies_to_private(db, pid, rows, inter))
+    d = ra.news(rows, {})
     sections = [Section("Anagrafica", kv=[("Denominazione", m.get("name")), ("Codice ABI", m.get("abi")),
                                            ("Classificazione di vigilanza", m.get("category")), ("Anno", str(year))]),
                 Section("Social media e interazioni digitali", kv=_social_kv(s)),
@@ -311,7 +317,8 @@ def _periodic_report(db, pid, f, meta, names) -> Report:
     from app.reptech.topic_model import general_topics
     rows = ra.fetch_rows(db, pid, f, meta)
     inter = ra.fetch_interlocutions(db, pid, {r.id for r in rows})
-    s, d = ra.social(rows, inter), ra.news(rows, general_topics(db, pid)["news"])
+    s = ra.social(rows, inter, replies_to_private=ra.entity_replies_to_private(db, pid, rows, inter))
+    d = ra.news(rows, general_topics(db, pid)["news"])
     cols, mon = _monthly(rows, inter)
     ents = ra.entities_table(rows, inter, meta)
     neg_art = Counter(r.target_entity for r in rows if _is_news(r) and _neg(r))

@@ -116,6 +116,8 @@ def activate_model(project_id: int, model_id: int, db: Session = Depends(get_db)
     job = start_model_job(project_id, ctx.org_id, "model_activate", work)
     if job is None:
         raise HTTPException(status_code=409, detail="È già in corso un'elaborazione sul progetto")
+    from app.security import audit
+    audit.record(db, "config.model", user=ctx.user, detail={"project_id": project_id, "model_id": model_id})
     return _job_out(job)
 
 

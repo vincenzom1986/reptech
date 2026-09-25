@@ -10,6 +10,9 @@ cp backend/.env.example .env           # poi valorizzare almeno quanto segue
 # BRAND_NAME=RepTech
 # BRAND_TAGLINE=vigilanza di tutela · social e news
 # REPTECH_REPORT_TEMPLATE=/app/config/modello-report.json   (facoltativo, vedi §4)
+# LOGIN_NOTICE_TITLE="Condizioni d'uso del servizio"   (banner nella pagina di accesso)
+# LOGIN_NOTICE_TEXT="Il servizio è riservato al personale autorizzato…"
+# LOGIN_NOTICE_REQUIRE_ACCEPT=true                      (accettazione esplicita, registrata)
 docker compose up -d --build           # db + backend (:8000) + frontend (:5200)
 docker compose --profile ml up -d ml-worker   # topic generali (BERTopic)
 ```
@@ -34,12 +37,14 @@ Crea il progetto **"RepTech demo"** (con `--reset` lo elimina e lo ricrea: così
 prima di ogni sessione), carica i dizionari con "Applica subito", importa ~2.400 contenuti su 12 mesi
 e attende l'arricchimento (pochi secondi col lessicale, qualche minuto con un LLM). La run dei topic
 generali viene accodata al worker ML (~1 minuto). Opzioni: `--users` (volume), `--months`, `--seed`,
-`--name`, `--no-wait`.
+`--name`, `--no-wait`. Se l'istanza mostra condizioni d'uso da accettare al login, lo script si ferma
+e chiede di rilanciarlo con `--accept-notice` (dopo averle lette): non le accetta in automatico.
 
 Cosa contiene il dataset (per sapere dove guardare):
 - 6 enti di fantasia (banche, istituto di pagamento, IMEL, BCC) con statistiche 2024-2026;
 - reclami espliciti (@account) e impliciti (solo nome), risposte dell'ente con e senza metadati di
   thread, **seguiti** (ringraziamenti, "ancora nulla", conferme dell'ente), reiterazioni entro 7 giorni;
+- post istituzionali e **repost** degli enti; utenti che scrivono a **più enti**;
 - **un'ondata negativa** sul primo ente circa un mese e mezzo prima della fine: articoli su truffe
   via sms + picco di interlocuzioni e un post virale → anomalie News e Social;
 - articoli ripresi identici (duplicati), rassegne stampa (escluse), post istituzionali degli enti.
@@ -51,7 +56,7 @@ Cosa contiene il dataset (per sapere dove guardare):
 | 1 | Accesso | Ruoli: RepTech User vs Supervisor (sezioni in più per il Supervisor) | RF-WEB-RUO-OBB-001/002 |
 | 2 | Interscambio → Caricamento dizionari | Dizionari Enti/Tematico: validazione, regola del giorno 10, cestino, log | RF-DIZ, RF-WEB-INTER-OBB-001/002 |
 | 3 | Home | Classifiche enti per volume e % negativi, interlocuzioni esplicite senza risposta vs reclami; clic su un topic → approfondimento | RF-WEB-DASH-HOME |
-| 4 | Social | Post espliciti/impliciti, sentiment, repost/like, **anomalie**, interlocuzioni, reiterazioni, risposte e tempi, **esito positivo e tempi di risoluzione**, topic generali anche sulle interlocuzioni; lettore con risposta ed esito abbinati | RF-WEB-DASH-SOC, RF-SOCIAL, RF-SOCIAL-QUAN-002 |
+| 4 | Social | Post espliciti/impliciti, sentiment, repost/like, **anomalie**, interlocuzioni, reiterazioni, risposte e tempi, **esito positivo e tempi di risoluzione**, topic generali anche sulle interlocuzioni; **post degli enti** (repost esclusi, verso utenti specifici, risposte a privati, citazioni @), **utenti che scrivono a più enti**, repost/like e topic con evidenza degli utenti privati; lettore con risposta ed esito abbinati | RF-WEB-DASH-SOC, RF-SOCIAL-OBB-012…015, RF-SOCIAL-QUAN-002 |
 | 5 | News | Articoli su tematiche di tutela, **anomalie** (ondata), ambiti → parole chiave → articoli dal più negativo, topic generali | RF-WEB-DASH-NEWS, RF-NEWS |
 | 6 | Comparativa | Post vs articoli nel tempo (due assi), sentiment per canale/testata | RF-WEB-DASH-COMP |
 | 7 | Enti vigilati | Tabella con risposte ed esito; scheda ente + **Report annuale** in PDF | RF-WEB-DASH-GEN |
@@ -61,6 +66,7 @@ Cosa contiene il dataset (per sapere dove guardare):
 | 11 | Interscambio → Scarico file mensili | File mensili degli indicatori social e news (Excel con legenda, CSV) | RF-WEB-INTER-OBB-003/004 |
 | 12 | Dati | Import export BW/Sprinklr (wizard di mappatura), fonti automatiche RSS/GDELT | RF-SOCIAL-OBB-001, RF-NEWS-OBB-001 |
 | 13 | Aiuto + Configurazione | Pulsante «Aiuto» in ogni sezione (testo diverso per User/Supervisor); in Configurazione il Supervisor modifica il testo e una regola di un campo (es. ricerca nei contenuti: minimo 5 caratteri + messaggio) → l'utente vede subito il nuovo messaggio; «Ripristina» | RNF-ACC-OBB-003/005 |
+| 15 | Sicurezza | Banner con accettazione delle condizioni d'uso al login; tentativo con password errata → messaggio con la politica di blocco; Configurazione → Registro di sicurezza: evento fallito, allarmi 24 h, «Verifica integrità», CSV | RNF-SEC-OBB-010/011/012, RNF-PRIV-OBB-003 |
 | 14 | Accessibilità | Navigazione da tastiera («Vai al contenuto», Esc chiude l'aiuto), grafici con tabella equivalente per screen reader, esito dell'audit automatico | RNF-ACC-OBB-001/002 |
 
 Filtri utili durante la demo: periodo sul mese dell'ondata, ente = primo ente, sentiment negativo.

@@ -35,7 +35,9 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
         "- Reiterazione: lo stesso utente riapre il problema con lo stesso ente, sullo stesso tema, entro 7 giorni.\n"
         "- Esito positivo: quota delle interlocuzioni con risposta che risultano risolte nei 14 giorni successivi.\n"
         "- Tono: come l'utente si rivolge all'ente (es. frustrazione, rabbia, ironia, minaccia di reclamo); passando il mouse sull'etichetta si vedono confidenza ed evidenze.\n"
-        "- Anomalie: crescite repentine di interlocuzioni, repost o like rispetto ai mesi precedenti.\n\n"
+        "- Anomalie: crescite repentine di interlocuzioni, repost o like rispetto ai mesi precedenti.\n"
+        "- Post degli enti: pubblicati, esclusi i repost, inviati a utenti specifici, risposte a utenti privati, citazioni @.\n"
+        "- Utenti: quanti scrivono agli enti, quanti più volte e quanti a più enti.\n\n"
         "In fondo alla pagina il lettore mostra i singoli contenuti con risposta dell'ente ed esito.")},
     ("rt-news", "tutti"): {"title": "News database", "body": (
         "Articoli di stampa che citano gli enti vigilati. Sono esclusi rassegne, quotazioni, articoli con più di 4 enti e duplicati.\n\n"
@@ -74,7 +76,10 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
         "- Help online: modifica dei testi di aiuto di ogni sezione, per tutti gli utenti o per un solo ruolo; "
         "\"Ripristina\" torna al testo predefinito.\n"
         "- Controlli sui campi: valori ammessi nei campi compilati dagli utenti (obbligatorietà, minimo, massimo, "
-        "formato, valori consentiti) e messaggio mostrato quando il valore non è valido.")},
+        "formato, valori consentiti) e messaggio mostrato quando il valore non è valido.\n"
+        "- Registro di sicurezza: accessi riusciti e falliti, blocchi di account, accessi negati, modifiche di "
+        "utenti, ruoli e configurazioni, con filtri ed esportazione CSV. Il registro non si può modificare; "
+        "\"Verifica integrità\" controlla che nessuna riga sia stata alterata o cancellata.")},
     ("settings", "tutti"): {"title": "Impostazioni", "body": (
         "Profilo e preferenze. Il Supervisor gestisce anche membri, inviti e chiavi dei modelli linguistici dell'organizzazione.")},
     ("dashboard", "tutti"): {"title": "Dashboard", "body": "Indicatori di ascolto del progetto: volumi, sentiment, canali, temi e picchi."},

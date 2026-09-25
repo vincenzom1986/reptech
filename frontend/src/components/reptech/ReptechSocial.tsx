@@ -4,7 +4,8 @@ import { OUTCOME_COLOR, OUTCOME_LABEL, OUTCOME_ORDER, formatMinutes, formatPct, 
 import { GeneralTopics } from "./GeneralTopics";
 import { ToneBreakdown } from "./ToneBreakdown";
 import { MentionReader } from "./MentionReader";
-import { Kpi, MonthlyKindChart, MonthlyLine, n, Panel, PopularityBlock, SentimentDistribution, TopicTable } from "./widgets";
+import { AuthorsPanel, EntityPostsPanel, PopularityByMention, TopicsWithPrivate } from "./SocialExtras";
+import { Kpi, MonthlyKindChart, n, Panel, PopularityBlock, SentimentDistribution, TopicTable } from "./widgets";
 import { useReptech } from "./useReptech";
 
 /** Sezione "social media e altre interazioni digitali" (RF-WEB-DASH-SOC-OBB-001…010). */
@@ -42,14 +43,17 @@ export function ReptechSocial({ projectId, filters, onFilters, data: given, show
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Post degli utenti nel tempo" hint="Numero di post al mese, distinti per menzione esplicita e implicita."><MonthlyKindChart data={p.monthly} /></Panel>
         <Panel title="Sentiment dei post"><SentimentDistribution split={p.sentiment} /></Panel>
-        <Panel title="Post per topic e sentiment" hint="Clic su un topic per filtrare."><TopicTable items={p.topics} onPick={pickTopic} /></Panel>
+        <TopicsWithPrivate all={p.topics} priv={p.topics_private} onPick={pickTopic} />
         <Panel title="Repost e like dei post" hint="Totale, media per post e andamento mensile della media.">
           <div className="space-y-4">
             <PopularityBlock label="Repost" p={p.popularity.all.reposts} />
             <PopularityBlock label="Like" p={p.popularity.all.likes} />
           </div>
         </Panel>
-        <Panel title="Post degli enti nel tempo"><MonthlyLine data={e.monthly} dataKey="count" name="Post degli enti" /></Panel>
+        <EntityPostsPanel e={e} />
+        {p.popularity.private && <PopularityByMention pop={p.popularity} />}
+        {p.authors && <AuthorsPanel title="Utenti che scrivono agli enti" a={p.authors}
+          hint="Post inviati dallo stesso utente verso uno o più enti vigilati: utenti distinti, utenti con più post, utenti che si rivolgono a più enti e i più attivi." />}
         {p.tones && (
           <Panel title="Tono dei post" hint="Atteggiamento con cui l'utente si rivolge all'ente (come lo dice), distinto dal sentiment (cosa ne pensa). Un tono per post, con confidenza ed evidenze testuali visibili nel lettore dei contenuti. Il tono affina anche il sentiment (es. l'ironia).">
             <ToneBreakdown items={p.tones} />
@@ -84,6 +88,8 @@ export function ReptechSocial({ projectId, filters, onFilters, data: given, show
             <GeneralTopics projectId={projectId} items={i.general_topics} showStatus={false} />
           </Panel>
         )}
+        {i.authors && <AuthorsPanel title="Utenti con più interlocuzioni" a={i.authors}
+          hint="Interlocuzioni aperte dallo stesso utente verso uno o più enti." />}
         <Panel title="Repost e like delle interlocuzioni">
           <div className="space-y-4">
             <PopularityBlock label="Repost" p={i.popularity.reposts} />

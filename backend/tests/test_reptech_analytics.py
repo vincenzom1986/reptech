@@ -76,6 +76,7 @@ def test_social_all(db, data):
     assert p["avg_score"] == -0.25
     assert p["popularity"]["explicit"]["reposts"]["total"] == 2 and p["popularity"]["all"]["likes"]["total"] == 20
     assert s["entity_posts"] == {"total": 1, "to_users": 1, "to_users_pct": 100.0,
+                                 "replies_to_private": 1, "no_repost": 1, "reposts": 0, "citing_users": 1,
                                  "monthly": [{"month": "2026-05", "count": 1}]}
     i = s["interlocutions"]
     assert (i["total"], i["explicit"], i["implicit"]) == (4, 3, 1)

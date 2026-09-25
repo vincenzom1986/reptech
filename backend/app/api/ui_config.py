@@ -12,6 +12,7 @@ from app.db import get_db
 from app.help.defaults import AUDIENCE_LABEL, AUDIENCES, DEFAULTS, SECTION_LABEL, visible_audiences
 from app.models import FieldRule, HelpEntry
 from app.reptech import field_rules as fr
+from app.security import audit
 
 help_router = APIRouter(prefix="/help", tags=["help"])
 rules_router = APIRouter(prefix="/projects/{project_id}/reptech/field-rules", tags=["reptech"])
@@ -77,6 +78,7 @@ def help_update(section: str, audience: str, body: HelpIn, db: Session = Depends
         db.add(h)
     h.title, h.body, h.updated_by = body.title.strip(), body.body.strip(), _who(ctx)
     db.commit()
+    audit.record(db, "config.help", user=ctx.user, detail={"section": section, "audience": audience, "action": "set"})
     return help_section(section, db, ctx)
 
 
@@ -86,6 +88,7 @@ def help_reset(section: str, audience: str, db: Session = Depends(get_db), ctx: 
     _check_section(section)
     db.query(HelpEntry).filter_by(org_id=ctx.org_id, section=section, audience=audience).delete()
     db.commit()
+    audit.record(db, "config.help", user=ctx.user, detail={"section": section, "audience": audience, "action": "reset"})
     return help_section(section, db, ctx)
 
 
@@ -119,6 +122,8 @@ def update_rule(project_id: int, field: str, rule: dict, db: Session = Depends(g
         db.add(r)
     r.rule, r.updated_by = clean, _who(ctx)
     db.commit()
+    audit.record(db, "config.field_rule", user=ctx.user,
+                 detail={"project_id": project_id, "field": field, "rule": clean, "action": "set"})
     return _rules_out(db, project_id)
 
 
@@ -129,4 +134,5 @@ def reset_rule(project_id: int, field: str, db: Session = Depends(get_db), ctx: 
         raise HTTPException(status_code=404, detail="Campo sconosciuto")
     db.query(FieldRule).filter_by(project_id=project_id, field=field).delete()
     db.commit()
+    audit.record(db, "config.field_rule", user=ctx.user, detail={"project_id": project_id, "field": field, "action": "reset"})
     return _rules_out(db, project_id)

@@ -203,6 +203,21 @@ def synthetic_reptech_export(path, entities: list[Entity], n_users: int = 400, *
         cited = ", ".join(rng.sample(names, min(len(names), 5)))
         emit("Notizie Oggi", f"Rassegna stampa: oggi si parla di {cited}.", when(), channel="News",
              title="Rassegna stampa del giorno")
+    # generatore separato: le aggiunte non spostano la sequenza casuale (e i numeri) di quanto sopra
+    r2 = random.Random(seed + 1)
+    for e in entities:                                     # repost degli enti (RF-SOCIAL-OBB-014)
+        for _ in range(r2.randint(1, 3)):
+            src = r2.choice(testate).replace(" ", "")
+            emit(handle(e), f"RT @{src}: {r2.choice(_INSTITUTIONAL)}", start + dt.timedelta(seconds=r2.random() * span),
+                 likes=r2.randint(0, 30), shares=r2.randint(0, 5))
+    if len(entities) > 1:                                  # utenti che scrivono a più enti (RF-SOCIAL-OBB-015)
+        for u in range(0, n_users, 25):
+            a, b = r2.sample(entities, 2)
+            t = start + dt.timedelta(seconds=r2.random() * span)
+            topic = r2.choice(list(_COMPLAINTS))
+            for k, e in enumerate((a, b)):
+                emit(f"utente{u:04d}", f"@{handle(e)} {r2.choice(_COMPLAINTS[topic])}", t + dt.timedelta(days=k * 3),
+                     likes=r2.randint(0, 15), shares=r2.randint(0, 3))
     rows.sort(key=lambda r: r["Date"])
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)

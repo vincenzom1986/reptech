@@ -14,6 +14,7 @@ class VerifyRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: str
     password: str
+    notice_version: str | None = None   # versione del banner accettata (se l'accettazione è richiesta)
 
 
 class PasswordResetRequestRequest(BaseModel):

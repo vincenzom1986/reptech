@@ -104,10 +104,21 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--reset", action="store_true", help="elimina e ricrea il progetto se esiste")
     ap.add_argument("--no-wait", action="store_true", help="non attendere la fine dell'arricchimento")
+    ap.add_argument("--accept-notice", action="store_true",
+                    help="accetta le condizioni d'uso mostrate nella pagina di accesso, se l'istanza le richiede")
     a = ap.parse_args(argv)
     password = os.environ.get("REPTECH_DEMO_PASSWORD") or getpass.getpass("Password: ")
     with httpx.Client(base_url=a.url.rstrip("/"), timeout=600) as c:
-        _ok(c.post("/auth/login", json={"email": a.email, "password": password}), "login")
+        body = {"email": a.email, "password": password}
+        r = c.get("/login-notice")
+        notice = r.json().get("notice") if r.status_code == 200 else None
+        if notice and notice.get("require_accept"):
+            if not a.accept_notice:
+                print(f"L'istanza richiede di accettare «{notice.get('title') or 'condizioni d uso'}»: leggerle "
+                      "nella pagina di accesso e rilanciare con --accept-notice.", file=sys.stderr)
+                return 1
+            body["notice_version"] = notice["version"]
+        _ok(c.post("/auth/login", json=body), "login")
         try:
             out = seed(c, name=a.name, users=a.users, months=a.months, seed_value=a.seed, reset=a.reset,
                        wait=not a.no_wait)

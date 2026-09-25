@@ -23,6 +23,9 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db),
     db.add(project)
     db.commit()
     db.refresh(project)
+    from app.security import audit
+    audit.record(db, "project.create", user=ctx.user, detail={"project_id": project.id, "kind": project.kind})
+    db.refresh(project)
     return project
 
 
@@ -72,8 +75,11 @@ def rename_project(project_id: int, payload: ProjectUpdate, db: Session = Depend
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_project(project_id: int, db: Session = Depends(get_db),
                    ctx: AuthCtx = Depends(get_current_user)) -> None:
-    _require_project(db, project_id, ctx)
+    p = _require_project(db, project_id, ctx)
+    name = p.name
     delete_project_cascade(db, project_id)
+    from app.security import audit
+    audit.record(db, "project.delete", user=ctx.user, detail={"project_id": project_id, "name": name})
 
 
 def delete_dataset_cascade(db: Session, dataset_id: int) -> None:

@@ -91,7 +91,8 @@ def fetch_rows(db: Session, project_id: int, f: ReptechFilters, meta: dict[str, 
                   E.mention_kind, S.sentiment_class.label("sentiment_class"),
                   S.sentiment_score.label("sentiment_score"), S.is_interlocution.label("is_interlocution"),
                   E.topic_primary, E.topic_evidence, E.topic_general,
-                  S.tone.label("tone"), S.sentiment_refined_from.label("sentiment_refined_from"))
+                  S.tone.label("tone"), S.sentiment_refined_from.label("sentiment_refined_from"),
+                  E.is_repost, E.mentions_user)
          .join(E, E.mention_id == M.id))
     if f.model is not None:
         q = q.outerjoin(S, (S.mention_id == M.id) & (S.model_id == f.model))
@@ -175,6 +176,40 @@ def _popularity(rows) -> dict:
     return out
 
 
+def _authors(rows, top_n: int = 10) -> dict:
+    """Post dello stesso utente verso uno o più enti (RF-SOCIAL-OBB-015): utenti distinti, utenti
+    con più post, utenti che si rivolgono a più enti e i più attivi."""
+    posts: Counter = Counter()
+    ents: dict[str, set] = defaultdict(set)
+    for r in rows:
+        h = (r.author_handle or "").strip()
+        if not h:
+            continue
+        posts[h] += 1
+        if r.target_entity:
+            ents[h].add(r.target_entity)
+    top = sorted(posts, key=lambda h: (-posts[h], -len(ents[h]), h))[:top_n]
+    return {"users": len(posts), "multi_post_users": sum(1 for v in posts.values() if v > 1),
+            "multi_entity_users": sum(1 for v in ents.values() if len(v) > 1),
+            "avg_posts_per_user": round(sum(posts.values()) / len(posts), 2) if posts else None,
+            "top": [{"author": h, "posts": posts[h], "entities": sorted(ents[h])} for h in top]}
+
+
+def entity_replies_to_private(db: Session, project_id: int, rows, inter: dict[int, Interlocution]) -> set[int]:
+    """Post degli enti che rispondono a un post di un utente privato: il post padre (per id) è di un
+    utente privato, oppure il post è la risposta abbinata a un'interlocuzione di un utente privato."""
+    by_id = {r.id: r for r in rows}
+    out = {il.response_mention_id for mid, il in inter.items()
+           if il.response_mention_id and getattr(by_id.get(mid), "is_private_user", False)}
+    parents = {r.parent_external_id for r in rows if r.author_role == "ente" and r.parent_external_id}
+    if parents:
+        E, M = MentionEnrichment, Mention
+        private_ext = {ext for (ext,) in db.query(M.external_id).join(E, E.mention_id == M.id)
+                       .filter(M.project_id == project_id, M.external_id.in_(parents), E.is_private_user.is_(True))}
+        out |= {r.id for r in rows if r.author_role == "ente" and r.parent_external_id in private_ext}
+    return out
+
+
 def _monthly_by_kind(rows) -> list[dict]:
     by = defaultdict(lambda: {"explicit": 0, "implicit": 0})
     for r in rows:
@@ -253,13 +288,21 @@ def tone_breakdown(rows) -> list[dict]:
 
 
 def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | None = None,
-           anomalies: list[dict] | None = None) -> dict:
+           anomalies: list[dict] | None = None, replies_to_private: set[int] | None = None) -> dict:
+    """`replies_to_private`: da `entity_replies_to_private` (serve il DB per i post padre); se
+    assente si usano le sole risposte abbinate alle interlocuzioni."""
     user = [r for r in rows if _is_user_post(r)]
     private = [r for r in user if r.is_private_user]
     explicit = [r for r in user if r.mention_kind == "explicit"]
     implicit = [r for r in user if r.mention_kind == "implicit"]
     ente_posts = [r for r in rows if r.source_type == "post" and r.author_role == "ente"]
-    to_users = [r for r in ente_posts if r.parent_external_id]
+    if replies_to_private is None:
+        by_id = {r.id: r for r in rows}
+        replies_to_private = {il.response_mention_id for mid, il in inter.items()
+                              if il.response_mention_id and getattr(by_id.get(mid), "is_private_user", False)}
+    to_users = [r for r in ente_posts if r.parent_external_id or getattr(r, "mentions_user", None)
+                or r.id in replies_to_private]
+    no_repost = [r for r in ente_posts if not getattr(r, "is_repost", None)]
     by_m_ente = Counter(_month(r.published_at) for r in ente_posts)
     ils = [r for r in user if r.is_interlocution]
     il_rows = [inter[r.id] for r in ils if r.id in inter]
@@ -277,14 +320,22 @@ def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | Non
             "sentiment": _sentiment_split(user), "avg_score": _avg(r.sentiment_score for r in user),
             "avg_score_private": _avg(r.sentiment_score for r in private),
             "topics": _topics_breakdown(user),
+            "topics_private": _topics_breakdown(private),
             "general_topics": _general_breakdown(user, general or {}),
             "tones": tone_breakdown(user),
+            "authors": _authors(user),
             "tone_refined": sum(1 for r in user if getattr(r, "sentiment_refined_from", None)),
             "popularity": {"explicit": _popularity(explicit), "implicit": _popularity(implicit),
-                           "all": _popularity(user)},
+                           "all": _popularity(user),
+                           "explicit_private": _popularity([r for r in explicit if r.is_private_user]),
+                           "implicit_private": _popularity([r for r in implicit if r.is_private_user]),
+                           "private": _popularity(private)},
         },
         "entity_posts": {
             "total": len(ente_posts), "to_users": len(to_users), "to_users_pct": _pct(len(to_users), len(ente_posts)),
+            "replies_to_private": sum(1 for r in ente_posts if r.id in replies_to_private),
+            "no_repost": len(no_repost), "reposts": len(ente_posts) - len(no_repost),
+            "citing_users": sum(1 for r in ente_posts if getattr(r, "mentions_user", None)),
             "monthly": [{"month": m, "count": c} for m, c in sorted(by_m_ente.items()) if m],
         },
         "interlocutions": {
@@ -294,6 +345,7 @@ def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | Non
             "topics": _topics_breakdown(ils), "sentiment": _sentiment_split(ils),
             "general_topics": _general_breakdown(ils, general or {}),
             "tones": tone_breakdown(ils),
+            "authors": _authors(ils),
             "avg_score": _avg(r.sentiment_score for r in ils),
             "popularity": _popularity(ils),
             "explicit_answered": len(answered_ex), "explicit_answered_pct": _pct(len(answered_ex), len(ex_ils)),

@@ -13,6 +13,7 @@ from app.security.tokens import new_token
 from app.api.deps import AuthCtx, get_current_user, require_role
 
 
+from app.security import audit
 router = APIRouter(prefix="/orgs", tags=["orgs"])
 
 
@@ -44,7 +45,7 @@ def create_invitation(
         .first()
     )
     if existing_invite is not None:
-        raise HTTPException(status_code=409, detail="Pending invitation already exists for this email")
+        raise HTTPException(status_code=409, detail="Esiste già un invito in attesa per questa e-mail")
 
     # Guard: user with that email already belongs to this org
     existing_user = (
@@ -53,7 +54,7 @@ def create_invitation(
         .first()
     )
     if existing_user is not None:
-        raise HTTPException(status_code=409, detail="User already a member of this organization")
+        raise HTTPException(status_code=409, detail="L'utente fa già parte dell'organizzazione")
 
     plain, token_hash = new_token()
     invitation = InvitationModel(
@@ -67,6 +68,7 @@ def create_invitation(
     db.add(invitation)
     db.commit()
     db.refresh(invitation)
+    audit.record(db, "org.invite", user=ctx.user, detail={"email": email, "role": body.role})
 
     link = f"{settings.app_base_url}/auth/accept-invite?token={plain}"
     sent = email_sender.send(email, "Invito", link)
@@ -112,10 +114,11 @@ def revoke_invitation(
         .first()
     )
     if invitation is None:
-        raise HTTPException(status_code=404, detail="Invitation not found")
+        raise HTTPException(status_code=404, detail="Invito non trovato")
 
     invitation.status = "revoked"
     db.commit()
+    audit.record(db, "org.invite_revoke", user=ctx.user, detail={"email": invitation.email})
     return {"ok": True}
 
 
@@ -158,18 +161,21 @@ def patch_member(
         .first()
     )
     if user is None:
-        raise HTTPException(status_code=404, detail="Member not found")
+        raise HTTPException(status_code=404, detail="Utente non trovato")
 
     # Last-owner guard: cannot demote the only owner to a non-owner role
     if user.role == "owner" and body.role != "owner":
         if _count_owners(db, ctx.org_id) <= 1:
             raise HTTPException(
                 status_code=400,
-                detail="Cannot demote the only owner of the organization",
+                detail="Non è possibile cambiare il ruolo dell'unico titolare dell'organizzazione",
             )
 
+    old = user.role
     user.role = body.role
     db.commit()
+    audit.record(db, "org.member_role", user=ctx.user,
+                 detail={"member": user.email, "from": old, "to": body.role})
     return {"ok": True}
 
 
@@ -185,15 +191,17 @@ def remove_member(
         .first()
     )
     if user is None:
-        raise HTTPException(status_code=404, detail="Member not found")
+        raise HTTPException(status_code=404, detail="Utente non trovato")
 
     # Last-owner guard: cannot remove the only owner
     if user.role == "owner" and _count_owners(db, ctx.org_id) <= 1:
         raise HTTPException(
             status_code=400,
-            detail="Cannot remove the only owner of the organization",
+            detail="Non è possibile rimuovere l'unico titolare dell'organizzazione",
         )
 
+    removed = {"member": user.email, "role": user.role}
     db.delete(user)
     db.commit()
+    audit.record(db, "org.member_remove", user=ctx.user, detail=removed)
     return {"ok": True}

@@ -49,7 +49,7 @@ export function EnrichCard({ projectId, reloadKey = 0, onDone }: { projectId: nu
       {st?.status === "done" && exclusionSummary(st.excluded) && (
         <p className="mt-2 text-xs text-muted-foreground">{exclusionSummary(st.excluded)} (fuori dal dataset di interesse, non classificati).</p>
       )}
-      {st?.warning && <p className="mt-2 text-sm text-amber-600">{st.warning}</p>}
+      {st?.warning && <p className="mt-2 text-sm text-amber-800">{st.warning}</p>}
     </Panel>
   );
 }

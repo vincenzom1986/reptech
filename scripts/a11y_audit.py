@@ -41,6 +41,8 @@ def audit(url: str, email: str, password: str, project: str | None, sections=SEC
         out["Accesso"] = _run(pg)
         pg.fill("input[type=email]", email)
         pg.fill("input[type=password]", password)
+        if pg.locator("input[type=checkbox]").count():       # banner con accettazione delle condizioni d'uso
+            pg.check("input[type=checkbox]")
         pg.keyboard.press("Enter")
         pg.wait_for_selector("nav", timeout=20000)
         if project and not pg.locator("aside").get_by_text(project).first.is_visible():
@@ -57,6 +59,9 @@ def audit(url: str, email: str, password: str, project: str | None, sections=SEC
                 pg.get_by_role("button", name="Controlli sui campi", exact=True).click()
                 _settle(pg)
                 out["Configurazione — Controlli sui campi"] = _run(pg)
+                pg.get_by_role("button", name="Registro di sicurezza", exact=True).click()
+                _settle(pg)
+                out["Configurazione — Registro di sicurezza"] = _run(pg)
         # help online (pannello modale): si apre dal pulsante "Aiuto", si chiude con Esc
         pg.get_by_role("button", name="Aiuto", exact=True).click()
         pg.wait_for_selector("[role=dialog]")
