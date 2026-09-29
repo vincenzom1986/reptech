@@ -11,6 +11,7 @@ class Mention(Base):
     __tablename__ = "mentions"
     __table_args__ = (
         Index("ix_mentions_project_published_id", "project_id", "published_at", "id"),
+        Index("ix_mentions_project_parent", "project_id", "parent_external_id"),   # RepTech: thread
         Index("ix_mentions_project_channel_published_id", "project_id", "channel", "published_at", "id"),
         Index(
             "ix_mentions_project_analytics_cover",
@@ -36,6 +37,10 @@ class Mention(Base):
     source_tool: Mapped[str | None] = mapped_column(Text, default=None)
     channel: Mapped[str | None] = mapped_column(Text, default=None, index=True)
     external_id: Mapped[str | None] = mapped_column(Text, default=None)
+    # RepTech: thread (domanda→risposta) e titolo degli articoli
+    parent_external_id: Mapped[str | None] = mapped_column(Text, default=None)
+    thread_id: Mapped[str | None] = mapped_column(Text, default=None)
+    title: Mapped[str | None] = mapped_column(Text, default=None)
     url: Mapped[str | None] = mapped_column(Text, default=None)
 
     text: Mapped[str | None] = mapped_column(Text, default=None)

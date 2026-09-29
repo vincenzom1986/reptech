@@ -88,3 +88,20 @@ def test_full_pipeline(tmp_path, monkeypatch, capsys):
     main(["eval", "run", "--task", "topic_rules", "--model", "rules", "--gold-col", "topic_atteso",
           str(tmp_path / "golden" / "test.xlsx"), str(tmp_path / "out.xlsx")] + common)
     assert json.loads(capsys.readouterr().out)["requirement_points"] == 10.0
+
+
+def test_synthetic_reptech_export_has_threads(tmp_path):
+    import csv
+    from reptech_ml.synthetic import REPTECH_HEADER, synthetic_reptech_export
+    p = synthetic_reptech_export(tmp_path / "d.csv", load_entities(DATA / "demo" / "enti_demo.json"), 200, seed=1)
+    rows = list(csv.DictReader(open(p, encoding="utf-8")))
+    assert list(rows[0]) == REPTECH_HEADER
+    ids = {r["Id"] for r in rows}
+    replies = [r for r in rows if r["Parent Post Id"]]
+    assert replies and all(r["Parent Post Id"] in ids for r in replies)
+    assert any(r["Channel"] == "News" and r["Title"] for r in rows)
+    assert max(r["Date"] for r in rows) < "2026-09-21"
+    news = [r for r in rows if r["Channel"] == "News"]
+    assert any(r["Title"] == "Rassegna stampa del giorno" for r in news)          # da escludere
+    keys = [(r["Title"], r["Message"]) for r in news]
+    assert len(keys) > len(set(keys))                                             # duplicati tra testate

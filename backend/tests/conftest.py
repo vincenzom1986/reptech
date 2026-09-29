@@ -75,6 +75,14 @@ def db_org_id(db_engine):
 
 
 @pytest.fixture
+def db(db_engine, db_org_id):
+    """Sessione diretta sul DB di test (org di default già creata: id = db_org_id)."""
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        yield s
+
+
+@pytest.fixture
 def client(db_engine, db_org_id):
     TestingSessionLocal = sessionmaker(bind=db_engine, autoflush=False, autocommit=False)
 
@@ -112,6 +120,10 @@ def client(db_engine, db_org_id):
     from app.api import age as _age_api
     _age_api._JOBS.clear()
     _age_api._SESSION_FACTORY = None
+
+    from app.api import reptech_jobs as _reptech_jobs
+    _reptech_jobs._JOBS.clear()
+    _reptech_jobs._SESSION_FACTORY = None
 
     from app.api import age_llm as _age_llm_api
     _age_llm_api._JOBS.clear()

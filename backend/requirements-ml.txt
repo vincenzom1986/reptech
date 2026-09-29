@@ -1,0 +1,6 @@
+# Worker ML RepTech (topic modelling non supervisionato): NON nell'immagine web.
+# Torch CPU: installato a parte nel Dockerfile.ml dall'indice CPU (niente CUDA in produzione).
+-r requirements.txt
+bertopic>=0.16
+sentence-transformers>=3.0
+scikit-learn>=1.5

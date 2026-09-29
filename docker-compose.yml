@@ -29,9 +29,38 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       STAGING_DIR: /app/.staging
+      # marchio e modello dei report configurabili per installazione (es. demo RepTech)
+      BRAND_NAME: ${BRAND_NAME:-Research.Insight}
+      BRAND_TAGLINE: ${BRAND_TAGLINE:-social & web listening}
+      REPTECH_REPORT_TEMPLATE: ${REPTECH_REPORT_TEMPLATE:-}
+      # sicurezza degli accessi e banner nella pagina di accesso (RNF-SEC-OBB-012, RNF-PRIV-OBB-003)
+      LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:-5}
+      LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}
+      LOGIN_NOTICE_TITLE: ${LOGIN_NOTICE_TITLE:-}
+      LOGIN_NOTICE_TEXT: ${LOGIN_NOTICE_TEXT:-}
+      LOGIN_NOTICE_REQUIRE_ACCEPT: ${LOGIN_NOTICE_REQUIRE_ACCEPT:-false}
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     ports:
       - "8000:8000"
+
+  ml-worker:
+    # Worker ML RepTech (topic modelling). Non parte di default:
+    #   docker compose --profile ml up -d ml-worker
+    # TOPIC_EMBEDDING=tfidf per ambienti senza accesso a huggingface.co.
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.ml
+    profiles: ["ml"]
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/research_insight
+      TOPIC_EMBEDDING: ${TOPIC_EMBEDDING:-paraphrase-multilingual-MiniLM-L12-v2}
+      HF_HOME: /models
+    volumes:
+      - hfmodels:/models
 
   frontend:
     # Build di produzione (vite build + nginx): UI su :5200, /api proxato al
@@ -45,3 +74,4 @@ services:
 
 volumes:
   pgdata:
+  hfmodels:

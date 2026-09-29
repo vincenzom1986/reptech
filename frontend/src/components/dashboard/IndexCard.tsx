@@ -54,7 +54,7 @@ export function IndexCard({
           </ResponsiveContainer>
         </div>
         {caption && <p className="mt-1 text-xs text-muted-foreground">{caption}</p>}
-        {footnotes?.map((f, i) => <p key={i} className="text-[11px] text-amber-600">{f}</p>)}
+        {footnotes?.map((f, i) => <p key={i} className="text-[11px] text-amber-800">{f}</p>)}
       </CardContent>
     </Card>
   );

@@ -82,6 +82,8 @@ def set_llm_key(provider: str, body: KeyIn, db: Session = Depends(get_db),
     else:
         db.add(ProviderKey(org_id=ctx.org_id, provider=provider, encrypted_key=encrypt(key)))
     db.commit()
+    from app.security import audit
+    audit.record(db, "config.provider_key", user=ctx.user, detail={"provider": provider, "action": "set"})
     return _status(db, provider, ctx.org_id)
 
 
@@ -96,6 +98,8 @@ def delete_llm_key(provider: str, db: Session = Depends(get_db),
         raise HTTPException(status_code=404, detail="Nessuna chiave in-app per questo provider.")
     db.delete(row)
     db.commit()
+    from app.security import audit
+    audit.record(db, "config.provider_key", user=ctx.user, detail={"provider": provider, "action": "delete"})
 
 
 @router.post("/llm-keys/{provider}/test")

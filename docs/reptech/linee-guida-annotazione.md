@@ -1,6 +1,6 @@
-# Linee guida di annotazione RepTech (v1)
+# Linee guida di annotazione RepTech (v2)
 
-> Documento GENERATO da `ml/reptech_ml/guidelines.py` (sorgente unica per annotatori e prompt LLM). Non modificare a mano: modificare il modulo e rigenerare.
+> Documento GENERATO da `backend/app/reptech/core/guidelines.py` (sorgente unica per annotatori e prompt LLM). Non modificare a mano: modificare il modulo e rigenerare.
 
 ## Principi generali
 
@@ -85,3 +85,78 @@ Esplicita se l'utente si rivolge all'account dell'ente (tag/@); implicita se l'e
 3. "Nessuno" se nessun topic del dizionario è centrale nel testo: non forzare un topic solo perché compare una parola chiave.
 4. La parola chiave è un indizio, non la regola: "non ho mai avuto truffe con loro" non è il topic truffe.
 5. Nel dubbio tra due topic scegliere quello più specifico e indicarlo nelle note.
+
+## Tono (solo post degli utenti)
+
+Il tono è l'atteggiamento comunicativo ed emotivo con cui l'autore si rivolge a [ENTE_TARGET] (come lo dice), distinto dal sentiment (cosa pensa dell'ente). Si annota il tono PREVALENTE, uno solo, anche quando il sentiment è lo stesso.
+
+### Minaccia di azione (`minaccia`)
+
+Annuncia un'escalation: reclamo formale, esposto, ricorso ABF, avvocato, denuncia, segnalazione alla Banca d'Italia o alle associazioni, chiusura del rapporto.
+
+Esempi:
+
+- «Se entro domani non mi restituite i soldi faccio ricorso all'ABF.»
+- «Ho già scritto all'avvocato, [ENTE_TARGET] ne risponderà.»
+
+### Rabbia / indignazione (`rabbia`)
+
+Collera esplicita: insulti, accuse morali, parole forti, maiuscole o punti esclamativi ripetuti.
+
+Esempi:
+
+- «VERGOGNA [ENTE_TARGET]!!! Siete dei ladri.»
+- «Che schifo di servizio, gente senza vergogna.»
+
+### Sarcasmo / ironia (`sarcasmo`)
+
+Lode o ringraziamento apparente che veicola una critica: il significato inteso è l'opposto delle parole.
+
+Esempi:
+
+- «Complimenti [ENTE_TARGET], terzo giorno senza app. Bravissimi.»
+- «Grazie tante per avermi bloccato la carta in vacanza, servizio eccellente.»
+
+### Frustrazione / esasperazione (`frustrazione`)
+
+Stanchezza per un problema che si ripete o si trascina: attese, solleciti senza risposta, "ancora", "per l'ennesima volta".
+
+Esempi:
+
+- «È la terza volta che scrivo e nessuno risponde, che pazienza.»
+- «Da due settimane aspetto lo sblocco del conto, non se ne può più.»
+
+### Preoccupazione / ansia (`preoccupazione`)
+
+Timore per le proprie finanze o per le conseguenze di un problema (risparmi, pagamenti in scadenza, dati rubati).
+
+Esempi:
+
+- «Ho paura di aver perso i miei risparmi, cosa devo fare?»
+- «Sono preoccupata: domani scade l'affitto e il conto è bloccato.»
+
+### Richiesta di aiuto / informazioni (`richiesta`)
+
+Domanda o richiesta di assistenza posta in modo collaborativo, senza carica emotiva prevalente.
+
+Esempi:
+
+- «Buongiorno, come posso sbloccare la carta dall'app?»
+- «Qualcuno sa se [ENTE_TARGET] apre il sabato?»
+
+### Apprezzamento / gratitudine (`apprezzamento`)
+
+Ringraziamento sincero, elogio, soddisfazione per un servizio o un aiuto.
+
+Esempi:
+
+- «Problema risolto in giornata, grazie davvero!»
+- «Personale gentilissimo in filiale, bravi.»
+
+### Neutro / informativo (`neutro`)
+
+Nessun atteggiamento emotivo riconoscibile: informazioni, constatazioni, notizie.
+
+Esempi:
+
+- «[ENTE_TARGET] ha aggiornato l'app alla versione 5.»

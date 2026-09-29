@@ -110,7 +110,7 @@ export function Dashboard({
       <Filters value={filters} channels={channels} brands={brandNames} onChange={onFilters} />
       <ExecutiveSummary projectId={projectId} filters={filters} />
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
-        <Kpi label="Mentions" value={String(base.total_mentions)} />
+        <Kpi label="Menzioni" value={String(base.total_mentions)} />
         <Kpi label="Reach totale" value={base.total_reach.toLocaleString("it-IT")} />
         <Kpi label="Interazioni" value={base.total_interactions.toLocaleString("it-IT")}
           hint={

@@ -1,11 +1,11 @@
-import { BarChart3, Database, FileText, MessageCircleQuestion, Settings, Tags } from "lucide-react";
+import { ArrowLeftRight, SlidersHorizontal, BarChart3, Building2, CalendarRange, Database, FileText, FlaskConical, GitCompare, Home, MessageCircleQuestion, MessagesSquare, Newspaper, Settings, Tags } from "lucide-react";
 import { Project } from "@/api";
 import { cn } from "@/lib/utils";
 import { Brand } from "./Brand";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { useAuthContext } from "@/auth";
 
-export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings";
+export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings" | "rt-home" | "rt-social" | "rt-news" | "rt-comp" | "rt-enti" | "rt-annual" | "rt-report" | "rt-monitor" | "rt-inter" | "rt-config";
 
 const NAV: { id: Section; label: string; icon: typeof Database }[] = [
   { id: "dati", label: "Dati", icon: Database },
@@ -15,9 +15,27 @@ const NAV: { id: Section; label: string; icon: typeof Database }[] = [
   { id: "report", label: "Report", icon: FileText },
 ];
 
+// RepTech (RF-WEB-DASH): homepage di sintesi, social e interazioni digitali, news, comparativa, enti vigilati
+const NAV_REPTECH: { id: Section; label: string; icon: typeof Database }[] = [
+  { id: "rt-home", label: "Home", icon: Home },
+  { id: "rt-social", label: "Social e interazioni", icon: MessagesSquare },
+  { id: "rt-news", label: "News", icon: Newspaper },
+  { id: "rt-comp", label: "Comparativa", icon: GitCompare },
+  { id: "rt-enti", label: "Enti vigilati", icon: Building2 },
+  { id: "rt-annual", label: "Vista annuale", icon: CalendarRange },
+  { id: "rt-report", label: "Report", icon: FileText },
+  { id: "dati", label: "Dati", icon: Database },
+];
+// RF-WEB-RUO-OBB-002: monitoraggio modelli e interscambio flussi solo per il RepTech Supervisor
+const NAV_REPTECH_SUPERVISOR: typeof NAV_REPTECH = [
+  { id: "rt-monitor", label: "Monitoraggio modelli", icon: FlaskConical },
+  { id: "rt-inter", label: "Interscambio flussi", icon: ArrowLeftRight },
+  { id: "rt-config", label: "Configurazione", icon: SlidersHorizontal },
+];
+
 function OrgWatermark() {
   const { me } = useAuthContext();
-  return <div className="px-2 text-[10px] text-muted-foreground">{me?.org.name ?? "Research.Insight"}</div>;
+  return <div className="px-2 text-[10px] text-muted-foreground">{me?.org.name ?? ""}</div>;
 }
 
 export function Sidebar({
@@ -37,6 +55,10 @@ export function Sidebar({
   onCreated: (p: Project) => void;
   onChanged: () => void;
 }) {
+  const kind = projects.find((p) => p.id === projectId)?.kind ?? "listening";
+  const { me } = useAuthContext();
+  const supervisor = me?.user.role === "admin" || me?.user.role === "owner";
+  const nav = kind === "reptech" ? [...NAV_REPTECH, ...(supervisor ? NAV_REPTECH_SUPERVISOR : [])] : NAV;
   return (
     <aside className="flex w-64 shrink-0 flex-col gap-4 border-r border-border bg-card/60 p-3">
       <div className="pt-1">
@@ -44,7 +66,7 @@ export function Sidebar({
       </div>
       <ProjectSwitcher projectId={projectId} projects={projects} onSelect={onSelectProject} onCreated={onCreated} onChanged={onChanged} />
       <nav className="flex flex-col gap-1">
-        {NAV.map(({ id, label, icon: Icon }) => (
+        {nav.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             disabled={projectId === null}

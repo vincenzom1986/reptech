@@ -17,7 +17,9 @@ charset-normalizer>=3.3
 rapidfuzz>=3.9
 fastexcel>=0.10
 openpyxl>=3.1
+reportlab>=4.2
 python-pptx>=0.6
 cryptography>=42
 passlib[bcrypt]>=1.7
 bcrypt==4.2.0
+tzdata>=2024.1  # zoneinfo Europe/Rome anche su immagini slim senza /usr/share/zoneinfo (RepTech: regola del giorno 10)

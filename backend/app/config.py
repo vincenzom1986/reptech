@@ -25,6 +25,23 @@ class Settings(BaseSettings):
     app_env: str = "dev"  # "dev" | "prod"
     log_level: str = "INFO"  # env LOG_LEVEL
     warmup_enabled: bool = True  # env WARMUP_ENABLED — precalcolo pannelli post import/config/riavvio
+    # RepTech — worker di topic modelling (RF-NEWS-OBB-003): modello sentence-transformers per gli
+    # embedding, oppure "tfidf" (offline, nessun download: TF-IDF + SVD)
+    topic_embedding: str = "paraphrase-multilingual-MiniLM-L12-v2"  # env TOPIC_EMBEDDING
+    topic_worker_poll_seconds: float = 10.0  # env TOPIC_WORKER_POLL_SECONDS
+    # Fonti automatiche (RSS, GDELT): scheduler in background e accesso a host privati (solo sviluppo)
+    sources_scheduler_enabled: bool = False  # env SOURCES_SCHEDULER_ENABLED
+    sources_allow_private_hosts: bool = False  # env SOURCES_ALLOW_PRIVATE_HOSTS
+    brand_name: str = "Research.Insight"        # env BRAND_NAME: nome del prodotto mostrato nell'interfaccia
+    brand_tagline: str = "social & web listening"  # env BRAND_TAGLINE
+    # sicurezza degli accessi (RNF-SEC-OBB-012): blocco dopo N tentativi errati consecutivi
+    login_max_attempts: int = 5                    # env LOGIN_MAX_ATTEMPTS
+    login_lock_minutes: int = 15                   # env LOGIN_LOCK_MINUTES
+    # banner informativo nella pagina di accesso (RNF-PRIV-OBB-003)
+    login_notice_title: str = ""                   # env LOGIN_NOTICE_TITLE
+    login_notice_text: str = ""                    # env LOGIN_NOTICE_TEXT (paragrafi separati da riga vuota)
+    login_notice_require_accept: bool = False      # env LOGIN_NOTICE_REQUIRE_ACCEPT: accettazione esplicita
+    reptech_report_template: str | None = None  # env REPTECH_REPORT_TEMPLATE: JSON del modello PDF
 
     @property
     def is_prod(self) -> bool:

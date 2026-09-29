@@ -57,6 +57,12 @@ FIELD_ALIASES: dict[str, set[str]] = {
     "influencer_score": {"influencer score", "sender influencer score", "influence score", "klout", "influence"},
     "domain": {"domain", "dominio", "site", "sito", "source domain", "website"},
     "gender": {"gender", "genere", "sesso", "sender gender", "author gender"},
+    "parent_external_id": {"parent id", "parent post id", "parent message id", "in reply to",
+                           "in reply to id", "in reply to status id", "reply to", "parent tweet id",
+                           "parentid", "id post padre"},
+    "thread_id": {"thread id", "conversation id", "conversationid", "thread entry id", "id thread",
+                  "id conversazione"},
+    "title": {"title", "titolo", "headline", "article title", "titolo articolo"},
     # NB: "type" (LinkedIn Apify: post/comment) NON diventa un campo "post_type" nuovo in
     # FIELD_ALIASES: post_type non e' in FIELD_TYPES (e' calcolato a parte da
     # classify_post_type, mapparlo qui sarebbe un no-op in normalize_dataframe) e

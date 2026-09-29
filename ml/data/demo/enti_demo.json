@@ -1,0 +1,270 @@
+{
+  "version": "demo-v1",
+  "note": "DIZIONARIO DIMOSTRATIVO: enti di fantasia, statistiche inventate (2024-2026). Solo per demo e test.",
+  "entities": [
+    {
+      "id": "aurora",
+      "denominazione": "Banca Aurora S.p.A.",
+      "partita_iva": null,
+      "codice_abi": null,
+      "account": {
+        "x": [
+          "bancaaurora"
+        ],
+        "facebook": [
+          "bancaaurora"
+        ]
+      },
+      "keyword": [
+        "banca aurora"
+      ],
+      "classificazione": "banca",
+      "statistiche": {
+        "2024": {
+          "reclami": 1449,
+          "esposti": 53,
+          "ricorsi_abf": 17,
+          "rapporti": 2328000,
+          "finanziamenti": 26350000000.0,
+          "raccolta": 37400000000.0
+        },
+        "2025": {
+          "reclami": 1908,
+          "esposti": 64,
+          "ricorsi_abf": 18,
+          "rapporti": 2400000,
+          "finanziamenti": 31000000000.0,
+          "raccolta": 44000000000.0
+        },
+        "2026": {
+          "reclami": 1738,
+          "esposti": 75,
+          "ricorsi_abf": 21,
+          "rapporti": 2472000,
+          "finanziamenti": 34100000000.0,
+          "raccolta": 48400000000.0
+        }
+      }
+    },
+    {
+      "id": "levante",
+      "denominazione": "Banca del Levante",
+      "partita_iva": null,
+      "codice_abi": null,
+      "account": {
+        "x": [
+          "bancalevante"
+        ],
+        "facebook": [
+          "bancalevante"
+        ]
+      },
+      "keyword": [
+        "banca del levante"
+      ],
+      "classificazione": "banca",
+      "statistiche": {
+        "2024": {
+          "reclami": 720,
+          "esposti": 39,
+          "ricorsi_abf": 10,
+          "rapporti": 1067000,
+          "finanziamenti": 10200000000.0,
+          "raccolta": 16150000000.0
+        },
+        "2025": {
+          "reclami": 1013,
+          "esposti": 40,
+          "ricorsi_abf": 13,
+          "rapporti": 1100000,
+          "finanziamenti": 12000000000.0,
+          "raccolta": 19000000000.0
+        },
+        "2026": {
+          "reclami": 906,
+          "esposti": 46,
+          "ricorsi_abf": 15,
+          "rapporti": 1133000,
+          "finanziamenti": 13200000000.0,
+          "raccolta": 20900000000.0
+        }
+      }
+    },
+    {
+      "id": "credinord",
+      "denominazione": "CrediNord",
+      "partita_iva": null,
+      "codice_abi": null,
+      "account": {
+        "x": [
+          "credinord_it"
+        ],
+        "facebook": [
+          "credinord_it"
+        ]
+      },
+      "keyword": [
+        "credinord"
+      ],
+      "classificazione": "banca",
+      "statistiche": {
+        "2024": {
+          "reclami": 522,
+          "esposti": 16,
+          "ricorsi_abf": 8,
+          "rapporti": 630500,
+          "finanziamenti": 6800000000.0,
+          "raccolta": 8500000000.0
+        },
+        "2025": {
+          "reclami": 530,
+          "esposti": 19,
+          "ricorsi_abf": 9,
+          "rapporti": 650000,
+          "finanziamenti": 8000000000.0,
+          "raccolta": 10000000000.0
+        },
+        "2026": {
+          "reclami": 631,
+          "esposti": 17,
+          "ricorsi_abf": 11,
+          "rapporti": 669500,
+          "finanziamenti": 8800000000.0,
+          "raccolta": 11000000000.0
+        }
+      }
+    },
+    {
+      "id": "paylampo",
+      "denominazione": "PayLampo",
+      "partita_iva": null,
+      "codice_abi": null,
+      "account": {
+        "x": [
+          "paylampo"
+        ],
+        "facebook": [
+          "paylampo"
+        ]
+      },
+      "keyword": [
+        "paylampo"
+      ],
+      "classificazione": "istituto di pagamento",
+      "statistiche": {
+        "2024": {
+          "reclami": 278,
+          "esposti": 23,
+          "ricorsi_abf": 4,
+          "rapporti": 873000,
+          "finanziamenti": null,
+          "raccolta": null
+        },
+        "2025": {
+          "reclami": 351,
+          "esposti": 28,
+          "ricorsi_abf": 4,
+          "rapporti": 900000,
+          "finanziamenti": null,
+          "raccolta": null
+        },
+        "2026": {
+          "reclami": 396,
+          "esposti": 27,
+          "ricorsi_abf": 5,
+          "rapporti": 927000,
+          "finanziamenti": null,
+          "raccolta": null
+        }
+      }
+    },
+    {
+      "id": "stella",
+      "denominazione": "Fintech Stella",
+      "partita_iva": null,
+      "codice_abi": null,
+      "account": {
+        "x": [
+          "fintechstella"
+        ],
+        "facebook": [
+          "fintechstella"
+        ]
+      },
+      "keyword": [
+        "fintech stella"
+      ],
+      "classificazione": "istituto di moneta elettronica",
+      "statistiche": {
+        "2024": {
+          "reclami": 133,
+          "esposti": 7,
+          "ricorsi_abf": 2,
+          "rapporti": 291000,
+          "finanziamenti": null,
+          "raccolta": null
+        },
+        "2025": {
+          "reclami": 128,
+          "esposti": 10,
+          "ricorsi_abf": 2,
+          "rapporti": 300000,
+          "finanziamenti": null,
+          "raccolta": null
+        },
+        "2026": {
+          "reclami": 160,
+          "esposti": 9,
+          "ricorsi_abf": 2,
+          "rapporti": 309000,
+          "finanziamenti": null,
+          "raccolta": null
+        }
+      }
+    },
+    {
+      "id": "rurale",
+      "denominazione": "Cassa Rurale Esempio",
+      "partita_iva": null,
+      "codice_abi": null,
+      "account": {
+        "x": [
+          "cassaruraleesempio"
+        ],
+        "facebook": [
+          "cassaruraleesempio"
+        ]
+      },
+      "keyword": [
+        "cassa rurale esempio"
+      ],
+      "classificazione": "banca di credito cooperativo",
+      "statistiche": {
+        "2024": {
+          "reclami": 78,
+          "esposti": 2,
+          "ricorsi_abf": 1,
+          "rapporti": 116400,
+          "finanziamenti": 935000000.0,
+          "raccolta": 1360000000.0
+        },
+        "2025": {
+          "reclami": 97,
+          "esposti": 3,
+          "ricorsi_abf": 1,
+          "rapporti": 120000,
+          "finanziamenti": 1100000000.0,
+          "raccolta": 1600000000.0
+        },
+        "2026": {
+          "reclami": 118,
+          "esposti": 4,
+          "ricorsi_abf": 1,
+          "rapporti": 123600,
+          "finanziamenti": 1210000000.0,
+          "raccolta": 1760000000.0
+        }
+      }
+    }
+  ]
+}
