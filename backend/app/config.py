@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     # Fonti automatiche (RSS, GDELT): scheduler in background e accesso a host privati (solo sviluppo)
     sources_scheduler_enabled: bool = False  # env SOURCES_SCHEDULER_ENABLED
     sources_allow_private_hosts: bool = False  # env SOURCES_ALLOW_PRIVATE_HOSTS
+    # Conservazione dei dati (RNF-PRIV-OBB-004): job giornaliero che cancella i contenuti scaduti
+    retention_scheduler_enabled: bool = False  # env RETENTION_SCHEDULER_ENABLED
     brand_name: str = "Research.Insight"        # env BRAND_NAME: nome del prodotto mostrato nell'interfaccia
     brand_tagline: str = "social & web listening"  # env BRAND_TAGLINE
     # sicurezza degli accessi (RNF-SEC-OBB-012): blocco dopo N tentativi errati consecutivi

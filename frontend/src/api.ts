@@ -1,3 +1,5 @@
+import { ContentFilters, Counts, filtersQuery } from "@/lib/retention";
+
 const BASE = "/api";
 
 async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
@@ -1291,3 +1293,43 @@ export const auditAlerts = async () =>
     await apiFetch("/audit/alerts"), "allarmi");
 export const auditEventTypes = async () =>
   jsonOrError<{ event: string; label: string }[]>(await apiFetch("/audit/event-types"), "eventi");
+
+// --- Conservazione, estrazione e cancellazione dei dati (RNF-PRIV-OBB-004) ---
+
+export interface RetentionPolicy {
+  social_months: number | null; news_months: number | null; updated_by: string | null; updated_at: string | null;
+  last_run_at: string | null;
+  last_run_result: { at: string; status: "ok" | "error"; social?: number; news?: number; deleted?: number } | null;
+  min_months: number; max_months: number; editable: boolean;
+}
+export interface RetentionPreview {
+  social: { months: number | null; cutoff: string | null; count: number };
+  news: { months: number | null; cutoff: string | null; count: number };
+  total: number;
+}
+const retBase = (pid: number) => `/projects/${pid}/reptech/retention`;
+const monthsParam = (m: number | null) => (m === null ? "" : String(m));
+
+export const getRetention = async (pid: number) => jsonOrError<RetentionPolicy>(await apiFetch(retBase(pid)), "conservazione");
+export const saveRetention = async (pid: number, social_months: number | null, news_months: number | null) =>
+  jsonOrError<RetentionPolicy>(await apiFetch(retBase(pid), {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ social_months, news_months }) }), "conservazione");
+export const previewRetention = async (pid: number, social: number | null, news: number | null) =>
+  jsonOrError<RetentionPreview>(await apiFetch(`${retBase(pid)}/preview?${new URLSearchParams({
+    social_months: monthsParam(social), news_months: monthsParam(news) }).toString()}`), "anteprima");
+export const matchingContents = async (pid: number, f: ContentFilters) =>
+  jsonOrError<Counts>(await apiFetch(`${retBase(pid)}/matching?${filtersQuery(f)}`), "conteggio");
+export async function exportContents(pid: number, f: ContentFilters): Promise<{ blob: Blob; name: string }> {
+  const r = await apiFetch(`${retBase(pid)}/export.csv?${filtersQuery(f)}`);
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw new Error(typeof detail.detail === "string" ? detail.detail : `estrazione: ${r.status}`);
+  }
+  const name = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? "contenuti.csv";
+  return { blob: await r.blob(), name };
+}
+export const deleteContents = async (pid: number, f: ContentFilters, expected_total: number) =>
+  jsonOrError<Counts>(await apiFetch(`${retBase(pid)}/delete`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind: f.kind, date_from: f.date_from || null, date_to: f.date_to || null,
+      entity: f.entity || null, confirm: true, expected_total }) }), "cancellazione");

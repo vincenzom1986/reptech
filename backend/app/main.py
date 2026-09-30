@@ -23,6 +23,7 @@ from app.api import sources as sources_routes
 from app.api import settings as settings_routes
 from app.api import ui_config
 from app.api import audit as audit_routes
+from app.api import retention as retention_routes
 
 validate_runtime_config(settings)
 configure_logging(settings)
@@ -55,6 +56,9 @@ async def _lifespan(app: FastAPI):
     if settings.sources_scheduler_enabled:           # raccolta continua dalle fonti automatiche
         from app.ingest.sources.runner import start_scheduler
         start_scheduler()
+    if settings.retention_scheduler_enabled:         # cancellazione allo scadere dei termini (RNF-PRIV-OBB-004)
+        from app.reptech.retention import start_scheduler as start_retention_scheduler
+        start_retention_scheduler()
     yield
 
 
@@ -89,6 +93,7 @@ app.include_router(orgs.router)
 app.include_router(ui_config.help_router)
 app.include_router(ui_config.rules_router)
 app.include_router(audit_routes.router)
+app.include_router(retention_routes.router)
 
 install_exception_handlers(app)
 

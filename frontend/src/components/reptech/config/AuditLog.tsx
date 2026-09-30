@@ -10,6 +10,7 @@ const PAGE = 50;
 const GROUPS = [
   { id: "", label: "Tutti gli eventi" }, { id: "auth", label: "Accessi" }, { id: "access", label: "Accessi negati" },
   { id: "org", label: "Utenti e ruoli" }, { id: "config", label: "Configurazioni" }, { id: "project", label: "Progetti" },
+  { id: "data", label: "Conservazione dei dati" },
   { id: "audit", label: "Registro" },
 ];
 
