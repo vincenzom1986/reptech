@@ -10,6 +10,7 @@ const STAGE: Record<string, string> = {
   queued: "in coda", entities: "riconoscimento enti", exclusions: "esclusione contenuti non rilevanti",
   classification: "sentiment e topic", topics: "topic del Dizionario Tematico",
   interlocutions: "interlocuzioni e risposte", done: "completato",
+  retention: "cancellazione dei dati (conservazione)",
 };
 
 /** Stato dell'arricchimento RepTech (parte da solo dopo import e caricamento dizionari). */

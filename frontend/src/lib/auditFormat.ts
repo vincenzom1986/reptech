@@ -5,10 +5,14 @@ const KEY_LABEL: Record<string, string> = {
   member: "utente", from: "da", to: "a", provider: "fornitore", action: "azione", name: "nome", rows: "righe",
   model_id: "modello", source_id: "fonte", field: "campo", rule: "regola", section: "sezione", audience: "pubblico",
   minutes: "minuti", attempts: "tentativi", email: "e-mail",
+  social_months: "social (mesi)", news_months: "articoli (mesi)", before: "prima", trigger: "origine", social: "social",
+  news: "articoli", date_from: "dal", date_to: "al", entity: "ente", cutoff_social: "termine social",
+  cutoff_news: "termine articoli", error: "errore",
 };
 const VALUE_LABEL: Record<string, string> = {
   set: "impostato", reset: "ripristinato", delete: "eliminato", create: "creato", update: "modificato",
-  valid: "valido", invalid: "non valido", owner: "titolare", admin: "amministratore", member: "membro",
+  valid: "valido", invalid: "non valido", scadenza: "scadenza dei termini", richiesta: "richiesta del Supervisor",
+  all: "tutti", owner: "titolare", admin: "amministratore", member: "membro",
 };
 
 function value(v: unknown): string {
