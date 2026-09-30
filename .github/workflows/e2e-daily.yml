@@ -1,0 +1,76 @@
+name: Test E2E giornaliero
+# RNF-TEST-OBB-008: ogni giorno verifica che il servizio sia online, che autenticazione e autorizzazione
+# funzionino e che la dashboard mostri dati, grafici e tabelle. Runbook: docs/reptech/test-e2e-giornaliero.md
+# NB: "on" senza virgolette, come in ci.yml.
+on:
+  schedule:
+    - cron: "0 5 * * *"   # ogni giorno alle 05:00 UTC (07:00 ora legale / 06:00 ora solare a Roma)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-daily
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      E2E_URL: ${{ secrets.E2E_URL }}
+      E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+      E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+      E2E_PROJECT: ${{ secrets.E2E_PROJECT }}
+    steps:
+      - name: Verifica configurazione
+        id: cfg
+        run: |
+          if [ -z "$E2E_URL" ]; then
+            echo "::notice title=Test E2E non configurato::Il secret E2E_URL non è impostato: test saltato. Vedi docs/reptech/test-e2e-giornaliero.md"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$E2E_EMAIL" ] || [ -z "$E2E_PASSWORD" ]; then
+            echo "::error title=Test E2E incompleto::E2E_URL è impostato ma mancano E2E_EMAIL e/o E2E_PASSWORD."
+            exit 1
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.configured == 'true'
+
+      - uses: actions/setup-python@v5
+        if: steps.cfg.outputs.configured == 'true'
+        with:
+          python-version: "3.13"
+
+      - name: Installa Playwright e Chromium
+        if: steps.cfg.outputs.configured == 'true'
+        run: |
+          pip install playwright==1.63.0
+          python -m playwright install --with-deps chromium
+
+      - name: Esegui il test end-to-end
+        if: steps.cfg.outputs.configured == 'true'
+        env:
+          TZ: Europe/Rome
+        run: |
+          python scripts/e2e_daily.py \
+            --json e2e-output/report.json \
+            --md e2e-output/report.md \
+            --out-dir e2e-output
+
+      - name: Riepilogo nella pagina dell'esecuzione
+        if: always() && steps.cfg.outputs.configured == 'true'
+        run: |
+          if [ -f e2e-output/report.md ]; then cat e2e-output/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Archivia resoconti e schermate
+        if: always() && steps.cfg.outputs.configured == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-giornaliero-${{ github.run_number }}-${{ github.run_attempt }}
+          path: e2e-output/
+          if-no-files-found: warn
+          retention-days: 90
