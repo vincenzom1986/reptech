@@ -79,7 +79,13 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
         "formato, valori consentiti) e messaggio mostrato quando il valore non è valido.\n"
         "- Registro di sicurezza: accessi riusciti e falliti, blocchi di account, accessi negati, modifiche di "
         "utenti, ruoli e configurazioni, con filtri ed esportazione CSV. Il registro non si può modificare; "
-        "\"Verifica integrità\" controlla che nessuna riga sia stata alterata o cancellata.")},
+        "\"Verifica integrità\" controlla che nessuna riga sia stata alterata o cancellata.\n"
+        "- Conservazione dei dati: per quanti mesi conservare i contenuti social e le interazioni digitali e, "
+        "separatamente, gli articoli di stampa (campo vuoto = per tutta la durata del contratto). Ogni giorno i "
+        "contenuti più vecchi del termine vengono cancellati insieme alle analisi collegate; prima di salvare "
+        "si vede quanti contenuti verrebbero cancellati. Nella stessa scheda si estraggono in CSV o si "
+        "cancellano su richiesta i contenuti di un periodo, di un tipo o di un ente: la cancellazione è "
+        "irreversibile e resta traccia nel registro di sicurezza.")},
     ("settings", "tutti"): {"title": "Impostazioni", "body": (
         "Profilo e preferenze. Il Supervisor gestisce anche membri, inviti e chiavi dei modelli linguistici dell'organizzazione.")},
     ("dashboard", "tutti"): {"title": "Dashboard", "body": "Indicatori di ascolto del progetto: volumi, sentiment, canali, temi e picchi."},
