@@ -39,6 +39,8 @@ services:
       LOGIN_NOTICE_TITLE: ${LOGIN_NOTICE_TITLE:-}
       LOGIN_NOTICE_TEXT: ${LOGIN_NOTICE_TEXT:-}
       LOGIN_NOTICE_REQUIRE_ACCEPT: ${LOGIN_NOTICE_REQUIRE_ACCEPT:-false}
+      # cancellazione giornaliera dei contenuti oltre i tempi di conservazione (RNF-PRIV-OBB-004)
+      RETENTION_SCHEDULER_ENABLED: ${RETENTION_SCHEDULER_ENABLED:-true}
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     ports:
       - "8000:8000"
