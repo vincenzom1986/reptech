@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timezone, timedelta
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -42,6 +42,13 @@ class PullIn(BaseModel):
     bw_query_id: int
     start_date: date
     end_date: date
+
+
+class SyncConfigIn(BaseModel):
+    enabled: bool
+    schedule: str  # "daily" | "weekly"
+    bw_project_id: int
+    bw_query_id: int
 
 
 # ---------------------------------------------------------------------------
@@ -263,3 +270,59 @@ def pull_mentions(
         end_date=body.end_date,
         token=token,
     )
+
+
+# ---------------------------------------------------------------------------
+# Sync config
+# ---------------------------------------------------------------------------
+
+
+@router.put("/projects/{project_id}/sources/brandwatch/sync-config", status_code=200)
+def put_sync_config(
+    project_id: int,
+    body: SyncConfigIn,
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+):
+    _require_project(db, project_id, ctx)
+    if body.schedule not in ("daily", "weekly"):
+        raise HTTPException(status_code=422, detail="schedule deve essere 'daily' o 'weekly'")
+
+    from app.api.analytics import _get_or_seed_config
+
+    cfg = _get_or_seed_config(db, project_id)
+    now = datetime.now(timezone.utc)
+    delta = timedelta(hours=24) if body.schedule == "daily" else timedelta(days=7)
+    config = dict(cfg.config or {})
+    config["bw_sync"] = {
+        "enabled": body.enabled,
+        "schedule": body.schedule,
+        "bw_project_id": body.bw_project_id,
+        "bw_query_id": body.bw_query_id,
+        "user_id": ctx.user.id,
+        "last_synced_at": None,
+        "next_sync_at": (now + delta).isoformat(),
+    }
+    cfg.config = config
+    db.add(cfg)
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/projects/{project_id}/sources/brandwatch/sync-config", status_code=204)
+def delete_sync_config(
+    project_id: int,
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+):
+    _require_project(db, project_id, ctx)
+
+    from app.api.analytics import _get_or_seed_config
+
+    cfg = _get_or_seed_config(db, project_id)
+    config = dict(cfg.config or {})
+    config.pop("bw_sync", None)
+    cfg.config = config
+    db.add(cfg)
+    db.commit()
+    return Response(status_code=204)

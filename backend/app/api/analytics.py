@@ -157,6 +157,15 @@ def _validate_config(config: dict) -> None:
             if (not isinstance(kws, list) or not kws or len(kws) > 20
                     or any(not isinstance(k, str) or not k.strip() for k in kws)):
                 raise HTTPException(status_code=422, detail=f"brand {name}: keywords deve essere una lista di 1-20 stringhe non vuote")
+    bws = config.get("bw_sync")
+    if bws is not None:
+        if not isinstance(bws, dict):
+            raise HTTPException(status_code=422, detail="bw_sync deve essere un oggetto")
+        for k in ("bw_project_id", "bw_query_id"):
+            if k in bws and not isinstance(bws[k], int):
+                raise HTTPException(status_code=422, detail=f"bw_sync.{k} deve essere intero")
+        if "schedule" in bws and bws["schedule"] not in ("daily", "weekly"):
+            raise HTTPException(status_code=422, detail="bw_sync.schedule deve essere 'daily' o 'weekly'")
 
 
 @router.get("/projects/{project_id}/index-config", response_model=IndexConfigOut)

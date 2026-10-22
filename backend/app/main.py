@@ -46,6 +46,8 @@ def _startup_warm() -> None:
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     _startup_warm()
+    from app.ingest.sources.bw_sync import start_bw_sync_worker
+    start_bw_sync_worker()
     yield
 
 
