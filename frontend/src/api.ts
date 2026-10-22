@@ -253,6 +253,15 @@ export interface IndexConfigData {
   influencer_weights?: { followers: number; interactions: number };
   weak_signal?: { max_share: number; growth_threshold: number; neg_threshold: number; focus: "emergent" | "brand" };
   tracked_brands?: { name: string; keywords: string[] }[];
+  bw_sync?: {
+    bw_project_id: number;
+    bw_query_id: number;
+    schedule: "daily" | "weekly";
+    enabled: boolean;
+    user_id: number;
+    last_synced_at: string | null;
+    next_sync_at: string | null;
+  };
 }
 
 function qs(filters: AnalyticsFilters): string {
