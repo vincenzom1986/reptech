@@ -2,6 +2,7 @@ import { useState } from "react";
 import { IngestPreview, previewIngest } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { BrandwatchUploadTab } from "./BrandwatchUploadTab";
 
 function fmtSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -15,6 +16,7 @@ export function UploadPanel({
   projectId: number;
   onPreview: (preview: IngestPreview) => void;
 }) {
+  const [tab, setTab] = useState<"file" | "bw">("file");
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -37,8 +39,24 @@ export function UploadPanel({
 
   return (
     <Card>
-      <CardHeader><CardTitle className="text-sm">Carica file</CardTitle></CardHeader>
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-sm">Importa dati</CardTitle>
+          <div className="flex gap-1 text-xs">
+            <button onClick={() => setTab("file")}
+              className={`rounded-md px-3 py-1 transition-colors ${tab === "file" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+              Da file
+            </button>
+            <button onClick={() => setTab("bw")}
+              className={`rounded-md px-3 py-1 transition-colors ${tab === "bw" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+              Da Brandwatch
+            </button>
+          </div>
+        </div>
+      </CardHeader>
       <CardContent className="space-y-3">
+        {tab === "bw" && <BrandwatchUploadTab projectId={projectId} />}
+        {tab === "file" && <>
         <div
           onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
           onDragLeave={() => setDrag(false)}
@@ -66,6 +84,7 @@ export function UploadPanel({
         )}
         <Button onClick={handleUpload} disabled={loading}>{loading ? "Analisi…" : "Analizza"}</Button>
         {error && <p className="text-sm text-destructive">{error}</p>}
+        </>}
       </CardContent>
     </Card>
   );

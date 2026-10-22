@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ProviderKeyRow } from "./ProviderKeyRow";
 import { useAuthContext } from "@/auth";
 import { MembersSection } from "./MembersSection";
+import { BrandwatchTokenSection } from "./BrandwatchTokenSection";
 
 export function SettingsPanel() {
   const { me } = useAuthContext();
@@ -23,19 +24,23 @@ export function SettingsPanel() {
 
   if (!canManage) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Impostazioni</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-sm text-muted-foreground">Solo i responsabili dell'organizzazione gestiscono membri e chiavi.</p>
-        </CardContent>
-      </Card>
+      <div className="space-y-6">
+        <BrandwatchTokenSection />
+        <Card>
+          <CardHeader>
+            <CardTitle>Impostazioni</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground">Solo i responsabili dell'organizzazione gestiscono membri e chiavi.</p>
+          </CardContent>
+        </Card>
+      </div>
     );
   }
 
   return (
     <div className="space-y-6">
+      <BrandwatchTokenSection />
       {me && <MembersSection me={me} />}
       <Card>
         <CardHeader>
