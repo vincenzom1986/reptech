@@ -80,42 +80,45 @@ def _do_pull(
     Extracted as a module-level function so Task 4 (scheduled pull) can import
     and call it directly without going through the HTTP route.
     """
+    existing_keys = _load_existing_keys(db, project_id)
+
+    total = 0
+    inserted = 0
+    skipped = 0
+    batch: list[dict] = []
+
     bw = BrandwatchClient(token)
     try:
-        raw_mentions = list(bw.fetch_mentions(bw_project_id, bw_query_id, start_date, end_date))
+        for raw in bw.fetch_mentions(bw_project_id, bw_query_id, start_date, end_date):
+            total += 1
+            record = normalize_bw_mention(raw)
+            kept_batch, skipped_batch = dedup([record], existing_keys)
+            skipped += skipped_batch
+            for rec in kept_batch:
+                key = dedup_key(rec)
+                if key is not None:
+                    existing_keys.add(key)
+                fields = {k: v for k, v in rec.items() if k in _CANONICAL_KEYS}
+                batch.append({
+                    "project_id": project_id,
+                    "dataset_id": None,
+                    "raw": rec.get("raw", {}),
+                    "post_type": None,
+                    "dup_cluster_key": _dup_cluster_key(rec.get("author_handle"), rec.get("text")),
+                    **fields,
+                })
+            if len(batch) >= _INSERT_BATCH:
+                db.bulk_insert_mappings(Mention, batch)
+                inserted += len(batch)
+                batch = []
     except httpx.HTTPStatusError as exc:
         raise HTTPException(status_code=502, detail=f"Brandwatch API error: {exc}") from exc
     finally:
         bw.close()
 
-    total = len(raw_mentions)
-
-    # Normalize
-    records = [normalize_bw_mention(raw) for raw in raw_mentions]
-
-    # Dedup against DB
-    existing_keys = _load_existing_keys(db, project_id)
-    kept, skipped = dedup(records, existing_keys)
-    inserted = len(kept)
-
-    # Bulk insert
-    rows_to_insert: list[dict] = []
-    for record in kept:
-        fields = {k: v for k, v in record.items() if k in _CANONICAL_KEYS}
-        rows_to_insert.append({
-            "project_id": project_id,
-            "dataset_id": None,
-            "raw": record.get("raw", {}),
-            "post_type": None,
-            "dup_cluster_key": _dup_cluster_key(record.get("author_handle"), record.get("text")),
-            **fields,
-        })
-        key = dedup_key(record)
-        if key is not None:
-            existing_keys.add(key)
-
-    for i in range(0, len(rows_to_insert), _INSERT_BATCH):
-        db.bulk_insert_mappings(Mention, rows_to_insert[i:i + _INSERT_BATCH])
+    if batch:
+        db.bulk_insert_mappings(Mention, batch)
+        inserted += len(batch)
 
     db.commit()
 
