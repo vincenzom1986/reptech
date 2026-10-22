@@ -183,7 +183,16 @@ def put_index_config(project_id: int, payload: IndexConfigUpdate, db: Session = 
     _validate_config(payload.config)
     cfg = _get_or_seed_config(db, project_id)
     old_tb = (cfg.config or {}).get("tracked_brands") or []
-    cfg.config = payload.config
+    # Security: bw_sync contains user_id (whose token the daemon uses).
+    # Never let the client overwrite it via this endpoint — only the dedicated
+    # sync-config endpoints may set it.
+    new_config = dict(payload.config or {})
+    existing_bw_sync = (cfg.config or {}).get("bw_sync")
+    if existing_bw_sync is not None:
+        new_config["bw_sync"] = existing_bw_sync
+    else:
+        new_config.pop("bw_sync", None)
+    cfg.config = new_config
     db.add(cfg)
     db.commit()
     db.refresh(cfg)
