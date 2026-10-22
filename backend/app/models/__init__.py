@@ -12,8 +12,9 @@ from app.models.provider_key import ProviderKey
 from app.models.mention_theme import MentionTheme
 from app.models.mention_brand import MentionBrand
 from app.models.metrics_daily import MetricsDaily
+from app.models.user_brandwatch_token import UserBrandwatchToken
 
 __all__ = ["Organization", "User", "Session", "AuthToken", "Invitation",
            "Project", "Dataset", "Mention", "MappingTemplate", "IndexConfig",
            "AiInsight", "ProjectThemes", "ProviderKey", "MentionTheme", "MentionBrand",
-           "MetricsDaily"]
+           "MetricsDaily", "UserBrandwatchToken"]
