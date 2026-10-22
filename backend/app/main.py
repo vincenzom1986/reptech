@@ -16,6 +16,7 @@ from app.observability import configure_logging, RequestContextMiddleware, insta
 from app.api import projects, ingest, mentions, schema, analytics, output, themes, ask, auth, orgs, sentiment, age
 from app.api import age_llm
 from app.api import settings as settings_routes
+from app.api import brandwatch as brandwatch_routes
 
 validate_runtime_config(settings)
 configure_logging(settings)
@@ -73,6 +74,7 @@ app.include_router(age_llm.router)
 app.include_router(settings_routes.router)
 app.include_router(auth.router)
 app.include_router(orgs.router)
+app.include_router(brandwatch_routes.router)
 
 install_exception_handlers(app)
 

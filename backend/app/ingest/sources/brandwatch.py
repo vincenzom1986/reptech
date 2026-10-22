@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Iterator
 
 import httpx
+from dateutil import parser as dateparser
 
 BASE_URL = "https://api.brandwatch.com"
 
@@ -29,9 +30,20 @@ def normalize_bw_mention(raw: dict) -> dict:
     sentiment_str = raw.get("sentiment")
     sentiment = _SENTIMENT_MAP.get(sentiment_str) if sentiment_str else None
 
+    raw_date = raw.get("date")
+    published_at: datetime | None = None
+    if raw_date:
+        try:
+            published_at = dateparser.parse(raw_date)
+            if published_at is not None and published_at.tzinfo is not None:
+                published_at = published_at.replace(tzinfo=None)
+        except Exception:  # noqa: BLE001
+            published_at = None
+
     return {
+        "external_id": str(raw["resourceId"]) if raw.get("resourceId") is not None else None,
         "text": text,
-        "published_at": raw.get("date"),
+        "published_at": published_at,
         "channel": raw.get("pageTypeName"),
         "author_handle": raw.get("author"),
         "author_name": raw.get("fullname"),

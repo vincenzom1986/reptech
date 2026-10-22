@@ -1,0 +1,262 @@
+"""Brandwatch token CRUD + pull endpoint."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.analytics import _require_project
+from app.api.deps import get_current_user, AuthCtx
+from app.db import get_db
+from app.ingest.dedup import dedup, dedup_key
+from app.ingest.normalize import FIELD_TYPES
+from app.ingest.sources.brandwatch import BrandwatchClient, normalize_bw_mention
+from app.metrics.dedup import dup_cluster_key as _dup_cluster_key
+from app.models import Mention
+from app.models.user_brandwatch_token import UserBrandwatchToken
+from app.security.crypto import decrypt, encrypt
+
+router = APIRouter(tags=["brandwatch"])
+
+_INSERT_BATCH = 1000
+
+_CANONICAL_KEYS = set(FIELD_TYPES.keys())
+
+
+# ---------------------------------------------------------------------------
+# Pydantic schemas
+# ---------------------------------------------------------------------------
+
+
+class TokenIn(BaseModel):
+    token: str
+
+
+class PullIn(BaseModel):
+    bw_project_id: int
+    bw_query_id: int
+    start_date: date
+    end_date: date
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _get_token_row(db: Session, user_id: int) -> UserBrandwatchToken | None:
+    return db.get(UserBrandwatchToken, user_id)
+
+
+def _load_existing_keys(db: Session, project_id: int) -> set[str]:
+    rows = db.execute(
+        select(Mention.external_id, Mention.url).where(Mention.project_id == project_id)
+    ).all()
+    keys: set[str] = set()
+    for ext_id, url in rows:
+        if ext_id:
+            keys.add(f"ext:{ext_id}")
+        if url:
+            keys.add(f"url:{url}")
+    return keys
+
+
+def _do_pull(
+    db: Session,
+    project_id: int,
+    bw_project_id: int,
+    bw_query_id: int,
+    start_date: date,
+    end_date: date,
+    token: str,
+) -> dict:
+    """Fetch mentions from Brandwatch, dedup, insert, run post-insert hooks.
+
+    Extracted as a module-level function so Task 4 (scheduled pull) can import
+    and call it directly without going through the HTTP route.
+    """
+    bw = BrandwatchClient(token)
+    try:
+        raw_mentions = list(bw.fetch_mentions(bw_project_id, bw_query_id, start_date, end_date))
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=502, detail=f"Brandwatch API error: {exc}") from exc
+    finally:
+        bw.close()
+
+    total = len(raw_mentions)
+
+    # Normalize
+    records = [normalize_bw_mention(raw) for raw in raw_mentions]
+
+    # Dedup against DB
+    existing_keys = _load_existing_keys(db, project_id)
+    kept, skipped = dedup(records, existing_keys)
+    inserted = len(kept)
+
+    # Bulk insert
+    rows_to_insert: list[dict] = []
+    for record in kept:
+        fields = {k: v for k, v in record.items() if k in _CANONICAL_KEYS}
+        rows_to_insert.append({
+            "project_id": project_id,
+            "dataset_id": None,
+            "raw": record.get("raw", {}),
+            "post_type": None,
+            "dup_cluster_key": _dup_cluster_key(record.get("author_handle"), record.get("text")),
+            **fields,
+        })
+        key = dedup_key(record)
+        if key is not None:
+            existing_keys.add(key)
+
+    for i in range(0, len(rows_to_insert), _INSERT_BATCH):
+        db.bulk_insert_mappings(Mention, rows_to_insert[i:i + _INSERT_BATCH])
+
+    db.commit()
+
+    # Post-insert hooks (same order as ingest.py confirm)
+    from app.metrics.dedup import recompute_duplicates
+    recompute_duplicates(db, project_id, [])
+
+    from app.metrics.theme_store import append_assignments
+    append_assignments(db, project_id, [])
+
+    from app.metrics.brand_store import append_brand_assignments
+    append_brand_assignments(db, project_id, [])
+
+    from app.metrics.daily_store import rebuild_metrics_daily
+    rebuild_metrics_daily(db, project_id)
+
+    from app.metrics import warmer
+    warmer.enqueue(project_id, "bw_pull")
+
+    return {"total": total, "inserted": inserted, "skipped": skipped}
+
+
+# ---------------------------------------------------------------------------
+# Token CRUD
+# ---------------------------------------------------------------------------
+
+
+@router.put("/me/brandwatch-token", status_code=200)
+def put_token(
+    body: TokenIn,
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+):
+    encrypted = encrypt(body.token)
+    row = db.get(UserBrandwatchToken, ctx.user.id)
+    if row is None:
+        row = UserBrandwatchToken(user_id=ctx.user.id, encrypted_token=encrypted)
+        db.add(row)
+    else:
+        row.encrypted_token = encrypted
+        db.add(row)
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/me/brandwatch-token")
+def get_token(
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+):
+    row = db.get(UserBrandwatchToken, ctx.user.id)
+    if row is None:
+        return {"has_token": False, "created_at": None}
+    # Strip tzinfo to a plain isoformat (consistent with the rest of the app)
+    created = row.created_at
+    if created is not None and hasattr(created, "tzinfo") and created.tzinfo is not None:
+        created = created.replace(tzinfo=None)
+    return {"has_token": True, "created_at": created.isoformat() if created else None}
+
+
+@router.delete("/me/brandwatch-token", status_code=204)
+def delete_token(
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+):
+    row = db.get(UserBrandwatchToken, ctx.user.id)
+    if row is not None:
+        db.delete(row)
+        db.commit()
+    return Response(status_code=204)
+
+
+# ---------------------------------------------------------------------------
+# BW proxy: list projects / queries
+# ---------------------------------------------------------------------------
+
+
+@router.get("/sources/brandwatch/projects")
+def list_bw_projects(
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+):
+    row = db.get(UserBrandwatchToken, ctx.user.id)
+    if row is None:
+        raise HTTPException(status_code=401, detail="No Brandwatch token configured")
+    token = decrypt(row.encrypted_token)
+    bw = BrandwatchClient(token)
+    try:
+        projects = bw.list_projects()
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=502, detail=f"Brandwatch API error: {exc}") from exc
+    finally:
+        bw.close()
+    return projects
+
+
+@router.get("/sources/brandwatch/projects/{bw_project_id}/queries")
+def list_bw_queries(
+    bw_project_id: int,
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+):
+    row = db.get(UserBrandwatchToken, ctx.user.id)
+    if row is None:
+        raise HTTPException(status_code=401, detail="No Brandwatch token configured")
+    token = decrypt(row.encrypted_token)
+    bw = BrandwatchClient(token)
+    try:
+        queries = bw.list_queries(bw_project_id)
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=502, detail=f"Brandwatch API error: {exc}") from exc
+    finally:
+        bw.close()
+    return queries
+
+
+# ---------------------------------------------------------------------------
+# Pull
+# ---------------------------------------------------------------------------
+
+
+@router.post("/projects/{project_id}/sources/brandwatch/pull", status_code=202)
+def pull_mentions(
+    project_id: int,
+    body: PullIn,
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+):
+    _require_project(db, project_id, ctx)
+
+    row = db.get(UserBrandwatchToken, ctx.user.id)
+    if row is None:
+        raise HTTPException(status_code=401, detail="No Brandwatch token configured")
+    token = decrypt(row.encrypted_token)
+
+    return _do_pull(
+        db=db,
+        project_id=project_id,
+        bw_project_id=body.bw_project_id,
+        bw_query_id=body.bw_query_id,
+        start_date=body.start_date,
+        end_date=body.end_date,
+        token=token,
+    )
