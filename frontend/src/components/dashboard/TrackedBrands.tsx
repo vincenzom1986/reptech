@@ -20,7 +20,7 @@ export function TrackedBrands({ projectId, filters }: { projectId: number; filte
         <CardTitle className="text-sm font-medium">Confronto brand tracciati</CardTitle>
         {!data && (
           <button onClick={load} disabled={loading}
-            className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted disabled:opacity-50">
+            className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted transition-colors duration-150 disabled:opacity-50">
             {loading ? "Carico…" : "Confronta"}
           </button>
         )}

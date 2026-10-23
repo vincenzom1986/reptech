@@ -34,7 +34,7 @@ export function AudienceDetails({ projectId, filters }: { projectId: number; fil
         <CardHeader className="pb-2 flex flex-row items-center justify-between">
           <CardTitle className="text-sm font-medium">Audience, fonti e formati</CardTitle>
           <button onClick={load} disabled={loading}
-            className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted disabled:opacity-50">
+            className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted transition-colors duration-150 disabled:opacity-50">
             {loading ? "Carico…" : "Mostra dettagli"}
           </button>
         </CardHeader>

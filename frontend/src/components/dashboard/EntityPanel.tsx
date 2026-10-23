@@ -20,7 +20,7 @@ export function EntityPanel({ projectId, filters }: { projectId: number; filters
         <CardTitle className="text-sm font-medium">Entità ricorrenti</CardTitle>
         {!data && (
           <button onClick={load} disabled={loading}
-            className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted disabled:opacity-50">
+            className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted transition-colors duration-150 disabled:opacity-50">
             {loading ? "Carico…" : "Mostra entità ricorrenti"}
           </button>
         )}
