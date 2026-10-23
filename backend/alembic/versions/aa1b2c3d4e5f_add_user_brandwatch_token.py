@@ -1,15 +1,15 @@
 """add user_brandwatch_tokens table
 
-Revision ID: p6f7a8b9c0d1
-Revises: o5e6f7a8b9c0
+Revision ID: aa1b2c3d4e5f
+Revises: z6d7e8f9a0b1
 Create Date: 2026-10-23
 
 """
 from alembic import op
 import sqlalchemy as sa
 
-revision = "p6f7a8b9c0d1"
-down_revision = "o5e6f7a8b9c0"
+revision = "aa1b2c3d4e5f"
+down_revision = "z6d7e8f9a0b1"
 branch_labels = None
 depends_on = None
 
