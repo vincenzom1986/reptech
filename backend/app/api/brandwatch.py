@@ -17,7 +17,7 @@ from app.ingest.dedup import dedup, dedup_key
 from app.ingest.normalize import FIELD_TYPES
 from app.ingest.sources.brandwatch import BrandwatchClient, normalize_bw_mention
 from app.metrics.dedup import dup_cluster_key as _dup_cluster_key
-from app.models import Mention
+from app.models import Dataset, Mention
 from app.models.user_brandwatch_token import UserBrandwatchToken
 from app.security.crypto import decrypt, encrypt
 
@@ -89,6 +89,16 @@ def _do_pull(
     """
     existing_keys = _load_existing_keys(db, project_id)
 
+    # Create a Dataset row so post-insert hooks can reference this import
+    ds = Dataset(
+        project_id=project_id,
+        filename=f"brandwatch:{bw_query_id}:{start_date}:{end_date}",
+        file_format="api",
+        status="done",
+    )
+    db.add(ds)
+    db.flush()  # ensures ds.id is populated before bulk insert
+
     total = 0
     inserted = 0
     skipped = 0
@@ -108,7 +118,7 @@ def _do_pull(
                 fields = {k: v for k, v in rec.items() if k in _CANONICAL_KEYS}
                 batch.append({
                     "project_id": project_id,
-                    "dataset_id": None,
+                    "dataset_id": ds.id,
                     "raw": rec.get("raw", {}),
                     "post_type": None,
                     "dup_cluster_key": _dup_cluster_key(rec.get("author_handle"), rec.get("text")),
@@ -131,13 +141,13 @@ def _do_pull(
 
     # Post-insert hooks (same order as ingest.py confirm)
     from app.metrics.dedup import recompute_duplicates
-    recompute_duplicates(db, project_id, [])
+    recompute_duplicates(db, project_id, [ds.id])
 
     from app.metrics.theme_store import append_assignments
-    append_assignments(db, project_id, [])
+    append_assignments(db, project_id, [ds.id])
 
     from app.metrics.brand_store import append_brand_assignments
-    append_brand_assignments(db, project_id, [])
+    append_brand_assignments(db, project_id, [ds.id])
 
     from app.metrics.daily_store import rebuild_metrics_daily
     rebuild_metrics_daily(db, project_id)

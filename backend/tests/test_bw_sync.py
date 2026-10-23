@@ -71,10 +71,18 @@ def test_sync_worker_skips_missing_token(db, project):
     assert result == "no_token"
 
 
-def test_sync_worker_runs_pull(db, project, monkeypatch):
+def test_sync_worker_runs_pull(db, project, db_org_id, monkeypatch):
     from app.ingest.sources import bw_sync
-    from app.models import IndexConfig, UserBrandwatchToken
+    from app.models import IndexConfig, User, UserBrandwatchToken
     from app.security.crypto import encrypt
+
+    # L'org-check di Fix 4 richiede che esista un User con lo stesso org_id del progetto
+    user = db.get(User, 1)
+    if user is None:
+        user = User(id=1, org_id=db_org_id, email="sync_test@test.io",
+                    password_hash="x", name="Sync Tester", role="owner", email_verified=True)
+        db.add(user)
+        db.commit()
 
     db.add(UserBrandwatchToken(user_id=1, encrypted_token=encrypt("tok")))
     db.commit()

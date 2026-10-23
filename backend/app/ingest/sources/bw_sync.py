@@ -21,7 +21,7 @@ from app.ingest.sources.brandwatch import BrandwatchClient  # noqa: E402
 
 def _run_one_project(db, project_id: int) -> str:
     """Process one project's sync. Returns 'ok', 'no_token', or 'skip'."""
-    from app.models import IndexConfig, UserBrandwatchToken
+    from app.models import IndexConfig, Project, User, UserBrandwatchToken
     from app.security.crypto import decrypt
     from app.api.brandwatch import _do_pull
 
@@ -37,6 +37,13 @@ def _run_one_project(db, project_id: int) -> str:
     token_row = db.get(UserBrandwatchToken, user_id) if user_id else None
     if token_row is None:
         logger.warning("bw_sync: token mancante per user_id=%s (project %s) — skip", user_id, project_id)
+        return "no_token"
+
+    # Verifica che l'utente appartenga ancora all'org del progetto
+    project = db.get(Project, project_id)
+    user = db.get(User, user_id)
+    if user is None or project is None or user.org_id != project.org_id:
+        logger.warning("bw_sync: user %s no longer in org for project %s, skipping", user_id, project_id)
         return "no_token"
 
     token_str = decrypt(token_row.encrypted_token)
@@ -62,6 +69,7 @@ def _run_one_project(db, project_id: int) -> str:
             token=token_str,
         )
     except Exception as exc:
+        db.rollback()
         logger.error("bw_sync: pull fallito per project %s: %s", project_id, exc)
         return "error"
 

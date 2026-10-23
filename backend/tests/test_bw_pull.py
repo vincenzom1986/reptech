@@ -95,3 +95,36 @@ def test_pull_bad_date_422(client, db, project):
         "start_date": "not-a-date", "end_date": "2026-01-31"
     })
     assert r.status_code == 422
+
+
+def test_pull_marks_duplicates(client, db, project, monkeypatch):
+    """5 mention con stesso autore+testo: la prima resta, le altre 4 devono essere is_duplicate=True."""
+    client.put("/me/brandwatch-token", json={"token": "tok"})
+    from app.ingest.sources.brandwatch import FakeBrandwatchClient
+    # 5 mention identiche per autore e testo — cluster di 5 ≥ soglia min_cluster=5
+    fake_mentions = [
+        {
+            "resourceId": str(i),
+            "snippet": "Promo text identica per tutti",
+            "pageTypeName": "Twitter",
+            "author": "promo_bot",
+            "date": f"2026-01-{10 + i:02d}T10:00:00.000+0000",
+        }
+        for i in range(5)
+    ]
+    monkeypatch.setattr("app.api.brandwatch.BrandwatchClient",
+                        lambda token: FakeBrandwatchClient(fake_mentions))
+    r = client.post(f"/projects/{project.id}/sources/brandwatch/pull", json={
+        "bw_project_id": 1, "bw_query_id": 2,
+        "start_date": "2026-01-01", "end_date": "2026-01-31",
+    })
+    assert r.status_code == 202
+    assert r.json()["inserted"] == 5
+
+    from sqlalchemy import select as sa_select
+    from app.models import Mention
+    rows = db.execute(sa_select(Mention).where(Mention.project_id == project.id)).scalars().all()
+    assert len(rows) == 5
+    duplicates = [m for m in rows if m.is_duplicate is True]
+    # Il cluster ha 5 mention con stesso (author, text) → tutte tranne la prima marcate
+    assert len(duplicates) == 4

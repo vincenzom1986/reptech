@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { bwPull, bwTokenStatus, fetchBwProjects, fetchBwQueries } from "@/api";
+import { bwPull, bwSyncConfig, bwTokenStatus, fetchBwProjects, fetchBwQueries } from "@/api";
 import { Button } from "@/components/ui/button";
 
 interface BwProject { id: number; name: string; }
@@ -16,6 +16,8 @@ export function BrandwatchUploadTab({ projectId }: { projectId: number }) {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [syncSchedule, setSyncSchedule] = useState<string>("daily");
+  const [syncSaved, setSyncSaved] = useState(false);
 
   useEffect(() => {
     bwTokenStatus()
@@ -109,6 +111,41 @@ export function BrandwatchUploadTab({ projectId }: { projectId: number }) {
       </Button>
       {result && <p className="text-xs text-green-600">{result}</p>}
       {error && <p className="text-xs text-red-600">{error}</p>}
+      {result && !syncSaved && (
+        <div className="mt-3 rounded-md border border-blue-200 bg-blue-50 px-4 py-3 space-y-2">
+          <p className="text-sm font-medium text-blue-800">Attiva sync automatico</p>
+          <div className="flex items-center gap-2">
+            <label className="text-xs text-muted-foreground">Frequenza</label>
+            <select
+              className="rounded-md border border-input bg-background px-2 py-1 text-sm"
+              value={syncSchedule}
+              onChange={(e) => setSyncSchedule(e.target.value)}
+            >
+              <option value="daily">Giornaliero</option>
+              <option value="weekly">Settimanale</option>
+            </select>
+            <Button
+              size="sm"
+              onClick={async () => {
+                try {
+                  await bwSyncConfig(projectId, {
+                    enabled: true,
+                    schedule: syncSchedule,
+                    bw_project_id: selProject!,
+                    bw_query_id: selQuery!,
+                  });
+                  setSyncSaved(true);
+                } catch (e) {
+                  setError(String(e));
+                }
+              }}
+            >
+              Attiva sync
+            </Button>
+          </div>
+        </div>
+      )}
+      {syncSaved && <p className="text-xs text-green-600">Sync attivato!</p>}
     </div>
   );
 }
