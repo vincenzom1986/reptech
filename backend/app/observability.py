@@ -53,6 +53,10 @@ def configure_logging(settings) -> None:
         lg = logging.getLogger(name)
         lg.handlers = []
         lg.propagate = True
+    # httpx/httpcore log request URLs at DEBUG — silence to WARNING so
+    # credentials passed as query params (Brandwatch OAuth) never appear in logs.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
 
 
 class RequestContextMiddleware(BaseHTTPMiddleware):
