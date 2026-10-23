@@ -73,16 +73,31 @@ def _run_one_project(db, project_id: int) -> str:
         logger.error("bw_sync: pull fallito per project %s: %s", project_id, exc)
         return "error"
 
-    # Aggiorna last_synced_at e next_sync_at
+    # Re-read config after the pull to avoid writing back a stale bw_sync dict.
+    # If the user deleted or changed the sync config while the pull ran, skip the update.
+    db.expire(cfg)
+    fresh_cfg = db.query(IndexConfig).filter_by(project_id=project_id).first()
+    if fresh_cfg is None:
+        return "ok"
+    fresh_bw_sync = (fresh_cfg.config or {}).get("bw_sync")
+    if (
+        not fresh_bw_sync
+        or not fresh_bw_sync.get("enabled")
+        or fresh_bw_sync.get("user_id") != user_id
+        or fresh_bw_sync.get("bw_query_id") != bw_sync.get("bw_query_id")
+    ):
+        logger.info("bw_sync: config changed during pull for project %s — skipping timestamp update", project_id)
+        return "ok"
+
     now_iso = end_dt.isoformat()
-    schedule = bw_sync.get("schedule", "daily")
+    schedule = fresh_bw_sync.get("schedule", "daily")
     delta = timedelta(hours=24) if schedule == "daily" else timedelta(days=7)
     next_iso = (end_dt + delta).isoformat()
 
-    config = dict(cfg.config or {})
-    config["bw_sync"] = {**bw_sync, "last_synced_at": now_iso, "next_sync_at": next_iso}
-    cfg.config = config
-    db.add(cfg)
+    fresh_config = dict(fresh_cfg.config or {})
+    fresh_config["bw_sync"] = {**fresh_bw_sync, "last_synced_at": now_iso, "next_sync_at": next_iso}
+    fresh_cfg.config = fresh_config
+    db.add(fresh_cfg)
     db.commit()
 
     logger.info("bw_sync: project %s synced OK (%s → %s)", project_id, now_iso, next_iso)
