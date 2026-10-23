@@ -15,13 +15,16 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.create_table(
-        "user_brandwatch_tokens",
-        sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
-        sa.Column("encrypted_token", sa.Text(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
-    )
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    if "user_brandwatch_tokens" not in inspector.get_table_names():
+        op.create_table(
+            "user_brandwatch_tokens",
+            sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+            sa.Column("encrypted_token", sa.Text(), nullable=False),
+            sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+            sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        )
 
 
 def downgrade() -> None:
