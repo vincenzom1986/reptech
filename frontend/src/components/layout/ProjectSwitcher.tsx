@@ -2,6 +2,7 @@ import { Check, ChevronsUpDown, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Project, ProjectKind, createProject, deleteProject, renameProject } from "@/api";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuSeparator, DropdownMenuTrigger,
@@ -19,8 +20,8 @@ export function ProjectSwitcher({
   onChanged: () => void;
 }) {
   const [name, setName] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [kind, setKind] = useState<ProjectKind>("listening");
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [kind] = useState<ProjectKind>("listening");
   const [editing, setEditing] = useState<number | null>(null);
   const [editVal, setEditVal] = useState("");
   const [deleting, setDeleting] = useState<number | null>(null);
@@ -30,7 +31,7 @@ export function ProjectSwitcher({
   async function create() {
     if (!name.trim()) return;
     const p = await createProject(name.trim(), undefined, kind);
-    setName(""); setCreating(false); setKind("listening"); onCreated(p);
+    setName(""); setDialogOpen(false); onCreated(p);
   }
   async function rename(id: number) {
     if (!editVal.trim()) return;
@@ -43,6 +44,7 @@ export function ProjectSwitcher({
   }
 
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" className="w-full justify-between font-normal">
@@ -50,7 +52,12 @@ export function ProjectSwitcher({
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-[260px]" align="start">
+      <DropdownMenuContent
+        className="w-[260px]"
+        align="start"
+        onInteractOutside={(e) => { if (editing !== null || deleting !== null) e.preventDefault(); }}
+        onPointerDownOutside={(e) => { if (editing !== null || deleting !== null) e.preventDefault(); }}
+      >
         {projects.map((p) => {
           if (editing === p.id) {
             return (
@@ -88,27 +95,27 @@ export function ProjectSwitcher({
           );
         })}
         {projects.length > 0 && <DropdownMenuSeparator />}
-        {creating ? (
-          <div className="space-y-1 p-1" onKeyDown={(e) => { if (e.key === "Enter") create(); }}>
-            <div className="flex gap-1">
-              <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome progetto" className="h-8" />
-              <Button size="sm" className="h-8" onClick={create}>OK</Button>
-            </div>
-            <div className="flex gap-1 text-xs" role="radiogroup" aria-label="Tipo di progetto">
-              {(["listening", "reptech"] as ProjectKind[]).map((k) => (
-                <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
-                  className={`flex-1 rounded border px-2 py-1 ${kind === k ? "border-primary bg-primary/10 font-medium" : "text-muted-foreground"}`}>
-                  {k === "listening" ? "Listening" : "RepTech (enti vigilati)"}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setCreating(true); }}>
-            <Plus className="mr-2 h-4 w-4" /> Nuovo progetto
-          </DropdownMenuItem>
-        )}
+        <DropdownMenuItem onSelect={() => setDialogOpen(true)}>
+          <Plus className="mr-2 h-4 w-4" /> Nuovo progetto
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+
+    <Dialog open={dialogOpen} onClose={() => { setDialogOpen(false); setName(""); }} title="Nuovo progetto">
+      <div className="space-y-4">
+        <Input
+          autoFocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") create(); }}
+          placeholder="Nome del progetto"
+        />
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={() => { setDialogOpen(false); setName(""); }}>Annulla</Button>
+          <Button disabled={!name.trim()} onClick={create}>Crea progetto</Button>
+        </div>
+      </div>
+    </Dialog>
+    </>
   );
 }
