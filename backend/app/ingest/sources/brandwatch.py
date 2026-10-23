@@ -10,6 +10,26 @@ from dateutil import parser as dateparser
 
 BASE_URL = "https://api.brandwatch.com"
 
+
+def login_with_password(email: str, password: str) -> str:
+    """Exchange Brandwatch email+password for a bearer token.
+
+    Raises httpx.HTTPStatusError on bad credentials (401) or network errors.
+    Returns the access_token string.
+    """
+    resp = httpx.post(
+        f"{BASE_URL}/oauth/token",
+        params={
+            "username": email,
+            "password": password,
+            "grant_type": "api-password",
+            "client_id": "brandwatch.vizia",
+        },
+        timeout=15,
+    )
+    resp.raise_for_status()
+    return resp.json()["access_token"]
+
 _SENTIMENT_MAP: dict[str, float] = {
     "positive": 0.5,
     "negative": -0.5,

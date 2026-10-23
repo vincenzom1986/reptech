@@ -15,7 +15,7 @@ from app.api.deps import get_current_user, AuthCtx
 from app.db import get_db
 from app.ingest.dedup import dedup, dedup_key
 from app.ingest.normalize import FIELD_TYPES
-from app.ingest.sources.brandwatch import BrandwatchClient, normalize_bw_mention
+from app.ingest.sources.brandwatch import BrandwatchClient, normalize_bw_mention, login_with_password
 from app.metrics.dedup import dup_cluster_key as _dup_cluster_key
 from app.models import Dataset, Mention
 from app.models.user_brandwatch_token import UserBrandwatchToken
@@ -34,7 +34,8 @@ _CANONICAL_KEYS = set(FIELD_TYPES.keys())
 
 
 class TokenIn(BaseModel):
-    token: str
+    email: str
+    password: str
 
 
 class PullIn(BaseModel):
@@ -169,7 +170,16 @@ def put_token(
     db: Session = Depends(get_db),
     ctx: AuthCtx = Depends(get_current_user),
 ):
-    encrypted = encrypt(body.token)
+    try:
+        token_str = login_with_password(body.email, body.password)
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 401:
+            raise HTTPException(status_code=401, detail="Credenziali Brandwatch non valide.")
+        raise HTTPException(status_code=502, detail=f"Errore Brandwatch: {exc.response.status_code}")
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Impossibile raggiungere Brandwatch: {exc}")
+
+    encrypted = encrypt(token_str)
     row = db.get(UserBrandwatchToken, ctx.user.id)
     if row is None:
         row = UserBrandwatchToken(user_id=ctx.user.id, encrypted_token=encrypted)

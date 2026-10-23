@@ -831,9 +831,12 @@ export async function startAgeRefine(projectId: number, topN?: number): Promise<
 // Brandwatch
 // ---------------------------------------------------------------------------
 
-export async function bwTokenSave(token: string): Promise<void> {
-  const r = await apiFetch("/me/brandwatch-token", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
-  if (!r.ok) throw new Error(`bwTokenSave failed: ${r.status}`);
+export async function bwTokenSave(email: string, password: string): Promise<void> {
+  const r = await apiFetch("/me/brandwatch-token", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
+  if (!r.ok) {
+    const detail = await r.json().then((d: { detail?: string }) => d.detail).catch(() => null);
+    throw new Error(detail ?? `Errore ${r.status}`);
+  }
 }
 
 export async function bwTokenStatus(): Promise<{ has_token: boolean; created_at: string | null }> {

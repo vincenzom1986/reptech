@@ -6,7 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 export function BrandwatchTokenSection() {
   const [hasToken, setHasToken] = useState(false);
   const [createdAt, setCreatedAt] = useState<string | null>(null);
-  const [value, setValue] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -22,11 +23,11 @@ export function BrandwatchTokenSection() {
   useEffect(() => { refresh(); }, []);
 
   async function handleSave() {
-    if (!value.trim()) return;
+    if (!email.trim() || !password.trim()) return;
     setSaving(true); setError(null); setSuccess(false);
     try {
-      await bwTokenSave(value.trim());
-      setValue("");
+      await bwTokenSave(email.trim(), password);
+      setEmail(""); setPassword("");
       setSuccess(true);
       await refresh();
     } catch (e) {
@@ -40,6 +41,7 @@ export function BrandwatchTokenSection() {
     setError(null);
     try {
       await bwTokenDelete();
+      setSuccess(false);
       await refresh();
     } catch (e) {
       setError(String(e));
@@ -49,35 +51,46 @@ export function BrandwatchTokenSection() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Il tuo token Brandwatch</CardTitle>
+        <CardTitle>Connessione Brandwatch</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">
-          Inserisci il tuo bearer token personale Brandwatch. È cifrato e usato solo per le tue import.
+          Inserisci le credenziali del tuo account Brandwatch. Il token viene ottenuto automaticamente e salvato cifrato.
         </p>
         {hasToken && createdAt && (
-          <p className="text-xs text-muted-foreground">
-            Token attivo dal: {new Date(createdAt).toLocaleDateString("it-IT")}
+          <p className="text-xs text-green-600 font-medium">
+            ✓ Connesso — credenziali salvate il {new Date(createdAt).toLocaleDateString("it-IT")}
           </p>
         )}
-        <div className="flex gap-2">
+        <div className="flex flex-col gap-2">
+          <input
+            type="email"
+            className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            placeholder="Email Brandwatch"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="username"
+          />
           <input
             type="password"
-            className="flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-            placeholder={hasToken ? "Sostituisci token…" : "Incolla il token BW…"}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
+            className="rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            placeholder={hasToken ? "Password (lascia vuoto per mantenere quella attuale)" : "Password Brandwatch"}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
           />
-          <Button size="sm" onClick={handleSave} disabled={saving || !value.trim()}>
-            {saving ? "Salvo…" : "Salva"}
-          </Button>
-          {hasToken && (
-            <Button size="sm" variant="outline" onClick={handleDelete}>
-              Rimuovi
+          <div className="flex gap-2">
+            <Button size="sm" onClick={handleSave} disabled={saving || !email.trim() || !password.trim()}>
+              {saving ? "Connessione…" : hasToken ? "Aggiorna credenziali" : "Connetti"}
             </Button>
-          )}
+            {hasToken && (
+              <Button size="sm" variant="outline" onClick={handleDelete}>
+                Disconnetti
+              </Button>
+            )}
+          </div>
         </div>
-        {success && <p className="text-xs text-green-600">Token salvato.</p>}
+        {success && <p className="text-xs text-green-600">Connesso a Brandwatch.</p>}
         {error && <p className="text-xs text-red-600">{error}</p>}
       </CardContent>
     </Card>
