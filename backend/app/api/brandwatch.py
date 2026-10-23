@@ -176,8 +176,8 @@ def put_token(
         if exc.response.status_code == 401:
             raise HTTPException(status_code=401, detail="Credenziali Brandwatch non valide.")
         raise HTTPException(status_code=502, detail=f"Errore Brandwatch: {exc.response.status_code}")
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Impossibile raggiungere Brandwatch: {exc}")
+    except Exception:
+        raise HTTPException(status_code=502, detail="Impossibile raggiungere Brandwatch. Riprova più tardi.")
 
     encrypted = encrypt(token_str)
     row = db.get(UserBrandwatchToken, ctx.user.id)

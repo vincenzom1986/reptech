@@ -19,7 +19,7 @@ def login_with_password(email: str, password: str) -> str:
     """
     resp = httpx.post(
         f"{BASE_URL}/oauth/token",
-        params={
+        data={
             "username": email,
             "password": password,
             "grant_type": "api-password",
