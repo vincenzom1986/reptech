@@ -36,6 +36,8 @@
     --pos-text: 160 84% 24%;
     --neg-text: 347 75% 40%;
     --chart: 262 83% 58%;
+  --sidebar-bg-from: #3a1030;
+  --sidebar-bg-to: #15111c;
   }
   * { @apply border-border; }
   body { @apply bg-background text-foreground antialiased; font-feature-settings: "cv02","cv03","cv04","cv11"; }
@@ -45,4 +47,7 @@
 @layer utilities {
   .text-pos { color: hsl(var(--pos-text)); }
   .text-neg { color: hsl(var(--neg-text)); }
+  .sidebar-dark {
+    background: radial-gradient(120% 60% at 0% 0%, var(--sidebar-bg-from) 0%, var(--sidebar-bg-to) 55%);
+  }
 }

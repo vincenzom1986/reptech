@@ -26,11 +26,14 @@ import { AudienceDetails } from "./AudienceDetails";
 
 function Kpi({ label, value, valueClass, hint, sub }: { label: string; value: string; valueClass?: string; hint?: ReactNode; sub?: string }) {
   return (
-    <Card><CardContent className="p-4">
-      <div className="flex items-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">{label}{hint}</div>
-      <div className={`mt-1 text-2xl font-bold tracking-tight ${valueClass ?? ""}`}>{value}</div>
-      {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
-    </CardContent></Card>
+    <Card className="relative overflow-hidden pt-1">
+      <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(262,60%,75%)]" />
+      <CardContent className="p-4">
+        <div className="flex items-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">{label}{hint}</div>
+        <div className={`mt-1 text-2xl font-bold tracking-tight ${valueClass ?? ""}`}>{value}</div>
+        {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -85,10 +88,16 @@ export function Dashboard({
     [base],
   );
 
+  const stickyFilters = (
+    <div className="sticky top-0 z-10 -mx-6 px-6 py-2 backdrop-blur-sm bg-background/80 border-b border-border/50">
+      <Filters value={filters} channels={channels} brands={brandNames} onChange={onFilters} />
+    </div>
+  );
+
   if (!base) {
     return (
       <div className="space-y-4">
-        <Filters value={filters} channels={channels} brands={brandNames} onChange={onFilters} />
+        {stickyFilters}
         <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-24 rounded-xl" />)}
         </div>
@@ -99,7 +108,7 @@ export function Dashboard({
   if (base.total_mentions === 0) {
     return (
       <div className="space-y-4">
-        <Filters value={filters} channels={channels} brands={brandNames} onChange={onFilters} />
+        {stickyFilters}
         <Card><CardContent className="grid place-items-center p-12 text-center text-sm text-muted-foreground">Nessun dato per i filtri selezionati.</CardContent></Card>
       </div>
     );
@@ -107,7 +116,7 @@ export function Dashboard({
 
   return (
     <div className="space-y-4">
-      <Filters value={filters} channels={channels} brands={brandNames} onChange={onFilters} />
+      {stickyFilters}
       <ExecutiveSummary projectId={projectId} filters={filters} />
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
         <Kpi label="Menzioni" value={String(base.total_mentions)} />

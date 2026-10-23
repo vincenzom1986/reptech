@@ -35,7 +35,7 @@ const NAV_REPTECH_SUPERVISOR: typeof NAV_REPTECH = [
 
 function OrgWatermark() {
   const { me } = useAuthContext();
-  return <div className="px-2 text-[10px] text-muted-foreground">{me?.org.name ?? ""}</div>;
+  return <div className="px-2 text-[10px] text-white/30">{me?.org.name ?? ""}</div>;
 }
 
 export function Sidebar({
@@ -60,13 +60,13 @@ export function Sidebar({
   const supervisor = me?.user.role === "admin" || me?.user.role === "owner";
   const nav = kind === "reptech" ? [...NAV_REPTECH, ...(supervisor ? NAV_REPTECH_SUPERVISOR : [])] : NAV;
   return (
-    <aside className="flex w-64 shrink-0 flex-col gap-4 border-r border-border bg-card/60 p-3">
+    <aside className="sidebar-dark flex w-64 shrink-0 flex-col gap-4 border-r border-white/10 p-3">
       <div className="pt-1">
         <Brand />
       </div>
       <ProjectSwitcher projectId={projectId} projects={projects} onSelect={onSelectProject} onCreated={onCreated} onChanged={onChanged} />
-      <nav className="flex flex-col gap-1">
-        {nav.map(({ id, label, icon: Icon }) => (
+      <nav className="flex flex-col gap-0.5">
+        {nav.map(({ id, label, icon: Icon }, i) => (
           <button
             key={id}
             disabled={projectId === null}
@@ -74,10 +74,16 @@ export function Sidebar({
             className={cn(
               "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
               "disabled:opacity-40 disabled:cursor-not-allowed",
-              section === id ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              section === id
+                ? "bg-white/10 font-medium text-white shadow-[inset_3px_0_0_hsl(var(--primary))]"
+                : "text-white/60 hover:bg-white/5 hover:text-white",
             )}
           >
-            <Icon className="h-4 w-4" /> {label}
+            <span className="w-5 shrink-0 text-[11px] tabular-nums opacity-50">
+              {String(i + 1).padStart(2, "0")}
+            </span>
+            <Icon className="h-4 w-4 shrink-0" />
+            <span className="truncate">{label}</span>
           </button>
         ))}
       </nav>
@@ -85,10 +91,14 @@ export function Sidebar({
         onClick={() => onSection("settings")}
         className={cn(
           "mt-auto flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
-          section === "settings" ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+          section === "settings"
+            ? "bg-white/10 font-medium text-white shadow-[inset_3px_0_0_hsl(var(--primary))]"
+            : "text-white/60 hover:bg-white/5 hover:text-white",
         )}
       >
-        <Settings className="h-4 w-4" /> Impostazioni
+        <span className="w-5 shrink-0 text-[11px] tabular-nums opacity-50" aria-hidden="true" />
+        <Settings className="h-4 w-4 shrink-0" />
+        <span>Impostazioni</span>
       </button>
       <OrgWatermark />
     </aside>
