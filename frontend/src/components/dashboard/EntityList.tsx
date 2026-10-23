@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { EntityItem } from "@/api";
+import { EmptyState } from "@/components/ui/empty-state";
 
 export function EntityList({ title, items }: { title: string; items: EntityItem[] }) {
   const [expanded, setExpanded] = useState(false);
@@ -10,7 +11,7 @@ export function EntityList({ title, items }: { title: string; items: EntityItem[
     <div className="rounded-lg border border-border p-3">
       <div className="mb-2 text-xs font-medium text-muted-foreground">{title}</div>
       <ul className="space-y-1.5 text-sm">
-        {items.length === 0 && <li className="text-muted-foreground">nessuna entità</li>}
+        {items.length === 0 && <li><EmptyState title="Nessuna entità" description="Nessun hashtag o menzione trovato nel periodo selezionato." /></li>}
         {shown.map((it, i) => {
           const t = it.sentiment.pos + it.sentiment.neu + it.sentiment.neg || 1;
           const pct = (n: number) => `${(n / t) * 100}%`;

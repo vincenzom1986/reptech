@@ -4,8 +4,9 @@ import { AnalyticsFilters, InteractionPeak, InteractionWeekPoint, fetchInteracti
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { minMax } from "@/lib/extrema";
 import { PeakTopPost } from "./PeakTopPost";
+import { weekRange } from "@/lib/weekRange";
 
-export function InteractionsOverTime({ data, projectId, filters }: { data: InteractionWeekPoint[]; projectId: number; filters: AnalyticsFilters }) {
+export function InteractionsOverTime({ data, projectId, filters, onFilter }: { data: InteractionWeekPoint[]; projectId: number; filters: AnalyticsFilters; onFilter?: (patch: Partial<AnalyticsFilters>) => void }) {
   const ext = minMax(data, "interactions", "week_start");
   const peakWeek = ext.max?.label ?? null;
   const [peak, setPeak] = useState<InteractionPeak | null>(null);
@@ -41,7 +42,18 @@ export function InteractionsOverTime({ data, projectId, filters }: { data: Inter
         ) : (
           <>
             <ResponsiveContainer width="100%" height={200}>
-              <AreaChart data={data} margin={{ left: -20, right: 8, top: 12 }}>
+              <AreaChart
+                data={data}
+                margin={{ left: -20, right: 8, top: 12 }}
+                onClick={(e) => {
+                  if (!onFilter || !e?.activeLabel) return;
+                  const ws = String(e.activeLabel);
+                  const { from, to } = weekRange(ws);
+                  const isActive = filters.from === from && filters.to === to;
+                  onFilter(isActive ? { from: undefined, to: undefined } : { from, to });
+                }}
+                style={onFilter ? { cursor: "pointer" } : undefined}
+              >
                 <defs>
                   <linearGradient id="gradInter" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="hsl(var(--chart))" stopOpacity={0.35} />
