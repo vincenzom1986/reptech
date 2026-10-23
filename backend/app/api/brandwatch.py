@@ -173,8 +173,8 @@ def put_token(
     try:
         token_str = login_with_password(body.email, body.password)
     except httpx.HTTPStatusError as exc:
-        if exc.response.status_code == 401:
-            raise HTTPException(status_code=401, detail="Credenziali Brandwatch non valide.")
+        if exc.response.status_code in (401, 400):
+            raise HTTPException(status_code=400, detail="Credenziali Brandwatch non valide. Controlla email e password.")
         raise HTTPException(status_code=502, detail=f"Errore Brandwatch: {exc.response.status_code}")
     except Exception:
         raise HTTPException(status_code=502, detail="Impossibile raggiungere Brandwatch. Riprova più tardi.")
