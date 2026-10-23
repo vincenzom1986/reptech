@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Area, AreaChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AnalyticsFilters, SentimentExtremes, SentimentWeekPoint, SentimentPeak, fetchSentimentPeak } from "@/api";
+import { weekRange } from "@/lib/weekRange";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PeakSays } from "./PeakSays";
 import { PeakTopPost } from "./PeakTopPost";
@@ -61,13 +62,24 @@ function SentimentPeakCard({ polarity, weekStart, fallbackTheme, projectId, filt
   );
 }
 
-export function SentimentOverTime({ data, extremes, projectId, filters }: { data: SentimentWeekPoint[]; extremes: SentimentExtremes | null; projectId: number; filters: AnalyticsFilters }) {
+export function SentimentOverTime({ data, extremes, projectId, filters, onFilter }: { data: SentimentWeekPoint[]; extremes: SentimentExtremes | null; projectId: number; filters: AnalyticsFilters; onFilter?: (patch: Partial<AnalyticsFilters>) => void }) {
   return (
     <Card>
       <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Sentiment nel tempo</CardTitle></CardHeader>
       <CardContent>
         <ResponsiveContainer width="100%" height={200}>
-          <AreaChart data={data} margin={{ left: -20, right: 8, top: 4 }}>
+          <AreaChart
+            data={data}
+            margin={{ left: -20, right: 8, top: 4 }}
+            onClick={(e) => {
+              if (!onFilter || !e?.activeLabel) return;
+              const ws = String(e.activeLabel);
+              const { from, to } = weekRange(ws);
+              const isActive = filters.from === from && filters.to === to;
+              onFilter(isActive ? { from: undefined, to: undefined } : { from, to });
+            }}
+            style={onFilter ? { cursor: "pointer" } : undefined}
+          >
             <defs>
               <linearGradient id="gradPos" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="hsl(var(--pos))" stopOpacity={0.55} />

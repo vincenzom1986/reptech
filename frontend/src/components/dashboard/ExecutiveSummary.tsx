@@ -20,7 +20,7 @@ export function ExecutiveSummary({ projectId, filters }: { projectId: number; fi
       <CardHeader className="pb-2 flex flex-row items-center justify-between">
         <CardTitle className="text-sm font-medium">Sintesi per il management</CardTitle>
         <button onClick={load} disabled={loading}
-          className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted disabled:opacity-50">
+          className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted transition-colors duration-150 disabled:opacity-50">
           {loading ? "Genero…" : data ? "Rigenera" : "Genera riepilogo"}
         </button>
       </CardHeader>

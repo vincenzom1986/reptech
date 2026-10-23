@@ -9,6 +9,7 @@ import { DatasetList } from "@/components/DatasetList";
 import { SentimentEnrichCard } from "@/components/SentimentEnrichCard";
 import { AgeEstimateCard } from "@/components/AgeEstimateCard";
 import { AgeRefineCard } from "@/components/AgeRefineCard";
+import { BwSyncCard } from "@/components/BwSyncCard";
 import { UploadPanel } from "@/components/UploadPanel";
 import { MappingReview } from "@/components/MappingReview";
 import { MentionsTable } from "@/components/MentionsTable";
@@ -153,6 +154,7 @@ function AppInner() {
                 <UploadPanel projectId={projectId} onPreview={setPreview} />
                 <SourcesPanel projectId={projectId} onCollected={() => setReloadKey((k) => k + 1)} />
                 <DatasetList projectId={projectId} reloadKey={reloadKey} onChanged={() => setReloadKey((k) => k + 1)} />
+                {!isReptech && <BwSyncCard projectId={projectId} />}
                 {!isReptech && <SentimentEnrichCard projectId={projectId} reloadKey={reloadKey} />}
                 {!isReptech && <AgeEstimateCard projectId={projectId} reloadKey={reloadKey} />}
                 {!isReptech && <AgeRefineCard projectId={projectId} reloadKey={reloadKey} />}

@@ -19,6 +19,7 @@ from app.models.retention import RetentionPolicy
 from app.models.reptech import (DictionaryUpload, EntityStats, GeneralTopic, Interlocution, MentionEnrichment,
                                 MentionEntity, MentionPrediction, ReptechModel, SupervisedEntity,
                                 TopicModelRun)
+from app.models.user_brandwatch_token import UserBrandwatchToken
 
 __all__ = ["Organization", "User", "Session", "AuthToken", "Invitation",
            "Project", "Dataset", "Mention", "MappingTemplate", "IndexConfig",
@@ -26,4 +27,4 @@ __all__ = ["Organization", "User", "Session", "AuthToken", "Invitation",
            "MetricsDaily", "DictionaryUpload", "SupervisedEntity", "EntityStats", "MentionEntity",
            "MentionEnrichment", "Interlocution", "TopicModelRun", "GeneralTopic", "ReptechModel",
            "MentionPrediction", "DataSource", "HelpEntry", "FieldRule", "AuditEvent",
-           "RetentionPolicy"]
+           "RetentionPolicy", "UserBrandwatchToken"]

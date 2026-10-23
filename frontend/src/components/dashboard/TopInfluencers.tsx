@@ -2,6 +2,7 @@ import { useState } from "react";
 import { InfluencerRow } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoHint } from "./InfoHint";
+import { EmptyState } from "@/components/ui/empty-state";
 
 export function TopInfluencers({ data }: { data: InfluencerRow[] }) {
   const [expanded, setExpanded] = useState(false);
@@ -25,7 +26,7 @@ export function TopInfluencers({ data }: { data: InfluencerRow[] }) {
               </tr>
             </thead>
             <tbody>
-              {data.length === 0 && <tr><td colSpan={7} className="py-3 text-muted-foreground">nessun dato</td></tr>}
+              {data.length === 0 && <tr><td colSpan={7}><EmptyState title="Nessun influencer" description="Nessun autore con dati di follower o interazioni nel periodo selezionato." /></td></tr>}
               {shown.map((row, i) => (
                 <tr key={i} className="border-b border-border/60">
                   <td className="py-1.5 pr-2 truncate max-w-[160px]">{row.author_handle ?? "(n/d)"}</td>

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Mention, listMentions } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { sentimentTone } from "@/lib/sentimentTone";
 
 const TONE: Record<string, string> = {
@@ -64,7 +65,9 @@ export function MentionsTable({ projectId, reloadKey }: { projectId: number; rel
       <CardContent>
         {error && <p className="mb-2 text-sm text-destructive">{error}</p>}
         {loading && mentions.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Caricamento mentions...</p>
+          <div className="space-y-2">
+            {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-8 w-full rounded-md" />)}
+          </div>
         ) : mentions.length === 0 && !error ? (
           <p className="text-sm text-muted-foreground">Nessuna mention ancora. Carica e importa un file.</p>
         ) : (

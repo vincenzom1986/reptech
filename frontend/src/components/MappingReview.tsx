@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import {
   ConfirmFileItem, IngestPreview, IngestResultItem, SchemaField,
   confirmIngest, getSchemaFields,
@@ -55,6 +56,8 @@ export function MappingReview({
     try {
       const r = await confirmIngest(projectId, preview.upload_id, items);
       setResults(r.results);
+      const total = r.results.reduce((s, x) => s + x.rows_ok, 0);
+      toast.success(`Import completato: ${total.toLocaleString("it-IT")} mention importate`);
     } catch (e) {
       setError(String(e));
     } finally {

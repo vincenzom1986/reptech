@@ -258,6 +258,15 @@ export interface IndexConfigData {
   influencer_weights?: { followers: number; interactions: number };
   weak_signal?: { max_share: number; growth_threshold: number; neg_threshold: number; focus: "emergent" | "brand" };
   tracked_brands?: { name: string; keywords: string[] }[];
+  bw_sync?: {
+    bw_project_id: number;
+    bw_query_id: number;
+    schedule: "daily" | "weekly";
+    enabled: boolean;
+    user_id: number;
+    last_synced_at: string | null;
+    next_sync_at: string | null;
+  };
 }
 
 function qs(filters: AnalyticsFilters): string {
@@ -1333,3 +1342,54 @@ export const deleteContents = async (pid: number, f: ContentFilters, expected_to
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ kind: f.kind, date_from: f.date_from || null, date_to: f.date_to || null,
       entity: f.entity || null, confirm: true, expected_total }) }), "cancellazione");
+
+// ---------------------------------------------------------------------------
+// Brandwatch
+// ---------------------------------------------------------------------------
+
+export async function bwTokenSave(email: string, password: string): Promise<void> {
+  const r = await apiFetch("/me/brandwatch-token", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
+  if (!r.ok) {
+    const detail = await r.json().then((d: { detail?: string }) => d.detail).catch(() => null);
+    throw new Error(detail ?? `Errore ${r.status}`);
+  }
+}
+
+export async function bwTokenStatus(): Promise<{ has_token: boolean; created_at: string | null }> {
+  const r = await apiFetch("/me/brandwatch-token");
+  if (!r.ok) throw new Error(`bwTokenStatus failed: ${r.status}`);
+  return r.json();
+}
+
+export async function bwTokenDelete(): Promise<void> {
+  const r = await apiFetch("/me/brandwatch-token", { method: "DELETE" });
+  if (!r.ok && r.status !== 204) throw new Error(`bwTokenDelete failed: ${r.status}`);
+}
+
+export async function fetchBwProjects(): Promise<{ id: number; name: string }[]> {
+  const r = await apiFetch("/sources/brandwatch/projects");
+  if (!r.ok) throw new Error(`fetchBwProjects failed: ${r.status}`);
+  return r.json();
+}
+
+export async function fetchBwQueries(bwProjectId: number): Promise<{ id: number; name: string }[]> {
+  const r = await apiFetch(`/sources/brandwatch/projects/${bwProjectId}/queries`);
+  if (!r.ok) throw new Error(`fetchBwQueries failed: ${r.status}`);
+  return r.json();
+}
+
+export async function bwPull(projectId: number, body: { bw_project_id: number; bw_query_id: number; start_date: string; end_date: string }): Promise<{ total: number; inserted: number; skipped: number }> {
+  const r = await apiFetch(`/projects/${projectId}/sources/brandwatch/pull`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`bwPull failed: ${r.status}`);
+  return r.json();
+}
+
+export async function bwSyncConfig(projectId: number, body: { enabled: boolean; schedule: string; bw_project_id: number; bw_query_id: number }): Promise<void> {
+  const r = await apiFetch(`/projects/${projectId}/sources/brandwatch/sync-config`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`bwSyncConfig failed: ${r.status}`);
+}
+
+export async function bwSyncDelete(projectId: number): Promise<void> {
+  const r = await apiFetch(`/projects/${projectId}/sources/brandwatch/sync-config`, { method: "DELETE" });
+  if (!r.ok && r.status !== 204) throw new Error(`bwSyncDelete failed: ${r.status}`);
+}

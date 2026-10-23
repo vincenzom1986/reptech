@@ -165,6 +165,15 @@ def _validate_config(config: dict) -> None:
             if (not isinstance(kws, list) or not kws or len(kws) > 20
                     or any(not isinstance(k, str) or not k.strip() for k in kws)):
                 raise HTTPException(status_code=422, detail=f"brand {name}: keywords deve essere una lista di 1-20 stringhe non vuote")
+    bws = config.get("bw_sync")
+    if bws is not None:
+        if not isinstance(bws, dict):
+            raise HTTPException(status_code=422, detail="bw_sync deve essere un oggetto")
+        for k in ("bw_project_id", "bw_query_id"):
+            if k in bws and not isinstance(bws[k], int):
+                raise HTTPException(status_code=422, detail=f"bw_sync.{k} deve essere intero")
+        if "schedule" in bws and bws["schedule"] not in ("daily", "weekly"):
+            raise HTTPException(status_code=422, detail="bw_sync.schedule deve essere 'daily' o 'weekly'")
 
 
 @router.get("/projects/{project_id}/index-config", response_model=IndexConfigOut)
@@ -182,7 +191,16 @@ def put_index_config(project_id: int, payload: IndexConfigUpdate, db: Session = 
     _validate_config(payload.config)
     cfg = _get_or_seed_config(db, project_id)
     old_tb = (cfg.config or {}).get("tracked_brands") or []
-    cfg.config = payload.config
+    # Security: bw_sync contains user_id (whose token the daemon uses).
+    # Never let the client overwrite it via this endpoint — only the dedicated
+    # sync-config endpoints may set it.
+    new_config = dict(payload.config or {})
+    existing_bw_sync = (cfg.config or {}).get("bw_sync")
+    if existing_bw_sync is not None:
+        new_config["bw_sync"] = existing_bw_sync
+    else:
+        new_config.pop("bw_sync", None)
+    cfg.config = new_config
     db.add(cfg)
     db.commit()
     db.refresh(cfg)

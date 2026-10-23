@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { AnalyticsFilters, ThemeMentionsResult, getThemeMentions } from "@/api";
+import { Skeleton } from "@/components/ui/skeleton";
 import { sentimentTone } from "@/lib/sentimentTone";
 
 const TONE: Record<string, string> = {
@@ -15,7 +16,11 @@ export function ThemeMentions({ projectId, themeId, filters }: { projectId: numb
     getThemeMentions(projectId, themeId, filters).then(setData).catch(() => setData(null));
   }, [projectId, themeId, filters]);
 
-  if (!data) return <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground">Caricamento conversazioni…</p>;
+  if (!data) return (
+    <div className="mt-3 space-y-2 border-t border-border pt-3">
+      {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-12 w-full rounded-md" />)}
+    </div>
+  );
   if (data.mentions.length === 0) return <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground">Nessuna conversazione per questo tema.</p>;
   return (
     <div className="mt-3 space-y-2 border-t border-border pt-3">

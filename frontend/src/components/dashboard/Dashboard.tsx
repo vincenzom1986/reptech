@@ -151,21 +151,25 @@ export function Dashboard({
         )}
       </div>
       {summary ? (
-        <VolumePeaks data={summary.weekly_trend} peaks={summary.peaks} extremes={summary.weekly_extremes} projectId={projectId} filters={filters} />
+        <VolumePeaks data={summary.weekly_trend} peaks={summary.peaks} extremes={summary.weekly_extremes} projectId={projectId} filters={filters} onFilter={(patch) => onFilters({ ...filters, ...patch })} />
       ) : <SectionSkeleton className="h-80" />}
       {summary ? (
-        <InteractionsOverTime data={summary.weekly_interactions} projectId={projectId} filters={filters} />
+        <InteractionsOverTime data={summary.weekly_interactions} projectId={projectId} filters={filters} onFilter={(patch) => onFilters({ ...filters, ...patch })} />
       ) : <SectionSkeleton className="h-80" />}
       <div className="grid gap-4 md:grid-cols-3">
         <SentimentChart summary={base} />
         {summary ? (
           <div className="md:col-span-2">
-            <SentimentOverTime data={summary.sentiment_over_time} extremes={summary.sentiment_extremes} projectId={projectId} filters={filters} />
+            <SentimentOverTime data={summary.sentiment_over_time} extremes={summary.sentiment_extremes} projectId={projectId} filters={filters} onFilter={(patch) => onFilters({ ...filters, ...patch })} />
           </div>
         ) : <SectionSkeleton className="md:col-span-2" />}
       </div>
       <div className="grid gap-4 md:grid-cols-2">
-        <ChannelList data={base.channel_breakdown} />
+        <ChannelList
+          data={base.channel_breakdown}
+          activeChannel={filters.channel ?? null}
+          onFilter={(patch) => onFilters({ ...filters, ...patch })}
+        />
         {summary ? <ConversationTypes data={summary.conversation_types} /> : <SectionSkeleton />}
       </div>
       <AudienceDetails projectId={projectId} filters={filters} />

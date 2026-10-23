@@ -1,0 +1,136 @@
+"""Tests for Brandwatch token CRUD and pull endpoint."""
+
+from __future__ import annotations
+
+import pytest
+from sqlalchemy.orm import sessionmaker
+
+from app.models import Project
+
+
+@pytest.fixture
+def project(db_engine, db_org_id):
+    """Crea un Project nella org del fixture e ritorna l'oggetto Project."""
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        p = Project(name="TestProject", org_id=db_org_id)
+        s.add(p)
+        s.commit()
+        s.refresh(p)
+        return p
+
+
+@pytest.fixture
+def db(db_engine):
+    """Expose a direct DB session for assertions."""
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        yield s
+
+
+def test_token_put_get_delete(client, db, monkeypatch):
+    monkeypatch.setattr("app.api.brandwatch.login_with_password",
+                        lambda email, password: "mytoken123")
+    r = client.put("/me/brandwatch-token", json={"email": "u@example.com", "password": "pw"})
+    assert r.status_code == 200
+    r = client.get("/me/brandwatch-token")
+    assert r.json()["has_token"] is True
+    assert "mytoken123" not in str(r.json())  # il valore non deve trapelare
+    r = client.delete("/me/brandwatch-token")
+    assert r.status_code == 204
+    assert client.get("/me/brandwatch-token").json()["has_token"] is False
+
+
+def test_pull_no_token_returns_401(client, project):
+    r = client.post(f"/projects/{project.id}/sources/brandwatch/pull", json={
+        "bw_project_id": 1, "bw_query_id": 2,
+        "start_date": "2026-01-01", "end_date": "2026-01-31"
+    })
+    assert r.status_code == 401
+
+
+def test_pull_inserts_mentions(client, db, project, monkeypatch):
+    # Prima salva un token
+    monkeypatch.setattr("app.api.brandwatch.login_with_password", lambda e, p: "tok")
+    client.put("/me/brandwatch-token", json={"email": "u@example.com", "password": "pw"})
+    # Patcha il client BW con il Fake
+    from app.ingest.sources.brandwatch import FakeBrandwatchClient
+    fake_mentions = [
+        {"resourceId": "1", "snippet": "Test mention", "pageTypeName": "Twitter",
+         "author": "user1", "sentiment": "positive", "date": "2026-01-15T10:00:00.000+0000"}
+    ]
+    monkeypatch.setattr("app.api.brandwatch.BrandwatchClient",
+                        lambda token: FakeBrandwatchClient(fake_mentions))
+    r = client.post(f"/projects/{project.id}/sources/brandwatch/pull", json={
+        "bw_project_id": 1, "bw_query_id": 2,
+        "start_date": "2026-01-01", "end_date": "2026-01-31"
+    })
+    assert r.status_code == 202
+    assert r.json()["inserted"] == 1
+    assert r.json()["skipped"] == 0
+
+
+def test_pull_dedup_cross_pull(client, db, project, monkeypatch):
+    monkeypatch.setattr("app.api.brandwatch.login_with_password", lambda e, p: "tok")
+    client.put("/me/brandwatch-token", json={"email": "u@example.com", "password": "pw"})
+    from app.ingest.sources.brandwatch import FakeBrandwatchClient
+    mention = {"resourceId": "1", "snippet": "Duplicate mention", "author": "u1",
+               "pageTypeName": "Twitter", "date": "2026-01-15T10:00:00.000+0000"}
+    monkeypatch.setattr("app.api.brandwatch.BrandwatchClient",
+                        lambda token: FakeBrandwatchClient([mention]))
+    # Primo pull
+    client.post(f"/projects/{project.id}/sources/brandwatch/pull", json={
+        "bw_project_id": 1, "bw_query_id": 2,
+        "start_date": "2026-01-01", "end_date": "2026-01-31"
+    })
+    # Secondo pull stesso periodo
+    r = client.post(f"/projects/{project.id}/sources/brandwatch/pull", json={
+        "bw_project_id": 1, "bw_query_id": 2,
+        "start_date": "2026-01-01", "end_date": "2026-01-31"
+    })
+    assert r.json()["skipped"] == 1
+    assert r.json()["inserted"] == 0
+
+
+def test_pull_bad_date_422(client, db, project, monkeypatch):
+    monkeypatch.setattr("app.api.brandwatch.login_with_password", lambda e, p: "tok")
+    client.put("/me/brandwatch-token", json={"email": "u@example.com", "password": "pw"})
+    r = client.post(f"/projects/{project.id}/sources/brandwatch/pull", json={
+        "bw_project_id": 1, "bw_query_id": 2,
+        "start_date": "not-a-date", "end_date": "2026-01-31"
+    })
+    assert r.status_code == 422
+
+
+def test_pull_marks_duplicates(client, db, project, monkeypatch):
+    """5 mention con stesso autore+testo: la prima resta, le altre 4 devono essere is_duplicate=True."""
+    monkeypatch.setattr("app.api.brandwatch.login_with_password", lambda e, p: "tok")
+    client.put("/me/brandwatch-token", json={"email": "u@example.com", "password": "pw"})
+    from app.ingest.sources.brandwatch import FakeBrandwatchClient
+    # 5 mention identiche per autore e testo — cluster di 5 ≥ soglia min_cluster=5
+    fake_mentions = [
+        {
+            "resourceId": str(i),
+            "snippet": "Promo text identica per tutti",
+            "pageTypeName": "Twitter",
+            "author": "promo_bot",
+            "date": f"2026-01-{10 + i:02d}T10:00:00.000+0000",
+        }
+        for i in range(5)
+    ]
+    monkeypatch.setattr("app.api.brandwatch.BrandwatchClient",
+                        lambda token: FakeBrandwatchClient(fake_mentions))
+    r = client.post(f"/projects/{project.id}/sources/brandwatch/pull", json={
+        "bw_project_id": 1, "bw_query_id": 2,
+        "start_date": "2026-01-01", "end_date": "2026-01-31",
+    })
+    assert r.status_code == 202
+    assert r.json()["inserted"] == 5
+
+    from sqlalchemy import select as sa_select
+    from app.models import Mention
+    rows = db.execute(sa_select(Mention).where(Mention.project_id == project.id)).scalars().all()
+    assert len(rows) == 5
+    duplicates = [m for m in rows if m.is_duplicate is True]
+    # Il cluster ha 5 mention con stesso (author, text) → tutte tranne la prima marcate
+    assert len(duplicates) == 4

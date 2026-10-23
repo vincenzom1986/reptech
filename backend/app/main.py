@@ -24,6 +24,7 @@ from app.api import settings as settings_routes
 from app.api import ui_config
 from app.api import audit as audit_routes
 from app.api import retention as retention_routes
+from app.api import brandwatch as brandwatch_routes
 
 validate_runtime_config(settings)
 configure_logging(settings)
@@ -53,12 +54,14 @@ def _startup_warm() -> None:
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     _startup_warm()
-    if settings.sources_scheduler_enabled:           # raccolta continua dalle fonti automatiche
+    if settings.sources_scheduler_enabled:
         from app.ingest.sources.runner import start_scheduler
         start_scheduler()
-    if settings.retention_scheduler_enabled:         # cancellazione allo scadere dei termini (RNF-PRIV-OBB-004)
+    if settings.retention_scheduler_enabled:
         from app.reptech.retention import start_scheduler as start_retention_scheduler
         start_retention_scheduler()
+    from app.ingest.sources.bw_sync import start_bw_sync_worker
+    start_bw_sync_worker()
     yield
 
 
@@ -94,6 +97,7 @@ app.include_router(ui_config.help_router)
 app.include_router(ui_config.rules_router)
 app.include_router(audit_routes.router)
 app.include_router(retention_routes.router)
+app.include_router(brandwatch_routes.router)
 
 install_exception_handlers(app)
 
