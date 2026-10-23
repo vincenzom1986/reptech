@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { IndexConfigData, getIndexConfig, updateIndexConfig } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 
 const PEAK_OPTIONS: { label: string; value: number }[] = [
@@ -38,7 +39,11 @@ export function IndexSettings({ projectId, onSaved }: { projectId: number; onSav
     );
   }
 
-  if (!config) return <Card><CardContent className="p-5 text-sm text-muted-foreground">Caricamento impostazioni…</CardContent></Card>;
+  if (!config) return (
+    <Card><CardContent className="space-y-3 p-5">
+      {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-8 w-full rounded-md" />)}
+    </CardContent></Card>
+  );
 
   function setWeight(k: keyof IndexConfigData["visibility_weights"], v: number) {
     setConfig((c) => c && ({ ...c, visibility_weights: { ...c.visibility_weights, [k]: v } }));

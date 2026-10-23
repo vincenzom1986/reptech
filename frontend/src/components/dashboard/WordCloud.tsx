@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnalyticsFilters, getWordCloud, WordCloudTerm } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const COLOR: Record<string, string> = {
   positive: "hsl(var(--pos))", negative: "hsl(var(--neg))",
@@ -74,7 +75,7 @@ export function WordCloud({ projectId, filters }: { projectId: number; filters: 
       <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Word cloud</CardTitle></CardHeader>
       <CardContent>
         {loading ? (
-          <p className="text-sm text-muted-foreground">Caricamento termini…</p>
+          <Skeleton className="h-48 w-full rounded-lg" />
         ) : terms === null ? (
           <button type="button" onClick={load}
             className="text-xs font-medium text-primary hover:underline">
