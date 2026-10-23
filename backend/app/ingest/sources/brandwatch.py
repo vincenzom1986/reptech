@@ -17,9 +17,10 @@ def login_with_password(email: str, password: str) -> str:
     Raises httpx.HTTPStatusError on bad credentials (401) or network errors.
     Returns the access_token string.
     """
+    # Brandwatch OAuth requires credentials as URL query params (their API design).
     resp = httpx.post(
         f"{BASE_URL}/oauth/token",
-        data={
+        params={
             "username": email,
             "password": password,
             "grant_type": "api-password",
