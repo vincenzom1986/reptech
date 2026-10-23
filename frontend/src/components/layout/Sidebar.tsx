@@ -60,7 +60,7 @@ export function Sidebar({
   const supervisor = me?.user.role === "admin" || me?.user.role === "owner";
   const nav = kind === "reptech" ? [...NAV_REPTECH, ...(supervisor ? NAV_REPTECH_SUPERVISOR : [])] : NAV;
   return (
-    <aside className="sidebar-dark flex w-64 shrink-0 flex-col gap-4 border-r border-white/10 p-3">
+    <aside className="sidebar-dark flex w-64 shrink-0 flex-col gap-4 border-r border-white/10 p-3 text-white">
       <div className="pt-1">
         <Brand />
       </div>
