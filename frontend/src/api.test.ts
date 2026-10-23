@@ -506,3 +506,28 @@ test("startAgeRefine posts to age/refine with top_n", async () => {
   expect(spy).toHaveBeenCalledWith(expect.stringContaining("/projects/7/age/refine?top_n=50"), expect.objectContaining({ method: "POST" }));
   spy.mockRestore();
 });
+
+test("reptechQuery repeats multi-value keys and skips empty", async () => {
+  const { reptechQuery } = await import("./api");
+  expect(reptechQuery({})).toBe("");
+  expect(reptechQuery({ period: "2026-05", entities: ["xyz", "abc"], sentiments: ["negativo"], score_min: -1 },
+    { kind: "posts", limit: 20, offset: undefined }))
+    .toBe("period=2026-05&entities=xyz&entities=abc&sentiments=negativo&score_min=-1&kind=posts&limit=20");
+});
+
+test("listReptechMentions reads rows and total", async () => {
+  const { listReptechMentions } = await import("./api");
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify([{ id: 1 }]), { status: 200, headers: { "X-Total-Count": "42" } }),
+  );
+  const res = await listReptechMentions(3, { entities: ["xyz"] }, "interlocutions", 10, 20);
+  expect(res.total).toBe(42);
+  expect(spy).toHaveBeenCalledWith("/api/projects/3/reptech/mentions?entities=xyz&kind=interlocutions&limit=10&offset=20",
+    expect.objectContaining({ credentials: "include" }));
+});
+
+test("createProject sends the kind", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 201 }));
+  await createProject("RT", undefined, "reptech");
+  expect(JSON.parse((spy.mock.calls[0][1] as RequestInit).body as string)).toEqual({ name: "RT", description: null, kind: "reptech" });
+});

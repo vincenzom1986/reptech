@@ -5,8 +5,10 @@ from sqlalchemy.orm import Session
 from app.api.analytics import _require_project
 from app.api.deps import get_current_user, AuthCtx
 from app.db import get_db
-from app.models import (AiInsight, Dataset, IndexConfig, Mention, MentionBrand,
-                        MentionTheme, MetricsDaily, Project, ProjectThemes)
+from app.models import (AiInsight, DataSource, FieldRule, Dataset, DictionaryUpload, EntityStats, GeneralTopic, IndexConfig,
+                        Interlocution, Mention, MentionBrand, MentionEnrichment, MentionEntity, MentionTheme,
+                        MentionPrediction, MetricsDaily, Project, ProjectThemes, ReptechModel, RetentionPolicy,
+                        SupervisedEntity, TopicModelRun)
 from app.schemas.dataset import DatasetOut
 from app.schemas.project import ProjectCreate, ProjectOut, ProjectUpdate
 
@@ -16,9 +18,13 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 @router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
 def create_project(payload: ProjectCreate, db: Session = Depends(get_db),
                    ctx: AuthCtx = Depends(get_current_user)) -> Project:
-    project = Project(name=payload.name, description=payload.description, org_id=ctx.org_id)
+    project = Project(name=payload.name, description=payload.description, kind=payload.kind,
+                      org_id=ctx.org_id)
     db.add(project)
     db.commit()
+    db.refresh(project)
+    from app.security import audit
+    audit.record(db, "project.create", user=ctx.user, detail={"project_id": project.id, "kind": project.kind})
     db.refresh(project)
     return project
 
@@ -38,6 +44,13 @@ def delete_project_cascade(db: Session, project_id: int) -> None:
     # synchronize_session=False: la sessione non viene riusata (commit immediato) ed evita
     # di caricare le righe in memoria.
     db.query(MetricsDaily).filter(MetricsDaily.project_id == project_id).delete(synchronize_session=False)
+    # RepTech: figli prima dei padri (interlocuzioni → arricchimento → enti per mention → dizionari)
+    for model in (Interlocution, MentionPrediction, ReptechModel, MentionEnrichment, MentionEntity, EntityStats,
+                  SupervisedEntity, DictionaryUpload, GeneralTopic, TopicModelRun):
+        db.query(model).filter(model.project_id == project_id).delete(synchronize_session=False)
+    db.query(DataSource).filter(DataSource.project_id == project_id).delete(synchronize_session=False)
+    db.query(FieldRule).filter(FieldRule.project_id == project_id).delete(synchronize_session=False)
+    db.query(RetentionPolicy).filter(RetentionPolicy.project_id == project_id).delete(synchronize_session=False)
     db.query(MentionBrand).filter(MentionBrand.project_id == project_id).delete(synchronize_session=False)
     db.query(MentionTheme).filter(MentionTheme.project_id == project_id).delete(synchronize_session=False)
     db.query(Mention).filter(Mention.project_id == project_id).delete(synchronize_session=False)
@@ -63,11 +76,21 @@ def rename_project(project_id: int, payload: ProjectUpdate, db: Session = Depend
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_project(project_id: int, db: Session = Depends(get_db),
                    ctx: AuthCtx = Depends(get_current_user)) -> None:
-    _require_project(db, project_id, ctx)
+    p = _require_project(db, project_id, ctx)
+    name = p.name
     delete_project_cascade(db, project_id)
+    from app.security import audit
+    audit.record(db, "project.delete", user=ctx.user, detail={"project_id": project_id, "name": name})
 
 
 def delete_dataset_cascade(db: Session, dataset_id: int) -> None:
+    # RepTech: righe legate alle mention del dataset (su SQLite le FK CASCADE non sono applicate)
+    ids = select(Mention.id).where(Mention.dataset_id == dataset_id).scalar_subquery()
+    db.query(Interlocution).filter(
+        Interlocution.mention_id.in_(ids) | Interlocution.response_mention_id.in_(ids)
+    ).delete(synchronize_session=False)
+    for model in (MentionPrediction, MentionEnrichment, MentionEntity):
+        db.query(model).filter(model.mention_id.in_(ids)).delete(synchronize_session=False)
     db.query(Mention).filter(Mention.dataset_id == dataset_id).delete(synchronize_session=False)
     db.query(Dataset).filter(Dataset.id == dataset_id).delete(synchronize_session=False)
     db.commit()

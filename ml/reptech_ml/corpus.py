@@ -23,17 +23,10 @@ from typing import Iterable
 from app.metrics.dedup import norm_text
 from reptech_ml.dictionaries import Entity
 from reptech_ml.entities import EntityMatcher, target_of
+from app.reptech.core.sources import (  # noqa: F401 — condivisi con l'applicazione
+    MAX_ENTITIES_NEWS, NEWS_CHANNELS, ROUNDUP_RE, SPONSOR_RE, source_type_of)
 
-NEWS_CHANNELS = frozenset({"news", "online news", "notizie", "stampa", "press", "print", "editorial"})
-
-_SPONSOR_RE = re.compile(
-    r"(?<!\w)(?:#(?:adv|ad|sponsored|sponsorizzato|sponsor|partnership|advertising)(?!\w)"
-    r"|in collaborazione con|contenuto sponsorizzato|post sponsorizzato|paid partnership)",
-    re.IGNORECASE)
-_ROUNDUP_RE = re.compile(
-    r"^\s*borsa\s*:|ftse\s*mib|piazza affari|rassegna stampa|rassegna\s*:|le notizie del giorno"
-    r"|quotazioni|chiusura dei mercati", re.IGNORECASE)
-_MAX_ENTITIES_NEWS = 4
+_SPONSOR_RE, _ROUNDUP_RE, _MAX_ENTITIES_NEWS = SPONSOR_RE, ROUNDUP_RE, MAX_ENTITIES_NEWS
 
 STAT_KEYS = ("read", "empty_or_short", "spam", "duplicate", "sponsorship", "news_roundup",
              "no_entity", "kept")
@@ -75,10 +68,6 @@ def pseudonymise(handle: str | None, salt: bytes) -> str | None:
     if not h:
         return None
     return hmac.new(salt, h.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
-
-
-def source_type_of(channel: str | None) -> str:
-    return "news" if (channel or "").strip().lower() in NEWS_CHANNELS else "post"
 
 
 def _read_rows(paths: Iterable[str | Path]):

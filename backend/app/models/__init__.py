@@ -12,8 +12,18 @@ from app.models.provider_key import ProviderKey
 from app.models.mention_theme import MentionTheme
 from app.models.mention_brand import MentionBrand
 from app.models.metrics_daily import MetricsDaily
+from app.models.data_source import DataSource
+from app.models.ui_config import FieldRule, HelpEntry
+from app.models.audit import AuditEvent
+from app.models.retention import RetentionPolicy
+from app.models.reptech import (DictionaryUpload, EntityStats, GeneralTopic, Interlocution, MentionEnrichment,
+                                MentionEntity, MentionPrediction, ReptechModel, SupervisedEntity,
+                                TopicModelRun)
 
 __all__ = ["Organization", "User", "Session", "AuthToken", "Invitation",
            "Project", "Dataset", "Mention", "MappingTemplate", "IndexConfig",
            "AiInsight", "ProjectThemes", "ProviderKey", "MentionTheme", "MentionBrand",
-           "MetricsDaily"]
+           "MetricsDaily", "DictionaryUpload", "SupervisedEntity", "EntityStats", "MentionEntity",
+           "MentionEnrichment", "Interlocution", "TopicModelRun", "GeneralTopic", "ReptechModel",
+           "MentionPrediction", "DataSource", "HelpEntry", "FieldRule", "AuditEvent",
+           "RetentionPolicy"]

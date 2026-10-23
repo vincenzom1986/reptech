@@ -1,5 +1,7 @@
-import { Suspense, lazy, useEffect, useState } from "react";
-import { AnalyticsFilters, IngestPreview, Project, listProjects } from "@/api";
+import { useBranding } from "@/lib/branding";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { CircleHelp } from "lucide-react";
+import { AnalyticsFilters, IngestPreview, Project, ReptechFilters, listProjects } from "@/api";
 import { AppShell } from "@/components/layout/AppShell";
 import { Sidebar, Section } from "@/components/layout/Sidebar";
 import { Topbar } from "@/components/layout/Topbar";
@@ -19,6 +21,20 @@ const Dashboard = lazy(() => import("@/components/dashboard/Dashboard").then((m)
 const ThemesPanel = lazy(() => import("@/components/themes/ThemesPanel").then((m) => ({ default: m.ThemesPanel })));
 const AskPanel = lazy(() => import("@/components/ask/AskPanel").then((m) => ({ default: m.AskPanel })));
 const Report = lazy(() => import("@/components/report/Report").then((m) => ({ default: m.Report })));
+const ReptechHome = lazy(() => import("@/components/reptech/ReptechHome").then((m) => ({ default: m.ReptechHome })));
+const ReptechSocial = lazy(() => import("@/components/reptech/ReptechSocial").then((m) => ({ default: m.ReptechSocial })));
+const ReptechNews = lazy(() => import("@/components/reptech/ReptechNews").then((m) => ({ default: m.ReptechNews })));
+const ReptechComparison = lazy(() => import("@/components/reptech/ReptechComparison").then((m) => ({ default: m.ReptechComparison })));
+const ReptechAnnual = lazy(() => import("@/components/reptech/ReptechAnnual").then((m) => ({ default: m.ReptechAnnual })));
+const ReptechReports = lazy(() => import("@/components/reptech/ReptechReports").then((m) => ({ default: m.ReptechReports })));
+const SourcesPanel = lazy(() => import("@/components/sources/SourcesPanel").then((m) => ({ default: m.SourcesPanel })));
+const ReptechMonitor = lazy(() => import("@/components/reptech/ReptechMonitor").then((m) => ({ default: m.ReptechMonitor })));
+const ReptechInterchange = lazy(() => import("@/components/reptech/ReptechInterchange").then((m) => ({ default: m.ReptechInterchange })));
+const ReptechEntities = lazy(() => import("@/components/reptech/ReptechEntities").then((m) => ({ default: m.ReptechEntities })));
+const ReptechFiltersBar = lazy(() => import("@/components/reptech/ReptechFiltersBar").then((m) => ({ default: m.ReptechFiltersBar })));
+const EnrichCard = lazy(() => import("@/components/reptech/EnrichCard").then((m) => ({ default: m.EnrichCard })));
+const ReptechConfig = lazy(() => import("@/components/reptech/ReptechConfig").then((m) => ({ default: m.ReptechConfig })));
+const HelpPanel = lazy(() => import("@/components/help/HelpPanel").then((m) => ({ default: m.HelpPanel })));
 const SettingsPanel = lazy(() => import("@/components/settings/SettingsPanel").then((m) => ({ default: m.SettingsPanel })));
 
 const TITLES: Record<Section, string> = {
@@ -28,6 +44,16 @@ const TITLES: Record<Section, string> = {
   ask: "Chiedi ai dati",
   report: "Report",
   settings: "Impostazioni",
+  "rt-home": "Home",
+  "rt-social": "Social media e altre interazioni digitali",
+  "rt-news": "News database",
+  "rt-comp": "Comparativa social e news",
+  "rt-enti": "Enti vigilati",
+  "rt-annual": "Vista annuale",
+  "rt-report": "Reportistica",
+  "rt-monitor": "Monitoraggio dei modelli",
+  "rt-inter": "Interscambio flussi",
+  "rt-config": "Configurazione",
 };
 
 function SectionFallback() {
@@ -36,12 +62,19 @@ function SectionFallback() {
 
 function AppInner() {
   const { me, logout } = useAuthContext();
+  const brand = useBranding();
+  const [, setNamesTick] = useState(0);        // ridisegna le sezioni RepTech quando arrivano i nomi dei topic
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState<number | null>(null);
   const [section, setSection] = useState<Section>("dati");
   const [preview, setPreview] = useState<IngestPreview | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [filters, setFilters] = useState<AnalyticsFilters>({});
+  const [rtFilters, setRtFilters] = useState<ReptechFilters>({});
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [helpTarget, setHelpTarget] = useState<string | undefined>(undefined);
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
+  const isReptech = projects.find((p) => p.id === projectId)?.kind === "reptech";
 
   async function refreshProjects() {
     const list = await listProjects();
@@ -57,6 +90,7 @@ function AppInner() {
     setSection("dati");
     setPreview(null);
     setFilters({});
+    setRtFilters({});
   }
 
   const sidebar = (
@@ -74,11 +108,14 @@ function AppInner() {
     />
   );
 
-  const topbarTitle = section === "settings" ? "Impostazioni" : projectId === null ? "Research.Insight" : TITLES[section];
+  const topbarTitle = section === "settings" ? "Impostazioni" : projectId === null ? brand.name : TITLES[section];
 
   return (
     <AppShell sidebar={sidebar}>
       <Topbar title={topbarTitle}>
+        <Button variant="outline" size="sm" onClick={() => setHelpOpen(true)} aria-haspopup="dialog">
+          <CircleHelp className="mr-1 h-4 w-4" /> Aiuto
+        </Button>
         {me && (
           <div className="flex items-center gap-3 text-sm">
             <span className="text-muted-foreground hidden sm:inline">{me.org.name}</span>
@@ -112,14 +149,35 @@ function AppInner() {
               />
             ) : (
               <div className="space-y-4">
+                {isReptech && <EnrichCard projectId={projectId} reloadKey={reloadKey} />}
                 <UploadPanel projectId={projectId} onPreview={setPreview} />
+                <SourcesPanel projectId={projectId} onCollected={() => setReloadKey((k) => k + 1)} />
                 <DatasetList projectId={projectId} reloadKey={reloadKey} onChanged={() => setReloadKey((k) => k + 1)} />
-                <SentimentEnrichCard projectId={projectId} reloadKey={reloadKey} />
-                <AgeEstimateCard projectId={projectId} reloadKey={reloadKey} />
-                <AgeRefineCard projectId={projectId} reloadKey={reloadKey} />
+                {!isReptech && <SentimentEnrichCard projectId={projectId} reloadKey={reloadKey} />}
+                {!isReptech && <AgeEstimateCard projectId={projectId} reloadKey={reloadKey} />}
+                {!isReptech && <AgeRefineCard projectId={projectId} reloadKey={reloadKey} />}
                 <MentionsTable projectId={projectId} reloadKey={reloadKey} />
               </div>
             )
+          ) : section === "rt-monitor" ? (
+            <ReptechMonitor projectId={projectId} />
+          ) : section === "rt-config" ? (
+            <ReptechConfig key={helpTarget} projectId={projectId} initialSection={helpTarget} />
+          ) : section === "rt-inter" ? (
+            <ReptechInterchange projectId={projectId} onChanged={() => setReloadKey((k) => k + 1)} />
+          ) : section.startsWith("rt-") ? (
+            <div className="space-y-4">
+              <ReptechFiltersBar projectId={projectId} value={rtFilters} onChange={setRtFilters} reloadKey={reloadKey}
+                onNames={() => setNamesTick((t) => t + 1)}
+                annualOnly={section === "rt-annual"} />
+              {section === "rt-home" ? <ReptechHome projectId={projectId} filters={rtFilters} onFilters={setRtFilters} />
+                : section === "rt-social" ? <ReptechSocial projectId={projectId} filters={rtFilters} onFilters={setRtFilters} />
+                : section === "rt-news" ? <ReptechNews projectId={projectId} filters={rtFilters} />
+                : section === "rt-comp" ? <ReptechComparison projectId={projectId} filters={rtFilters} />
+                : section === "rt-annual" ? <ReptechAnnual projectId={projectId} filters={rtFilters} />
+                : section === "rt-report" ? <ReptechReports projectId={projectId} filters={rtFilters} />
+                : <ReptechEntities projectId={projectId} filters={rtFilters} onFilters={setRtFilters} />}
+            </div>
           ) : section === "dashboard" ? (
             <Dashboard projectId={projectId} filters={filters} onFilters={setFilters} />
           ) : section === "temi" ? (
@@ -131,6 +189,12 @@ function AppInner() {
           )}
         </Suspense>
       </div>
+      {helpOpen && (
+        <Suspense fallback={null}>
+          <HelpPanel section={section} onClose={closeHelp}
+            onConfigure={isReptech ? () => { setHelpTarget(section); setSection("rt-config"); setHelpOpen(false); } : undefined} />
+        </Suspense>
+      )}
     </AppShell>
   );
 }

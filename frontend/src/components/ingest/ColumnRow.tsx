@@ -3,7 +3,7 @@ import { confidenceTone } from "@/lib/confidence";
 
 const TONE_CLASS: Record<string, string> = {
   high: "bg-pos/15 text-pos",
-  mid: "bg-amber-500/15 text-amber-600",
+  mid: "bg-amber-500/15 text-amber-800",
   low: "bg-muted text-muted-foreground",
 };
 

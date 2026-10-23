@@ -31,6 +31,10 @@ _MENTION_COLUMNS = (
     "influencer_score", "domain", "gender", "is_duplicate",
 )
 
+# Export: tutte le colonne canoniche (FIELD_TYPES) — prima external_id/source_tool uscivano
+# sempre vuote perché assenti da _MENTION_COLUMNS; i consumer analitici restano invariati.
+_EXPORT_COLUMNS = _MENTION_COLUMNS + ("external_id", "source_tool", "parent_external_id", "thread_id", "title")
+
 # theme_network usa solo queste colonne → fetch snello (evita di caricare le altre 18);
 # "id" serve al fast-path dal materializzato (guardia _match: righe senza id → oracolo live)
 _NETWORK_COLUMNS = ("id", "text", "sentiment", "reach", "media_type", "post_type")
@@ -47,8 +51,12 @@ router = APIRouter(tags=["analytics"])
 
 def _require_project(db: Session, project_id: int, ctx: AuthCtx) -> Project:
     project = db.get(Project, project_id)
+    if project is not None and project.org_id != ctx.org_id:
+        # 404 (non 403) per non rivelare l'esistenza; nel registro resta il tentativo
+        from app.security import audit
+        audit.record(db, "access.other_org", outcome="fail", user=ctx.user, detail={"project_id": project_id})
     if project is None or project.org_id != ctx.org_id:
-        raise HTTPException(status_code=404, detail="Project not found")
+        raise HTTPException(status_code=404, detail="Progetto non trovato")
     return project
 
 
@@ -178,6 +186,8 @@ def put_index_config(project_id: int, payload: IndexConfigUpdate, db: Session = 
     db.add(cfg)
     db.commit()
     db.refresh(cfg)
+    from app.security import audit
+    audit.record(db, "config.index", user=ctx.user, detail={"project_id": project_id})
     from app.metrics import warmer
     from app.metrics.brand_store import brands_sig
     new_tb = (payload.config or {}).get("tracked_brands") or []

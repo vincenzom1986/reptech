@@ -62,3 +62,9 @@ python -m reptech_ml.cli eval run --task sentiment --model llm:<modello> in.xlsx
 
 **Attenzione — i training set devono escludere gli uid del golden** (`golden/sample.jsonl`):
 il golden si campiona prima, l'addestramento (S4–S7) li scarta.
+
+## Demo RepTech
+
+`python -m reptech_ml.demo_seed --url … --email … --reset` prepara (o ricrea) il progetto
+dimostrativo su un'istanza in esecuzione: dizionari demo, export sintetico, arricchimento.
+Password da `REPTECH_DEMO_PASSWORD`. Istruzioni complete e copione: `docs/reptech/demo.md`.

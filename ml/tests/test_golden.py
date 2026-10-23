@@ -4,7 +4,7 @@ from openpyxl import load_workbook
 from reptech_ml.corpus import CorpusRecord
 from reptech_ml.dictionaries import Topic
 from reptech_ml.golden import (
-    AnnotationError, Annotation, adjudication_sheet, agreement, cohen_kappa, finalize,
+    AnnotationError, Annotation, adjudication_sheet, agreement, cohen_kappa, disagreements, finalize,
     read_annotation_sheet, sample_golden, write_annotation_sheet, write_gold)
 from reptech_ml.labels import SENTIMENT_CLASSES
 
@@ -54,7 +54,7 @@ def test_sheet_roundtrip_with_dropdowns(tmp_path):
     write_annotation_sheet(recs, TOPICS, p, "anna")
     wb = load_workbook(p)
     ws = wb["Annotazione"]
-    assert len(ws.data_validations.dataValidation) == 3
+    assert len(ws.data_validations.dataValidation) == 4                  # sentiment, topic, interlocuzione, tono
     assert "Linee guida" in wb.sheetnames
     texts = {ws.cell(row=r, column=3).value for r in (2, 3)}
     assert texts == {"[ENTE_TARGET] 1", "[ENTE_TARGET] 2"}           # solo testo mascherato
@@ -131,7 +131,7 @@ def test_agreement_adjudication_finalize(tmp_path):
     p = tmp_path / "adj.xlsx"
     assert adjudication_sheet(a, b, recs, TOPICS, p) == 2
     ws = load_workbook(p)["Annotazione"]
-    assert ws.cell(row=1, column=9).value == "proposta_A"
+    assert ws.cell(row=1, column=9).value == "tono" and ws.cell(row=1, column=10).value == "proposta_A"
 
     adjudicated = {"u0001": A("u0001", NE)}          # u0002 non ancora deciso → escluso
     tune, test = finalize(a, b, adjudicated, recs, tune_size=30)
@@ -169,3 +169,37 @@ def test_cli_golden_end_to_end(tmp_path, capsys):
     main(["golden", "finalize"] + ab + common + ["--sample", str(tmp_path / "sample.jsonl"),
                                                  "--tune-size", "8", "--out-dir", str(tmp_path / "gold")])
     assert _json.loads(capsys.readouterr().out) == {"tune": 8, "test": 4}
+
+
+def test_tone_is_optional_and_validated(tmp_path):
+    recs = [rec(i, "post") for i in range(3)]
+    p = tmp_path / "a.xlsx"
+    write_annotation_sheet(recs, TOPICS, p, "A")
+    wb = load_workbook(p)
+    ws = wb["Annotazione"]
+    for r in range(2, 5):
+        ws.cell(row=r, column=4, value="negativo")
+        ws.cell(row=r, column=5, value="truffe")
+        ws.cell(row=r, column=7, value="sì")
+    ws.cell(row=2, column=9, value="Frustrazione")
+    wb.save(p)
+    got = read_annotation_sheet(p, TOPICS)
+    assert sorted(x.tone or "" for x in got.values()) == ["", "", "frustrazione"]
+    ws.cell(row=3, column=9, value="felicità")
+    wb.save(p)
+    with pytest.raises(AnnotationError, match="tono sconosciuto"):
+        read_annotation_sheet(p, TOPICS)
+
+
+def test_tone_agreement_and_gold_column(tmp_path):
+    recs = {f"u{i:04d}": rec(i) for i in range(4)}
+    a = {u: Annotation(u, N, "truffe", (), True, "", "rabbia") for u in recs}
+    b = {u: Annotation(u, N, "truffe", (), True, "", "rabbia") for u in recs}
+    b["u0001"] = Annotation("u0001", N, "truffe", (), True, "", "frustrazione")
+    rep = agreement(a, b)
+    assert rep["tone_n"] == 4 and rep["tone_exact"] == 75.0 and rep["tone_kappa"] is not None
+    assert "u0001" in disagreements(a, b)
+    tune, test = finalize(a, b, {}, recs, tune_size=0)
+    write_gold(test, tmp_path / "g.xlsx")
+    rows = list(load_workbook(tmp_path / "g.xlsx")["gold"].iter_rows(values_only=True))
+    assert rows[0][-1] == "tono_atteso" and {r[-1] for r in rows[1:]} == {"rabbia"}

@@ -1,0 +1,99 @@
+"""Testi predefiniti dell'help online (RNF-ACC-OBB-003), in italiano (RNF-ACC-OBB-004).
+
+Chiave = sezione dell'interfaccia (gli stessi id della barra laterale). Pubblico:
+- "tutti": visibile a ogni utente;
+- "utente": solo RepTech User (ruolo member);
+- "supervisor": solo RepTech Supervisor (admin/owner).
+Il Supervisor può sostituire ogni testo per la propria organizzazione (tabella `help_entry`) o
+ripristinare il predefinito. Formato del testo: paragrafi separati da una riga vuota; le righe che
+iniziano con "- " diventano elenchi puntati.
+"""
+from __future__ import annotations
+
+AUDIENCES = ("tutti", "utente", "supervisor")
+AUDIENCE_LABEL = {"tutti": "Tutti gli utenti", "utente": "RepTech User", "supervisor": "RepTech Supervisor"}
+
+SECTION_LABEL = {
+    "rt-home": "Home", "rt-social": "Social e interazioni", "rt-news": "News", "rt-comp": "Comparativa",
+    "rt-enti": "Enti vigilati", "rt-annual": "Vista annuale", "rt-report": "Report", "dati": "Dati",
+    "rt-monitor": "Monitoraggio modelli", "rt-inter": "Interscambio flussi", "rt-config": "Configurazione",
+    "settings": "Impostazioni", "dashboard": "Dashboard", "temi": "Temi", "ask": "Chiedi ai dati", "report": "Report (ascolto)",
+}
+
+_FILTRI = ("I filtri in alto (periodo, enti, categoria, topic, sentiment, fonte, lingua) valgono per tutta la "
+           "sezione. Il periodo può essere un mese o un anno.")
+
+DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
+    ("rt-home", "tutti"): {"title": "Home: sintesi", "body": (
+        "La Home riassume, per il periodo scelto, i numeri principali su post degli utenti, interlocuzioni e articoli.\n\n"
+        "- Le classifiche mostrano gli enti con più contenuti e con la quota più alta di contenuti negativi (solo enti con almeno 5 contenuti).\n"
+        "- Il grafico delle interlocuzioni esplicite confronta, per ente, quelle con e senza risposta.\n"
+        "- Un clic su un topic apre l'approfondimento: concentrazione per ente, andamento e parole chiave.\n\n" + _FILTRI)},
+    ("rt-social", "tutti"): {"title": "Social media e interazioni digitali", "body": (
+        "Indicatori sui post degli utenti verso gli enti e sulle interlocuzioni (post in cui l'utente manifesta un problema).\n\n"
+        "- Esplicita: l'utente si rivolge all'account dell'ente; implicita: l'ente è solo nominato.\n"
+        "- Reiterazione: lo stesso utente riapre il problema con lo stesso ente, sullo stesso tema, entro 7 giorni.\n"
+        "- Esito positivo: quota delle interlocuzioni con risposta che risultano risolte nei 14 giorni successivi.\n"
+        "- Tono: come l'utente si rivolge all'ente (es. frustrazione, rabbia, ironia, minaccia di reclamo); passando il mouse sull'etichetta si vedono confidenza ed evidenze.\n"
+        "- Anomalie: crescite repentine di interlocuzioni, repost o like rispetto ai mesi precedenti.\n"
+        "- Post degli enti: pubblicati, esclusi i repost, inviati a utenti specifici, risposte a utenti privati, citazioni @.\n"
+        "- Utenti: quanti scrivono agli enti, quanti più volte e quanti a più enti.\n\n"
+        "In fondo alla pagina il lettore mostra i singoli contenuti con risposta dell'ente ed esito.")},
+    ("rt-news", "tutti"): {"title": "News database", "body": (
+        "Articoli di stampa che citano gli enti vigilati. Sono esclusi rassegne, quotazioni, articoli con più di 4 enti e duplicati.\n\n"
+        "- Articoli su tematiche di tutela: con almeno un ambito del Dizionario Tematico.\n"
+        "- Topic generali: argomenti individuati automaticamente, senza regole prestabilite.\n"
+        "- Anomalie: crescite repentine di articoli su un ente o virate del sentiment verso il negativo.")},
+    ("rt-comp", "tutti"): {"title": "Comparativa social e news", "body": (
+        "Confronta nel tempo i volumi e il sentiment di post e articoli. Post e articoli hanno due assi distinti "
+        "perché i volumi differiscono di ordini di grandezza.")},
+    ("rt-enti", "tutti"): {"title": "Enti vigilati", "body": (
+        "Tabella degli enti del Dizionario Enti con post, interlocuzioni, % negativi, articoli, risposte ed esito. "
+        "Le colonne si ordinano con un clic. Il nome dell'ente apre la scheda di dettaglio, da cui si scarica anche il report annuale.")},
+    ("rt-annual", "tutti"): {"title": "Vista annuale", "body": (
+        "Confronta, per l'anno scelto e i due precedenti, post e interlocuzioni con i dati della Banca "
+        "(rapporti, reclami, esposti, ricorsi ABF), anche ogni 100.000 rapporti.\n\n"
+        "- Ottile: posizione dell'ente sulle interlocuzioni ogni 100.000 rapporti (1 = meno, 8 = più).\n"
+        "- Correlazione di Spearman: quanto gli enti con più interlocuzioni hanno anche più reclami, esposti o ricorsi.")},
+    ("rt-report", "tutti"): {"title": "Report", "body": (
+        "Quattro report, in PDF, Excel o CSV, con i filtri impostati in alto:\n\n"
+        "- annuale per singolo ente vigilato;\n- tematico (tutti i fenomeni o un ambito);\n"
+        "- periodico sull'andamento degli indicatori;\n- elenco degli enti per interlocuzioni e articoli negativi.")},
+    ("dati", "tutti"): {"title": "Dati", "body": (
+        "Caricamento degli export (Brandwatch, Sprinklr: CSV, Excel, ZIP) con mappatura guidata delle colonne. "
+        "Dopo la conferma parte l'arricchimento automatico: enti, esclusioni, sentiment, tono, topic e interlocuzioni.")},
+    ("dati", "supervisor"): {"title": "Dati — funzioni del Supervisor", "body": (
+        "Il Supervisor configura anche le fonti automatiche (feed RSS delle testate, GDELT) e può rilanciare l'arricchimento.")},
+    ("rt-monitor", "supervisor"): {"title": "Monitoraggio modelli", "body": (
+        "- Playground: analisi di un testo o di un file Excel con spiegazione (testo mascherato, motivazione, tono, parole chiave).\n"
+        "- Valutazione: Excel con i valori attesi (sentiment, topic, tono) → metriche e punti della RDI.\n"
+        "- Bias: effetto del nome dell'ente sul sentiment.\n"
+        "- Modelli e versioni: classificare con un altro modello e attivarlo.")},
+    ("rt-inter", "supervisor"): {"title": "Interscambio flussi", "body": (
+        "Caricamento dei dizionari (Enti e Tematico) con controlli, log e cestino; scarico dei file mensili degli "
+        "indicatori social e news, con legenda e versioni dei modelli.")},
+    ("rt-config", "supervisor"): {"title": "Configurazione", "body": (
+        "- Help online: modifica dei testi di aiuto di ogni sezione, per tutti gli utenti o per un solo ruolo; "
+        "\"Ripristina\" torna al testo predefinito.\n"
+        "- Controlli sui campi: valori ammessi nei campi compilati dagli utenti (obbligatorietà, minimo, massimo, "
+        "formato, valori consentiti) e messaggio mostrato quando il valore non è valido.\n"
+        "- Registro di sicurezza: accessi riusciti e falliti, blocchi di account, accessi negati, modifiche di "
+        "utenti, ruoli e configurazioni, con filtri ed esportazione CSV. Il registro non si può modificare; "
+        "\"Verifica integrità\" controlla che nessuna riga sia stata alterata o cancellata.\n"
+        "- Conservazione dei dati: per quanti mesi conservare i contenuti social e le interazioni digitali e, "
+        "separatamente, gli articoli di stampa (campo vuoto = per tutta la durata del contratto). Ogni giorno i "
+        "contenuti più vecchi del termine vengono cancellati insieme alle analisi collegate; prima di salvare "
+        "si vede quanti contenuti verrebbero cancellati. Nella stessa scheda si estraggono in CSV o si "
+        "cancellano su richiesta i contenuti di un periodo, di un tipo o di un ente: la cancellazione è "
+        "irreversibile e resta traccia nel registro di sicurezza.")},
+    ("settings", "tutti"): {"title": "Impostazioni", "body": (
+        "Profilo e preferenze. Il Supervisor gestisce anche membri, inviti e chiavi dei modelli linguistici dell'organizzazione.")},
+    ("dashboard", "tutti"): {"title": "Dashboard", "body": "Indicatori di ascolto del progetto: volumi, sentiment, canali, temi e picchi."},
+    ("temi", "tutti"): {"title": "Temi", "body": "Temi della conversazione, con andamento, sentiment e connessioni tra temi."},
+    ("ask", "tutti"): {"title": "Chiedi ai dati", "body": "Domande in linguaggio naturale sui dati del progetto."},
+    ("report", "tutti"): {"title": "Report", "body": "Sintesi e esportazioni del progetto di ascolto."},
+}
+
+
+def visible_audiences(role: str) -> tuple[str, ...]:
+    return AUDIENCES if role in ("admin", "owner") else ("tutti", "utente")

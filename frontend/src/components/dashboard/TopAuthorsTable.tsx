@@ -12,7 +12,7 @@ export function TopAuthorsTable({ rows }: { rows: EnrichedAuthorRow[] }) {
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
                 <th className="py-1.5 pr-2 font-medium">Autore</th>
                 <th className="py-1.5 pr-2 font-medium">Canale</th>
-                <th className="py-1.5 pr-2 text-right font-medium">Mentions</th>
+                <th className="py-1.5 pr-2 text-right font-medium">Menzioni</th>
                 <th className="py-1.5 pr-2 text-right font-medium">P/N/Neu</th>
                 <th className="py-1.5 pr-2 text-right font-medium">Reach medio</th>
                 <th className="py-1.5 text-right font-medium">Interaz. medie</th>

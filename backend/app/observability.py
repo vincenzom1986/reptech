@@ -12,6 +12,7 @@ from starlette.responses import JSONResponse
 logger = logging.getLogger("app.request")
 
 request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
+client_ip_var: ContextVar[str | None] = ContextVar("client_ip", default=None)   # per il registro di sicurezza
 
 
 class RequestIdFilter(logging.Filter):
@@ -60,6 +61,7 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         rid = request.headers.get("X-Request-ID") or uuid4().hex
         request.state.request_id = rid          # fonte affidabile (sopravvive al reset)
         token = request_id_var.set(rid)
+        ip_token = client_ip_var.set(request.client.host if request.client else None)
         start = time.monotonic()
         try:
             response = await call_next(request)
@@ -70,6 +72,7 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
             return response
         finally:
             request_id_var.reset(token)
+            client_ip_var.reset(ip_token)
 
 
 def install_exception_handlers(app) -> None:

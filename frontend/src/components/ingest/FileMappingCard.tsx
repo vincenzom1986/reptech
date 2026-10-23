@@ -25,7 +25,7 @@ export function FileMappingCard({
   const status: "ready" | "review" | "skip" = file.will_skip ? "skip" : missing === 0 ? "ready" : "review";
   const statusChip = {
     ready: <Badge variant="secondary" className="bg-pos/15 text-pos">✓ pronto</Badge>,
-    review: <Badge variant="outline" className="border-amber-500/40 text-amber-600">⚠ da rivedere</Badge>,
+    review: <Badge variant="outline" className="border-amber-500/40 text-amber-800">⚠ da rivedere</Badge>,
     skip: <Badge variant="outline">saltato</Badge>,
   }[status];
   const demotedByField = new Map<string, string[]>();
@@ -67,7 +67,7 @@ export function FileMappingCard({
             ))}
           </div>
         )}
-        {file.warnings.map((w, i) => <p key={i} className="mb-1 text-xs text-amber-600">{w}</p>)}
+        {file.warnings.map((w, i) => <p key={i} className="mb-1 text-xs text-amber-800">{w}</p>)}
         {!file.will_skip && (
           <>
             <table className="w-full text-sm">
@@ -75,7 +75,7 @@ export function FileMappingCard({
                 <tr className="border-b border-border text-left text-xs text-muted-foreground">
                   <th className="py-1 pr-3 font-medium">Colonna · esempio</th>
                   <th className="py-1 pr-3 font-medium">Campo canonico</th>
-                  <th className="py-1 pr-3 font-medium">Confidence</th>
+                  <th className="py-1 pr-3 font-medium">Affidabilità</th>
                   <th className="py-1 font-medium">Fonte</th>
                 </tr>
               </thead>
@@ -89,7 +89,7 @@ export function FileMappingCard({
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
               <span className="text-muted-foreground">Campi chiave:</span>
               {coverage.map((c) => (
-                <span key={c.field} className={c.covered ? "text-pos" : "text-amber-600"}>{c.label} {c.covered ? "✓" : "✗"}</span>
+                <span key={c.field} className={c.covered ? "text-pos" : "text-amber-800"}>{c.label} {c.covered ? "✓" : "✗"}</span>
               ))}
             </div>
           </>

@@ -32,8 +32,17 @@
     --pos: 160 84% 39%;
     --neu: 252 10% 80%;
     --neg: 347 89% 61%;
+    /* varianti per il TESTO (contrasto ≥ 4,5:1 su bianco, WCAG 1.4.3): i colori pieni restano per barre e grafici */
+    --pos-text: 160 84% 24%;
+    --neg-text: 347 75% 40%;
     --chart: 262 83% 58%;
   }
   * { @apply border-border; }
   body { @apply bg-background text-foreground antialiased; font-feature-settings: "cv02","cv03","cv04","cv11"; }
+}
+
+/* testo verde/rosso leggibile: sovrascrive text-pos/text-neg (le barre usano bg-pos/bg-neg, invariati) */
+@layer utilities {
+  .text-pos { color: hsl(var(--pos-text)); }
+  .text-neg { color: hsl(var(--neg-text)); }
 }

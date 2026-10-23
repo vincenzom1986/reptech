@@ -74,7 +74,7 @@ export function MembersSection({ me }: { me: Me }) {
     }
   }
 
-  const roleLabel: Record<string, string> = { owner: "Owner", admin: "Admin", member: "Membro" };
+  const roleLabel: Record<string, string> = { owner: "Titolare", admin: "Amministratore", member: "Membro" };
 
   return (
     <Card>
@@ -101,8 +101,8 @@ export function MembersSection({ me }: { me: Me }) {
                     onChange={(e) => handleRoleChange(m.id, e.target.value as "owner" | "admin" | "member")}
                     className="rounded border border-border bg-background px-2 py-1 text-xs"
                   >
-                    <option value="owner">Owner</option>
-                    <option value="admin">Admin</option>
+                    <option value="owner">Titolare</option>
+                    <option value="admin">Amministratore</option>
                     <option value="member">Membro</option>
                   </select>
                   <Button variant="ghost" size="sm" className="text-red-600 hover:text-red-700" onClick={() => handleRemove(m.id)}>
@@ -133,7 +133,7 @@ export function MembersSection({ me }: { me: Me }) {
                 className="rounded border border-border bg-background px-2 py-1 text-sm"
               >
                 <option value="member">Membro</option>
-                <option value="admin">Admin</option>
+                <option value="admin">Amministratore</option>
               </select>
               <Button type="submit" disabled={inviteLoading}>
                 {inviteLoading ? "Invio…" : "Invita"}

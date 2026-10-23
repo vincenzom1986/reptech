@@ -1,6 +1,6 @@
 import { Check, ChevronsUpDown, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { Project, createProject, deleteProject, renameProject } from "@/api";
+import { Project, ProjectKind, createProject, deleteProject, renameProject } from "@/api";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
@@ -20,6 +20,7 @@ export function ProjectSwitcher({
 }) {
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
+  const [kind, setKind] = useState<ProjectKind>("listening");
   const [editing, setEditing] = useState<number | null>(null);
   const [editVal, setEditVal] = useState("");
   const [deleting, setDeleting] = useState<number | null>(null);
@@ -28,8 +29,8 @@ export function ProjectSwitcher({
 
   async function create() {
     if (!name.trim()) return;
-    const p = await createProject(name.trim());
-    setName(""); setCreating(false); onCreated(p);
+    const p = await createProject(name.trim(), undefined, kind);
+    setName(""); setCreating(false); setKind("listening"); onCreated(p);
   }
   async function rename(id: number) {
     if (!editVal.trim()) return;
@@ -76,6 +77,7 @@ export function ProjectSwitcher({
             <DropdownMenuItem key={p.id} onSelect={() => onSelect(p.id)} className="group">
               <Check className={`mr-2 h-4 w-4 ${p.id === projectId ? "opacity-100" : "opacity-0"}`} />
               <span className="truncate">{p.name}</span>
+              {p.kind === "reptech" && <span className="ml-1 rounded bg-primary/15 px-1 text-[10px] font-medium text-primary">RepTech</span>}
               <span className="ml-auto flex items-center gap-1 opacity-0 group-hover:opacity-100">
                 <button aria-label="Rinomina" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setEditing(p.id); setEditVal(p.name); }}
                   className="text-muted-foreground hover:text-foreground"><Pencil className="h-3.5 w-3.5" /></button>
@@ -87,9 +89,19 @@ export function ProjectSwitcher({
         })}
         {projects.length > 0 && <DropdownMenuSeparator />}
         {creating ? (
-          <div className="flex gap-1 p-1" onKeyDown={(e) => { if (e.key === "Enter") create(); }}>
-            <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome progetto" className="h-8" />
-            <Button size="sm" className="h-8" onClick={create}>OK</Button>
+          <div className="space-y-1 p-1" onKeyDown={(e) => { if (e.key === "Enter") create(); }}>
+            <div className="flex gap-1">
+              <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome progetto" className="h-8" />
+              <Button size="sm" className="h-8" onClick={create}>OK</Button>
+            </div>
+            <div className="flex gap-1 text-xs" role="radiogroup" aria-label="Tipo di progetto">
+              {(["listening", "reptech"] as ProjectKind[]).map((k) => (
+                <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
+                  className={`flex-1 rounded border px-2 py-1 ${kind === k ? "border-primary bg-primary/10 font-medium" : "text-muted-foreground"}`}>
+                  {k === "listening" ? "Listening" : "RepTech (enti vigilati)"}
+                </button>
+              ))}
+            </div>
           </div>
         ) : (
           <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setCreating(true); }}>

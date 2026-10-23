@@ -48,7 +48,7 @@ export function MentionsTable({ projectId, reloadKey }: { projectId: number; rel
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-3">
-        <CardTitle className="text-sm">Mentions ({total})</CardTitle>
+        <CardTitle className="text-sm">Contenuti ({total})</CardTitle>
         {total > 0 && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <span>{pageStart}-{pageEnd} di {total}</span>
@@ -68,7 +68,7 @@ export function MentionsTable({ projectId, reloadKey }: { projectId: number; rel
         ) : mentions.length === 0 && !error ? (
           <p className="text-sm text-muted-foreground">Nessuna mention ancora. Carica e importa un file.</p>
         ) : (
-          <div className="max-h-[480px] overflow-auto">
+          <div className="max-h-[480px] overflow-auto" tabIndex={0} role="region" aria-label="Tabella delle menzioni (scorrevole)">
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-muted/60 backdrop-blur">
                 <tr className="text-left text-xs text-muted-foreground">

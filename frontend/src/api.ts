@@ -1,3 +1,5 @@
+import { ContentFilters, Counts, filtersQuery } from "@/lib/retention";
+
 const BASE = "/api";
 
 async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
@@ -8,10 +10,13 @@ async function apiFetch(path: string, init: RequestInit = {}): Promise<Response>
   return r;
 }
 
+export type ProjectKind = "listening" | "reptech";
+
 export interface Project {
   id: number;
   name: string;
   description: string | null;
+  kind?: ProjectKind;
   created_at: string;
 }
 
@@ -39,11 +44,11 @@ export async function listProjects(): Promise<Project[]> {
   return r.json();
 }
 
-export async function createProject(name: string, description?: string): Promise<Project> {
+export async function createProject(name: string, description?: string, kind: ProjectKind = "listening"): Promise<Project> {
   const r = await apiFetch("/projects", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, description: description ?? null }),
+    body: JSON.stringify({ name, description: description ?? null, kind }),
   });
   if (!r.ok) throw new Error(`createProject failed: ${r.status}`);
   return r.json();
@@ -624,14 +629,26 @@ export async function verifyEmail(token: string): Promise<{ ok: boolean }> {
   return r.json();
 }
 
-export async function login(email: string, password: string): Promise<{ ok: boolean }> {
+export async function login(email: string, password: string, noticeVersion?: string): Promise<{ ok: boolean }> {
   const r = await apiFetch("/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, ...(noticeVersion ? { notice_version: noticeVersion } : {}) }),
   });
-  if (!r.ok) throw Object.assign(new Error(`login failed: ${r.status}`), { status: r.status });
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw Object.assign(new Error(typeof detail.detail === "string" ? detail.detail : `login failed: ${r.status}`),
+      { status: r.status, detail: typeof detail.detail === "string" ? detail.detail : undefined });
+  }
   return r.json();
+}
+
+/** Banner informativo della pagina di accesso (RNF-PRIV-OBB-003). */
+export interface LoginNotice { title: string; text: string; require_accept: boolean; version: string }
+export async function getLoginNotice(): Promise<LoginNotice | null> {
+  const r = await apiFetch("/login-notice");
+  if (!r.ok) return null;
+  return (await r.json()).notice ?? null;
 }
 
 export async function logout(): Promise<void> {
@@ -817,3 +834,502 @@ export async function startAgeRefine(projectId: number, topN?: number): Promise<
   if (!r.ok) throw new Error(`startAgeRefine failed: ${r.status}`);
   return r.json();
 }
+
+
+// ---------------------------------------------------------------------------------------------
+// RepTech (enti vigilati, interlocuzioni) — /projects/{id}/reptech/*
+
+export type SentimentClass = "fortemente negativo" | "negativo" | "neutro" | "positivo" | "fortemente positivo";
+export const SENTIMENT_CLASSES: SentimentClass[] = [
+  "fortemente negativo", "negativo", "neutro", "positivo", "fortemente positivo",
+];
+
+export interface ReptechFilters {
+  period?: string;            // "AAAA" | "AAAA-MM"
+  entities?: string[];
+  categories?: string[];
+  topics?: string[];
+  sentiments?: SentimentClass[];
+  score_min?: number;
+  score_max?: number;
+  channels?: string[];
+  langs?: string[];
+  model?: number;             // RF-IA-RETR-OBB-001: risultati di un modello del registro (default: attivo)
+}
+
+/** Query string con chiavi ripetute per i filtri multi-valore (?entities=a&entities=b). */
+export function reptechQuery(f: ReptechFilters, extra: Record<string, string | number | undefined> = {}): string {
+  const p = new URLSearchParams();
+  if (f.period) p.set("period", f.period);
+  for (const key of ["entities", "categories", "topics", "sentiments", "channels", "langs"] as const) {
+    for (const v of f[key] ?? []) p.append(key, v);
+  }
+  if (f.score_min !== undefined) p.set("score_min", String(f.score_min));
+  if (f.score_max !== undefined) p.set("score_max", String(f.score_max));
+  if (f.model !== undefined) p.set("model", String(f.model));
+  for (const [k, v] of Object.entries(extra)) if (v !== undefined) p.set(k, String(v));
+  return p.toString();
+}
+
+export type SentimentSplit = Record<SentimentClass, number>;
+export interface MonthlyKind { month: string; explicit: number; implicit: number; total: number }
+export interface TopicRow { topic: string; count: number; sentiment: SentimentSplit; avg_score: number | null }
+export interface Popularity { total: number; avg: number | null; monthly_avg: { month: string; avg: number }[] }
+export interface PopularityPair { reposts: Popularity; likes: Popularity }
+export interface RankedEntity { entity: string; name: string; count: number; negative: number; negative_pct: number | null }
+
+export interface GeneralTopicRow {
+  topic: number; label: string; keywords: string[]; count: number; pct: number | null;
+  sentiment: SentimentSplit; avg_score: number | null;
+}
+
+/** Utenti che scrivono agli enti (RF-SOCIAL-OBB-015). */
+export interface AuthorStats {
+  users: number; multi_post_users: number; multi_entity_users: number; avg_posts_per_user: number | null;
+  top: { author: string; posts: number; entities: string[]; entity_names?: string[] }[];
+}
+
+export interface ReptechSocial {
+  posts: {
+    total: number; private: number; explicit: number; implicit: number;
+    explicit_private: number; implicit_private: number; implicit_pct: number | null;
+    monthly: MonthlyKind[]; sentiment: SentimentSplit; avg_score: number | null; avg_score_private: number | null;
+    topics: TopicRow[]; topics_private?: TopicRow[]; general_topics?: GeneralTopicRow[]; tones?: TonePoint[]; tone_refined?: number;
+    authors?: AuthorStats;
+    popularity: { explicit: PopularityPair; implicit: PopularityPair; all: PopularityPair;
+      explicit_private?: PopularityPair; implicit_private?: PopularityPair; private?: PopularityPair };
+  };
+  entity_posts: { total: number; to_users: number; to_users_pct: number | null; monthly: { month: string; count: number }[];
+    replies_to_private?: number; no_repost?: number; reposts?: number; citing_users?: number };
+  interlocutions: {
+    total: number; explicit: number; implicit: number; monthly: MonthlyKind[];
+    reiterations: number; reiterations_pct: number | null; topics: TopicRow[]; sentiment: SentimentSplit;
+    general_topics?: GeneralTopicRow[]; tones?: TonePoint[]; avg_score: number | null; popularity: PopularityPair;
+    authors?: AuthorStats;
+    explicit_answered: number; explicit_answered_pct: number | null; avg_first_response_minutes: number | null;
+    response_methods: Record<string, number>; answered: number; outcomes: Record<"positivo" | "negativo" | "in_privato" | "non_determinato", number>;
+    resolved: number; resolved_pct: number | null; private_handoff: number; avg_resolution_minutes: number | null;
+  };
+  anomalies?: SocialAnomaly[];
+}
+
+/** Anomalia sui social (RF-SOCIAL-QUAN-002): crescita repentina di un indicatore per ente. */
+export interface SocialAnomaly {
+  kind: "interlocutions" | "reposts" | "likes"; entity: string; name: string; month: string;
+  value: number; baseline: number; severity: number;
+}
+
+export interface ReptechHome {
+  totals: { posts: number; interlocutions: number; articles: number };
+  posts: { top_volume: RankedEntity[]; top_negative: RankedEntity[] };
+  interlocutions: { top_volume: RankedEntity[]; top_negative: RankedEntity[] };
+  explicit_chart: { entity: string; name: string; explicit: number; unanswered: number; reclami: number | null; negative_pct: number | null }[];
+  articles: { top_volume: RankedEntity[]; top_negative: RankedEntity[]; topics: TopicRow[] };
+  topics: TopicRow[];
+}
+
+export interface EntityRow {
+  entity: string; name: string; category: string | null; abi: string | null;
+  posts: number; explicit: number; implicit: number; interlocutions: number; negative_pct: number | null;
+  articles: number; avg_score: number | null; response_rate: number | null; avg_first_response_minutes: number | null;
+  resolved_pct: number | null; avg_resolution_minutes: number | null;
+}
+
+export interface EntityCard {
+  entity: { key: string; name: string; category: string | null; abi: string | null };
+  stats: { year: number; reclami: number | null; esposti: number | null; ricorsi_abf: number | null; rapporti: number | null } | null;
+  home: ReptechHome;
+  social: ReptechSocial;
+}
+
+export interface ReptechFiltersMeta {
+  entities: { key: string; name: string; category: string | null }[];
+  categories: string[]; topics: string[]; channels: string[]; langs: string[];
+  months: string[]; years: string[]; sentiments: SentimentClass[]; topic_names?: Record<string, string>;
+  models?: { id: number; label: string; version: string; active: boolean; predictions: number }[];
+}
+
+export type ReptechMentionKind = "posts" | "interlocutions" | "articles" | "entity_posts" | "all";
+export interface ReptechMention extends ToneFields {
+  id: number; text: string | null; title: string | null; url: string | null; channel: string | null;
+  language: string | null; author: string | null; published_at: string | null; likes: number | null; reposts: number | null;
+  entity: string | null; entity_name: string | null; mention_kind: string | null; author_role: string | null;
+  sentiment_class: SentimentClass | null; sentiment_score: number | null; sentiment_rationale: string | null;
+  topic: string | null; topics: string[]; topic_evidence: string[]; topic_general?: number | null;
+  interlocution: null | { response_text: string | null; response_at: string | null; response_minutes: number | null; match_method: string; reiteration: boolean;
+    outcome: string | null; private_handoff: boolean; resolution_minutes: number | null; outcome_text: string | null };
+}
+
+export interface Anomaly {
+  kind: "volume" | "sentiment"; entity: string; name: string; month: string;
+  value: number; baseline: number; severity: number;
+}
+
+export interface ReptechNews {
+  totals: {
+    articles: number; tutela: number; tutela_pct: number | null; avg_score: number | null;
+    avg_score_tutela: number | null; sentiment_tutela: SentimentSplit; unassigned_general: number;
+  };
+  sentiment: { class: SentimentClass; count: number; pct: number | null }[];
+  ambiti: (TopicRow & { pct: number | null; keywords: { keyword: string; count: number }[] })[];
+  general: GeneralTopicRow[];
+  monthly_sentiment: ({ month: string; total: number } & Record<SentimentClass, number>)[];
+  monthly_topics: { series: string[]; rows: ({ month: string } & Record<string, number | string>)[] };
+  anomalies: Anomaly[];
+}
+
+export interface SourceCount { source: string; count: number }
+export interface ReptechComparison {
+  totals: { posts: number; articles: number; posts_score: number | null; articles_score: number | null };
+  monthly: { month: string; posts: number; articles: number; posts_score: number | null; articles_score: number | null }[];
+  sentiment: {
+    class: SentimentClass; posts: number; articles: number; posts_pct: number | null; articles_pct: number | null;
+    posts_by_source: SourceCount[]; articles_by_source: SourceCount[];
+  }[];
+}
+
+export interface ReptechTopicDetail {
+  topic: string; name: string;
+  totals: { posts: number; articles: number; interlocutions: number; avg_score: number | null };
+  sentiment: SentimentSplit;
+  entities: { entity: string; name: string; posts: number; articles: number; count: number; share_pct: number | null;
+    negative_pct: number | null; avg_score: number | null }[];
+  monthly: { month: string; posts: number; articles: number }[];
+  keywords: { keyword: string; count: number }[];
+}
+
+export interface TopicModelRun {
+  id: number; status: "queued" | "running" | "done" | "failed"; model_version: string | null;
+  n_docs: Record<string, number> | null; error: string | null; requested_by: string | null;
+  created_at: string | null; started_at: string | null; finished_at: string | null;
+}
+export interface TopicModelStatus { latest: TopicModelRun | null; active: TopicModelRun | null; topics: Record<string, number> }
+
+export interface DictionaryUpload {
+  id: number; kind: "enti" | "tematico"; filename: string; note: string | null; user: string | null;
+  uploaded_at: string | null; effective_from: string; status: "valid" | "invalid"; errors: string[];
+  applied_now: boolean; deleted: boolean; can_delete: boolean; in_force: boolean;
+}
+
+export interface EnrichStatus {
+  status: "idle" | "running" | "done" | "error"; stage?: string; total?: number; done?: number;
+  failed?: number; classified?: number; excluded?: Record<string, number> | null; kind?: string; model_id?: number | null;
+  warning?: string | null; error?: string | null;
+}
+
+async function rtGet<T>(projectId: number, path: string, f: ReptechFilters = {}, extra = {}): Promise<T> {
+  const r = await apiFetch(`/projects/${projectId}/reptech/${path}?${reptechQuery(f, extra)}`);
+  if (!r.ok) throw new Error(`reptech ${path} failed: ${r.status}`);
+  return r.json();
+}
+
+export const getReptechFiltersMeta = (pid: number) => rtGet<ReptechFiltersMeta>(pid, "filters-meta");
+export const getReptechHome = (pid: number, f: ReptechFilters) => rtGet<ReptechHome>(pid, "home", f);
+export const getReptechSocial = (pid: number, f: ReptechFilters) => rtGet<ReptechSocial>(pid, "social", f);
+export const getReptechEntities = (pid: number, f: ReptechFilters) => rtGet<EntityRow[]>(pid, "entities", f);
+export const getReptechEntityCard = (pid: number, key: string, f: ReptechFilters) =>
+  rtGet<EntityCard>(pid, `entities/${encodeURIComponent(key)}`, f);
+
+export const getReptechNews = (pid: number, f: ReptechFilters) => rtGet<ReptechNews>(pid, "news", f);
+export const getReptechComparison = (pid: number, f: ReptechFilters) => rtGet<ReptechComparison>(pid, "comparison", f);
+export const getReptechTopicDetail = (pid: number, topic: string, f: ReptechFilters) =>
+  rtGet<ReptechTopicDetail>(pid, `topics/${encodeURIComponent(topic)}`, f);
+export const getTopicModelStatus = (pid: number) => rtGet<TopicModelStatus>(pid, "topic-model");
+
+export async function requestTopicModel(pid: number): Promise<TopicModelRun> {
+  const r = await apiFetch(`/projects/${pid}/reptech/topic-model`, { method: "POST" });
+  if (!r.ok) throw new Error(`topic model failed: ${r.status}`);
+  return r.json();
+}
+
+/** Opzioni della lettura contenuti: ordinamento per sentiment, parola chiave, topic generale. */
+export interface MentionQuery { order?: "date" | "sentiment"; keyword?: string; general_topic?: number; search?: string }
+
+export async function listReptechMentions(
+  pid: number, f: ReptechFilters, kind: ReptechMentionKind, limit = 20, offset = 0, q: MentionQuery = {},
+): Promise<{ rows: ReptechMention[]; total: number }> {
+  const r = await apiFetch(`/projects/${pid}/reptech/mentions?${reptechQuery(f, { kind, limit, offset, ...q })}`);
+  if (!r.ok) throw new Error(`reptech mentions failed: ${r.status}`);
+  return { rows: await r.json(), total: Number(r.headers.get("X-Total-Count") ?? 0) };
+}
+
+export async function listDictionaries(pid: number, kind?: "enti" | "tematico"): Promise<DictionaryUpload[]> {
+  return rtGet<DictionaryUpload[]>(pid, "dictionaries", {}, { kind });
+}
+
+export async function uploadDictionary(
+  pid: number, kind: "enti" | "tematico", file: File, note: string, applyNow: boolean,
+): Promise<DictionaryUpload> {
+  const form = new FormData();
+  form.append("kind", kind);
+  form.append("note", note);
+  form.append("apply_now", String(applyNow));
+  form.append("file", file);
+  const r = await apiFetch(`/projects/${pid}/reptech/dictionaries`, { method: "POST", body: form });
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw new Error(typeof detail.detail === "string" ? detail.detail : `upload failed: ${r.status}`);
+  }
+  return r.json();
+}
+
+export async function deleteDictionary(pid: number, uploadId: number): Promise<void> {
+  const r = await apiFetch(`/projects/${pid}/reptech/dictionaries/${uploadId}`, { method: "DELETE" });
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw new Error(typeof detail.detail === "string" ? detail.detail : `delete failed: ${r.status}`);
+  }
+}
+
+export function dictionaryFileUrl(pid: number, uploadId: number): string {
+  return `${BASE}/projects/${pid}/reptech/dictionaries/${uploadId}/file`;
+}
+
+export async function startReptechEnrich(pid: number): Promise<EnrichStatus> {
+  const r = await apiFetch(`/projects/${pid}/reptech/enrich`, { method: "POST" });
+  if (!r.ok) throw new Error(`enrich failed: ${r.status}`);
+  return r.json();
+}
+
+export const getReptechEnrichStatus = (pid: number) => rtGet<EnrichStatus>(pid, "enrich/status");
+
+// --- Area Supervisor: monitoraggio modelli e interscambio flussi ------------------------------
+
+export interface RegistryModel {
+  id: number; version: string; backend: string; label: string; params: Record<string, string>;
+  active: boolean; predictions: number; created_at: string | null; rebuildable: boolean;
+}
+export type AnalysisKind = "all" | "sentiment" | "topic" | "interlocution" | "tone";
+/** Campi del tono (RF-SOCIAL-QUAL-001), comuni a contenuti, playground e dashboard. */
+export interface ToneFields {
+  tone?: string | null; tone_label?: string | null; tone_confidence?: number | null; tone_evidence?: string[];
+  tone_source?: string | null; sentiment_refined_from?: string | null;
+}
+export interface TonePoint { tone: string; label: string; count: number; pct: number | null; avg_score: number | null; negative_pct: number | null }
+export interface AnalyzeResult extends ToneFields {
+  text: string; source_type: string; entity: string | null; entity_name: string | null; mention_kind: string | null;
+  masked_text: string; model: string | null;
+  sentiment_class?: SentimentClass | null; sentiment_score?: number | null; rationale?: string | null;
+  interlocution?: boolean | null; error?: string | null;
+  topic?: string | null; topic_name?: string | null; topic_confidence?: number; topic_evidence?: string[]; topics?: string[];
+  general_topic?: { id: number; label: string; matched: string[] } | null;
+}
+export interface FileResult { name: string; content_base64: string }
+export interface EvalSummary {
+  rows: number; model: string | null; file: FileResult;
+  sentiment?: { n: number; missing: number; neg_precision: number; neg_recall: number; macro_f1: number;
+    points: Record<string, number>; requirement_points: number; confusion: { gold: string; pred: string; n: number }[] };
+  topic?: { n: number; misclassification: number; unclassified: number; accuracy: number;
+    points: Record<string, number>; requirement_points: number };
+  tone?: { n: number; accuracy: number; macro_f1: number;
+    per_tone: { tone: string; label: string; support: number; precision: number; recall: number; f1: number }[];
+    calibration: { from: number; to: number; n: number; accuracy: number }[] };
+  tone_refinement?: { changed: number; macro_f1_without_tone: number; macro_f1_with_tone: number; delta_macro_f1: number;
+    neg_recall_without_tone: number; neg_recall_with_tone: number; neg_precision_without_tone: number; neg_precision_with_tone: number };
+}
+export interface BiasMode { n: number; changed_pct: number | null; by_substitute: { substitute: string; n: number; changed_pct: number; mean_delta: number }[] }
+export interface BiasSummary { rows: number; substitutes: string[]; model: string | null; file: FileResult; modes: Record<string, BiasMode> }
+export interface TopicRunRow extends TopicModelRun {
+  metrics: Record<string, { n_topics: number; diversity_pct?: number; coherence_npmi?: number; coherence_umass?: number; coherence_npmi_pct?: number | null }> | null;
+}
+
+async function rtJson<T>(pid: number, path: string, init: RequestInit): Promise<T> {
+  const r = await apiFetch(`/projects/${pid}/reptech/${path}`, init);
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw new Error(typeof detail.detail === "string" ? detail.detail : `${path} failed: ${r.status}`);
+  }
+  return r.json();
+}
+const jsonBody = (body: unknown): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+function form(fields: Record<string, string | number | undefined | null>, file: File): FormData {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(fields)) if (v !== undefined && v !== null && v !== "") f.append(k, String(v));
+  f.append("file", file);
+  return f;
+}
+
+export const listModels = (pid: number) => rtGet<RegistryModel[]>(pid, "models");
+export const runModel = (pid: number, body: { backend: "llm" | "lexicon"; llm_model?: string; activate?: boolean }) =>
+  rtJson<EnrichStatus>(pid, "models/run", jsonBody(body));
+export const activateModel = (pid: number, id: number) => rtJson<EnrichStatus>(pid, `models/${id}/activate`, { method: "POST" });
+export const listTopicRuns = (pid: number) => rtGet<TopicRunRow[]>(pid, "topic-model/runs");
+export const playgroundAnalyze = (pid: number, body: { text: string; analysis: AnalysisKind; target?: string; source?: string; model_id?: number }) =>
+  rtJson<AnalyzeResult>(pid, "playground/analyze", jsonBody(body));
+export const monitorEvaluate = (pid: number, file: File, modelId?: number) =>
+  rtJson<EvalSummary>(pid, "monitor/evaluate", { method: "POST", body: form({ model_id: modelId }, file) });
+export const monitorBias = (pid: number, file: File, substitutes: string, modelId?: number) =>
+  rtJson<BiasSummary>(pid, "monitor/bias", { method: "POST", body: form({ model_id: modelId, substitutes }, file) });
+
+/** Playground batch: stesso Excel con le colonne dei risultati (download). */
+export async function playgroundBatch(pid: number, file: File, analysis: AnalysisKind, modelId?: number): Promise<{ blob: Blob; name: string; rows: number }> {
+  const r = await apiFetch(`/projects/${pid}/reptech/playground/batch`, { method: "POST", body: form({ analysis, model_id: modelId }, file) });
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw new Error(typeof detail.detail === "string" ? detail.detail : `batch failed: ${r.status}`);
+  }
+  const name = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? "risultati.xlsx";
+  return { blob: await r.blob(), name, rows: Number(r.headers.get("X-Rows") ?? 0) };
+}
+
+export const listIndicatorMonths = (pid: number) => rtGet<{ current: string; months: string[] }>(pid, "interchange/indicators");
+export function indicatorFileUrl(pid: number, kind: "social" | "news", month: string, format: "xlsx" | "csv"): string {
+  return `${BASE}/projects/${pid}/reptech/interchange/indicators/${kind}/${month}?format=${format}`;
+}
+
+// --- Reportistica (RF-WEB-DASH-GEN-OBB-004) ------------------------------------------------
+
+export type ReportKind = "ente" | "tematico" | "periodico" | "classifica";
+export type ReportFormat = "pdf" | "xlsx" | "csv";
+export async function downloadReptechReport(pid: number, kind: ReportKind, format: ReportFormat, f: ReptechFilters,
+  params: { entity?: string; year?: number; topic?: string } = {}): Promise<{ blob: Blob; name: string }> {
+  const r = await apiFetch(`/projects/${pid}/reptech/reports/${kind}?${reptechQuery(f, { format, ...params })}`);
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw new Error(typeof detail.detail === "string" ? detail.detail : `report failed: ${r.status}`);
+  }
+  const name = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? `report.${format}`;
+  return { blob: await r.blob(), name };
+}
+
+// --- Vista annuale (RF-WEB-DASH-VIS-OBB-001…004) -------------------------------------------
+
+export interface AnnualEntity {
+  entity: string; name: string; category: string | null; posts: number; interlocutions: number;
+  rapporti: number | null; reclami: number | null; esposti: number | null; ricorsi_abf: number | null;
+  finanziamenti: number | null; raccolta: number | null; has_stats: boolean; octile: number | null;
+  posts_100k: number | null; interlocutions_100k: number | null; reclami_100k: number | null; esposti_100k: number | null;
+  ricorsi_abf_100k: number | null; finanziamenti_100k: number | null; raccolta_100k: number | null;
+}
+export interface AnnualYear {
+  entities: AnnualEntity[];
+  medians: Record<string, { raw: number | null; per_100k: number | null }>;
+  correlations: Record<string, { spearman: number | null; n: number }>;
+  totals: { posts: number; interlocutions: number; entities_with_stats: number };
+}
+export interface ReptechAnnual { year: number | null; years: number[]; available_years: number[]; by_year: Record<string, AnnualYear> }
+
+export const getReptechAnnual = (pid: number, f: ReptechFilters, year?: number) =>
+  rtGet<ReptechAnnual>(pid, "annual", { ...f, period: undefined, topics: undefined, sentiments: undefined }, { year });
+
+// --- Fonti automatiche (/projects/{id}/sources) ---------------------------------------------
+
+export interface DataSourceRow {
+  id: number; kind: string; name: string; config: Record<string, string | number | null>; interval_minutes: number;
+  enabled: boolean; created_by: string | null; created_at: string | null; last_run_at: string | null;
+  last_status: "ok" | "error" | null; last_fetched: number | null; last_new: number | null; last_error: string | null; total_new: number;
+}
+
+async function srcJson<T>(pid: number, path: string, init?: RequestInit): Promise<T> {
+  const r = await apiFetch(`/projects/${pid}/sources${path}`, init);
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw new Error(typeof detail.detail === "string" ? detail.detail : `sources failed: ${r.status}`);
+  }
+  return r.status === 204 ? (undefined as T) : r.json();
+}
+export const listSourceKinds = (pid: number) => srcJson<{ kind: string; label: string }[]>(pid, "/kinds");
+export const listSources = (pid: number) => srcJson<DataSourceRow[]>(pid, "");
+export const createSource = (pid: number, body: { kind: string; name: string; config: Record<string, unknown>; interval_minutes: number }) =>
+  srcJson<DataSourceRow>(pid, "", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+export const updateSource = (pid: number, id: number, body: Partial<Pick<DataSourceRow, "enabled" | "interval_minutes" | "name">>) =>
+  srcJson<DataSourceRow>(pid, `/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+export const deleteSource = (pid: number, id: number) => srcJson<void>(pid, `/${id}`, { method: "DELETE" });
+export const runSource = (pid: number, id: number) =>
+  srcJson<{ status: string; fetched: number; new: number; error: string | null; source: DataSourceRow }>(pid, `/${id}/run`, { method: "POST" });
+
+// --- Configurazione: help online (RNF-ACC-OBB-003) e controlli sui campi (RNF-ACC-OBB-005) ---
+
+export interface HelpEntry { audience: "tutti" | "utente" | "supervisor"; audience_label: string; title: string; body: string;
+  customized: boolean; has_default: boolean; updated_by: string | null }
+export interface HelpSection { section: string; label: string; entries: HelpEntry[]; editable: boolean }
+export interface HelpIndexRow { section: string; label: string; entries: number }
+
+async function jsonOrError<T>(r: Response, what: string): Promise<T> {
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw new Error(typeof detail.detail === "string" ? detail.detail : `${what}: ${r.status}`);
+  }
+  return r.json();
+}
+export const getHelpIndex = async () => jsonOrError<HelpIndexRow[]>(await apiFetch("/help"), "help");
+export const getHelp = async (section: string) => jsonOrError<HelpSection>(await apiFetch(`/help/${encodeURIComponent(section)}`), "help");
+export const saveHelp = async (section: string, audience: string, title: string, body: string) =>
+  jsonOrError<HelpSection>(await apiFetch(`/help/${encodeURIComponent(section)}/${audience}`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, body }) }), "help");
+export const resetHelp = async (section: string, audience: string) =>
+  jsonOrError<HelpSection>(await apiFetch(`/help/${encodeURIComponent(section)}/${audience}`, { method: "DELETE" }), "help");
+
+export const getFieldRules = async (pid: number) =>
+  jsonOrError<import("@/lib/fieldRules").FieldRuleRow[]>(await apiFetch(`/projects/${pid}/reptech/field-rules`), "regole");
+export const saveFieldRule = async (pid: number, field: string, rule: import("@/lib/fieldRules").FieldRule) =>
+  jsonOrError<import("@/lib/fieldRules").FieldRuleRow[]>(await apiFetch(`/projects/${pid}/reptech/field-rules/${field}`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(rule) }), "regole");
+export const resetFieldRule = async (pid: number, field: string) =>
+  jsonOrError<import("@/lib/fieldRules").FieldRuleRow[]>(await apiFetch(`/projects/${pid}/reptech/field-rules/${field}`, { method: "DELETE" }), "regole");
+
+// --- Registro di sicurezza (RNF-SEC-OBB-010/011/012) ---
+
+export interface AuditRow { id: number; ts: string; event: string; label: string; outcome: "ok" | "fail"; user: string | null;
+  ip: string | null; detail: Record<string, unknown> | null; request_id: string | null }
+export interface AuditQuery { event?: string; outcome?: string; user?: string; from?: string; to?: string }
+const auditParams = (q: AuditQuery, extra: Record<string, string> = {}) =>
+  new URLSearchParams(Object.entries({ ...q, ...extra }).filter(([, v]) => v) as [string, string][]).toString();
+export async function listAudit(q: AuditQuery, limit: number, offset: number): Promise<{ rows: AuditRow[]; total: number }> {
+  const r = await apiFetch(`/audit/events?${auditParams(q, { limit: String(limit), offset: String(offset) })}`);
+  const rows = await jsonOrError<AuditRow[]>(r, "registro");
+  return { rows, total: Number(r.headers.get("X-Total-Count") ?? rows.length) };
+}
+export async function exportAudit(q: AuditQuery): Promise<Blob> {
+  const r = await apiFetch(`/audit/events.csv?${auditParams(q)}`);
+  if (!r.ok) throw new Error(`esportazione: ${r.status}`);
+  return r.blob();
+}
+export const verifyAudit = async () =>
+  jsonOrError<{ ok: boolean; checked: number; broken_at: number | null }>(await apiFetch("/audit/verify"), "verifica");
+export const auditAlerts = async () =>
+  jsonOrError<{ hours: number; failed_logins: number; locked_accounts: number; denied_access: number; alert: boolean }>(
+    await apiFetch("/audit/alerts"), "allarmi");
+export const auditEventTypes = async () =>
+  jsonOrError<{ event: string; label: string }[]>(await apiFetch("/audit/event-types"), "eventi");
+
+// --- Conservazione, estrazione e cancellazione dei dati (RNF-PRIV-OBB-004) ---
+
+export interface RetentionPolicy {
+  social_months: number | null; news_months: number | null; updated_by: string | null; updated_at: string | null;
+  last_run_at: string | null;
+  last_run_result: { at: string; status: "ok" | "error"; social?: number; news?: number; deleted?: number } | null;
+  min_months: number; max_months: number; editable: boolean;
+}
+export interface RetentionPreview {
+  social: { months: number | null; cutoff: string | null; count: number };
+  news: { months: number | null; cutoff: string | null; count: number };
+  total: number;
+}
+const retBase = (pid: number) => `/projects/${pid}/reptech/retention`;
+const monthsParam = (m: number | null) => (m === null ? "" : String(m));
+
+export const getRetention = async (pid: number) => jsonOrError<RetentionPolicy>(await apiFetch(retBase(pid)), "conservazione");
+export const saveRetention = async (pid: number, social_months: number | null, news_months: number | null) =>
+  jsonOrError<RetentionPolicy>(await apiFetch(retBase(pid), {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ social_months, news_months }) }), "conservazione");
+export const previewRetention = async (pid: number, social: number | null, news: number | null) =>
+  jsonOrError<RetentionPreview>(await apiFetch(`${retBase(pid)}/preview?${new URLSearchParams({
+    social_months: monthsParam(social), news_months: monthsParam(news) }).toString()}`), "anteprima");
+export const matchingContents = async (pid: number, f: ContentFilters) =>
+  jsonOrError<Counts>(await apiFetch(`${retBase(pid)}/matching?${filtersQuery(f)}`), "conteggio");
+export async function exportContents(pid: number, f: ContentFilters): Promise<{ blob: Blob; name: string }> {
+  const r = await apiFetch(`${retBase(pid)}/export.csv?${filtersQuery(f)}`);
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw new Error(typeof detail.detail === "string" ? detail.detail : `estrazione: ${r.status}`);
+  }
+  const name = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? "contenuti.csv";
+  return { blob: await r.blob(), name };
+}
+export const deleteContents = async (pid: number, f: ContentFilters, expected_total: number) =>
+  jsonOrError<Counts>(await apiFetch(`${retBase(pid)}/delete`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind: f.kind, date_from: f.date_from || null, date_to: f.date_to || null,
+      entity: f.entity || null, confirm: true, expected_total }) }), "cancellazione");

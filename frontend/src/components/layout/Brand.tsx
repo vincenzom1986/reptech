@@ -1,4 +1,8 @@
+import { splitBrand, useBranding } from "@/lib/branding";
+
 export function Brand() {
+  const b = useBranding();
+  const [head, tail] = splitBrand(b.name);
   return (
     <div className="flex items-center gap-2.5 px-1">
       <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm">
@@ -7,8 +11,8 @@ export function Brand() {
         </svg>
       </div>
       <div className="leading-tight">
-        <div className="text-sm font-semibold tracking-tight">Research<span className="text-primary">.Insight</span></div>
-        <div className="text-[10px] text-muted-foreground">social & web listening</div>
+        <div className="text-sm font-semibold tracking-tight">{head}{tail && <span className="text-primary">{tail}</span>}</div>
+        {b.tagline && <div className="text-[10px] text-muted-foreground">{b.tagline}</div>}
       </div>
     </div>
   );

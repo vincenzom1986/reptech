@@ -16,21 +16,9 @@ from typing import Callable, Iterable, Protocol
 
 from reptech_ml.corpus import CorpusRecord
 from reptech_ml.dictionaries import Topic
-from reptech_ml.labeling.prompts import PROMPT_VERSION, build_messages
-from reptech_ml.labels import SENTIMENT_CLASSES, normalize_label
-
-_NONE_TOPICS = {"", "nessuno", "none", "null", "__none__"}
-
-
-@dataclass
-class Label:
-    uid: str
-    labeler: str
-    prompt_version: str
-    sentiment: str | None
-    rationale: str | None
-    topics: tuple[str, ...]
-    interlocution: bool | None
+from app.reptech.core.llm_labeler import (  # noqa: F401 — riesportati per i chiamanti di ml/
+    PROMPT_VERSION, Label, _first_json_array, build_messages, parse_response)
+from reptech_ml.labels import SENTIMENT_CLASSES
 
 
 @dataclass
@@ -42,60 +30,13 @@ class TrainingExample:
     interlocution: bool | None = None
 
 
+
 class Labeler(Protocol):
     name: str
     batch_size: int
 
     def label(self, batch: list[CorpusRecord], topics: list[Topic]) -> list[Label | None]: ...
 
-
-def _first_json_array(out: str):
-    dec = json.JSONDecoder()
-    for m in re.finditer(r"\[", out or ""):
-        try:
-            value, _ = dec.raw_decode(out, m.start())
-        except json.JSONDecodeError:
-            continue
-        if isinstance(value, list):
-            return value
-    return None
-
-
-def parse_response(out: str, batch: list[CorpusRecord], topics: list[Topic],
-                   labeler: str) -> list[Label | None]:
-    arr = _first_json_array(out)
-    n = len(batch)
-    if not isinstance(arr, list):
-        return [None] * n
-    known = {t.id for t in topics}
-    by_i: dict[int, dict] = {}
-    for obj in arr:
-        if isinstance(obj, dict) and isinstance(obj.get("i"), int) and 1 <= obj["i"] <= n:
-            by_i.setdefault(obj["i"], obj)
-    if not by_i and len(arr) == n and all(isinstance(o, dict) for o in arr):
-        by_i = {i: o for i, o in enumerate(arr, 1)}            # tollera l'assenza di "i"
-    labels: list[Label | None] = []
-    for i, rec in enumerate(batch, 1):
-        obj = by_i.get(i)
-        try:
-            sentiment = normalize_label(str(obj["sentiment"])) if obj else None
-        except (ValueError, KeyError):
-            sentiment = None
-        if obj is None or sentiment is None:
-            labels.append(None)
-            continue
-        raw_topics = obj.get("topics") or []
-        if isinstance(raw_topics, str):
-            raw_topics = [raw_topics]
-        tps = tuple(dict.fromkeys(
-            t for t in (str(x).strip() for x in raw_topics) if t in known and t not in _NONE_TOPICS))
-        inter = obj.get("interlocution")
-        inter = inter if isinstance(inter, bool) and rec.source_type == "post" else None
-        rationale = obj.get("rationale")
-        labels.append(Label(uid=rec.uid, labeler=labeler, prompt_version=PROMPT_VERSION,
-                            sentiment=sentiment, rationale=str(rationale)[:300] if rationale else None,
-                            topics=tps[:3], interlocution=inter))
-    return labels
 
 
 class LiteLLMLabeler:
