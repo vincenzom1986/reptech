@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { getIndexConfig, bwSyncConfig, bwSyncDelete, IndexConfigData } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,8 +31,10 @@ export function BwSyncCard({ projectId }: { projectId: number }) {
         bw_query_id: bwSync.bw_query_id,
       });
       setBwSync({ ...bwSync, enabled: !bwSync.enabled });
+      toast.success(bwSync.enabled ? "Sync disabilitato" : "Sync abilitato");
     } catch {
       setError("Errore nel salvare la configurazione sync.");
+      toast.error("Errore nel salvare la configurazione sync.");
     } finally {
       setSaving(false);
     }
@@ -49,8 +52,10 @@ export function BwSyncCard({ projectId }: { projectId: number }) {
         bw_query_id: bwSync.bw_query_id,
       });
       setBwSync({ ...bwSync, schedule });
+      toast.success("Frequenza aggiornata");
     } catch {
       setError("Errore nel salvare la configurazione sync.");
+      toast.error("Errore nel salvare la configurazione.");
     } finally {
       setSaving(false);
     }
@@ -62,8 +67,10 @@ export function BwSyncCard({ projectId }: { projectId: number }) {
     try {
       await bwSyncDelete(projectId);
       setBwSync(null);
+      toast.success("Connessione Brandwatch rimossa");
     } catch {
       setError("Errore nel disabilitare il sync.");
+      toast.error("Errore nel disabilitare il sync.");
     } finally {
       setSaving(false);
     }

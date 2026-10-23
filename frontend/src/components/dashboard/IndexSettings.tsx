@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { IndexConfigData, getIndexConfig, updateIndexConfig } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -52,6 +53,7 @@ export function IndexSettings({ projectId, onSaved }: { projectId: number; onSav
     try {
       const clean = { ...config, tracked_brands: (config.tracked_brands ?? []).filter((b) => b.name.trim() && b.keywords.length > 0) };
       await updateIndexConfig(projectId, clean);
+      toast.success("Impostazioni salvate");
       onSaved();
     }
     catch (e) {
