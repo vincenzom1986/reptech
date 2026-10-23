@@ -28,8 +28,10 @@ def db(db_engine):
         yield s
 
 
-def test_token_put_get_delete(client, db):
-    r = client.put("/me/brandwatch-token", json={"token": "mytoken123"})
+def test_token_put_get_delete(client, db, monkeypatch):
+    monkeypatch.setattr("app.api.brandwatch.login_with_password",
+                        lambda email, password: "mytoken123")
+    r = client.put("/me/brandwatch-token", json={"email": "u@example.com", "password": "pw"})
     assert r.status_code == 200
     r = client.get("/me/brandwatch-token")
     assert r.json()["has_token"] is True
@@ -49,7 +51,8 @@ def test_pull_no_token_returns_401(client, project):
 
 def test_pull_inserts_mentions(client, db, project, monkeypatch):
     # Prima salva un token
-    client.put("/me/brandwatch-token", json={"token": "tok"})
+    monkeypatch.setattr("app.api.brandwatch.login_with_password", lambda e, p: "tok")
+    client.put("/me/brandwatch-token", json={"email": "u@example.com", "password": "pw"})
     # Patcha il client BW con il Fake
     from app.ingest.sources.brandwatch import FakeBrandwatchClient
     fake_mentions = [
@@ -68,7 +71,8 @@ def test_pull_inserts_mentions(client, db, project, monkeypatch):
 
 
 def test_pull_dedup_cross_pull(client, db, project, monkeypatch):
-    client.put("/me/brandwatch-token", json={"token": "tok"})
+    monkeypatch.setattr("app.api.brandwatch.login_with_password", lambda e, p: "tok")
+    client.put("/me/brandwatch-token", json={"email": "u@example.com", "password": "pw"})
     from app.ingest.sources.brandwatch import FakeBrandwatchClient
     mention = {"resourceId": "1", "snippet": "Duplicate mention", "author": "u1",
                "pageTypeName": "Twitter", "date": "2026-01-15T10:00:00.000+0000"}
@@ -88,8 +92,9 @@ def test_pull_dedup_cross_pull(client, db, project, monkeypatch):
     assert r.json()["inserted"] == 0
 
 
-def test_pull_bad_date_422(client, db, project):
-    client.put("/me/brandwatch-token", json={"token": "tok"})
+def test_pull_bad_date_422(client, db, project, monkeypatch):
+    monkeypatch.setattr("app.api.brandwatch.login_with_password", lambda e, p: "tok")
+    client.put("/me/brandwatch-token", json={"email": "u@example.com", "password": "pw"})
     r = client.post(f"/projects/{project.id}/sources/brandwatch/pull", json={
         "bw_project_id": 1, "bw_query_id": 2,
         "start_date": "not-a-date", "end_date": "2026-01-31"
@@ -99,7 +104,8 @@ def test_pull_bad_date_422(client, db, project):
 
 def test_pull_marks_duplicates(client, db, project, monkeypatch):
     """5 mention con stesso autore+testo: la prima resta, le altre 4 devono essere is_duplicate=True."""
-    client.put("/me/brandwatch-token", json={"token": "tok"})
+    monkeypatch.setattr("app.api.brandwatch.login_with_password", lambda e, p: "tok")
+    client.put("/me/brandwatch-token", json={"email": "u@example.com", "password": "pw"})
     from app.ingest.sources.brandwatch import FakeBrandwatchClient
     # 5 mention identiche per autore e testo — cluster di 5 ≥ soglia min_cluster=5
     fake_mentions = [

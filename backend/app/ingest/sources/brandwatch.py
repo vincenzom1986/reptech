@@ -5,29 +5,34 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Iterator
 
+import logging
 import httpx
 from dateutil import parser as dateparser
 
 BASE_URL = "https://api.brandwatch.com"
+_KEYCLOAK_TOKEN_URL = "https://signin.brandwatch.com/auth/realms/bwone/protocol/openid-connect/token"
+logger = logging.getLogger(__name__)
 
 
 def login_with_password(email: str, password: str) -> str:
-    """Exchange Brandwatch email+password for a bearer token.
+    """Exchange Brandwatch email+password for a bearer token via Keycloak ROPC.
 
     Raises httpx.HTTPStatusError on bad credentials (401) or network errors.
     Returns the access_token string.
     """
-    # Brandwatch OAuth requires credentials as URL query params (their API design).
+    # Brandwatch OAuth: username/grant_type/client_id as URL params, password in body.
     resp = httpx.post(
         f"{BASE_URL}/oauth/token",
         params={
             "username": email,
-            "password": password,
             "grant_type": "api-password",
-            "client_id": "brandwatch.vizia",
+            "client_id": "brandwatch-api-client",
         },
+        data={"password": password},
         timeout=15,
     )
+    if not resp.is_success:
+        logger.warning("BW OAuth failed: status=%s body=%s", resp.status_code, resp.text[:500])
     resp.raise_for_status()
     return resp.json()["access_token"]
 
@@ -95,9 +100,16 @@ class BrandwatchClient:
         return resp.json().get("results", resp.json())
 
     def list_queries(self, bw_project_id: int) -> list[dict]:
-        resp = self._client.get(f"{BASE_URL}/projects/{bw_project_id}/data/queries")
+        # Try /queries/summary first (newer BW API), fall back to /queries.
+        for path in (
+            f"{BASE_URL}/projects/{bw_project_id}/queries/summary",
+            f"{BASE_URL}/projects/{bw_project_id}/queries",
+        ):
+            resp = self._client.get(path)
+            if resp.is_success:
+                return resp.json().get("results", resp.json())
         resp.raise_for_status()
-        return resp.json().get("results", resp.json())
+        return []
 
     def fetch_mentions(
         self,
