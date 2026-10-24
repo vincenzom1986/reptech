@@ -73,7 +73,10 @@ def backfill_bw_metrics_from_raw(conn) -> int:
                 data = raw if isinstance(raw, dict) else json.loads(raw)
             except (TypeError, ValueError):
                 continue
-            rec = normalize_bw_mention(data)
+            try:
+                rec = normalize_bw_mention(data)
+            except Exception:  # noqa: BLE001 - one malformed payload must not abort the upgrade
+                continue
             params = {f: rec.get(f) for f in _BW_METRIC_FIELDS}
             if all(v is None for v in params.values()):
                 continue

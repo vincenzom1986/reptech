@@ -34,7 +34,11 @@ def test_interactions_generic_then_platform_specific():
 
 
 def test_missing_or_bad_values_stay_none():
-    r = normalize_bw_mention({"likes": None, "comments": "n/a", "shares": "12"})
+    r = normalize_bw_mention({"likes": None, "comments": "n/a", "shares": "12",
+                              "reachEstimate": "inf", "views": float("nan"), "twitterFollowers": True})
     assert r["likes"] is None
     assert r["comments"] is None
     assert r["shares"] == 12
+    assert r["reach"] is None
+    assert r["views"] is None
+    assert r["author_followers"] is None

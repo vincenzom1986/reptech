@@ -6,6 +6,7 @@ from datetime import date, datetime
 from typing import Iterator
 
 import logging
+import math
 import httpx
 from dateutil import parser as dateparser
 
@@ -71,9 +72,12 @@ def _as_int(value) -> int | None:
     if isinstance(value, bool) or value is None:
         return None
     try:
-        return int(float(value))
-    except (TypeError, ValueError):
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
         return None
+    if not math.isfinite(number):
+        return None
+    return int(number)
 
 
 def _first_positive(raw: dict, keys: tuple[str, ...]) -> int | None:
