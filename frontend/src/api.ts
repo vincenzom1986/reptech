@@ -1,4 +1,5 @@
 import { ContentFilters, Counts, filtersQuery } from "@/lib/retention";
+import { PostsFilter, buildMentionsParams } from "@/lib/postsQuery";
 
 const BASE = "/api";
 
@@ -29,6 +30,11 @@ export interface Mention {
   sentiment: number | null;
   likes: number | null;
   published_at: string | null;
+  url?: string | null;
+  comments?: number | null;
+  shares?: number | null;
+  engagement?: number | null;
+  author_name?: string | null;
 }
 
 export interface MentionPage {
@@ -65,6 +71,22 @@ export async function listMentions(
   p.set("offset", String(offset));
   const r = await apiFetch(`/projects/${projectId}/mentions?${p.toString()}`);
   if (!r.ok) throw new Error(`listMentions failed: ${r.status}`);
+  const total = Number(r.headers.get("X-Total-Count") ?? "0");
+  return { items: await r.json(), total: Number.isFinite(total) ? total : 0, limit, offset };
+}
+
+/** Post filtrati (canale, autore, dominio, sentiment, testo) con gli stessi filtri globali dei pannelli. */
+export async function listMentionsFiltered(
+  projectId: number,
+  filter: PostsFilter,
+  globals: AnalyticsFilters,
+  page: { limit?: number; offset?: number } = {},
+): Promise<MentionPage> {
+  const limit = page.limit ?? 25;
+  const offset = page.offset ?? 0;
+  const p = buildMentionsParams(filter, globals, { limit, offset });
+  const r = await apiFetch(`/projects/${projectId}/mentions?${p.toString()}`);
+  if (!r.ok) throw new Error(`listMentionsFiltered failed: ${r.status}`);
   const total = Number(r.headers.get("X-Total-Count") ?? "0");
   return { items: await r.json(), total: Number.isFinite(total) ? total : 0, limit, offset };
 }
@@ -507,9 +529,21 @@ export interface Theme {
   weak_signal: { is: boolean; reasons: string[] };
   low_diversity?: boolean;
   diversity_reason?: string;
+  keywords?: string[];
+  share_of_total?: number;
+  overlap?: ThemeOverlap;
 }
 
-export interface ThemesMeta { generated_at: string | null; model: string | null; count: number; focus: string }
+export interface ThemeOverlap { multi: number; multi_pct: number; with: { id: string; name: string; count: number }[] }
+export interface ThemesSummary {
+  themes_with_posts: number; classified: number; unclassified: number; total: number;
+  covered_pct: number; unclassified_pct: number; multi_theme: number; multi_pct: number;
+}
+export interface DroppedKeyword { theme: string; keyword: string; reason: "generic" | "brand" | "too_short" | string; share?: number }
+export interface ThemesMeta {
+  generated_at: string | null; model: string | null; count: number; focus: string;
+  sample_size?: number | null; generic_keywords_dropped?: DroppedKeyword[];
+}
 
 export interface ThemesResult {
   needs_generation: boolean;
@@ -518,6 +552,18 @@ export interface ThemesResult {
   unclassified: number;
   total: number;
   meta: ThemesMeta | null;
+  summary?: ThemesSummary;
+}
+
+export interface ThemeExample {
+  id: number; author_handle: string | null; text: string; channel: string | null;
+  published_at: string | null; url: string | null; interactions: number;
+}
+
+export async function getThemeExamples(projectId: number, filters: AnalyticsFilters = {}): Promise<Record<string, ThemeExample[]>> {
+  const r = await apiFetch(`/projects/${projectId}/themes/examples${qs(filters)}`);
+  if (!r.ok) throw new Error(`getThemeExamples failed: ${r.status}`);
+  return (await r.json()).examples ?? {};
 }
 
 export async function getThemes(projectId: number, filters: AnalyticsFilters = {}): Promise<ThemesResult> {

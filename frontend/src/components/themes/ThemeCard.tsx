@@ -1,9 +1,11 @@
 import { ChevronDown } from "lucide-react";
-import { AnalyticsFilters, Theme } from "@/api";
+import { AnalyticsFilters, Theme, ThemeExample } from "@/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { deltaLabel } from "@/lib/deltaFormat";
 import { formatInt } from "@/lib/formatNumber";
+import { overlapText, shareText, visibleKeywords } from "@/lib/themeExplain";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { ThemeExamples } from "./ThemeExamples";
 import { ThemeMentions } from "./ThemeMentions";
 
 const DELTA_TONE: Record<string, string> = {
@@ -12,9 +14,13 @@ const DELTA_TONE: Record<string, string> = {
   flat: "bg-muted text-muted-foreground",
 };
 
-export function ThemeCard({ theme, projectId, filters, open, onToggle }: {
+export function ThemeCard({ theme, projectId, filters, open, onToggle, examples, examplesLoading = false }: {
   theme: Theme; projectId: number; filters: AnalyticsFilters; open: boolean; onToggle: () => void;
+  examples?: ThemeExample[]; examplesLoading?: boolean;
 }) {
+  const kw = visibleKeywords(theme.keywords);
+  const share = shareText(theme.share_of_total);
+  const overlap = overlapText(theme.overlap);
   const d = deltaLabel(theme.delta_volume_pct);
   const total = theme.sentiment.pos + theme.sentiment.neu + theme.sentiment.neg || 1;
   const pct = (n: number) => `${Math.round((n / total) * 100)}%`;
@@ -43,10 +49,19 @@ export function ThemeCard({ theme, projectId, filters, open, onToggle }: {
             {theme.description && <p className="text-xs text-muted-foreground">{theme.description}</p>}
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-sm font-bold tabular-nums">{formatInt(theme.volume)}</span>
+            <span className="text-right">
+              <span className="block text-sm font-bold tabular-nums">{formatInt(theme.volume)}</span>
+              {share && <span className="block text-[11px] text-muted-foreground">{share}</span>}
+            </span>
             {d && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${DELTA_TONE[d.tone]}`} title="crescita vs periodo precedente">{d.text}</span>}
           </div>
         </div>
+        {kw.shown.length > 0 && (
+          <ul aria-label="Parole chiave del tema" className="mt-2 flex flex-wrap gap-1">
+            {kw.shown.map((k) => <li key={k} className="rounded-full border border-border bg-muted/60 px-2 py-0.5 text-[11px] text-foreground">{k}</li>)}
+            {kw.hidden > 0 && <li className="px-1 py-0.5 text-[11px] text-muted-foreground">+{kw.hidden}</li>}
+          </ul>
+        )}
         <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-muted">
           <span className="bg-pos" style={{ width: pct(theme.sentiment.pos) }} />
           <span className="bg-neu" style={{ width: pct(theme.sentiment.neu) }} />
@@ -56,6 +71,8 @@ export function ThemeCard({ theme, projectId, filters, open, onToggle }: {
           <span>{theme.top_channel ?? "—"}</span>
           <span>{pct(theme.sentiment.pos)} pos · {pct(theme.sentiment.neg)} neg</span>
         </div>
+        {overlap && <p className="mt-1 text-[11px] text-muted-foreground">{overlap}</p>}
+        <ThemeExamples examples={examples} loading={examplesLoading} />
         <button type="button" onClick={onToggle} aria-expanded={open} className="mt-3 flex items-center gap-1 text-xs font-medium text-primary hover:underline">
           <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
           {open ? "Nascondi conversazioni" : "Mostra conversazioni"}

@@ -19,3 +19,5 @@ class ProjectThemes(Base):
     # count(Mention) del progetto al momento del popolamento assignments (marker
     # staleness del theme_store; None = assignments mai popolati per questa taxonomy)
     assignments_data_ver: Mapped[int | None] = mapped_column(Integer, default=None)
+    # Appunti di costruzione della tassonomia (es. keyword scartate perché generiche/brand)
+    meta: Mapped[dict | None] = mapped_column(JSON, default=None)

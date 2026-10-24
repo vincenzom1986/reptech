@@ -156,9 +156,51 @@ def _match(rows: list[dict], taxonomy: list[dict],
     return assign_themes(rows, taxonomy)
 
 
+def _explain(by_theme: dict[str, list[dict]], taxonomy: list[dict], total: int, classified: int,
+             themes: list[dict]) -> dict:
+    """Campi che spiegano i temi, calcolati da by_theme già in memoria (nessuna query):
+    parole chiave, quota sul totale, sovrapposizione con altri temi e riepilogo di pagina.
+    Stessa semantica di theme_network (una riga sta in più by_theme: identità dell'oggetto)."""
+    row_themes: dict[int, set] = defaultdict(set)
+    for tid, rws in by_theme.items():
+        for r in rws:
+            row_themes[id(r)].add(tid)
+    name_by_id = {t["id"]: t["name"] for t in taxonomy}
+    kw_by_id = {t["id"]: [k for k in t.get("keywords", []) if k] for t in taxonomy}
+    multi_total = sum(1 for ts in row_themes.values() if len(ts) >= 2)
+    for m in themes:
+        tid = m["id"]
+        trows = by_theme.get(tid, [])
+        shared: Counter = Counter()
+        multi = 0
+        for r in trows:
+            others = row_themes[id(r)] - {tid}
+            if others:
+                multi += 1
+                shared.update(others)
+        top = sorted(shared.items(), key=lambda kv: (-kv[1], kv[0]))[:2]
+        m["keywords"] = kw_by_id.get(tid, [])
+        m["share_of_total"] = round(m["volume"] / total, 4) if total else 0.0
+        m["overlap"] = {
+            "multi": multi,
+            "multi_pct": round(multi / m["volume"] * 100, 1) if m["volume"] else 0.0,
+            "with": [{"id": o, "name": name_by_id.get(o, o), "count": c} for o, c in top],
+        }
+    return {
+        "themes_with_posts": sum(1 for m in themes if m["volume"] > 0),
+        "classified": classified,
+        "unclassified": total - classified,
+        "total": total,
+        "covered_pct": round(classified / total * 100, 1) if total else 0.0,
+        "unclassified_pct": round((total - classified) / total * 100, 1) if total else 0.0,
+        "multi_theme": multi_total,
+        "multi_pct": round(multi_total / classified * 100, 1) if classified else 0.0,
+    }
+
+
 def theme_breakdown(rows: list[dict], prev_rows: list[dict] | None, taxonomy: list[dict], config: dict,
                     assignments: dict[int, list[str]] | None = None,
-                    include_diversity: bool = True) -> dict:
+                    include_diversity: bool = True, explain: bool = False) -> dict:
     by_theme, classified = _match(rows, taxonomy, assignments)
     prev_by_theme = _match(prev_rows, taxonomy, assignments)[0] if prev_rows is not None else None
     ws = _weak_cfg(config)
@@ -173,12 +215,15 @@ def theme_breakdown(rows: list[dict], prev_rows: list[dict] | None, taxonomy: li
         m["weak_signal"] = _weak_signal(m, prev_vol, eng_q, ws)
     themes = [m for m, _ in rows_built]
     themes.sort(key=lambda m: -m["volume"])
-    return {
+    out = {
         "themes": themes,
         "classified": classified,
         "unclassified": len(rows) - classified,
         "total": len(rows),
     }
+    if explain:
+        out["summary"] = _explain(by_theme, taxonomy, len(rows), classified, themes)
+    return out
 
 
 def mentions_for_theme(rows: list[dict], theme: dict) -> list[dict]:

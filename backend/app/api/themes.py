@@ -13,8 +13,8 @@ from app.ai.models import resolve_default_model, NoProviderConfiguredError
 from app.config import settings
 from app.db import get_db
 from app.metrics import graph_cache
-from app.metrics.insights import previous_window
-from app.metrics.sql_summary import _summary_where
+from app.metrics.insights import is_noise_post, previous_window
+from app.metrics.sql_summary import _INTERACTIONS, _summary_where
 from app.metrics.theme_store import load_theme_assignments, store_is_valid
 from app.metrics.themes import mentions_for_theme, theme_breakdown
 from app.models import Mention, MentionTheme, ProjectThemes
@@ -82,7 +82,8 @@ def generate_themes(
     except NoProviderConfiguredError:
         used_model = model or settings.llm_model
     row = ProjectThemes(project_id=project_id, themes=taxonomy,
-                        sample_size=len(sample), model=used_model)
+                        sample_size=len(sample), model=used_model,
+                        meta={"generic_keywords_dropped": generic_dropped})
     db.add(row); db.commit(); db.refresh(row)
     from app.metrics.theme_store import rebuild_assignments
     rebuild_assignments(db, project_id, taxonomy, row)
@@ -114,7 +115,7 @@ def _cached_themes(db: Session, project_id: int, tax_row: ProjectThemes, config:
     if eff_start and eff_end:
         pf, pt = previous_window(eff_start, eff_end)
         prev_rows = _fetch_rows(db, project_id, pf, pt, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, columns=cols, ids=ids)
-    result = theme_breakdown(rows, prev_rows, tax_row.themes, config, assignments=assignments)
+    result = theme_breakdown(rows, prev_rows, tax_row.themes, config, assignments=assignments, explain=True)
     result["needs_generation"] = False
     dt = tax_row.created_at
     if dt is not None and dt.tzinfo is not None:
@@ -123,6 +124,8 @@ def _cached_themes(db: Session, project_id: int, tax_row: ProjectThemes, config:
         "generated_at": dt.isoformat() if dt is not None else None,
         "model": tax_row.model, "count": len(tax_row.themes),
         "focus": (config.get("weak_signal") or {}).get("focus", "emergent"),
+        "sample_size": tax_row.sample_size,
+        "generic_keywords_dropped": (tax_row.meta or {}).get("generic_keywords_dropped") or [],
     }
     graph_cache.panels.put(key, result)
     return {**result}
@@ -148,6 +151,93 @@ def get_themes(
     config = _get_or_seed_config(db, project_id).config
     return _cached_themes(db, project_id, tax_row, config, frm, to, channel,
                           exclude_spam, exclude_duplicates, brand)
+
+
+_EXAMPLES_PER_THEME = 3
+_EXAMPLES_CANDIDATES = 12   # top by interactions per theme, from which the noise filter picks 3
+_EXAMPLE_TEXT_MAX = 160
+_EXAMPLE_COLS = ("id", "author_handle", "text", "channel", "published_at", "url", "domain")
+
+
+def _short(text: str | None) -> str:
+    t = " ".join((text or "").split())
+    return t if len(t) <= _EXAMPLE_TEXT_MAX else t[:_EXAMPLE_TEXT_MAX].rstrip() + "…"
+
+
+def _theme_examples_payload(db: Session, project_id: int, frm: str | None, to: str | None,
+                            channel: str | None, exclude_spam: bool, exclude_duplicates: bool,
+                            ids: list[int] | None) -> dict:
+    """Up to 3 example posts per theme: the most interacted non-noise ones (noise only as a fallback).
+    One windowed query over the materialized mention_theme store on narrow columns; `text` is read
+    only for the few selected candidates."""
+    tax_row = _latest_taxonomy(db, project_id)
+    if tax_row is None:
+        return {"examples": {}}
+    if not store_is_valid(db, project_id, tax_row):
+        load_theme_assignments(db, project_id)  # same lazy self-heal /themes performs
+        if not store_is_valid(db, project_id, tax_row):
+            return {"examples": {tid: [] for tid in (t["id"] for t in tax_row.themes)}}
+    conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
+    inter = _INTERACTIONS.label("inter")
+    ranked = (
+        select(MentionTheme.theme_id.label("theme_id"), Mention.id.label("mid"), inter,
+               func.row_number().over(partition_by=MentionTheme.theme_id,
+                                      order_by=(_INTERACTIONS.desc(), Mention.id.desc())).label("rn"))
+        .join(Mention, Mention.id == MentionTheme.mention_id)
+        .where(MentionTheme.project_id == project_id, MentionTheme.tax_ref == tax_row.id, *conds)
+        .subquery()
+    )
+    top = db.execute(select(ranked.c.theme_id, ranked.c.mid, ranked.c.inter, ranked.c.rn)
+                     .where(ranked.c.rn <= _EXAMPLES_CANDIDATES)).all()
+    mids = sorted({r.mid for r in top})
+    rows_by_id: dict[int, dict] = {}
+    if mids:
+        cols = [getattr(Mention, c) for c in _EXAMPLE_COLS]
+        for rec in db.execute(select(*cols).where(Mention.id.in_(mids))):
+            d = _row_to_dict_cols(rec, _EXAMPLE_COLS)
+            rows_by_id[d["id"]] = d
+    out: dict[str, list[dict]] = {t["id"]: [] for t in tax_row.themes}
+    grouped: dict[str, list] = {}
+    for r in sorted(top, key=lambda r: (r.theme_id, r.rn)):
+        grouped.setdefault(r.theme_id, []).append(r)
+    for tid, items in grouped.items():
+        cands = [(rows_by_id[i.mid], i.inter) for i in items if i.mid in rows_by_id]
+        clean = [c for c in cands if not is_noise_post(c[0])]
+        for row, it in (clean or cands)[:_EXAMPLES_PER_THEME]:
+            out[tid].append({
+                "id": row["id"], "author_handle": row["author_handle"], "text": _short(row["text"]),
+                "channel": row["channel"], "published_at": row["published_at"], "url": row["url"],
+                "interactions": round(float(it or 0)),
+            })
+    return {"examples": out}
+
+
+@router.get("/projects/{project_id}/themes/examples")
+def theme_examples(
+    project_id: int,
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
+    brand: str | None = Query(None),
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+) -> dict:
+    _require_project(db, project_id, ctx)
+    tax_row = _latest_taxonomy(db, project_id)
+    if tax_row is None:
+        return {"examples": {}}
+    config = _get_or_seed_config(db, project_id).config
+    key = _panel_cache_key(db, "theme-examples", project_id, config,
+                           frm, to, channel, exclude_spam, exclude_duplicates, _norm_brand(brand))
+    cached = graph_cache.panels.get(key)
+    if cached is not None:
+        return {**cached}
+    ids = _resolve_brand_ids(db, project_id, brand)
+    result = _theme_examples_payload(db, project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids)
+    graph_cache.panels.put(key, result)
+    return {**result}
 
 
 _MENTIONS_CAP = 50
@@ -180,6 +270,15 @@ def theme_mentions(
 def _row_to_dict(rec) -> dict:
     r = dict(zip(_MENTION_COLS, rec))
     dt = r["published_at"]
+    if dt is not None and dt.tzinfo is not None:
+        dt = dt.replace(tzinfo=None)
+    r["published_at"] = dt.isoformat() if dt is not None else None
+    return r
+
+
+def _row_to_dict_cols(rec, cols: tuple[str, ...]) -> dict:
+    r = dict(zip(cols, rec))
+    dt = r.get("published_at")
     if dt is not None and dt.tzinfo is not None:
         dt = dt.replace(tzinfo=None)
     r["published_at"] = dt.isoformat() if dt is not None else None

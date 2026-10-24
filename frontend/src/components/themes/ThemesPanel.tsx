@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AnalyticsFilters, ThemesResult, generateThemes, getThemes } from "@/api";
+import { AnalyticsFilters, ThemeExample, ThemesResult, generateThemes, getThemeExamples, getThemes } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -7,7 +7,9 @@ import { ModelCustomInput, ModelHelp, ModelSelect, useModelSelect } from "@/comp
 import { FiltersBar } from "@/components/dashboard/Filters";
 import { formatInt } from "@/lib/formatNumber";
 import { ThemeBubble } from "./ThemeBubble";
+import { ThemeBuildInfo } from "./ThemeBuildInfo";
 import { ThemeCard } from "./ThemeCard";
+import { ThemeSummaryBar } from "./ThemeSummaryBar";
 import { ThemeNetwork } from "./ThemeNetwork";
 import { WeakSignals } from "./WeakSignals";
 
@@ -23,7 +25,19 @@ export function ThemesPanel({ projectId, filters, onFilters }: {
   const toggle = (id: string, source: "grid" | "weak") =>
     setOpen((o) => (o && o.id === id && o.source === source ? null : { id, source }));
 
+  const [examples, setExamples] = useState<Record<string, ThemeExample[]> | null>(null);
+
   useEffect(() => { setData(null); setOpen(null); getThemes(projectId, filters).then(setData).catch(() => setData(null)); }, [projectId, filters]);
+
+  // Esempi caricati DOPO i temi (query più pesante, cache lato server): non rallentano la pagina.
+  const ready = !!data && !data.needs_generation;
+  useEffect(() => {
+    if (!ready) { setExamples(null); return; }
+    let cancelled = false;
+    setExamples(null);
+    getThemeExamples(projectId, filters).then((e) => { if (!cancelled) setExamples(e); }).catch(() => { if (!cancelled) setExamples({}); });
+    return () => { cancelled = true; };
+  }, [projectId, filters, ready, data?.meta?.generated_at]);
 
   async function run() {
     setConfirming(false);
@@ -96,6 +110,8 @@ export function ThemesPanel({ projectId, filters, onFilters }: {
       <ModelCustomInput model={model} custom={custom} onCustom={setCustom} />
       <ModelHelp />
       {error && <p className="text-sm text-destructive">{error}</p>}
+      {data.summary && <ThemeSummaryBar summary={data.summary} />}
+      {data.meta && <ThemeBuildInfo meta={data.meta} themes={data.themes} />}
       <WeakSignals themes={data.themes} focus={data.meta?.focus ?? "emergent"}
         projectId={projectId} filters={filters}
         openId={open?.source === "weak" ? open.id : null} onToggle={(id) => toggle(id, "weak")} />
@@ -104,7 +120,8 @@ export function ThemesPanel({ projectId, filters, onFilters }: {
       <div className="grid gap-4 md:grid-cols-2">
         {[...data.themes].sort((a, b) => Number(a.low_diversity ?? false) - Number(b.low_diversity ?? false)).map((t) => (
           <ThemeCard key={t.id} theme={t} projectId={projectId} filters={filters}
-            open={open?.source === "grid" && open.id === t.id} onToggle={() => toggle(t.id, "grid")} />
+            open={open?.source === "grid" && open.id === t.id} onToggle={() => toggle(t.id, "grid")}
+            examples={examples?.[t.id]} examplesLoading={examples === null} />
         ))}
       </div>
     </div>
