@@ -81,4 +81,7 @@ class Mention(Base):
     # Chiave del cluster near-dup (dup_cluster_key). Materializzata all'ingest per il recompute
     # incrementale. Derivata, NON mappabile, mai in risposta.
     dup_cluster_key: Mapped[str | None] = mapped_column(Text, default=None)
+    # md5(strip+lower(text)): la diversità dei temi conta i testi distinti su questa
+    # colonna leggera invece di fetchare `text` (353 MB su 77k).
+    text_sig: Mapped[str | None] = mapped_column(Text, default=None)
     raw: Mapped[dict | None] = mapped_column(JSON, default=None)

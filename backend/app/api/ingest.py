@@ -21,6 +21,7 @@ from app.ingest.mapping import propose_mapping
 from app.ingest.normalize import FIELD_TYPES, normalize_dataframe
 from app.ingest.source_detect import detect_source_tool
 from app.metrics.dedup import dup_cluster_key as _dup_cluster_key
+from app.metrics.themes import text_signature
 from app.models import Dataset, MappingTemplate, Mention
 from app.schemas.ingest import (
     ColumnProposalOut,
@@ -255,6 +256,7 @@ def ingest_confirm(
                 "project_id": project_id, "dataset_id": ds.id, "raw": record["raw"],
                 "post_type": record.get("post_type"),
                 "dup_cluster_key": _dup_cluster_key(record.get("author_handle"), record.get("text")),
+                "text_sig": text_signature(record.get("text")),
                 **fields,
                 "source_tool": fields.get("source_tool") or dataset_tool,
             })

@@ -51,6 +51,18 @@ def _compile_matchers(taxonomy: list[dict]) -> list[tuple[str, re.Pattern]]:
     return matchers
 
 
+def text_signature(text: str | None) -> str:
+    """md5 of the stripped+lowercased text: the key diversity counts distinct texts by.
+    Stored per row (mentions.text_sig) so /themes never has to fetch `text`."""
+    import hashlib
+    return hashlib.md5(((text or "").strip().lower()).encode("utf-8")).hexdigest()
+
+
+def _text_key(r: dict) -> str:
+    sig = r.get("text_sig")
+    return sig if sig else text_signature(r.get("text"))
+
+
 def assign_themes(rows: list[dict], taxonomy: list[dict]) -> tuple[dict[str, list[dict]], int]:
     matchers = _compile_matchers(taxonomy)
     by_theme: dict[str, list[dict]] = {t["id"]: [] for t in taxonomy}
@@ -100,7 +112,7 @@ def _theme_metrics(theme: dict, theme_rows: list[dict], classified: int,
     low_div = False
     reason = ""
     if include_diversity:
-        distinct_texts = len({(r.get("text") or "").strip().lower() for r in theme_rows})
+        distinct_texts = len({_text_key(r) for r in theme_rows})
         distinct_authors = len({(r.get("author_handle") or "") for r in theme_rows if r.get("author_handle")})
         if volume >= 20:
             tr = distinct_texts / volume

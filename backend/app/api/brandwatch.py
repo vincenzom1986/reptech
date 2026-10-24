@@ -17,6 +17,7 @@ from app.ingest.dedup import dedup, dedup_key
 from app.ingest.normalize import FIELD_TYPES
 from app.ingest.sources.brandwatch import BrandwatchClient, normalize_bw_mention, login_with_password
 from app.metrics.dedup import dup_cluster_key as _dup_cluster_key
+from app.metrics.themes import text_signature
 from app.models import Dataset, Mention
 from app.models.user_brandwatch_token import UserBrandwatchToken
 from app.security.crypto import decrypt, encrypt
@@ -124,6 +125,7 @@ def _do_pull(
                     "raw": rec.get("raw", {}),
                     "post_type": None,
                     "dup_cluster_key": _dup_cluster_key(rec.get("author_handle"), rec.get("text")),
+                "text_sig": text_signature(rec.get("text")),
                     **fields,
                     "source_tool": "brandwatch",
                 })

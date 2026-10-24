@@ -29,6 +29,10 @@ logger = logging.getLogger(__name__)
 # (text resta, ma il suo costo di materializzazione scala col numero di colonne caricate).
 _THEMES_COLUMNS = ("id", "text", "author_handle", "sentiment", "reach", "engagement",
                    "channel", "published_at")
+# Fast path: with the mention_theme store valid the match needs no text and the diversity
+# counts distinct `text_sig` instead of distinct lowered texts (same result by construction).
+_THEMES_COLUMNS_SIG = ("id", "text_sig", "author_handle", "sentiment", "reach", "engagement",
+                       "channel", "published_at")
 
 
 def get_theme_generator() -> ThemeGenerator:
@@ -100,15 +104,16 @@ def _cached_themes(db: Session, project_id: int, tax_row: ProjectThemes, config:
     if cached is not None:
         return {**cached}
     ids = _resolve_brand_ids(db, project_id, brand)
-    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, columns=_THEMES_COLUMNS, ids=ids)
     assignments = load_theme_assignments(db, project_id)
+    cols = _THEMES_COLUMNS_SIG if assignments is not None else _THEMES_COLUMNS
+    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, columns=cols, ids=ids)
     prev_rows = None
     days = [r["published_at"][:10] for r in rows if r.get("published_at")]
     eff_start = frm or (min(days) if days else None)
     eff_end = to or (max(days) if days else None)
     if eff_start and eff_end:
         pf, pt = previous_window(eff_start, eff_end)
-        prev_rows = _fetch_rows(db, project_id, pf, pt, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, columns=_THEMES_COLUMNS, ids=ids)
+        prev_rows = _fetch_rows(db, project_id, pf, pt, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, columns=cols, ids=ids)
     result = theme_breakdown(rows, prev_rows, tax_row.themes, config, assignments=assignments)
     result["needs_generation"] = False
     dt = tax_row.created_at

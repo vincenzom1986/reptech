@@ -31,6 +31,7 @@ def _now():
 def run_source(db: Session, src: DataSource, org_id: int | None = None) -> dict:
     """Esegue la fonte e ne aggiorna l'ultimo esito. Ritorna {status, fetched, new, error, dataset_id}."""
     from app.api.ingest import _dup_cluster_key, after_ingest, existing_dedup_keys
+    from app.metrics.themes import text_signature
     project = db.get(Project, src.project_id)
     out = {"status": "ok", "fetched": 0, "new": 0, "error": None, "dataset_id": None}
     try:
@@ -57,6 +58,7 @@ def run_source(db: Session, src: DataSource, org_id: int | None = None) -> dict:
                 "project_id": src.project_id, "dataset_id": ds.id,
                 "raw": {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in r.items()},
                 "dup_cluster_key": _dup_cluster_key(r.get("author_handle"), r.get("text")),
+                "text_sig": text_signature(r.get("text")),
                 **{k: v for k, v in r.items() if k in FIELD_TYPES},
                 "source_tool": r.get("source_tool") or src.kind,
             } for r in kept])

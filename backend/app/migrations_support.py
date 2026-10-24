@@ -123,6 +123,23 @@ def backfill_dataset_source_tool(conn) -> dict[str, int]:
     return counts
 
 
+def backfill_text_sig(conn, batch: int = 2000) -> int:
+    """Popola mentions.text_sig (md5 di strip+lower(text)) dove manca, a blocchi keyset."""
+    from app.metrics.themes import text_signature
+
+    select_batch = text("SELECT id, text FROM mentions WHERE text_sig IS NULL AND id > :last ORDER BY id LIMIT :n")
+    update_row = text("UPDATE mentions SET text_sig=:sig WHERE id=:id")
+    updated, last_id = 0, 0
+    while True:
+        rows = conn.execute(select_batch, {"last": last_id, "n": batch}).fetchall()
+        if not rows:
+            return updated
+        for mid, txt in rows:
+            last_id = mid
+            conn.execute(update_row, {"sig": text_signature(txt), "id": mid})
+            updated += 1
+
+
 def backfill_is_duplicate(conn, min_cluster: int = 5) -> int:
     from app.metrics.dedup import mark_duplicates
     pids = [r[0] for r in conn.execute(text("SELECT id FROM projects")).fetchall()]
