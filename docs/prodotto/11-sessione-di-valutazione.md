@@ -26,10 +26,14 @@
 ## Scheda delle osservazioni (da compilare durante la sessione)
 
 ### Cosa mi ha fermato
--
+- **Import lento (Brandwatch via API, 2026-10-24).** Una sincronizzazione di ~13.600 mention (1-20 ottobre) ha tenuto il browser in attesa **106 secondi** (`POST /sources/brandwatch/pull`, la risposta arriva solo a lavoro finito). La richiesta fa in fila: scarico a pagine da Brandwatch (5.000 per pagina), inserimento, ricalcolo duplicati, assegnazione temi, assegnazione brand, ricostruzione degli aggregati giornalieri e accodamento del precalcolo. Non c'è barra di avanzamento: l'utente non sa se sta lavorando o è bloccato. *Da misurare: quanto pesa lo scarico da Brandwatch rispetto ai passaggi nostri (servono log di durata per fase).*
+- **I widget non sono cliccabili.** In tutta la Dashboard gli unici clic sono "apri/chiudi" e il drill-down degli indici e dei picchi. Canali, autori, influencer, domini, tipi di media, parole della word cloud, entità, barre del sentiment: non portano a nessun elenco di post e non filtrano le altre sezioni. Manca il comportamento che un utente di un cruscotto si aspetta: clic su un elemento → filtro/dettaglio ("clicco Instagram e vedo solo Instagram", "clicco un autore e vedo i suoi post").
+- **I temi non si capiscono.** La scheda di un tema mostra nome, descrizione, volume, barra del sentiment e "Mostra conversazioni", ma **non dice come è stato costruito**: mancano le parole chiave che lo definiscono, esempi di post a colpo d'occhio, quota sul totale, quante mention appartengono a più temi, quante restano fuori. Il raggruppamento resta una scatola chiusa, anche se per l'analista è il cuore del lavoro.
 
 ### Cosa manca per il lavoro di tutti i giorni
--
+- Navigazione dal dato al dettaglio: ogni widget dovrebbe aprire i post che lo compongono.
+- Spiegabilità dei temi: parole chiave, esempi, quota sul totale, sovrapposizioni e non classificati, in vista.
+- Un import con avanzamento visibile (e idealmente in background).
 
 ### Cosa toglierei
 -
