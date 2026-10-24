@@ -41,6 +41,15 @@
 ### Cosa ha funzionato bene
 -
 
+## Rilevato dal collaudo dopo le correzioni (2026-10-24, progetto 50, 77k mention)
+
+| Cosa | Misura | Lettura |
+|---|---|---|
+| Parità widget ↔ cassetto | canale WEB 72.172 = 72.172; negativi 9.690 = 9.690 | ✅ i totali coincidono |
+| Clic su una parola (word cloud, hashtag, menzioni) | `q=dogane` → **5,6 s** per aprire il cassetto (37.830 post) | ⚠️ lento: la ricerca per sottostringa legge tutti i testi (353 MB) e li ordina. Si risolve con un indice di ricerca testuale in Postgres (stessa famiglia dello spike `2026-10-25-textsearch-postgres-spike.md`, che renderebbe la Fase B più utile di quanto stimato) |
+| Temi: sovrapposizione | **84,8% delle mention appartiene a più di un tema**; il 90,5% dei post del tema «Gioco d'azzardo online» è anche in «Innovazione tecnologica» | ⚠️ qualità: ora che si vede, i temi non sono gruppi distinti ma etichette sovrapposte (assegnazione multi-etichetta per parola chiave). Prima era invisibile; è la vera risposta a «non si capisce quali sono i temi e come sono clusterizzati» |
+| Temi: parole scartate | `generic_keywords_dropped` vuoto | atteso: la tassonomia attuale è stata generata prima che il campo venisse salvato; si popola alla prossima generazione |
+
 ## Dopo la sessione
 
 1. Raggruppare le osservazioni in: errori, cose poco chiare, funzioni mancanti, cose da togliere.
