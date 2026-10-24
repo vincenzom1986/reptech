@@ -50,6 +50,19 @@
 | Temi: sovrapposizione | **84,8% delle mention appartiene a più di un tema**; il 90,5% dei post del tema «Gioco d'azzardo online» è anche in «Innovazione tecnologica» | ⚠️ qualità: ora che si vede, i temi non sono gruppi distinti ma etichette sovrapposte (assegnazione multi-etichetta per parola chiave). Prima era invisibile; è la vera risposta a «non si capisce quali sono i temi e come sono clusterizzati» |
 | Temi: parole scartate | `generic_keywords_dropped` vuoto | atteso: la tassonomia attuale è stata generata prima che il campo venisse salvato; si popola alla prossima generazione |
 
+## Controllo automatico del layout (2026-10-24)
+
+Dopo l'osservazione «la navigazione non è chiara e i testi sembrano sovrapposti» è stato scritto `scripts/layout_audit.py`: per ogni sezione e larghezza (1440, 1280, 1024, 800 px) apre l'app con Playwright, misura sovrapposizioni tra testi, testi tagliati senza puntini e scroll orizzontale, salva uno screenshot e un report JSON; esce con errore se supera la soglia. Credenziali solo come variabili d'ambiente (`LAYOUT_EMAIL`, `LAYOUT_PASSWORD`, `LAYOUT_PROJECT`).
+
+| Difetto | Dove | Correzione |
+|---|---|---|
+| Nomi dei temi sovrapposti | Temi, grafico a bolle (difetto introdotto dalle etichette aggiunte lo stesso giorno) | ogni nome prova sopra e poi sotto la bolla e si salta se urterebbe un altro; asse del sentiment adattato ai dati (`lib/bubbleLabels.ts`, 13 test) |
+| «min» sopra il numero dell'asse | Dashboard, grafico del volume, quando la settimana più bassa è la prima | etichetta a destra sul primo punto, a sinistra sull'ultimo (`extremeLabelPosition`, 4 test) |
+
+**Taratura dello strumento:** il primo passaggio segnalava 461 sovrapposizioni, quasi tutte **falsi positivi** (celle accorciate con «…», testi riservati ai lettori di schermo, righe fuori dal contenitore che scorre) e va ritarato prima di fidarsi. Dopo la taratura e l'attesa che la pagina smetta di cambiare: **0 sovrapposizioni su 36 combinazioni** (6 pagine × 3 larghezze × 2 progetti).
+
+**Limiti dichiarati:** misura geometria dei testi, non giudica la chiarezza della navigazione né i colori; le pagine con pannelli dietro a un bottone («Mostra») sono misurate chiuse; «Impostazioni» a 1440 px risulta con meno testi misurati delle altre larghezze (caricamento tardivo). La navigazione resta da valutare con `uxaudit` e con una conversazione sui compiti più frequenti.
+
 ## Dopo la sessione
 
 1. Raggruppare le osservazioni in: errori, cose poco chiare, funzioni mancanti, cose da togliere.

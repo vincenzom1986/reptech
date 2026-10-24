@@ -3,26 +3,32 @@ import { formatInt } from "@/lib/formatNumber";
 import { Theme } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoHint } from "@/components/dashboard/InfoHint";
+import { Box, pickLabelPosition, sentimentDomain, truncateLabel } from "@/lib/bubbleLabels";
 
-const LABELLED = 6;
 const MAX_LABEL = 22;
 
 export function ThemeBubble({ themes }: { themes: Theme[] }) {
   const points = themes
     .filter((t) => t.sentiment_score != null)
-    .map((t) => ({ name: t.name, volume: t.volume, sentiment_score: t.sentiment_score as number, reach_sum: t.reach_sum }));
+    .map((t) => ({ name: t.name, volume: t.volume, sentiment_score: t.sentiment_score as number, reach_sum: t.reach_sum }))
+    // dal più grande: ha la precedenza nel piazzare il nome, gli altri passano col mouse
+    .sort((a, b) => b.volume - a.volume);
 
   if (points.length === 0) return null;
 
-  // Nomi solo sulle bolle più grandi: con molti temi le etichette si sovrapporrebbero.
-  const labelled = new Set([...points].sort((a, b) => b.volume - a.volume).slice(0, LABELLED).map((d) => d.name));
-  const bubbleLabel = (props: { x?: number | string; y?: number | string; value?: unknown }) => {
-    const name = String(props.value ?? "");
-    if (!labelled.has(name)) return null;
+  const domain = sentimentDomain(points.map((p) => p.sentiment_score));
+  // Etichette: ognuna prova sopra e poi sotto la bolla e viene saltata se urterebbe una già piazzata.
+  // Recharts disegna le etichette in ordine di dato: all'indice 0 si riparte da zero.
+  let placed: Box[] = [];
+  const bubbleLabel = (props: { x?: number | string; y?: number | string; value?: unknown; index?: number }) => {
+    if (props.index === 0) placed = [];
+    const text = truncateLabel(String(props.value ?? ""), MAX_LABEL);
     const x = Number(props.x ?? 0), y = Number(props.y ?? 0);
-    const text = name.length > MAX_LABEL ? `${name.slice(0, MAX_LABEL - 1)}…` : name;
+    const pos = pickLabelPosition(placed, x, y, text, 11);
+    if (!pos) return null;
+    placed.push(pos.box);
     return (
-      <text x={x} y={y - 10} textAnchor="middle" fontSize={11} fontWeight={600}
+      <text x={pos.x} y={pos.y} textAnchor="middle" fontSize={11} fontWeight={600}
         fill="hsl(var(--foreground))" stroke="hsl(var(--background))" strokeWidth={3} paintOrder="stroke">
         {text}
       </text>
@@ -34,7 +40,7 @@ export function ThemeBubble({ themes }: { themes: Theme[] }) {
       <CardHeader className="pb-2">
         <CardTitle className="flex items-center gap-1.5 text-sm font-medium">
           Temi: volume × sentiment × reach
-          <InfoHint text="Ogni bolla è un tema (il nome compare sulle 6 più grandi; sulle altre passa col mouse). Orizzontale = volume (n. menzioni); verticale = sentiment medio (−1 negativo … +1 positivo); dimensione = reach totale. In alto a destra: temi molto discussi e positivi; in basso: negativi." />
+          <InfoHint text="Ogni bolla è un tema (i nomi compaiono dove c'è spazio; per gli altri passa col mouse). Orizzontale = volume (n. menzioni); verticale = sentiment medio (−1 negativo … +1 positivo); dimensione = reach totale. In alto a destra: temi molto discussi e positivi; in basso: negativi." />
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -54,7 +60,7 @@ export function ThemeBubble({ themes }: { themes: Theme[] }) {
               dataKey="sentiment_score"
               type="number"
               name="Sentiment"
-              domain={[-1, 1]}
+              domain={domain}
               fontSize={11}
               tickLine={false}
               axisLine={false}

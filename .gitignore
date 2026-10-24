@@ -47,3 +47,6 @@ ml/data/corpus/
 ml/data/labels/
 ml/runs/
 golden/
+
+# output dello script di controllo layout
+/layout-report/

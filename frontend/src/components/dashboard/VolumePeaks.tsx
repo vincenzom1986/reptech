@@ -1,7 +1,7 @@
 import { Area, AreaChart, ReferenceDot, ResponsiveContainer, Tooltip, TooltipProps, XAxis, YAxis } from "recharts";
 import { AnalyticsFilters, Peak, WeeklyExtremes, WeeklyPoint } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { pctLabel } from "@/lib/peakFormat";
+import { pctLabel, extremeLabelPosition } from "@/lib/peakFormat";
 import { minMax } from "@/lib/extrema";
 import { PeakSays } from "./PeakSays";
 import { weekRange } from "@/lib/weekRange";
@@ -11,12 +11,8 @@ export function VolumePeaks({ data, peaks, extremes, projectId, filters, onFilte
   const peakByWeek = new Map(peaks.map((p) => [p.week_start, p]));
   const ext = minMax(data, "volume", "week_start");
   const lastIdx = data.length - 1;
-  const labelPos = (weekStart: string, base: "top" | "bottom"): "top" | "bottom" | "insideTopLeft" | "insideBottomLeft" | "insideTopRight" | "insideBottomRight" => {
-    const i = data.findIndex((d) => d.week_start === weekStart);
-    if (i === lastIdx) return base === "top" ? "insideTopLeft" : "insideBottomLeft"; // bordo destro → etichetta verso sinistra/interno
-    if (i === 0) return base === "top" ? "insideTopRight" : "insideBottomRight";     // bordo sinistro → verso destra/interno
-    return base;
-  };
+  const labelPos = (weekStart: string, base: "top" | "bottom") =>
+    extremeLabelPosition(data.findIndex((d) => d.week_start === weekStart), lastIdx, base);
   return (
     <Card>
       <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Volume nel tempo · picchi rilevati</CardTitle></CardHeader>
