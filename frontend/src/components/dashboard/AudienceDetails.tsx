@@ -7,16 +7,23 @@ import { RankedBarList } from "./RankedBarList";
 import { CoveragePanel } from "./CoveragePanel";
 import { AgeCoveragePanel } from "./AgeCoveragePanel";
 
-export function AudienceDetails({ projectId, filters }: { projectId: number; filters: AnalyticsFilters }) {
+export function AudienceDetails({ projectId, filters, autoLoad = false }: { projectId: number; filters: AnalyticsFilters; autoLoad?: boolean }) {
   const [data, setData] = useState<AnalyticsAudience | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
 
   useEffect(() => {
     setData(null);
-    setLoading(false);
     setError(false);
-  }, [projectId, filters]);
+    if (!autoLoad) { setLoading(false); return; }
+    let cancelled = false;
+    setLoading(true);
+    getAnalyticsAudience(projectId, filters)
+      .then((d) => { if (!cancelled) setData(d); })
+      .catch(() => { if (!cancelled) setError(true); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [projectId, filters, autoLoad]);
 
   function load() {
     if (loading || data) return;

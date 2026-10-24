@@ -179,11 +179,11 @@ function AppInner() {
           ) : section === "dashboard" ? (
             <Dashboard projectId={projectId} filters={filters} onFilters={setFilters} />
           ) : section === "temi" ? (
-            <ThemesPanel projectId={projectId} filters={filters} />
+            <ThemesPanel projectId={projectId} filters={filters} onFilters={setFilters} />
           ) : section === "ask" ? (
-            <AskPanel projectId={projectId} filters={filters} />
+            <AskPanel projectId={projectId} filters={filters} onFilters={setFilters} />
           ) : (
-            <Report projectId={projectId} filters={filters} onFilters={setFilters} channels={[]} />
+            <Report projectId={projectId} filters={filters} onFilters={setFilters} />
           )}
         </Suspense>
       </div>

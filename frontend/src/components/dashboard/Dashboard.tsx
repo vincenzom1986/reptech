@@ -7,8 +7,8 @@ import {
 } from "@/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { pct } from "@/lib/pct";
-import { Filters } from "./Filters";
+import { formatInt, formatKpi, formatPct } from "@/lib/formatNumber";
+import { FiltersBar } from "./Filters";
 import { IndexCard } from "./IndexCard";
 import { visibilityAdjustmentNote } from "@/lib/visibilityAdjustment";
 import { SentimentChart } from "./SentimentChart";
@@ -31,7 +31,7 @@ function Kpi({ label, value, valueClass, hint, sub }: { label: string; value: st
       <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(262,60%,75%)]" />
       <CardContent className="p-4">
         <div className="flex items-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">{label}{hint}</div>
-        <div className={`mt-1 text-2xl font-bold tracking-tight ${valueClass ?? ""}`}>{value}</div>
+        <div className={`mt-1 text-2xl font-bold tracking-tight tabular-nums ${valueClass ?? ""}`}>{value}</div>
         {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
       </CardContent>
     </Card>
@@ -42,6 +42,8 @@ function SectionSkeleton({ className = "h-64" }: { className?: string }) {
   return <Skeleton className={`${className} rounded-xl`} />;
 }
 
+type Extra = "audience" | "wordcloud";
+
 export function Dashboard({
   projectId, filters, onFilters,
 }: { projectId: number; filters: AnalyticsFilters; onFilters: (f: AnalyticsFilters) => void }) {
@@ -50,6 +52,7 @@ export function Dashboard({
   const [indices, setIndices] = useState<IndicesResult | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [brandNames, setBrandNames] = useState<string[]>([]);
+  const [extras, setExtras] = useState<Set<Extra>>(new Set());
 
   useEffect(() => {
     let cancelled = false;
@@ -90,9 +93,7 @@ export function Dashboard({
   );
 
   const stickyFilters = (
-    <div className="sticky top-0 z-10 -mx-6 px-6 py-2 backdrop-blur-sm bg-background/80 border-b border-border/50">
-      <Filters value={filters} channels={channels} brands={brandNames} onChange={onFilters} />
-    </div>
+    <FiltersBar projectId={projectId} value={filters} channels={channels} brands={brandNames} onChange={onFilters} />
   );
 
   if (!base) {
@@ -115,29 +116,19 @@ export function Dashboard({
     );
   }
 
+  const reachUnavailable = base.total_reach === 0 || indices?.visibility.adjustment?.reach_weight_redistributed === true;
+  const toggleExtra = (k: Extra) => setExtras((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; });
+  const chip = (k: Extra, label: string) => (
+    <button key={k} type="button" aria-pressed={extras.has(k)} onClick={() => toggleExtra(k)}
+      className={`rounded-full border px-3 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${extras.has(k)
+        ? "border-primary bg-primary/10 font-medium text-primary" : "border-border text-muted-foreground hover:bg-muted"}`}>
+      {label}
+    </button>
+  );
+
   return (
     <div className="space-y-4">
       {stickyFilters}
-      <ExecutiveSummary projectId={projectId} filters={filters} />
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
-        <Kpi label="Menzioni" value={String(base.total_mentions)} />
-        <Kpi label="Reach totale" value={base.total_reach.toLocaleString("it-IT")} />
-        <Kpi label="Interazioni" value={base.total_interactions.toLocaleString("it-IT")}
-          hint={
-            <TooltipProvider><Tooltip>
-              <TooltipTrigger asChild><Info className="h-3 w-3 cursor-help opacity-60" /></TooltipTrigger>
-              <TooltipContent className="max-w-xs">Somma di like + commenti + condivisioni quando presenti nei dati; altrimenti il campo «engagement» dell'export.</TooltipContent>
-            </Tooltip></TooltipProvider>
-          } />
-        <Kpi label="Positivi" value={String(base.sentiment_breakdown.positive)} valueClass="text-pos"
-          sub={pct(base.sentiment_breakdown.positive, base.total_mentions)} />
-        <Kpi label="Neutri" value={String(base.sentiment_breakdown.neutral)} valueClass="text-muted-foreground"
-          sub={pct(base.sentiment_breakdown.neutral, base.total_mentions)} />
-        <Kpi label="Negativi" value={String(base.sentiment_breakdown.negative)} valueClass="text-neg"
-          sub={pct(base.sentiment_breakdown.negative, base.total_mentions)} />
-      </div>
-      <WhatsChanging projectId={projectId} filters={filters} />
-      <TrackedBrands projectId={projectId} filters={filters} />
       <div className="grid gap-4 md:grid-cols-2">
         {indices === null ? (
           <>
@@ -147,12 +138,12 @@ export function Dashboard({
         ) : !indices.insufficient_data ? (
           <>
             <IndexCard title="Indice di Visibilità" value={indices.visibility.value}
-              series={indices.visibility.series} subtitle="0–100 · relativo nel periodo"
+              series={indices.visibility.series} subtitle="scala 0–100 · relativo nel periodo"
               footnotes={[visibilityAdjustmentNote(indices.visibility.adjustment)].filter((n): n is string => n !== null)}
               delta={indices.visibility.delta} extremes={indices.visibility.extremes} kind="visibility" />
             <IndexCard title="Impatto Reputazionale" value={indices.reputational_impact.value}
               series={indices.reputational_impact.series}
-              subtitle={`copertura sentiment ${(indices.reputational_impact.coverage * 100).toFixed(0)}%`}
+              subtitle={`scala −100…+100 · copertura sentiment ${formatPct(indices.reputational_impact.coverage, 1)}`}
               footnotes={indices.reputational_impact.fallbacks}
               delta={indices.reputational_impact.delta}
               extremes={indices.reputational_impact.extremes} kind="reputational" />
@@ -161,6 +152,35 @@ export function Dashboard({
           <Card className="md:col-span-2"><CardContent className="p-8 text-center text-sm text-muted-foreground">Indici: dati insufficienti (serve più di un giorno di dati).</CardContent></Card>
         )}
       </div>
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+        <Kpi label="Menzioni" value={formatKpi(base.total_mentions)} sub={`${formatInt(base.total_mentions)} dopo i filtri attivi`} />
+        <Kpi label="Interazioni" value={formatKpi(base.total_interactions)} sub={formatInt(base.total_interactions)}
+          hint={
+            <TooltipProvider><Tooltip>
+              <TooltipTrigger asChild><Info className="h-3 w-3 cursor-help opacity-60" aria-label="Come si calcolano le interazioni" /></TooltipTrigger>
+              <TooltipContent className="max-w-xs">Somma di like + commenti + condivisioni quando presenti nei dati; altrimenti il campo «engagement» dell'export.</TooltipContent>
+            </Tooltip></TooltipProvider>
+          } />
+        {reachUnavailable ? (
+          <Card className="pt-1">
+            <CardContent className="p-4">
+              <div className="text-xs uppercase tracking-wide text-muted-foreground">Reach</div>
+              <div className="mt-1 text-sm text-muted-foreground">Non disponibile: il dato è assente negli export. Gli indici usano interazioni e follower.</div>
+            </CardContent>
+          </Card>
+        ) : (
+          <Kpi label="Reach totale" value={formatKpi(base.total_reach)} sub={formatInt(base.total_reach)} />
+        )}
+        <Kpi label="Positivi" value={formatInt(base.sentiment_breakdown.positive)} valueClass="text-pos"
+          sub={formatPct(base.sentiment_breakdown.positive, base.total_mentions)} />
+        <Kpi label="Neutri" value={formatInt(base.sentiment_breakdown.neutral)} valueClass="text-muted-foreground"
+          sub={formatPct(base.sentiment_breakdown.neutral, base.total_mentions)} />
+        <Kpi label="Negativi" value={formatInt(base.sentiment_breakdown.negative)} valueClass="text-neg"
+          sub={formatPct(base.sentiment_breakdown.negative, base.total_mentions)} />
+      </div>
+      <ExecutiveSummary projectId={projectId} filters={filters} />
+      <WhatsChanging projectId={projectId} filters={filters} autoLoad />
+      {brandNames.length > 0 && <TrackedBrands projectId={projectId} filters={filters} autoLoad />}
       {summary ? (
         <VolumePeaks data={summary.weekly_trend} peaks={summary.peaks} extremes={summary.weekly_extremes} projectId={projectId} filters={filters} onFilter={(patch) => onFilters({ ...filters, ...patch })} />
       ) : <SectionSkeleton className="h-80" />}
@@ -183,9 +203,19 @@ export function Dashboard({
         />
         {summary ? <ConversationTypes data={summary.conversation_types} /> : <SectionSkeleton />}
       </div>
-      <AudienceDetails projectId={projectId} filters={filters} />
-      <WordCloud projectId={projectId} filters={filters} />
-      <EntityPanel projectId={projectId} filters={filters} />
+      <EntityPanel projectId={projectId} filters={filters} autoLoad />
+      <Card>
+        <CardContent className="flex flex-wrap items-center gap-2 p-4">
+          <span className="text-sm font-medium">Approfondimenti</span>
+          <span className="text-xs text-muted-foreground">caricati solo quando li apri</span>
+          <div className="ml-auto flex flex-wrap gap-2" role="group" aria-label="Approfondimenti">
+            {chip("audience", "Audience: autori, influencer, domini")}
+            {chip("wordcloud", "Word cloud")}
+          </div>
+        </CardContent>
+      </Card>
+      {extras.has("audience") && <AudienceDetails projectId={projectId} filters={filters} autoLoad />}
+      {extras.has("wordcloud") && <WordCloud projectId={projectId} filters={filters} autoLoad />}
       <IndexSettings projectId={projectId} onSaved={() => setReloadKey((k) => k + 1)} />
     </div>
   );

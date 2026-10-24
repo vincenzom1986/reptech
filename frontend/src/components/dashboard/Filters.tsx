@@ -1,4 +1,5 @@
-import { AnalyticsFilters } from "@/api";
+import { useEffect, useState } from "react";
+import { AnalyticsFilters, getAnalyticsOverview, getIndexConfig } from "@/api";
 import { Input } from "@/components/ui/input";
 
 export function Filters({
@@ -43,14 +44,14 @@ export function Filters({
         Escludi promo/duplicati
       </label>
       {brands.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Brand">
           <span className="text-xs font-medium text-muted-foreground">Brand:</span>
           {["Tutti", ...brands].map((b, i) => {
             const val = i === 0 ? undefined : b;
             const active = (value.brand ?? undefined) === val;
             return (
-              <button key={`${i}-${b}`} type="button" onClick={() => onChange({ ...value, brand: val })}
-                className={`rounded-full border px-2.5 py-0.5 text-xs ${active
+              <button key={`${i}-${b}`} type="button" aria-pressed={active} onClick={() => onChange({ ...value, brand: val })}
+                className={`rounded-full border px-2.5 py-0.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active
                   ? "border-primary bg-primary/10 font-medium text-primary"
                   : "border-border text-muted-foreground hover:bg-muted"}`}>
                 {b}
@@ -59,6 +60,52 @@ export function Filters({
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+function useFilterOptions(projectId: number, channels?: string[], brands?: string[]) {
+  const [fetchedChannels, setFetchedChannels] = useState<string[]>([]);
+  const [fetchedBrands, setFetchedBrands] = useState<string[]>([]);
+  const needChannels = channels === undefined;
+  const needBrands = brands === undefined;
+
+  useEffect(() => {
+    if (!needChannels) return;
+    let cancelled = false;
+    getAnalyticsOverview(projectId, {})
+      .then((o) => {
+        if (cancelled) return;
+        setFetchedChannels(o.channel_breakdown.map((c) => c.channel).filter((c): c is string => !!c));
+      })
+      .catch(() => { if (!cancelled) setFetchedChannels([]); });
+    return () => { cancelled = true; };
+  }, [projectId, needChannels]);
+
+  useEffect(() => {
+    if (!needBrands) return;
+    let cancelled = false;
+    getIndexConfig(projectId)
+      .then((c) => { if (!cancelled) setFetchedBrands((c.tracked_brands ?? []).map((b) => b.name)); })
+      .catch(() => { if (!cancelled) setFetchedBrands([]); });
+    return () => { cancelled = true; };
+  }, [projectId, needBrands]);
+
+  return { channels: channels ?? fetchedChannels, brands: brands ?? fetchedBrands };
+}
+
+// The same sticky, opaque bar in every section where the global filters apply.
+export function FiltersBar({
+  projectId, value, onChange, channels, brands, note,
+}: {
+  projectId: number; value: AnalyticsFilters; onChange: (f: AnalyticsFilters) => void;
+  channels?: string[]; brands?: string[]; note?: string;
+}) {
+  const opts = useFilterOptions(projectId, channels, brands);
+  return (
+    <div className="sticky top-0 z-10 -mx-6 border-b border-border bg-background px-6 py-2">
+      <Filters value={value} channels={opts.channels} brands={opts.brands} onChange={onChange} />
+      {note && <p className="mt-1 text-[11px] text-muted-foreground">{note}</p>}
     </div>
   );
 }

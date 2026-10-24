@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ModelCustomInput, ModelHelp, ModelSelect, useModelSelect } from "@/components/ai/ModelSelect";
 import { BrandComparisonTable } from "@/components/BrandComparisonTable";
+import { FiltersBar } from "@/components/dashboard/Filters";
 
 const EXAMPLES = [
   "Qual è il sentiment per canale?",
@@ -11,7 +12,7 @@ const EXAMPLES = [
   "Com'è andato il volume nel periodo?",
 ];
 
-export function AskPanel({ projectId, filters }: { projectId: number; filters: AnalyticsFilters }) {
+export function AskPanel({ projectId, filters, onFilters }: { projectId: number; filters: AnalyticsFilters; onFilters?: (f: AnalyticsFilters) => void }) {
   const { models, model, setModel, custom, setCustom, chosenModel } = useModelSelect();
   const [question, setQuestion] = useState("");
   const [result, setResult] = useState<AskResult | null>(null);
@@ -41,6 +42,10 @@ export function AskPanel({ projectId, filters }: { projectId: number; filters: A
 
   return (
     <div className="space-y-4">
+      {onFilters && (
+        <FiltersBar projectId={projectId} value={filters} onChange={onFilters}
+          note="Le risposte usano i filtri attivi, brand compreso." />
+      )}
       <Card><CardContent className="space-y-3 p-4">
         <textarea
           className="min-h-[72px] w-full rounded-md border border-input bg-background p-2 text-sm"

@@ -12,7 +12,7 @@ interface Placed { text: string; size: number; x: number; y: number; rotate: num
 
 const W = 720, H = 320;
 
-export function WordCloud({ projectId, filters }: { projectId: number; filters: AnalyticsFilters }) {
+export function WordCloud({ projectId, filters, autoLoad = false }: { projectId: number; filters: AnalyticsFilters; autoLoad?: boolean }) {
   const [terms, setTerms] = useState<WordCloudTerm[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
@@ -23,8 +23,15 @@ export function WordCloud({ projectId, filters }: { projectId: number; filters: 
     setTerms(null);
     setPlaced([]);
     setError(false);
-    setLoading(false);
-  }, [projectId, filters]);
+    if (!autoLoad) { setLoading(false); return; }
+    let cancelled = false;
+    setLoading(true);
+    getWordCloud(projectId, filters)
+      .then((t) => { if (!cancelled) setTerms(t); })
+      .catch(() => { if (!cancelled) { setError(true); setTerms([]); } })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [projectId, filters, autoLoad]);
 
   function load() {
     if (loading || terms !== null) return;

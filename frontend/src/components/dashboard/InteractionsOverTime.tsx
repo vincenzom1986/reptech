@@ -79,14 +79,14 @@ export function InteractionsOverTime({ data, projectId, filters, onFilter }: { d
               </AreaChart>
             </ResponsiveContainer>
             {peakWeek && !visiblePeak && (
-              <div className="mt-3 flex items-center justify-between rounded-lg border border-border p-3 text-xs">
-                <div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 text-xs">
+                <div className="min-w-0 flex-1">
                   <div className="font-medium">Picco interazioni: {peakWeek}</div>
                   <div className="text-muted-foreground">Il post rappresentativo viene caricato solo su richiesta.</div>
                   {error && <div className="mt-1 text-destructive">Dettaglio non disponibile.</div>}
                 </div>
                 <button onClick={loadPeak} disabled={loading}
-                  className="rounded-md border border-border px-2 py-1 font-medium hover:bg-muted disabled:opacity-50">
+                  className="shrink-0 whitespace-nowrap rounded-md border border-border px-2 py-1 font-medium hover:bg-muted disabled:opacity-50">
                   {loading ? "Carico..." : "Mostra post del picco"}
                 </button>
               </div>

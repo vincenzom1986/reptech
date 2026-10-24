@@ -2,6 +2,8 @@ import { ChevronDown } from "lucide-react";
 import { AnalyticsFilters, Theme } from "@/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { deltaLabel } from "@/lib/deltaFormat";
+import { formatInt } from "@/lib/formatNumber";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ThemeMentions } from "./ThemeMentions";
 
 const DELTA_TONE: Record<string, string> = {
@@ -24,18 +26,24 @@ export function ThemeCard({ theme, projectId, filters, open, onToggle }: {
             <div className="flex items-center gap-1.5 text-sm font-semibold">
               {theme.name}
               {theme.low_diversity && (
-                <span
-                  className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
-                  title={theme.diversity_reason}
-                >
-                  ⚠ ricorrenza/promo
-                </span>
+                <TooltipProvider delayDuration={150}><Tooltip>
+                  <TooltipTrigger asChild>
+                    <button type="button" aria-label="Perché questo avviso"
+                      className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      ⚠ ricorrenza/promo
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-xs text-xs">
+                    Molte menzioni di questo tema sono testi quasi identici o promozionali, quindi il volume pesa meno di quanto sembra.
+                    {theme.diversity_reason && <> Criterio: {theme.diversity_reason}.</>}
+                  </TooltipContent>
+                </Tooltip></TooltipProvider>
               )}
             </div>
             {theme.description && <p className="text-xs text-muted-foreground">{theme.description}</p>}
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-sm font-bold tabular-nums">{theme.volume}</span>
+            <span className="text-sm font-bold tabular-nums">{formatInt(theme.volume)}</span>
             {d && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${DELTA_TONE[d.tone]}`} title="crescita vs periodo precedente">{d.text}</span>}
           </div>
         </div>

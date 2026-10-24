@@ -4,6 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { deltaLabel } from "@/lib/deltaFormat";
 import { minMax } from "@/lib/extrema";
 import { indexExtremeTip, indexPeakCaption } from "@/lib/indexPeak";
+import { formatIndex } from "@/lib/formatNumber";
 
 const TONE: Record<string, string> = {
   up: "bg-pos/15 text-pos", down: "bg-neg/15 text-neg", flat: "bg-muted text-muted-foreground",
@@ -28,7 +29,7 @@ export function IndexCard({
     const tip = label ? tipByDate.get(String(label)) : undefined;
     return (
       <div className="rounded-md border border-border bg-background px-2 py-1 text-xs shadow-sm">
-        <div className="font-medium">{String(label)} · {payload[0].value}</div>
+        <div className="font-medium">{String(label)} · {formatIndex(Number(payload[0].value))}</div>
         {tip && <div className="text-muted-foreground">{tip}</div>}
       </div>
     );
@@ -38,7 +39,7 @@ export function IndexCard({
       <CardContent className="p-5">
         <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</div>
         <div className="mt-1 flex items-center gap-2">
-          <div className="text-3xl font-bold tracking-tight">{value.toFixed(1)}</div>
+          <div className="text-3xl font-bold tracking-tight">{formatIndex(value)}</div>
           {d && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${TONE[d.tone]}`} title="vs periodo precedente">{d.text}</span>}
         </div>
         {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}

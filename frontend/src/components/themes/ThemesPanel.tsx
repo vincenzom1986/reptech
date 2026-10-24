@@ -4,14 +4,19 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ModelCustomInput, ModelHelp, ModelSelect, useModelSelect } from "@/components/ai/ModelSelect";
+import { FiltersBar } from "@/components/dashboard/Filters";
+import { formatInt } from "@/lib/formatNumber";
 import { ThemeBubble } from "./ThemeBubble";
 import { ThemeCard } from "./ThemeCard";
 import { ThemeNetwork } from "./ThemeNetwork";
 import { WeakSignals } from "./WeakSignals";
 
-export function ThemesPanel({ projectId, filters }: { projectId: number; filters: AnalyticsFilters }) {
+export function ThemesPanel({ projectId, filters, onFilters }: {
+  projectId: number; filters: AnalyticsFilters; onFilters?: (f: AnalyticsFilters) => void;
+}) {
   const [data, setData] = useState<ThemesResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { models, model, setModel, custom, setCustom, chosenModel } = useModelSelect();
   const [open, setOpen] = useState<{ id: string; source: "grid" | "weak" } | null>(null);
@@ -21,6 +26,7 @@ export function ThemesPanel({ projectId, filters }: { projectId: number; filters
   useEffect(() => { setData(null); setOpen(null); getThemes(projectId, filters).then(setData).catch(() => setData(null)); }, [projectId, filters]);
 
   async function run() {
+    setConfirming(false);
     setError(null);
     setBusy(true);
     try {
@@ -33,18 +39,38 @@ export function ThemesPanel({ projectId, filters }: { projectId: number; filters
     }
   }
 
+  const isUpdate = !!data && !data.needs_generation;
   const selector = (
-    <div className="flex items-center gap-2">
-      <ModelSelect models={models} model={model} onModel={setModel} />
-      <Button onClick={run} disabled={busy} size="sm">{busy ? "Genero…" : data && !data.needs_generation ? "Aggiorna temi" : "Genera temi"}</Button>
+    <div className="flex flex-col items-end gap-2">
+      <div className="flex items-center gap-2">
+        <ModelSelect models={models} model={model} onModel={setModel} />
+        <Button onClick={() => setConfirming(true)} disabled={busy || confirming} size="sm"
+          variant={isUpdate ? "outline" : "default"} aria-expanded={confirming}>
+          {busy ? "Genero…" : isUpdate ? "Aggiorna temi" : "Genera temi"}
+        </Button>
+      </div>
+      {confirming && (
+        <div role="alertdialog" aria-label="Conferma generazione temi"
+          className="flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+          <span>Usa il modello AI: ha un costo e richiede circa 1 minuto.{isUpdate ? " I temi attuali verranno sostituiti." : ""}</span>
+          <Button size="sm" onClick={run} autoFocus>Conferma</Button>
+          <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>Annulla</Button>
+        </div>
+      )}
     </div>
   );
 
-  if (!data) return <div className="grid gap-4 md:grid-cols-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>;
+  const bar = onFilters && (
+    <FiltersBar projectId={projectId} value={filters} onChange={onFilters}
+      note="I filtri valgono su temi, conversazioni e rete. La generazione dei temi usa sempre l'intero progetto." />
+  );
+
+  if (!data) return <div className="space-y-4">{bar}<div className="grid gap-4 md:grid-cols-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div></div>;
 
   if (data.needs_generation) {
     return (
       <div className="space-y-3">
+        {bar}
         <ModelCustomInput model={model} custom={custom} onCustom={setCustom} />
         <ModelHelp />
         {error && <p className="text-sm text-destructive">{error}</p>}
@@ -59,10 +85,11 @@ export function ThemesPanel({ projectId, filters }: { projectId: number; filters
   const coverage = data.total > 0 ? Math.round((data.unclassified / data.total) * 100) : 0;
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {bar}
+      <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="text-xs text-muted-foreground">
           {data.meta?.generated_at && <>Temi generati il {new Date(data.meta.generated_at).toLocaleDateString("it-IT")}{data.meta.model ? ` · ${data.meta.model}` : ""} · </>}
-          {data.classified} di {data.total} menzioni classificate · {coverage}% non classificate
+          {formatInt(data.classified)} di {formatInt(data.total)} menzioni classificate · {coverage}% non classificate
         </div>
         {selector}
       </div>

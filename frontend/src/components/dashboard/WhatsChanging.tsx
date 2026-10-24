@@ -1,14 +1,28 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AnalyticsFilters, Momentum, fetchMomentum } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDelta, deltaTone } from "@/lib/momentumFormat";
+import { formatDecimal, formatInt } from "@/lib/formatNumber";
 
 const TONE: Record<string, string> = { pos: "text-pos", neg: "text-neg", neutral: "text-muted-foreground" };
 
-export function WhatsChanging({ projectId, filters }: { projectId: number; filters: AnalyticsFilters }) {
+export function WhatsChanging({ projectId, filters, autoLoad = false }: { projectId: number; filters: AnalyticsFilters; autoLoad?: boolean }) {
   const [data, setData] = useState<Momentum | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
+
+  useEffect(() => {
+    setData(null);
+    setError(false);
+    if (!autoLoad) return;
+    let cancelled = false;
+    setLoading(true);
+    fetchMomentum(projectId, filters)
+      .then((d) => { if (!cancelled) setData(d); })
+      .catch(() => { if (!cancelled) setError(true); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [projectId, filters, autoLoad]);
 
   function load() {
     setLoading(true); setError(false);
@@ -22,7 +36,7 @@ export function WhatsChanging({ projectId, filters }: { projectId: number; filte
     <Card>
       <CardHeader className="pb-2 flex flex-row items-center justify-between">
         <CardTitle className="text-sm font-medium">Cosa sta cambiando</CardTitle>
-        {!data && (
+        {!data && !autoLoad && (
           <button onClick={load} disabled={loading}
             className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted transition-colors duration-150 disabled:opacity-50">
             {loading ? "Carico…" : "Mostra cosa sta cambiando"}
@@ -39,7 +53,7 @@ export function WhatsChanging({ projectId, filters }: { projectId: number; filte
                 <div key={k.key} className="rounded-lg border border-border p-2">
                   <div className="text-xs text-muted-foreground">{k.label}</div>
                   <div className="text-lg font-semibold">
-                    {k.kind === "share" ? `${k.current.toLocaleString("it-IT")}%` : k.current.toLocaleString("it-IT")}
+                    {k.kind === "share" ? `${formatDecimal(k.current, 1)}%` : formatInt(k.current)}
                   </div>
                   <div className={`text-xs ${TONE[deltaTone(k.key, k.delta)]}`}>{formatDelta(k.kind, k.delta)}</div>
                 </div>
@@ -72,7 +86,7 @@ function MoverList({ title, tone, items }: { title: string; tone: string; items:
             <li key={t.id} className="flex items-center justify-between text-xs">
               <span className="truncate">{t.name}</span>
               <span className="ml-2 shrink-0 text-muted-foreground">
-                <span className={tone}>{t.delta_volume_pct > 0 ? "+" : ""}{t.delta_volume_pct.toLocaleString("it-IT")}%</span> · {t.volume.toLocaleString("it-IT")}
+                <span className={tone}>{t.delta_volume_pct > 0 ? "+" : ""}{formatDecimal(t.delta_volume_pct, 1)}%</span> · {formatInt(t.volume)}
               </span>
             </li>
           ))}

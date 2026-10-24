@@ -1,4 +1,5 @@
 import { InteractionTopPost } from "@/api";
+import { formatInt } from "@/lib/formatNumber";
 
 export function PeakTopPost({ post, nPosts, emptyLabel = "Nessun post interagito nel picco" }: {
   post: InteractionTopPost | null; nPosts?: number; emptyLabel?: string;
@@ -7,12 +8,12 @@ export function PeakTopPost({ post, nPosts, emptyLabel = "Nessun post interagito
     return <div className="mt-1 text-sm text-muted-foreground">{emptyLabel}</div>;
   }
   return (
-    <div className="mt-1">
-      Post più interagito: <span className="font-medium">{post.author_handle}</span> — «{post.text}» · {post.interactions.toLocaleString("it-IT")} interazioni ({post.share_pct}% del totale)
+    <div className="mt-1 min-w-0 break-words">
+      Post più interagito: <span className="font-medium">{post.author_handle}</span> — «{post.text}» · {formatInt(post.interactions)} interazioni ({post.share_pct}% del totale)
       {post.media_type && <> · Formato: <span className="font-medium">{post.media_type}</span></>}
       {nPosts !== undefined && (nPosts === 1
         ? <> · da 1 post soltanto</>
-        : <> · 1 di {nPosts.toLocaleString("it-IT")} post</>)}
+        : <> · 1 di {formatInt(nPosts)} post</>)}
       {post.url && (
         <> · <a href={post.url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary hover:underline">apri</a></>
       )}

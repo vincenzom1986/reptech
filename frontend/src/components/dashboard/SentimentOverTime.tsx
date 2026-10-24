@@ -36,7 +36,7 @@ function SentimentPeakCard({ polarity, weekStart, fallbackTheme, projectId, filt
   }
 
   return (
-    <div className="rounded-lg border border-border p-3">
+    <div className="min-w-0 rounded-lg border border-border p-3">
       <div className={`text-xs font-medium ${isPos ? "text-pos" : "text-neg"}`}>
         {isPos ? "▲ Più positiva" : "▼ Più negativa"} · {weekStart}
       </div>
@@ -47,16 +47,16 @@ function SentimentPeakCard({ polarity, weekStart, fallbackTheme, projectId, filt
         </div>
       )}
       {!visiblePeak && (
-        <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-          <span className="text-muted-foreground">Post rappresentativo caricato solo su richiesta.</span>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="min-w-0 flex-1 text-muted-foreground">Post rappresentativo caricato solo su richiesta.</span>
           <button onClick={loadPeak} disabled={loading}
-            className="shrink-0 rounded-md border border-border px-2 py-1 font-medium hover:bg-muted disabled:opacity-50">
+            className="shrink-0 whitespace-nowrap rounded-md border border-border px-2 py-1 font-medium hover:bg-muted disabled:opacity-50">
             {loading ? "Carico..." : "Mostra post rappresentativo"}
           </button>
         </div>
       )}
       {error && <div className="mt-1 text-xs text-destructive">Dettaglio non disponibile.</div>}
-      {visiblePeak && <div className="text-xs"><PeakTopPost post={visiblePeak.top_post} nPosts={visiblePeak.n_posts} /></div>}
+      {visiblePeak && <div className="min-w-0 text-xs"><PeakTopPost post={visiblePeak.top_post} nPosts={visiblePeak.n_posts} /></div>}
       <PeakSays projectId={projectId} weekStart={weekStart} filters={filters} polarity={polarity} />
     </div>
   );
