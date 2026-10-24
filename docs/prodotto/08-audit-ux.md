@@ -56,5 +56,5 @@ Già noti e non ri-diagnosticati qui: [06-audit-funzionale.md](06-audit-funziona
 | Filtro brand uguale ovunque | ✅ | Il brand vale su Temi, Chiedi ai dati ed export; una sola barra dei filtri (`FiltersBar`) opaca e fissa in alto su Dashboard, Temi, Chiedi ai dati e Report |
 | Invito residuo `uxaudit-test@example.com` | ✅ | Rimosso |
 | Cima della Dashboard, 10 pulsanti "Mostra", numeri incoerenti, scala del Reputazionale | ✅ | Indici subito sotto i filtri con la scala, un solo formato per i numeri (`lib/formatNumber`), pannelli economici in auto-caricamento, i restanti in una riga "Approfondimenti" |
-| Temi: etichette sulle bolle, badge promo, nome del modello, costo di "Aggiorna temi" | ✅ (nome del modello ⏳) | Nome sulle 6 bolle più grandi, tooltip sul criterio del badge (ora su 2 temi, non 10), conferma inline con avviso di costo; l'id tecnico del modello resta visibile |
+| Temi: etichette sulle bolle, badge promo, nome del modello, costo di "Aggiorna temi" | ✅ (nome del modello ⏳) | Nome sulle 6 bolle più grandi, tooltip sul criterio del badge (dopo la rigenerazione: 1 tema su 8, prima 10 su 12), conferma inline con avviso di costo; l'id tecnico del modello resta visibile |
 | Import: zona di caricamento che non cita JSON, nomi dei dataset | ⏳ aperto | — |

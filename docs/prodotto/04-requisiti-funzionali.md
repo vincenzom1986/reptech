@@ -48,7 +48,7 @@ Cosa il sistema deve fare. Ogni requisito descrive un comportamento che si può 
 | RF-DASH-10 | "Cosa sta cambiando": KPI periodo su periodo e temi in crescita o in calo | ✅ |
 | RF-DASH-11 | "Sintesi per il management" in cima alla Dashboard: mostra l'ultimo insight AI salvato del progetto (stesso testo di Report e PPTX) con pulsante Genera/Rigenera | ✅ |
 | RF-DASH-12 | Filtri globali: periodo, canale, brand, escludi spam, escludi duplicati; il brand vale anche su Temi, "Chiedi ai dati" ed export | ✅ |
-| RF-DASH-13 | Drill-down degli indici Visibilità e Reputazionale sulla settimana dell'estremo | ⏳ |
+| RF-DASH-13 | Drill-down degli indici Visibilità e Reputazionale: la data dell'estremo apre il box "Picco" (`GET /analytics/index-peak`) | ✅ |
 
 ## RF-TEMI — Temi
 

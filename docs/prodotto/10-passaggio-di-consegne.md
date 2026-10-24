@@ -1,9 +1,9 @@
 # Passaggio di Consegne — Research.Insight
 
 **Data:** 2026-10-24
-**Stato del codice:** `main` @ `52e0b5b`, allineato con GitHub (`vincenzom1986/research-insight`), albero di lavoro pulito
+**Stato del codice:** `main` @ `aef63f5`, allineato con GitHub (`vincenzom1986/research-insight`), albero di lavoro pulito
 **Database locale:** testa migrazioni `ee5f6a7b8c9d`
-**Test:** 936 backend su SQLite · 934 su Postgres · 149 frontend, tutti verdi
+**Test:** 942 backend su SQLite · 150 frontend, tutti verdi (ultima esecuzione su Postgres: 934, prima del drill-down)
 
 Questo documento serve a chi prende in mano il progetto senza averne seguito la storia. Dice cos'è, come si avvia, cosa è stato fatto di recente, cosa resta aperto e le trappole note. I dettagli tecnici stanno nei documenti collegati: non vengono ripetuti qui.
 
@@ -91,11 +91,13 @@ Sessione di audit completo e correzioni, 20 commit. In ordine di importanza per 
 | Interfaccia | Indici in cima alla Dashboard, numeri formattati in modo uniforme, barra filtri unica e fissa su tutte le pagine, etichette sulle bolle dei temi, sezione Dati con un solo pannello "Arricchisci i dati" | Esito degli audit UX |
 | Sintesi AI | Rimosso l'"executive summary" separato: la card in Dashboard mostra lo stesso insight del Report e delle slide | Una sola chiamata AI invece di due |
 | Dipendenze | `pytest` fuori dall'immagine di produzione; `passlib` sostituito da `bcrypt` diretto (gli hash esistenti restano validi) | Libreria non mantenuta dal 2020 |
+| Drill-down degli indici | La data dell'estremo nella card Visibilità/Reputazionale apre il box "Picco" con il post rappresentativo (`GET /analytics/index-peak`) | Chiude la serie "Picchi spiegati" |
+| Temi rigenerati | Test01 rigenerato con il nuovo prompt: tema maggiore 87% → 68%, badge promo 10/12 → 1/8 | Prova sul campo che il filtro delle keyword generiche funziona |
 | Test | L'utente di test è una riga reale nel database: la suite passa anche su Postgres (prima 7 test fallivano solo lì) | Prima suite completamente verde su entrambi i database |
 
 ## 5. Trappole note (leggere prima di toccare qualcosa)
 
-1. **Memoria di Docker.** La VM di Docker Desktop aveva 2,8 GB; il backend arriva a 2 GB e viene ucciso senza messaggi ("Killed" nei log, riavvio silenzioso) quando il precalcolo in background e un'operazione pesante (generazione temi, migrazione) girano insieme. Serve **≥ 6 GB**. Finché non è così, non lanciare la rigenerazione dei temi su progetti grandi.
+1. **Memoria di Docker.** La VM di Docker Desktop aveva 2,8 GB; il backend arriva a 2 GB e viene ucciso senza messaggi ("Killed" nei log, riavvio silenzioso) quando il precalcolo in background e un'operazione pesante (generazione temi, migrazione) girano insieme. Con 3,6 GB la rigenerazione dei temi su 77k è passata con un picco misurato di **2,87 GB**: basta appena, e solo a precalcolo finito. Consigliati **6 GB**.
 2. **Il precalcolo (warmer) parte a ogni riavvio** e tiene occupato il backend 6-19 minuti sui progetti da 77k mention. Le prime richieste dopo un riavvio sono lente per questo, non per un bug.
 3. **SQLite nei test non è Postgres.** Due classi di errori (GROUP BY rigoroso, booleani `0/1` vs `true/false`) passano su SQLite e falliscono su Postgres. Smoke su Postgres prima del merge.
 4. **Migrazioni con lo stesso id.** Se due file di migrazione dichiarano lo stesso `revision`, Alembic ne esegue una sola e il database si crede aggiornato. Controllo: `grep -h "^revision" backend/alembic/versions/*.py | sort | uniq -d` deve essere vuoto.
@@ -108,13 +110,11 @@ Sessione di audit completo e correzioni, 20 commit. In ordine di importanza per 
 ## 6. Cosa resta aperto
 
 **Immediato (chi eredita può farlo in un'ora):**
-- Rigenerare i temi del progetto 50 "Test01" con il nuovo prompt (una chiamata AI) e verificare che il tema maggiore scenda sotto l'87%. Bloccato solo dalla memoria di Docker.
 - Installare i plugin QA My App e Axe Accessibility (catalogo Anthropic) ed eseguire `/qa-my-app:init` e `run-all`.
 
 **Decisioni di prodotto mai prese:**
 - **M5.3 Billing**: l'unica cosa che blocca la vendita esterna.
 - **Sezione "Fonti"**: quali connettori offrire e con quale profilo legale. Advisory già dato: niente scraping proprietario dei social (ToS/GDPR); oggi ci sono export, API Brandwatch, RSS e GDELT.
-- **Drill-down degli indici** Visibilità/Reputazionale sulla settimana dell'estremo (piccolo: il backend espone già `{date, driver, theme}`).
 
 **Debito noto, non urgente:** il precalcolo di 6-19 minuti su 77k è CPU su testo (la leva vera sarebbe la ricerca full-text dentro Postgres); export XLSX su 77k ~5 minuti; la pagina Temi alla prima visita ~40 s.
 
