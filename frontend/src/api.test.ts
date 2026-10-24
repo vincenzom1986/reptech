@@ -375,6 +375,22 @@ test("fetchInteractionPeak builds the interaction-peak URL with week_start + fil
   expect(url).toContain("week_start=2026-01-05");
 });
 
+import { fetchIndexPeak } from "./api";
+
+test("fetchIndexPeak builds the index-peak URL with index, date, driver and filters", async () => {
+  const fake = { week_start: "2026-01-05", index: "reputational", date: "2026-01-07", polarity: "negative", top_post: null, theme: null, subtheme: null, n_posts: 0 };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  await fetchIndexPeak(3, "reputational", "2026-01-07", { channel: "x" }, "negative");
+  const url = spy.mock.calls[0][0] as string;
+  expect(url).toContain("/api/projects/3/analytics/index-peak");
+  expect(url).toContain("channel=x");
+  expect(url).toContain("index=reputational");
+  expect(url).toContain("date=2026-01-07");
+  expect(url).toContain("driver=negative");
+});
+
 import { fetchMomentum } from "./api";
 
 test("fetchMomentum builds URL with filters", async () => {

@@ -140,13 +140,13 @@ export function Dashboard({
             <IndexCard title="Indice di Visibilità" value={indices.visibility.value}
               series={indices.visibility.series} subtitle="scala 0–100 · relativo nel periodo"
               footnotes={[visibilityAdjustmentNote(indices.visibility.adjustment)].filter((n): n is string => n !== null)}
-              delta={indices.visibility.delta} extremes={indices.visibility.extremes} kind="visibility" />
+              delta={indices.visibility.delta} extremes={indices.visibility.extremes} kind="visibility" projectId={projectId} filters={filters} />
             <IndexCard title="Impatto Reputazionale" value={indices.reputational_impact.value}
               series={indices.reputational_impact.series}
               subtitle={`scala −100…+100 · copertura sentiment ${formatPct(indices.reputational_impact.coverage, 1)}`}
               footnotes={indices.reputational_impact.fallbacks}
               delta={indices.reputational_impact.delta}
-              extremes={indices.reputational_impact.extremes} kind="reputational" />
+              extremes={indices.reputational_impact.extremes} kind="reputational" projectId={projectId} filters={filters} />
           </>
         ) : (
           <Card className="md:col-span-2"><CardContent className="p-8 text-center text-sm text-muted-foreground">Indici: dati insufficienti (serve più di un giorno di dati).</CardContent></Card>

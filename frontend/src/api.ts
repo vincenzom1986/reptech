@@ -336,6 +336,24 @@ export async function fetchInteractionPeak(projectId: number, weekStart: string,
   return r.json();
 }
 
+export interface IndexPeak {
+  week_start: string; index: "visibility" | "reputational"; date: string; polarity: "positive" | "negative" | null;
+  top_post: InteractionTopPost | null; theme: string | null; subtheme: string | null; n_posts: number;
+}
+
+export async function fetchIndexPeak(
+  projectId: number, index: "visibility" | "reputational", dateIso: string,
+  filters: AnalyticsFilters = {}, driver?: string,
+): Promise<IndexPeak> {
+  const base = qs(filters);
+  const sep = base ? "&" : "?";
+  let url = `/projects/${projectId}/analytics/index-peak${base}${sep}index=${index}&date=${encodeURIComponent(dateIso)}`;
+  if (driver) url += `&driver=${encodeURIComponent(driver)}`;
+  const r = await apiFetch(url);
+  if (!r.ok) throw new Error(`fetchIndexPeak failed: ${r.status}`);
+  return r.json();
+}
+
 export interface SentimentPeak {
   week_start: string; polarity: "positive" | "negative";
   theme: string | null; subtheme: string | null; top_post: InteractionTopPost | null; n_posts: number;

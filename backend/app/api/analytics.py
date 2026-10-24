@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, AuthCtx
 from app.db import get_db
-from app.metrics.insights import word_cloud, entity_breakdown, momentum_kpis, previous_window
+from app.metrics.insights import word_cloud, entity_breakdown, momentum_kpis, previous_window, week_start as iso_week_start
 from app.metrics.sql_indices import sql_indices
 from app.metrics.sql_summary import sql_summary, sql_overview, sql_audience_breakdowns, peak_context, interaction_peak_context, sentiment_peak_context, _load_taxonomy
 from app.metrics.theme_store import load_theme_assignments
@@ -672,6 +672,60 @@ def interaction_peak_summary(
     ids = _resolve_brand_ids(db, project_id, brand)
     result = {"week_start": week_start,
              **interaction_peak_context(db, project_id, week_start, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)}
+    graph_cache.panels.put(key, result)
+    return {**result}
+
+
+_INDEX_DRIVERS = {"reach", "volume", "audience", "amplification", "positive", "negative"}
+
+
+@router.get("/projects/{project_id}/analytics/index-peak")
+def index_peak_detail(
+    project_id: int,
+    index: str = Query(...),
+    date_str: str = Query(..., alias="date"),
+    driver: str | None = Query(None),
+    frm: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    channel: str | None = Query(None),
+    exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
+    brand: str | None = Query(None),
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+) -> dict:
+    """Drill-down di un estremo degli indici: la data (un giorno) viene mappata alla sua
+    settimana ISO e si riusa il box "Picco" del picco di interazioni (single oracle
+    `peak_detail`). Per il reputazionale il `driver` esposto da sql_indices e' la polarita'
+    (positive/negative) e restringe le righe come il sentiment-peak; i driver della
+    visibilita' (reach/volume/...) non filtrano nulla."""
+    _require_project(db, project_id, ctx)
+    if index not in ("visibility", "reputational"):
+        raise HTTPException(status_code=422, detail="index deve essere 'visibility' o 'reputational'")
+    try:
+        date.fromisoformat(date_str)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="date non valida (atteso YYYY-MM-DD).")
+    if driver is not None and driver not in _INDEX_DRIVERS:
+        raise HTTPException(status_code=422, detail="driver non riconosciuto")
+    polarity = driver if (index == "reputational" and driver in ("positive", "negative")) else None
+    ws = iso_week_start(date_str)
+    config = _get_or_seed_config(db, project_id).config
+    key = _panel_cache_key(db, "index-peak", project_id, config,
+                           frm, to, channel, exclude_spam, exclude_duplicates, _norm_brand(brand), index, date_str, polarity)
+    cached = graph_cache.panels.get(key)
+    if cached is not None:
+        return {**cached}
+    ids = _resolve_brand_ids(db, project_id, brand)
+    if polarity:
+        detail = sentiment_peak_context(db, project_id, ws, polarity, frm, to, channel,
+                                        exclude_spam, exclude_duplicates, ids=ids)
+    else:
+        detail = interaction_peak_context(db, project_id, ws, frm, to, channel,
+                                          exclude_spam, exclude_duplicates, ids=ids)
+    result = {"week_start": ws, "index": index, "date": date_str, "polarity": polarity,
+              "top_post": detail.get("top_post"), "theme": detail.get("theme"),
+              "subtheme": detail.get("subtheme"), "n_posts": detail.get("n_posts", 0)}
     graph_cache.panels.put(key, result)
     return {**result}
 
