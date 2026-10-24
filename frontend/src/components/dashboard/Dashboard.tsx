@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { pct } from "@/lib/pct";
 import { Filters } from "./Filters";
 import { IndexCard } from "./IndexCard";
+import { visibilityAdjustmentNote } from "@/lib/visibilityAdjustment";
 import { SentimentChart } from "./SentimentChart";
 import { SentimentOverTime } from "./SentimentOverTime";
 import { VolumePeaks } from "./VolumePeaks";
@@ -147,6 +148,7 @@ export function Dashboard({
           <>
             <IndexCard title="Indice di Visibilità" value={indices.visibility.value}
               series={indices.visibility.series} subtitle="0–100 · relativo nel periodo"
+              footnotes={[visibilityAdjustmentNote(indices.visibility.adjustment)].filter((n): n is string => n !== null)}
               delta={indices.visibility.delta} extremes={indices.visibility.extremes} kind="visibility" />
             <IndexCard title="Impatto Reputazionale" value={indices.reputational_impact.value}
               series={indices.reputational_impact.series}

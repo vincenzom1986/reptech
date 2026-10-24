@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.ask import AskGenerator, LiteLLMAskGenerator, build_qa_context
 from app.ai.models import NoProviderConfiguredError
-from app.api.analytics import _fetch_rows, _get_or_seed_config, _require_project
+from app.api.analytics import _fetch_rows, _get_or_seed_config, _require_project, _resolve_brand_ids
 from app.api.deps import get_current_user, AuthCtx
 from app.api.themes import _latest_taxonomy
 from app.db import get_db
@@ -100,11 +100,13 @@ def ask(
     frm: str | None = Query(None, alias="from"),
     to: str | None = Query(None),
     channel: str | None = Query(None),
+    brand: str | None = Query(None),
     db: Session = Depends(get_db),
     generator: AskGenerator = Depends(get_ask_generator),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
+    ids = _resolve_brand_ids(db, project_id, brand)
     channels = _project_channels(db, project_id)
     date_min, date_max = _date_range(db, project_id)
     try:
@@ -115,8 +117,10 @@ def ask(
     except Exception:
         raise HTTPException(status_code=502, detail="Estrazione filtro non riuscita (LLM non disponibile o errore).")
     used = validate_filter(raw, channels, date_min, date_max, {"from": frm, "to": to, "channel": channel})
+    if ids is not None:
+        used["brand"] = brand
     brands = _validate_brands(raw.get("brands", []))
-    rows = _fetch_rows(db, project_id, used["from"], used["to"], used["channel"])
+    rows = _fetch_rows(db, project_id, used["from"], used["to"], used["channel"], ids=ids)
     if not rows:
         return {"answer": "Nessun dato per il periodo/filtro selezionato.", "used_filter": used,
                 "caveats": ["Nessuna mention nel periodo/canale richiesto."], "comparison": None}

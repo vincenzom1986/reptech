@@ -53,11 +53,12 @@ def visibility_components(db: Session, conds: list) -> list[dict]:
             func.count().label("vol"),
             func.coalesce(func.sum(func.coalesce(Mention.author_followers, 0)), 0).label("aud"),
             func.coalesce(func.sum(func.coalesce(Mention.shares, 0)), 0).label("amp"),
+            func.sum(case((Mention.reach > 0, 1), else_=0)).label("reach_n"),
         ).where(*conds, Mention.published_at.isnot(None)).group_by(day)
     ).all()
     return sorted(
         ({"date": r.day, "reach": float(r.reach), "volume": int(r.vol),
-          "audience": float(r.aud), "amplification": float(r.amp)} for r in rows),
+          "audience": float(r.aud), "amplification": float(r.amp), "reach_n": int(r.reach_n or 0)} for r in rows),
         key=lambda d: d["date"],
     )
 

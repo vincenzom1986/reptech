@@ -73,7 +73,6 @@ def _run_job(project_id: int, scorer: SentimentScorer, org_id: int | None) -> No
         graph_cache.panels.clear()
         graph_cache.brand_ids.clear()
         graph_cache.clear()
-        graph_cache.exec_summary.clear()
         try:
             from app.metrics.daily_store import rebuild_metrics_daily
             fresh = _session_factory()()

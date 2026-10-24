@@ -2,10 +2,8 @@
 
 Zero rischio parity: memorizza l'output esatto; la chiave include versioni di
 dati/tassonomia/config così ingest, rigenerazione temi o modifiche config la
-invalidano naturalmente. Quattro istanze: `graph` (rete dei temi, API modulo
-retro-compat), `panels` (pannelli dashboard), `brand_ids` (liste id brand),
-`exec_summary` (executive summary LLM — svuotata anche a fine job sentiment,
-come panels/brand_ids, perché il sentiment muta in-place senza cambiare count).
+invalidano naturalmente. Tre istanze: `graph` (rete dei temi, API modulo
+retro-compat), `panels` (pannelli dashboard), `brand_ids` (liste id brand).
 """
 from __future__ import annotations
 
@@ -47,7 +45,6 @@ graph = LruCache(_MAXSIZE)
 # pannelli × combinazioni di filtro utente. Ogni entry è l'output già serializzato.
 panels = LruCache(256)
 brand_ids = LruCache(16)
-exec_summary = LruCache(32)
 
 
 # API modulo storica (rete dei temi): delega all'istanza `graph`.

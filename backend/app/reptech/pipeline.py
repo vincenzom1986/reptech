@@ -20,7 +20,6 @@ def _clear_caches() -> None:
     graph_cache.panels.clear()
     graph_cache.brand_ids.clear()
     graph_cache.clear()
-    graph_cache.exec_summary.clear()
 
 
 def _pick_classifier(db: Session, project_id: int):

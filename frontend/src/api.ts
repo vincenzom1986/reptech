@@ -243,8 +243,13 @@ export interface AnalyticsSummaryOptions { lite?: boolean }
 export interface SeriesPoint { date: string; value: number }
 export interface IndexExtreme { date: string; driver: string; theme: string | null }
 export interface IndexExtremes { max: IndexExtreme; min: IndexExtreme }
+export interface VisibilityAdjustment {
+  reach_coverage: number;
+  reach_weight_redistributed: boolean;
+  effective_weights: Record<string, number>;
+}
 export interface IndicesResult {
-  visibility: { value: number; series: SeriesPoint[]; weights: Record<string, number>; basis: string; delta: number | null; extremes: IndexExtremes | null };
+  visibility: { value: number; series: SeriesPoint[]; weights: Record<string, number>; basis: string; delta: number | null; extremes: IndexExtremes | null; adjustment?: VisibilityAdjustment };
   reputational_impact: { value: number; series: SeriesPoint[]; coverage: number; fallbacks: string[]; delta: number | null; extremes: IndexExtremes | null };
   insufficient_data: boolean;
 }
@@ -764,18 +769,6 @@ export interface Momentum { kpis: MomentumKpi[]; movers: { rising: ThemeMover[];
 export async function fetchMomentum(projectId: number, filters: AnalyticsFilters = {}): Promise<Momentum> {
   const r = await apiFetch(`/projects/${projectId}/analytics/momentum${qs(filters)}`);
   if (!r.ok) throw new Error(`fetchMomentum failed: ${r.status}`);
-  return r.json();
-}
-
-export interface ExecutiveSummary { headline: string; bullets: string[]; needs_generation: boolean }
-
-export async function fetchExecutiveSummary(
-  projectId: number, filters: AnalyticsFilters = {}, model?: string,
-): Promise<ExecutiveSummary> {
-  let query = qs(filters);
-  if (model) query = addQueryParam(query, "model", model);
-  const r = await apiFetch(`/projects/${projectId}/analytics/executive-summary${query}`);
-  if (!r.ok) throw new Error(`fetchExecutiveSummary failed: ${r.status}`);
   return r.json();
 }
 

@@ -16,6 +16,8 @@ DEFAULT_INDEX_CONFIG: dict = {
 }
 
 _VIS_COMPONENTS = ("reach", "volume", "audience", "amplification")
+# Same threshold as the frontend CoveragePanel: below it a field is not representative.
+REACH_COVERAGE_MIN = 0.15
 
 
 def normalize_series(values: list[float]) -> list[float]:
@@ -39,19 +41,45 @@ def engagement_factor(inter: float, max_log_inter: float, enabled: bool) -> floa
     return log1p(max(0.0, inter)) / max_log_inter
 
 
+def effective_visibility_weights(daily_components: list[dict], weights: dict) -> tuple[dict, dict | None]:
+    """Weights actually used: when few rows carry reach, its weight moves proportionally
+    to the other components. Components without `reach_n` keep the configured weights."""
+    if not daily_components or any("reach_n" not in d for d in daily_components):
+        return weights, None
+    total = sum(int(d.get("volume") or 0) for d in daily_components)
+    with_reach = sum(int(d.get("reach_n") or 0) for d in daily_components)
+    coverage = round(with_reach / total, 4) if total else 0.0
+    reach_w = float(weights.get("reach", 0.0))
+    other_sum = sum(float(weights.get(k, 0.0)) for k in _VIS_COMPONENTS if k != "reach")
+    redistribute = coverage < REACH_COVERAGE_MIN and reach_w > 0 and other_sum > 0
+    info = {"reach_coverage": coverage, "reach_weight_redistributed": redistribute}
+    if not redistribute:
+        return weights, info
+    scale = 1.0 + reach_w / other_sum
+    eff = {**weights, "reach": 0.0}
+    for k in _VIS_COMPONENTS:
+        if k != "reach":
+            eff[k] = float(weights.get(k, 0.0)) * scale
+    return eff, info
+
+
 def visibility_index(daily_components: list[dict], weights: dict) -> dict:
     if not daily_components:
         return {"value": 0.0, "series": []}
+    eff, info = effective_visibility_weights(daily_components, weights)
     normalized = {
         key: normalize_series([float(d.get(key) or 0.0) for d in daily_components])
         for key in _VIS_COMPONENTS
     }
     series = []
     for i, day in enumerate(daily_components):
-        score = 100.0 * sum(float(weights.get(k, 0.0)) * normalized[k][i] for k in _VIS_COMPONENTS)
+        score = 100.0 * sum(float(eff.get(k, 0.0)) * normalized[k][i] for k in _VIS_COMPONENTS)
         series.append({"date": day["date"], "value": round(score, 2)})
     value = round(sum(s["value"] for s in series) / len(series), 2)
-    return {"value": value, "series": series}
+    out = {"value": value, "series": series}
+    if info is not None:
+        out["adjustment"] = {**info, "effective_weights": {k: round(float(eff.get(k, 0.0)), 4) for k in _VIS_COMPONENTS}}
+    return out
 
 
 def reputational_impact_index(mentions: list[dict], config: dict) -> dict:
@@ -136,5 +164,9 @@ def visibility_peak_driver(daily_components: list[dict], weights: dict, peak_dat
         key: normalize_series([float(d.get(key) or 0.0) for d in daily_components])
         for key in _VIS_COMPONENTS
     }
-    contributions = {k: float(weights.get(k, 0.0)) * normalized[k][idx] for k in _VIS_COMPONENTS}
-    return max(_VIS_COMPONENTS, key=lambda k: contributions[k])  # tie → ordine _VIS_COMPONENTS
+    eff, info = effective_visibility_weights(daily_components, weights)
+    candidates = _VIS_COMPONENTS
+    if info and info["reach_weight_redistributed"]:
+        candidates = tuple(k for k in _VIS_COMPONENTS if k != "reach")
+    contributions = {k: float(eff.get(k, 0.0)) * normalized[k][idx] for k in candidates}
+    return max(candidates, key=lambda k: contributions[k])  # tie → ordine _VIS_COMPONENTS

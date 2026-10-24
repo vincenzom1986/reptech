@@ -458,21 +458,6 @@ test("startSentimentEnrich posts to the enrich endpoint and returns total", asyn
   spy.mockRestore();
 });
 
-import { fetchExecutiveSummary } from "./api";
-
-test("fetchExecutiveSummary builds url with filters", async () => {
-  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-    { ok: true, json: async () => ({ headline: "H", bullets: ["a"], needs_generation: false }) } as Response,
-  );
-  const out = await fetchExecutiveSummary(3, { channel: "x" });
-  expect(out.headline).toBe("H");
-  expect(out.bullets).toEqual(["a"]);
-  expect(spy).toHaveBeenCalledWith(
-    "/api/projects/3/analytics/executive-summary?channel=x",
-    expect.objectContaining({ credentials: "include" }),
-  );
-});
-
 import { getAgeStatus, startAgeEstimate } from "./api";
 
 test("getAgeStatus fetches status endpoint and returns the payload", async () => {

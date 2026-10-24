@@ -110,7 +110,6 @@ def _run_job(project_id: int, estimator: AgeEstimator, org_id, top_n: int) -> No
         graph_cache.panels.clear()
         graph_cache.brand_ids.clear()
         graph_cache.clear()
-        graph_cache.exec_summary.clear()
 
 
 def _remaining(db: Session, project_id: int) -> int:

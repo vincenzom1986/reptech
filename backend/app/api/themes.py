@@ -3,7 +3,8 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.ai.themes import LiteLLMThemeGenerator, ThemeGenerator, sample_for_taxonomy
-from app.api.analytics import _fetch_rows, _get_or_seed_config, _panel_cache_key, _require_project
+from app.api.analytics import (_fetch_rows, _get_or_seed_config, _norm_brand, _panel_cache_key,
+                               _require_project, _resolve_brand_ids)
 from app.api.deps import get_current_user, AuthCtx
 from app.ai.models import resolve_default_model, NoProviderConfiguredError
 from app.config import settings
@@ -81,13 +82,14 @@ def generate_themes(
 
 def _cached_themes(db: Session, project_id: int, tax_row: ProjectThemes, config: dict | None,
                    frm: str | None, to: str | None, channel: str | None,
-                   exclude_spam: bool, exclude_duplicates: bool) -> dict:
+                   exclude_spam: bool, exclude_duplicates: bool, brand: str | None = None) -> dict:
     key = _panel_cache_key(db, "themes", project_id, config,
-                           frm, to, channel, exclude_spam, exclude_duplicates)
+                           frm, to, channel, exclude_spam, exclude_duplicates, _norm_brand(brand))
     cached = graph_cache.panels.get(key)
     if cached is not None:
         return {**cached}
-    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, columns=_THEMES_COLUMNS)
+    ids = _resolve_brand_ids(db, project_id, brand)
+    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, columns=_THEMES_COLUMNS, ids=ids)
     assignments = load_theme_assignments(db, project_id)
     prev_rows = None
     days = [r["published_at"][:10] for r in rows if r.get("published_at")]
@@ -95,7 +97,7 @@ def _cached_themes(db: Session, project_id: int, tax_row: ProjectThemes, config:
     eff_end = to or (max(days) if days else None)
     if eff_start and eff_end:
         pf, pt = previous_window(eff_start, eff_end)
-        prev_rows = _fetch_rows(db, project_id, pf, pt, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, columns=_THEMES_COLUMNS)
+        prev_rows = _fetch_rows(db, project_id, pf, pt, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, columns=_THEMES_COLUMNS, ids=ids)
     result = theme_breakdown(rows, prev_rows, tax_row.themes, config, assignments=assignments)
     result["needs_generation"] = False
     dt = tax_row.created_at
@@ -118,6 +120,7 @@ def get_themes(
     channel: str | None = Query(None),
     exclude_spam: bool = Query(True),
     exclude_duplicates: bool = Query(True),
+    brand: str | None = Query(None),
     db: Session = Depends(get_db),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
@@ -128,7 +131,7 @@ def get_themes(
                 "unclassified": 0, "total": 0, "meta": None}
     config = _get_or_seed_config(db, project_id).config
     return _cached_themes(db, project_id, tax_row, config, frm, to, channel,
-                          exclude_spam, exclude_duplicates)
+                          exclude_spam, exclude_duplicates, brand)
 
 
 _MENTIONS_CAP = 50
@@ -148,10 +151,12 @@ def theme_mentions(
     channel: str | None = Query(None),
     exclude_spam: bool = Query(True),
     exclude_duplicates: bool = Query(True),
+    brand: str | None = Query(None),
     db: Session = Depends(get_db),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> dict:
     _require_project(db, project_id, ctx)
+    ids = _resolve_brand_ids(db, project_id, brand)
     tax_row = _latest_taxonomy(db, project_id)
     if tax_row is None:
         raise HTTPException(status_code=404, detail="Nessuna tassonomia per il progetto.")
@@ -163,7 +168,7 @@ def theme_mentions(
     if not keywords:
         return {"theme_id": theme_id, "theme_name": name, "total": 0, "mentions": []}
 
-    conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates)
+    conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
     like = or_(*[Mention.text.ilike(f"%{_escape_like(kw)}%", escape="\\") for kw in keywords])
     cols = [getattr(Mention, c) for c in _MENTION_COLS]
     candidates: list[dict] = []

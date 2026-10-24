@@ -42,6 +42,6 @@ def test_summarize_top_authors_and_posts():
 def test_daily_visibility_components():
     comps = daily_visibility_components(ROWS)
     assert comps == [
-        {"date": "2026-05-01", "reach": 110.0, "volume": 2, "audience": 20.0, "amplification": 3.0},
-        {"date": "2026-05-02", "reach": 50.0, "volume": 1, "audience": 0.0, "amplification": 0.0},
+        {"date": "2026-05-01", "reach": 110.0, "volume": 2, "audience": 20.0, "amplification": 3.0, "reach_n": 2},
+        {"date": "2026-05-02", "reach": 50.0, "volume": 1, "audience": 0.0, "amplification": 0.0, "reach_n": 1},
     ]

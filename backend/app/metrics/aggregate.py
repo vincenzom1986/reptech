@@ -114,8 +114,11 @@ def daily_visibility_components(rows: list[dict]) -> list[dict]:
         day = _day(r)
         if day is None:
             continue
-        bucket = acc.setdefault(day, {"date": day, "reach": 0.0, "volume": 0, "audience": 0.0, "amplification": 0.0})
+        bucket = acc.setdefault(day, {"date": day, "reach": 0.0, "volume": 0, "audience": 0.0, "amplification": 0.0,
+                                      "reach_n": 0})
         bucket["reach"] += _num(r.get("reach"))
+        if _num(r.get("reach")) > 0:
+            bucket["reach_n"] += 1
         bucket["volume"] += 1
         bucket["audience"] += _num(r.get("author_followers"))
         bucket["amplification"] += _num(r.get("shares"))
