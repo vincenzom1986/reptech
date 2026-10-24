@@ -89,6 +89,7 @@ Sessione di audit completo e correzioni, 20 commit. In ordine di importanza per 
 | Temi | Keyword generiche scartate alla generazione (es. "AI" che coincide con la preposizione "ai"), badge "promo" ricalibrato | Un tema copriva l'87% delle mention |
 | Prestazioni | "Mostra conversazioni" di un tema da 57 s a < 1 s; VACUUM e autovacuum su `mentions`; indice parziale sulle righe attive; 256 MB di memoria condivisa per Postgres | Il database non si puliva mai da solo |
 | Interfaccia | Indici in cima alla Dashboard, numeri formattati in modo uniforme, barra filtri unica e fissa su tutte le pagine, etichette sulle bolle dei temi, sezione Dati con un solo pannello "Arricchisci i dati" | Esito degli audit UX |
+| Registro e precalcolo | L'eliminazione di un dataset è nel registro di sicurezza (chi, quale, quante righe, senza testi); i Temi per brand sono precalcolati (prima apertura con brand da 11 s a istantanea) | Prima non c'era traccia di chi toglieva dati |
 | Temi senza testi | La pagina Temi non legge più il testo: ogni mention ha una firma (`text_sig`) e il badge "promo" conta le firme distinte; Temi a cache fredda 40-52 s → 5 s | Era la pagina più lenta alla prima apertura |
 | Sintesi AI | Rimosso l'"executive summary" separato: la card in Dashboard mostra lo stesso insight del Report e delle slide | Una sola chiamata AI invece di due |
 | Dipendenze | `pytest` fuori dall'immagine di produzione; `passlib` sostituito da `bcrypt` diretto (gli hash esistenti restano validi) | Libreria non mantenuta dal 2020 |
