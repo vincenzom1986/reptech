@@ -8,7 +8,7 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Mention, ProjectThemes
-from app.metrics.insights import week_start, _peaks_from_weeks, _POST_TYPE_ORDER, word_cloud, is_placeholder_handle, is_cms_default_handle, rank_domains, normalize_media_type, normalize_country, normalize_gender
+from app.metrics.insights import week_start, _peaks_from_weeks, _POST_TYPE_ORDER, word_cloud, is_placeholder_handle, is_cms_default_handle, is_noise_post, rank_domains, normalize_media_type, normalize_country, normalize_gender
 from app.metrics.indices import normalize_series
 from app.metrics.themes import _match, interaction_peak, peak_detail
 from app.metrics.age import SOCIAL_CHANNELS
@@ -224,17 +224,25 @@ def top_authors(db: Session, conds: list, top_n: int = 10) -> list:
     return items[:top_n]
 
 
+_TOP_POSTS_CANDIDATE_FACTOR = 5
+
+
 def top_posts(db: Session, conds: list, top_n: int = 10) -> list:
+    # Noise (CMS signatures, spam domains) is filtered in Python like the pure path, so the
+    # query fetches a wider ranked window; if every candidate in the window is noise the
+    # window itself is returned, mirroring the pure fallback.
     rows = db.execute(
         select(
             Mention.id, Mention.author_handle, Mention.text, Mention.reach,
-            Mention.engagement, Mention.likes, Mention.published_at,
+            Mention.engagement, Mention.likes, Mention.published_at, Mention.domain,
         ).where(*conds)
         .order_by(func.coalesce(Mention.reach, 0).desc(), func.coalesce(Mention.engagement, 0.0).desc(), Mention.id)
-        .limit(top_n)
+        .limit(top_n * _TOP_POSTS_CANDIDATE_FACTOR)
     ).all()
+    clean = [r for r in rows if not is_noise_post(
+        {"author_handle": r.author_handle, "domain": r.domain, "text": r.text})]
     out = []
-    for r in rows[:top_n]:
+    for r in (clean or rows)[:top_n]:
         dt = r.published_at
         if dt is not None and dt.tzinfo is not None:
             dt = dt.replace(tzinfo=None)
@@ -504,7 +512,7 @@ def _interaction_peak_rows(db: Session, conds: list, week_start_str: str, week_e
     stmt = (
         select(Mention.id, Mention.text, Mention.sentiment, Mention.published_at, Mention.likes,
                Mention.comments, Mention.shares, Mention.engagement, Mention.author_handle,
-               Mention.url, Mention.media_type)
+               Mention.url, Mention.media_type, Mention.domain)
         .where(*conds, Mention.published_at >= frm, Mention.published_at <= to)
     )
     result = []
@@ -516,7 +524,7 @@ def _interaction_peak_rows(db: Session, conds: list, week_start_str: str, week_e
                        "published_at": dt.isoformat() if dt is not None else None,
                        "likes": r.likes, "comments": r.comments, "shares": r.shares,
                        "engagement": r.engagement, "author_handle": r.author_handle,
-                       "url": r.url, "media_type": r.media_type})
+                       "url": r.url, "media_type": r.media_type, "domain": r.domain})
     return result
 
 
@@ -694,23 +702,30 @@ def sql_country_breakdown(db: Session, conds: list, top_n: int = 10) -> dict:
 
 
 def sql_gender_breakdown(db: Session, conds: list) -> dict:
+    # Social rows are eligible regardless of the value; non-social rows only when the
+    # normalized gender is known, which is decided in Python per raw value (parity).
+    social = case((func.lower(Mention.channel).in_(tuple(SOCIAL_CHANNELS)), 1), else_=0)
     rows = db.execute(
-        select(Mention.gender, func.count().label("vol")).where(*conds).group_by(Mention.gender)
+        select(Mention.gender, func.count().label("vol"), func.sum(social).label("soc"))
+        .where(*conds).group_by(Mention.gender)
     ).all()
     c: dict[str, int] = {}
     total = 0
     known = 0
-    for gender, vol in rows:
+    eligible = 0
+    for gender, vol, soc in rows:
         v = int(vol)
         total += v
         cat = normalize_gender(gender)
         if cat == "(sconosciuto)":
+            eligible += int(soc or 0)
             continue
+        eligible += v
         known += v
         c[cat] = c.get(cat, 0) + v
     items = sorted(({"label": k, "volume": v} for k, v in c.items()),
                    key=lambda x: (-x["volume"], x["label"]))
-    return {"items": items, "known": known, "total": total}
+    return {"items": items, "known": known, "total": total, "eligible": eligible}
 
 
 def sql_age_breakdown(db: Session, conds: list) -> dict:
@@ -768,7 +783,7 @@ def _empty_audience_breakdowns() -> dict:
         "domain_breakdown": [],
         "media_type_breakdown": [],
         "country_breakdown": {"items": [], "known": 0, "total": 0},
-        "gender_breakdown": {"items": [], "known": 0, "total": 0},
+        "gender_breakdown": {"items": [], "known": 0, "total": 0, "eligible": 0},
         "age_breakdown": {"items": [], "known": 0, "total": 0, "eligible": 0, "avg_confidence": None, "llm_count": 0},
     }
 

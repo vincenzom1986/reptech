@@ -81,8 +81,10 @@ def _stacked(slide, categories, series):
 
 
 def _coverage_ok(b, threshold: int = 15) -> bool:
-    # gate onestà: mostra il breakdown solo se la copertura (valorizzati/totale) >= soglia.
-    return bool(b["total"]) and (b["known"] / b["total"] * 100) >= threshold
+    # gate onestà: mostra il breakdown solo se la copertura >= soglia. Il denominatore è
+    # `eligible` (righe che possono avere il dato, es. persone) quando presente, altrimenti il totale.
+    denom = b.get("eligible", b["total"])
+    return bool(denom) and (b["known"] / denom * 100) >= threshold
 
 
 def build_deck(rows, config, project_name, period, insight=None, taxonomy=None):

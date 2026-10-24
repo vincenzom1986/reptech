@@ -6,6 +6,7 @@ import { TopInfluencers } from "./TopInfluencers";
 import { RankedBarList } from "./RankedBarList";
 import { CoveragePanel } from "./CoveragePanel";
 import { AgeCoveragePanel } from "./AgeCoveragePanel";
+import { GenderCoveragePanel } from "./GenderCoveragePanel";
 
 export function AudienceDetails({ projectId, filters, autoLoad = false }: { projectId: number; filters: AnalyticsFilters; autoLoad?: boolean }) {
   const [data, setData] = useState<AnalyticsAudience | null>(null);
@@ -75,9 +76,7 @@ export function AudienceDetails({ projectId, filters, autoLoad = false }: { proj
         <CoveragePanel title="Geo · Paese"
           hint="Paese dichiarato degli autori (dai metadati). Barre = n° post per paese; '(sconosciuto)' escluso. Sotto il 15% di copertura il dato è considerato non rappresentativo."
           breakdown={data.country_breakdown} />
-        <CoveragePanel title="Demografia · Genere"
-          hint="Genere dichiarato degli autori (dai metadati). Barre = n° post per genere; '(sconosciuto)' escluso. Sotto il 15% di copertura il dato è considerato non rappresentativo."
-          breakdown={data.gender_breakdown} />
+        <GenderCoveragePanel data={data.gender_breakdown} />
         <AgeCoveragePanel data={data.age_breakdown} />
       </div>
     </>

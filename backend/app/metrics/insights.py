@@ -426,15 +426,18 @@ def gender_breakdown(rows):
     c: dict[str, int] = {}
     total = len(rows)
     known = 0
+    eligible = 0  # righe che POSSONO avere un genere: canale social (persone) o già dichiarato.
     for r in rows:
         cat = normalize_gender(r.get("gender"))
+        if (r.get("channel") or "").lower() in SOCIAL_CHANNELS or cat != "(sconosciuto)":
+            eligible += 1
         if cat == "(sconosciuto)":
             continue
         known += 1
         c[cat] = c.get(cat, 0) + 1
     items = sorted(({"label": k, "volume": v} for k, v in c.items()),
                    key=lambda x: (-x["volume"], x["label"]))
-    return {"items": items, "known": known, "total": total}
+    return {"items": items, "known": known, "total": total, "eligible": eligible}
 
 
 def age_breakdown(rows):

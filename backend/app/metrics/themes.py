@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 from itertools import combinations
 
 from app.metrics.aggregate import _bucket_sentiment, _num, interactions
-from app.metrics.insights import week_start, normalize_media_type, word_cloud
+from app.metrics.insights import week_start, normalize_media_type, word_cloud, is_noise_post
 
 _WEAK_DEFAULTS = {"max_share": 0.05, "growth_threshold": 50, "neg_threshold": -0.4, "focus": "emergent"}
 
@@ -268,7 +268,8 @@ def peak_detail(rows: list[dict], taxonomy, name_by_id,
     if not rows:
         return {"top_post": None, "theme": None, "subtheme": None, "n_posts": 0}
     total = round(sum(interactions(r) for r in rows))
-    top = max(rows, key=lambda r: interactions(r))
+    clean = [r for r in rows if not is_noise_post(r)]
+    top = max(clean or rows, key=lambda r: interactions(r))
     top_int = round(interactions(top))
     top_post = {
         "author_handle": top.get("author_handle") or "(sconosciuto)",

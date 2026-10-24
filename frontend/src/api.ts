@@ -214,7 +214,7 @@ export interface AnalyticsAudience {
   domain_breakdown: { domain: string; volume: number }[];
   media_type_breakdown: { media_type: string; volume: number }[];
   country_breakdown: CoverageBreakdown;
-  gender_breakdown: CoverageBreakdown;
+  gender_breakdown: CoverageBreakdown & { eligible: number };
   age_breakdown: CoverageBreakdown & { eligible: number; avg_confidence: number | null; llm_count: number };
 }
 

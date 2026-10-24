@@ -86,13 +86,17 @@ def summarize(rows: list[dict], top_n: int = 10) -> dict:
         for h, (v, reach) in sorted(author_acc.items(), key=lambda kv: (-kv[1][1], -kv[1][0]))
     ][:top_n]
 
+    from app.metrics.insights import is_noise_post  # insights imports this module
+
+    ranked = sorted(rows, key=lambda r: (-int(_num(r.get("reach"))), -_num(r.get("engagement"))))
+    clean = [r for r in ranked if not is_noise_post(r)]
     top_posts = [
         {
             "id": r.get("id"), "author_handle": r.get("author_handle"), "text": r.get("text"),
             "reach": r.get("reach"), "engagement": r.get("engagement"), "likes": r.get("likes"),
             "published_at": r.get("published_at"),
         }
-        for r in sorted(rows, key=lambda r: (-int(_num(r.get("reach"))), -_num(r.get("engagement"))))
+        for r in (clean or ranked)
     ][:top_n]
 
     return {
