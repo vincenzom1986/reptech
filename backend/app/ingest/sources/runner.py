@@ -58,6 +58,7 @@ def run_source(db: Session, src: DataSource, org_id: int | None = None) -> dict:
                 "raw": {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in r.items()},
                 "dup_cluster_key": _dup_cluster_key(r.get("author_handle"), r.get("text")),
                 **{k: v for k, v in r.items() if k in FIELD_TYPES},
+                "source_tool": r.get("source_tool") or src.kind,
             } for r in kept])
             out["new"], out["dataset_id"] = len(kept), ds.id
     src.last_run_at, src.last_status = _now(), out["status"]

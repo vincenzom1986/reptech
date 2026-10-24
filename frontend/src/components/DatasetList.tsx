@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Dataset, deleteDataset, listDatasets } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { sourceLabel } from "@/lib/sourceLabel";
 
 export function DatasetList({ projectId, reloadKey, onChanged }: { projectId: number; reloadKey: number; onChanged: () => void }) {
   const [datasets, setDatasets] = useState<Dataset[] | null>(null);
@@ -26,6 +27,9 @@ export function DatasetList({ projectId, reloadKey, onChanged }: { projectId: nu
           {datasets.map((d) => (
             <li key={d.id} className="flex items-center gap-2">
               <span className="truncate">{d.filename}</span>
+              <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                {sourceLabel(d.source_tool)}
+              </span>
               <span className="shrink-0 text-xs text-muted-foreground">
                 {d.rows_ok}/{d.rows_total} righe · {new Date(d.created_at).toLocaleDateString("it-IT")}
               </span>

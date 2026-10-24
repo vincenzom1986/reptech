@@ -94,6 +94,7 @@ def _do_pull(
     ds = Dataset(
         project_id=project_id,
         filename=f"brandwatch:{bw_query_id}:{start_date}:{end_date}",
+        source_tool="brandwatch",
         file_format="api",
         status="done",
     )
@@ -124,6 +125,7 @@ def _do_pull(
                     "post_type": None,
                     "dup_cluster_key": _dup_cluster_key(rec.get("author_handle"), rec.get("text")),
                     **fields,
+                    "source_tool": "brandwatch",
                 })
             if len(batch) >= _INSERT_BATCH:
                 db.bulk_insert_mappings(Mention, batch)

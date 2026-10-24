@@ -85,6 +85,44 @@ def backfill_bw_metrics_from_raw(conn) -> int:
             updated += 1
 
 
+def backfill_dataset_source_tool(conn) -> dict[str, int]:
+    """Valorizza `datasets.source_tool` dove e' NULL: pull API Brandwatch dal filename,
+    altrimenti dedotto dalle chiavi del raw della prima mention. Un dataset alla volta."""
+    import json
+    from app.ingest.source_detect import detect_source_tool
+
+    counts: dict[str, int] = {}
+    datasets = conn.execute(text(
+        "SELECT id, filename FROM datasets WHERE source_tool IS NULL ORDER BY id"
+    )).fetchall()
+    for ds_id, filename in datasets:
+        tool = "brandwatch" if (filename or "").startswith("brandwatch:") else None
+        if tool is None:
+            row = conn.execute(text(
+                "SELECT raw FROM mentions WHERE dataset_id = :d AND raw IS NOT NULL ORDER BY id LIMIT 1"
+            ), {"d": ds_id}).fetchone()
+            if row is None:
+                continue
+            raw = row[0]
+            try:
+                data = raw if isinstance(raw, dict) else json.loads(raw)
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(data, dict):
+                continue
+            tool = detect_source_tool(data.keys())
+        if tool is None:
+            continue
+        conn.execute(text("UPDATE datasets SET source_tool = :t WHERE id = :d"), {"t": tool, "d": ds_id})
+        counts[tool] = counts.get(tool, 0) + 1
+    # the export reads the per-mention column: inherit the dataset's tool where the row has none
+    conn.execute(text(
+        "UPDATE mentions SET source_tool = (SELECT d.source_tool FROM datasets d WHERE d.id = mentions.dataset_id) "
+        "WHERE source_tool IS NULL AND dataset_id IN (SELECT id FROM datasets WHERE source_tool IS NOT NULL)"
+    ))
+    return counts
+
+
 def backfill_is_duplicate(conn, min_cluster: int = 5) -> int:
     from app.metrics.dedup import mark_duplicates
     pids = [r[0] for r in conn.execute(text("SELECT id FROM projects")).fetchall()]

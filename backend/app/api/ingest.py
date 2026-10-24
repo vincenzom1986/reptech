@@ -19,6 +19,7 @@ from app.ingest.extract import ExtractedFile, extract_files, read_dataframe
 from app.ingest.fingerprint import fingerprint as compute_fingerprint
 from app.ingest.mapping import propose_mapping
 from app.ingest.normalize import FIELD_TYPES, normalize_dataframe
+from app.ingest.source_detect import detect_source_tool
 from app.metrics.dedup import dup_cluster_key as _dup_cluster_key
 from app.models import Dataset, MappingTemplate, Mention
 from app.schemas.ingest import (
@@ -120,7 +121,7 @@ def ingest_preview(
             .first()
         )
         template = template_row.mapping if template_row else None
-        source_tool = template_row.source_tool if template_row else None
+        source_tool = (template_row.source_tool if template_row else None) or detect_source_tool(headers)
         proposals = propose_mapping(headers, sample_rows, template=template, suggester=suggester,
                                     db=db, org_id=project.org_id)
         will_skip = granularity == "aggregate"
@@ -246,6 +247,7 @@ def ingest_confirm(
         invalid_count = len(records) - len(valid)
 
         kept, dup_count = dedup(valid, existing_keys)
+        dataset_tool = item.source_tool or ds.source_tool
         rows_to_insert: list[dict] = []
         for record in kept:
             fields = {k: v for k, v in record.items() if k in canonical_keys}
@@ -254,6 +256,7 @@ def ingest_confirm(
                 "post_type": record.get("post_type"),
                 "dup_cluster_key": _dup_cluster_key(record.get("author_handle"), record.get("text")),
                 **fields,
+                "source_tool": fields.get("source_tool") or dataset_tool,
             })
             key = dedup_key(record)
             if key is not None:
