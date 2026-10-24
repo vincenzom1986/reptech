@@ -130,3 +130,19 @@
 5. **Temi troppo larghi per un dataset di news.** *Riprodurre:* Temi → "Tecnologia e intelligenza artificiale" = 65.758 menzioni (87%); rete dei temi "96,6% tocca più temi". I temi non distinguono le conversazioni e quasi tutti hanno il bollino promo.
 
 **Da valutare se togliere o nascondere (dati sempre vuoti su questi export):** KPI "Reach totale", dimensione reach del grafico a bolle, colonne reach/interazioni dei Top autori, "Confronto brand" con un solo brand, "Cosa sta cambiando" senza filtro periodo.
+
+---
+
+## Stato al 2026-10-24
+
+| Problema | Stato | Nota |
+|---|---|---|
+| Riavvio spontaneo del backend (❌ Stabilità) | ⏳ causa individuata | Memoria esaurita: VM Docker da 3 GB, backend ~2 GB, stack `reptech-*` in parallelo; `docker inspect` non lo segna. Da fare: Docker Desktop ≥ 6 GB |
+| Reach assente negli export | ✅ mitigato | L'indice di Visibilità ridistribuisce il peso della reach sotto il 15% di copertura e lo dichiara nella card; dalle API Brandwatch la reach ora arriva (49% sul progetto 91) |
+| Creazione progetto (bug della sessione) | ✅ risolto | Colonna `projects.kind` ripristinata + focus del dialog |
+| Test Brandwatch falliti su Postgres | ✅ risolto | Utente di test persistito; suite 904/902 tutta verde |
+| Conteggio mention a ogni richiesta (1,5–2,5 s), VACUUM | ⏳ aperto | — |
+| "Mostra conversazioni" di un tema 60 s | ⏳ aperto | — |
+| Classifiche sporcate da firme CMS e spam | ⏳ aperto | — |
+| Temi troppo larghi | ⏳ aperto | — |
+| Fonte del dataset non salvata (`source_tool` sempre vuoto) | ⏳ aperto | Emerso dopo l'audit |

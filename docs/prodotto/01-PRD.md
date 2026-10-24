@@ -46,10 +46,10 @@ In una frase: **dall'export grezzo all'insight in minuti, non in giorni.**
 
 ## 5. Funzionalità principali
 
-1. **Import guidato**: drag-and-drop, riconoscimento formato, wizard di mappatura con valori d'esempio e livello di confidenza.
+1. **Import guidato**: drag-and-drop, riconoscimento formato, wizard di mappatura con valori d'esempio e livello di confidenza; in alternativa scarico diretto dalle API Brandwatch (token personale, query e periodo).
 2. **Dashboard**: KPI, volume e picchi, sentiment nel tempo, canali, influencer, domini, tipo media, word cloud, entità (#hashtag, @menzioni).
 3. **Temi**: tassonomia generata da LLM, grafo delle connessioni tra temi, sottotemi.
-4. **Insight AI**: riepilogo esecutivo, insight per progetto, "chiedi ai dati", sentiment mancante calcolato da LLM.
+4. **Insight AI**: insight per progetto (mostrato nella Dashboard come "Sintesi per il management" e ripreso nel Report e nelle slide: una sola chiamata), "chiedi ai dati", sentiment mancante calcolato da LLM.
 5. **Brand tracciati**: filtro globale per brand e confronto deterministico (share of voice).
 6. **Report**: CSV, XLSX, PPTX.
 7. **RepTech**: enti vigilati, social e interlocuzioni, news, comparativa, vista annuale, monitoraggio modelli, interscambio flussi, registro di sicurezza, conservazione dati.
@@ -73,6 +73,6 @@ In una frase: **dall'export grezzo all'insight in minuti, non in giorni.**
 | Rischio | Mitigazione |
 |---|---|
 | Costi LLM variabili | Feature AI lazy (on-demand), cache, scelta del modello per organizzazione |
-| Dati reali incompleti (reach/engagement spesso a 0) | Uso delle interazioni e dei follower come proxy; pannelli nascosti sotto il 15% di copertura |
+| Dati reali incompleti (reach/engagement spesso a 0 negli export) | Uso delle interazioni e dei follower come proxy; pannelli nascosti sotto il 15% di copertura; l'indice di Visibilità ridistribuisce il peso della reach quando copre meno del 15% dei post. Dalle API Brandwatch reach, follower e interazioni arrivano (fix del 2026-10-24) |
 | Profilo legale delle fonti dati | Solo export forniti dall'utente e fonti conformi (RSS, GDELT); decisione sulla sezione "Fonti" ancora aperta |
 | Billing assente | Milestone M5.3, unico blocco alla vendita esterna |

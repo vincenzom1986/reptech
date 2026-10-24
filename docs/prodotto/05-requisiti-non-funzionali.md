@@ -17,7 +17,7 @@ Come il sistema deve comportarsi: velocità, sicurezza, affidabilità, manutenzi
 | RNF-PERF-07 | Cambio brand sotto il secondo dopo il precalcolo in background | 0,13–0,61 s |
 | RNF-PERF-08 | Nessuna feature nuova deve rallentare il primo paint | Regola di progetto |
 
-**Limiti noti:** precalcolo completo 6–19 minuti su 77k (lavoro sul testo); pagina Temi alla prima visita ~42 s; export completo 77k ~1–1,5 minuti.
+**Limiti noti:** precalcolo completo 6–19 minuti su 77k (lavoro sul testo); pagina Temi alla prima visita ~42 s; export completo 77k ~1–1,5 minuti; ogni richiesta paga 1,5–2,5 s di conteggio delle mention finché la tabella non viene ripulita con VACUUM (audit 06).
 
 ## RNF-SEC — Sicurezza
 
@@ -36,8 +36,10 @@ Come il sistema deve comportarsi: velocità, sicurezza, affidabilità, manutenzi
 
 | ID | Requisito |
 |---|---|
-| RNF-AFF-01 | Suite di test backend completa anche su Postgres reale in CI a ogni push e pull request |
-| RNF-AFF-02 | Migrazioni additive, con identificativo univoco, provate su database vuoto in CI |
+| RNF-AFF-01 | Suite di test backend completa anche su Postgres reale in CI a ogni push e pull request (al 2026-10-24: 904 test su SQLite, 902 su Postgres, 143 frontend, tutti verdi) |
+| RNF-AFF-02 | Migrazioni additive, con identificativo univoco, provate su database vuoto in CI; un backfill dentro una migrazione lavora a blocchi (keyset ≤ 1.000 righe), mai con tutta la tabella in memoria |
+| RNF-AFF-07 | I test usano un utente persistito nel database, così ogni endpoint che collega dati a un utente è verificato anche con le chiavi esterne di Postgres |
+| RNF-AFF-08 | L'ambiente locale deve avere memoria sufficiente: con una VM Docker da 3 GB il backend (~2 GB) viene chiuso senza errori nei log; consigliati almeno 6 GB |
 | RNF-AFF-03 | Cache invalidata da sola a ogni import, rigenerazione temi o modifica di configurazione |
 | RNF-AFF-04 | Job in background (sentiment, età, RepTech) con stato visibile; un lotto fallito non ferma il job |
 | RNF-AFF-05 | `/health` (processo vivo) distinto da `/ready` (database raggiungibile, 503 se no) |
@@ -53,6 +55,7 @@ Come il sistema deve comportarsi: velocità, sicurezza, affidabilità, manutenzi
 | RNF-MAN-04 | Logica condivisa in un solo punto (es. `peak_detail`, `_iter_rows`) |
 | RNF-MAN-05 | Log JSON in produzione con `X-Request-ID` su ogni richiesta |
 | RNF-MAN-06 | Codice, nomi e commit in inglese; interfaccia e documentazione in italiano |
+| RNF-MAN-07 | Gli aggiustamenti automatici degli indici (es. ridistribuzione del peso reach) sono dichiarati nella risposta API (`visibility.adjustment`) e nell'interfaccia, mai silenziosi |
 
 ## RNF-USA — Usabilità e accessibilità
 

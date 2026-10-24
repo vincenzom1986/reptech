@@ -62,4 +62,20 @@ Legenda proposte: **Togliere** · **Unire** · **Nascondere** (dietro un'opzione
 4. **Pulizia del codice morto:** 7 file (374 righe) e 3 dipendenze Radix mai usate. Lavoro di 10 minuti, senza rischi.
 5. **Sezione Dati più semplice:** un pannello "Arricchisci i dati" (sentiment + età), con l'età via AI dietro un'opzione e le Fonti automatiche nascoste nei progetti listening.
 
-**Fuori da questo audit:** test funzionale nel browser e audit UX (affidati a un altro agente). Lo stato attuale dei file `ProjectSwitcher.tsx` e `dialog.tsx` è stato modificato da altre sessioni durante l'audit e non è stato valutato qui.
+**Fuori da questo audit:** test funzionale nel browser e audit UX (affidati a un altro agente). I file `ProjectSwitcher.tsx` e `dialog.tsx` erano in modifica nella stessa sessione (fix del focus) e non sono stati valutati qui.
+
+---
+
+## Stato al 2026-10-24
+
+| Proposta | Stato | Come |
+|---|---|---|
+| 1. Filtro brand su Temi e Chiedi ai dati | ✅ fatto | Applicato davvero (stesso meccanismo della Dashboard, brand nella chiave cache, 422 prima dell'LLM); la generazione della tassonomia resta su tutto il progetto |
+| 2. Indice di Visibilità senza la reach vuota | ✅ fatto | Sotto il 15% di copertura il peso va su volume/audience/amplificazione; `visibility.adjustment` in API e riga esplicativa nella card. Test01: 24,6 → 41,0. **Nota:** la premessa "reach quasi sempre vuota" valeva solo per gli export; il connettore API Brandwatch la perdeva (corretto il 2026-10-24) |
+| 3. Un solo "Riepilogo AI" | ✅ fatto (opzione A) | Executive summary rimosso (endpoint, generatore, cache); la card Dashboard mostra l'insight salvato del Report, già usato dal PPTX |
+| 4. Codice morto | ✅ fatto | 7 file (374 righe) e 3 dipendenze Radix rimossi |
+| 5. Sezione Dati più semplice | ✅ fatto, con una variante | Pannello unico "Arricchisci i dati"; affinamento AI sotto "Opzioni avanzate". Le Fonti automatiche NON sono nascoste nei progetti listening (servono anche lì, es. RSS): sono richiudibili, chiuse all'apertura |
+| Top autori + Influencer in una tabella | ⏳ aperto | — |
+| `pytest` nell'immagine di produzione, `passlib` | ⏳ aperto | — |
+| Word cloud fuori dal warmer | ⏳ aperto | — |
+| Due progetti "Brandwatch" (91, 92) | ⏳ decide l'utente | — |

@@ -11,5 +11,8 @@
 | 07 | [Audit cosa togliere](07-audit-cosa-togliere.md) | Codice morto e funzioni da unire o rimuovere |
 | 08 | [Audit UX](08-audit-ux.md) | Percorsi utente: cosa blocca o confonde |
 | 09 | [Percorso di realizzazione](09-percorso-di-realizzazione.md) | Tre strade dall'ideazione al deploy, confronto e raccomandazione |
+| — | [architettura.excalidraw](architettura.excalidraw) | Diagramma modificabile dell'architettura (aprire su https://excalidraw.com) |
+
+Gli audit 06-08 hanno in fondo una sezione "Stato al 2026-10-24" con cosa è stato risolto e cosa resta aperto.
 
 Aggiornare questi file a ogni ondata che cambia funzioni, dati o API.

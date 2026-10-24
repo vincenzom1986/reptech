@@ -19,6 +19,7 @@ Cosa il sistema deve fare. Ogni requisito descrive un comportamento che si può 
 | RF-IMP-07 | Ricavare il canale dall'URL quando manca | ✅ |
 | RF-IMP-08 | Marcare i duplicati promozionali (stesso autore e testo ≥ 5 volte) e lo spam | ✅ |
 | RF-IMP-09 | Importare fonti automatiche RSS e GDELT con deduplica | ✅ |
+| RF-IMP-10 | Scaricare le mention dalle API Brandwatch (token personale cifrato, per query e periodo) leggendo reach stimata, follower e interazioni dai campi specifici di ogni piattaforma | ✅ |
 
 ## RF-PRJ — Progetti e organizzazione
 
@@ -28,12 +29,13 @@ Cosa il sistema deve fare. Ogni requisito descrive un comportamento che si può 
 | RF-PRJ-02 | Distinguere progetti `listening` e `reptech` | ✅ |
 | RF-PRJ-03 | Eliminare un progetto con tutti i dati collegati | ✅ |
 | RF-PRJ-04 | Mostrare i contenuti in tabella paginata con totale reale e dettaglio laterale | ✅ |
+| RF-PRJ-05 | Sezione Dati con un unico pannello "Arricchisci i dati" (sentiment, stima età, affinamento AI sotto "Opzioni avanzate") e Fonti automatiche richiudibili | ✅ |
 
 ## RF-DASH — Dashboard
 
 | ID | Requisito | Stato |
 |---|---|---|
-| RF-DASH-01 | KPI di volume, sentiment, indice di Visibilità e indice Reputazionale con variazione sul periodo precedente | ✅ |
+| RF-DASH-01 | KPI di volume, sentiment, indice di Visibilità e indice Reputazionale con variazione sul periodo precedente; se la reach copre meno del 15% dei post il suo peso è ridistribuito e la card lo dichiara | ✅ |
 | RF-DASH-02 | Volume nel tempo con picchi settimanali e canale trainante | ✅ |
 | RF-DASH-03 | Per ogni picco: post rappresentativo con link, tema, formato, concentrazione e sintesi AI su richiesta | ✅ |
 | RF-DASH-04 | Sentiment nel tempo con settimane più positiva e più negativa spiegate | ✅ |
@@ -43,8 +45,8 @@ Cosa il sistema deve fare. Ogni requisito descrive un comportamento che si può 
 | RF-DASH-08 | Domini, tipo media, paese e genere (nascosti se il dato copre meno del 15%) | ✅ |
 | RF-DASH-09 | Word cloud ed entità (#hashtag, @menzioni), caricate su richiesta | ✅ |
 | RF-DASH-10 | "Cosa sta cambiando": KPI periodo su periodo e temi in crescita o in calo | ✅ |
-| RF-DASH-11 | Riepilogo esecutivo AI (titolo + punti) dai segnali già calcolati | ✅ |
-| RF-DASH-12 | Filtri globali: periodo, canale, brand, escludi spam, escludi duplicati | ✅ |
+| RF-DASH-11 | "Sintesi per il management" in cima alla Dashboard: mostra l'ultimo insight AI salvato del progetto (stesso testo di Report e PPTX) con pulsante Genera/Rigenera | ✅ |
+| RF-DASH-12 | Filtri globali: periodo, canale, brand, escludi spam, escludi duplicati; il brand vale anche su Temi, "Chiedi ai dati" ed export | ✅ |
 | RF-DASH-13 | Drill-down degli indici Visibilità e Reputazionale sulla settimana dell'estremo | ⏳ |
 
 ## RF-TEMI — Temi
@@ -71,7 +73,7 @@ Cosa il sistema deve fare. Ogni requisito descrive un comportamento che si può 
 | ID | Requisito | Stato |
 |---|---|---|
 | RF-BRAND-01 | Configurare fino a 10 brand con parole chiave | ✅ |
-| RF-BRAND-02 | Filtrare tutta la dashboard per brand | ✅ |
+| RF-BRAND-02 | Filtrare per brand dashboard, temi, "chiedi ai dati" ed export; brand sconosciuto → 422 | ✅ |
 | RF-BRAND-03 | Confronto tra brand (share of voice) senza LLM | ✅ |
 
 ## RF-EXP — Export

@@ -43,3 +43,18 @@ Già noti e non ri-diagnosticati qui: [06-audit-funzionale.md](06-audit-funziona
    - Badge "ricorrenza/promo" solo quando è un'eccezione (soglia più alta), oppure trasformato in un indicatore graduato.
    - Al posto dell'ID tecnico, il nome leggibile del modello.
    - "Aggiorna temi" come azione secondaria, con conferma e una stima del costo.
+
+---
+
+## Stato al 2026-10-24
+
+| Punto | Stato | Nota |
+|---|---|---|
+| Percorso 2, creare un progetto | ✅ | Confermato dopo i fix (colonna `kind`, focus, colore del bottone) |
+| Dashboard: "Reach totale 0" in evidenza | ⏳ parziale | L'indice di Visibilità non dipende più dalla reach vuota (peso ridistribuito e dichiarato); la card KPI "Reach totale" è ancora da rivedere |
+| Dashboard: riepilogo AI | ✅ | La card "Sintesi per il management" mostra l'insight salvato (stesso testo di Report e slide) |
+| Filtro brand uguale ovunque | ✅ backend | Il brand ora vale su Temi, Chiedi ai dati ed export; resta da uniformare la barra dei filtri (sfondo opaco, brand visibile nel Report) |
+| Invito residuo `uxaudit-test@example.com` | ✅ | Rimosso |
+| Cima della Dashboard, 10 pulsanti "Mostra", numeri incoerenti, scala del Reputazionale | ⏳ aperto | — |
+| Temi: etichette sulle bolle, badge promo, nome del modello, costo di "Aggiorna temi" | ⏳ aperto | — |
+| Import: zona di caricamento che non cita JSON, nomi dei dataset | ⏳ aperto | — |

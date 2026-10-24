@@ -30,14 +30,16 @@ Browser ──► Nginx (:5200) ──► FastAPI (:8000, host :8002) ──► 
                                    └── ml-worker (profilo "ml", opzionale) ──► BERTopic
 ```
 
+Versione grafica modificabile: [architettura.excalidraw](architettura.excalidraw) (aprire su https://excalidraw.com).
+
 ## 4. Moduli backend
 
 | Modulo | Percorso | Responsabilità |
 |---|---|---|
 | Ingest | `backend/app/ingest/` | Riconoscimento formato, lettura Polars, mappatura (template → euristica → LLM), normalizzazione, dedup, staging, due fasi preview → confirm |
-| Fonti | `backend/app/ingest/sources/` | RSS, GDELT, scheduler, guardia SSRF |
+| Fonti | `backend/app/ingest/sources/` | RSS, GDELT, scheduler, guardia SSRF; connettore API Brandwatch (`brandwatch.py`: normalizza reach, follower e interazioni dai campi specifici di ogni piattaforma; `bw_sync.py`) |
 | Metriche | `backend/app/metrics/` | Indici, aggregati (overview, summary, audience), cache LRU, warmer, `metrics_daily`, store temi e brand |
-| AI | `backend/app/ai/` | Insight, peak summary, riepilogo esecutivo, sentiment, stima età; ogni generatore ha versione LiteLLM e Fake |
+| AI | `backend/app/ai/` | Insight (riusato dalla Dashboard come sintesi per il management), peak summary, sentiment, stima età; ogni generatore ha versione LiteLLM e Fake. L'executive summary separato è stato rimosso il 2026-10-24 |
 | Export | `backend/app/exports/` | CSV in streaming, XLSX write-only, PPTX |
 | Sicurezza | `backend/app/security/`, `backend/app/api/auth.py` | Password, token, sessioni, chiavi, registro audit |
 | RepTech | `backend/app/reptech/` | Dizionari, pipeline di arricchimento, classificazione, interlocuzioni, indicatori, vista annuale, report PDF, conservazione dati |
@@ -76,6 +78,8 @@ Definito in `backend/app/ingest/normalize.py` (`FIELD_TYPES`) e `backend/app/mod
 
 Regola: ogni tabella con chiave esterna verso `projects` o `mentions` va aggiunta a `delete_project_cascade`.
 
+Testa delle migrazioni Alembic: `cc3d4e5f6a7b` (backfill delle metriche Brandwatch dal `raw`, a blocchi keyset da 1.000 righe). La precedente `bb2c3d4e5f6a` aggiunge `projects.kind` solo se manca: su alcuni database la migrazione originale era stata saltata per un identificativo duplicato.
+
 ## 7. Interfacce (API REST)
 
 | Metodo | Percorso | Funzione |
@@ -88,11 +92,14 @@ Regola: ogni tabella con chiave esterna verso `projects` o `mentions` va aggiunt
 | GET | `/projects/{id}/mentions` | Contenuti paginati (`X-Total-Count`) |
 | GET | `/projects/{id}/analytics/overview` | KPI e canali, primo paint |
 | GET | `/projects/{id}/analytics/summary` | Aggregati (`lite=true` per il primo paint) |
-| GET | `/projects/{id}/analytics/indices` | Indici con delta |
+| GET | `/projects/{id}/analytics/indices` | Indici con delta; `visibility.adjustment` dichiara la ridistribuzione del peso reach |
 | GET | `/projects/{id}/analytics/momentum` | Cosa sta cambiando |
-| GET | `/projects/{id}/analytics/executive-summary` | Riepilogo esecutivo AI |
-| GET | `/projects/{id}/themes` | Temi |
-| POST | `/projects/{id}/insight` | Insight AI |
+| GET | `/projects/{id}/analytics/theme-network` | Grafo dei temi (filtro `brand` applicato) |
+| GET | `/projects/{id}/themes`, `/themes/{id}/mentions` | Temi e conversazioni di un tema (filtro `brand` applicato) |
+| GET / POST | `/projects/{id}/insight` | Ultimo insight AI salvato / generazione (usato da Dashboard, Report e PPTX) |
+| POST | `/projects/{id}/ask` | Chiedi ai dati (filtro `brand` applicato; brand sconosciuto → 422 prima dell'LLM) |
+| PUT / GET / DELETE | `/me/brandwatch-token` | Token personale Brandwatch, cifrato |
+| POST | `/projects/{id}/sources/brandwatch/pull` | Scarico mention dalle API Brandwatch per query e periodo |
 | GET | `/projects/{id}/export.csv` · `.xlsx` · `.pptx` | Export |
 | GET | `/ai/models` | Modelli disponibili per l'organizzazione |
 | GET | `/health`, `/ready` | Vivo / pronto (con controllo DB) |
@@ -103,7 +110,7 @@ Regola: ogni tabella con chiave esterna verso `projects` o `mentions` va aggiunt
 | Ambiente | Indirizzi |
 |---|---|
 | Locale | UI :5200 → backend :8002 → DB :5432 |
-| Test | SQLite in memoria; Postgres usa-e-getta su :5544 per gli smoke test |
+| Test | SQLite in memoria; Postgres usa-e-getta su :5544 (`docker run -d --rm --name ri-citest-db -e POSTGRES_PASSWORD=pg -e POSTGRES_DB=citest -p 5544:5432 postgres:16`, poi `TEST_DATABASE_URL=postgresql+psycopg://postgres:pg@127.0.0.1:5544/citest pytest -o addopts=""`) |
 | Produzione | `APP_ENV=prod`: avvio bloccato se mancano `APP_ENCRYPTION_KEY` o `SMTP_HOST`; cookie `Secure` |
 
 ## 9. Vincoli
@@ -111,4 +118,5 @@ Regola: ogni tabella con chiave esterna verso `projects` o `mentions` va aggiunt
 - Nessuna chiamata LLM reale nei test: si usano i generatori Fake.
 - Ogni analisi ha una versione Python pura e una SQL che devono dare lo stesso risultato.
 - I segreti stanno solo in variabili d'ambiente e `.env`, mai nel codice o nei commit.
-- Le migrazioni sono additive e devono avere identificativi univoci.
+- Le migrazioni sono additive e devono avere identificativi univoci; un backfill dentro una migrazione lavora a blocchi (keyset, ≤ 1.000 righe), mai caricando tutta la tabella in memoria.
+- La macchina Docker locale ha 3 GB: il backend ne usa fino a 2 e può essere chiuso dal sistema senza errori nei log. Consigliati almeno 6 GB.

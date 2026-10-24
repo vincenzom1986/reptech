@@ -27,6 +27,7 @@ Research.Insight si prende quella parte. Il motore di ingest riconosce la strutt
 - **Template riusabili**: il mapping confermato viene salvato per fingerprint dell'header e riusato al prossimo file dello stesso formato.
 - **Pulizia automatica**: deduplica le righe identiche, marca i cluster promozionali (stesso autore + stesso testo ≥5 volte), riconosce lo spam. Entrambi filtrabili con un toggle.
 - **Veloce**: un batch di 10 file da 22MB si processa in ~19 secondi (anteprima parallela + insert bulk).
+- **Pull dalle API Brandwatch**: token personale cifrato, scarico per query e periodo direttamente nel progetto, con reach stimata, follower per piattaforma e interazioni (like, commenti, condivisioni, viste) letti dai campi specifici di ogni social.
 
 ### 2. Dashboard analitica
 
@@ -47,7 +48,7 @@ Tutto calcolato al volo sui filtri correnti (periodo, canale, brand, spam/duplic
 
 Due numeri di sintesi, calcolati sulle righe filtrate e **completamente configurabili**:
 
-- **Visibilità (0-100)** — media pesata di reach, volume, audience e amplificazione, normalizzate log+min-max per smorzare gli outlier.
+- **Visibilità (0-100)** — media pesata di reach, volume, audience e amplificazione, normalizzate log+min-max per smorzare gli outlier. Se la reach è presente in meno del 15% dei post, il suo peso viene ridistribuito sulle altre componenti e la card lo dichiara.
 - **Impatto Reputazionale (−100…+100)** — media del sentiment pesata per risonanza: reach × autorevolezza dell'autore × engagement.
 
 Entrambi mostrano il **delta rispetto al periodo precedente** e un grafico di trend. Dal pannello impostazioni regoli pesi, fallback e sensibilità dei picchi, poi ricalcoli.
@@ -63,19 +64,20 @@ Entrambi mostrano il **delta rispetto al periodo precedente** e un grafico di tr
 
 Configuri i brand del progetto (nome + keyword) e ottieni:
 
-- un **filtro globale** che riscopre l'intera dashboard dal punto di vista di un brand;
+- un **filtro globale** che riscopre dashboard, temi, "chiedi ai dati" ed export dal punto di vista di un brand;
 - un **confronto deterministico** tra brand (share of voice, sentiment, volume) senza passare da un LLM.
 
 ### 6. Il layer AI
 
 Provider-agnostico via **LiteLLM** — Anthropic, OpenAI, Gemini, OpenRouter — con chiavi **per organizzazione** e modello selezionabile per funzione. Il default si risolve automaticamente dal provider che l'organizzazione ha configurato.
 
-- **Executive summary**: sintetizza in headline + bullet i segnali già calcolati (KPI, momentum, indici). Nessuna query aggiuntiva, nessuna invenzione.
-- **AI insight**: report narrativo (temi, anomalie, raccomandazioni) ancorato ai numeri e a citazioni reali.
+- **AI insight**: report narrativo (temi, anomalie, raccomandazioni) ancorato ai numeri e a citazioni reali. È lo stesso testo che la Dashboard mostra come "Sintesi per il management" e che finisce nel PowerPoint: una sola chiamata LLM.
 - **Ask your data**: domande in linguaggio naturale sul dataset filtrato.
 - **"Cosa si dice nel picco"**: sintesi on-demand di una settimana anomala, con focus sulla polarità (*perché* è negativa, non solo di cosa parla).
 - **Sentiment mancante**: calcola via LLM il sentiment delle mention che ne sono prive, con job in background e barra di avanzamento.
 - **Affinamento età**: stima la fascia d'età degli autori più rilevanti leggendone testi e canale.
+
+Sentiment e stima dell'età si lanciano dal pannello **"Arricchisci i dati"** della sezione Dati; l'affinamento con AI sta sotto "Opzioni avanzate".
 
 Tutte le funzioni AI sono **lazy** (partono su richiesta), cacheate e degradano con errori chiari se manca la chiave.
 
@@ -103,7 +105,7 @@ backend/app/
 ├── api/         # route HTTP (progetti, ingest, analytics, temi, ask, auth, org, export…)
 ├── ingest/      # extract · classify · fingerprint · mapping · normalize · dedup · jsonsrc
 ├── metrics/     # indici, aggregazioni pure + mirror SQL, temi, brand, cache, warmer
-├── ai/          # insight · ask · temi · executive summary · peak summary · sentiment · età
+├── ai/          # insight · ask · temi · peak summary · sentiment · età
 ├── exports/     # csv · excel · pptx
 ├── security/    # password, token, chiavi cifrate
 └── models/      # schema canonico (Mention, Project, Org, …)
@@ -163,11 +165,12 @@ Tutte le route di progetto sono isolate per organizzazione (un progetto di un'al
 | Ingest | `POST /projects/{id}/ingest/preview` → `/confirm` |
 | Dati | `GET /projects/{id}/mentions` (paginato, `X-Total-Count`) |
 | Dashboard | `GET /projects/{id}/analytics/overview` · `summary` · `indices` · `audience` |
-| Pannelli lazy | `wordcloud` · `entities` · `momentum` · `theme-network` · `executive-summary` |
+| Pannelli lazy | `wordcloud` · `entities` · `momentum` · `theme-network` |
 | Picchi | `interaction-peak` · `sentiment-peak` · `peak-summary` |
-| Temi | `POST /themes/generate` · `GET /themes` · `GET /themes/{id}/mentions` |
+| Temi | `POST /themes/generate` · `GET /themes` · `GET /themes/{id}/mentions` (filtro `?brand=` anche qui) |
 | Brand | `GET /analytics/brand-comparison` (+ filtro `?brand=` sui pannelli) |
-| AI | `POST /projects/{id}/insight` · `POST /projects/{id}/ask` |
+| AI | `GET/POST /projects/{id}/insight` (ultimo insight salvato / genera) · `POST /projects/{id}/ask` |
+| Brandwatch API | `PUT/GET/DELETE /me/brandwatch-token` · `POST /projects/{id}/sources/brandwatch/pull` |
 | Arricchimento | `POST /sentiment/enrich` · `POST /age/estimate` · `POST /age/refine` (+ `/status`) |
 | Export | `GET /projects/{id}/export.csv` · `.xlsx` · `.pptx` |
 | Config | `GET/PUT /projects/{id}/index-config` |
@@ -177,8 +180,12 @@ Tutte le route di progetto sono isolate per organizzazione (un progetto di un'al
 ## Test
 
 ```bash
-cd backend && pytest        # ~630 test, SQLite in-memory (nessuna chiamata LLM reale)
+cd backend && pytest -o addopts=""   # ~900 test, SQLite in-memory (nessuna chiamata LLM reale)
 cd frontend && npx vitest run
+
+# stessa suite su un Postgres usa-e-getta (mai il DB reale)
+docker run -d --rm --name ri-citest-db -e POSTGRES_PASSWORD=pg -e POSTGRES_DB=citest -p 5544:5432 postgres:16
+TEST_DATABASE_URL=postgresql+psycopg://postgres:pg@127.0.0.1:5544/citest pytest -o addopts=""
 ```
 
 La CI gira l'intera suite **su Postgres** più le migrazioni su un DB vergine: SQLite è permissivo dove Postgres non lo è (GROUP BY, letterali booleani, timezone), quindi lo smoke su Postgres è parte del processo, non un extra.
@@ -189,7 +196,7 @@ La CI gira l'intera suite **su Postgres** più le migrazioni su un DB vergine: S
 
 Osservazioni ricorrenti sugli export veri, che spiegano diverse scelte di design:
 
-- **`reach`, `engagement` e `views` arrivano quasi sempre a zero** dagli export Sprinklr/Brandwatch. Per questo l'impatto si costruisce su **interazioni** (like+commenti+condivisioni) e **follower**, che sono valorizzati molto più spesso.
+- **`reach`, `engagement` e `views` arrivano quasi sempre a zero** dagli export Sprinklr/Brandwatch. Per questo l'impatto si costruisce su **interazioni** (like+commenti+condivisioni) e **follower**, che sono valorizzati molto più spesso; sotto il 15% di copertura l'indice di Visibilità ridistribuisce da solo il peso della reach. Dalle **API Brandwatch**, invece, reach stimata, follower e interazioni arrivano (su un progetto di prova: ~49%, ~81%, ~18% dei post).
 - **Geo, genere e lingua hanno copertura parziale** → i pannelli mostrano la "% con dato" e si nascondono sotto il 15%, invece di presentare un campione non rappresentativo come verità.
 - **L'età è una stima di cluster**, non un dato anagrafico: il tool lo dichiara nell'interfaccia e distingue visivamente le stime euristiche da quelle affinate con AI.
 - I dataset sono **eterogenei**: un export news ha testi da 4-5KB, uno social da 300 caratteri. Le scelte di performance tengono conto di entrambi.
@@ -198,4 +205,4 @@ Osservazioni ricorrenti sugli export veri, che spiegano diverse scelte di design
 
 ## Stato
 
-Interno, in preparazione per l'uso esterno. Il grosso delle funzionalità di analisi è completo (ingest, dashboard, indici, temi, brand, AI, export, multi-tenancy, ops hardening, performance). Sul tavolo restano billing, connettori di raccolta dati conformi e affinamenti continui.
+Interno, in preparazione per l'uso esterno. Il grosso delle funzionalità di analisi è completo (ingest, dashboard, indici, temi, brand, AI, export, multi-tenancy, ops hardening, performance). Sul tavolo restano billing, connettori di raccolta dati conformi e affinamenti continui. La documentazione di prodotto (PRD, SRS, requisiti, audit, percorso di realizzazione) è in `docs/prodotto/`.
