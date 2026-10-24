@@ -1,6 +1,6 @@
 import { Check, ChevronsUpDown, Pencil, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
-import { Project, ProjectKind, createProject, deleteProject, renameProject } from "@/api";
+import { useRef, useState } from "react";
+import { Project, createProject, deleteProject, renameProject } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import {
@@ -21,17 +21,23 @@ export function ProjectSwitcher({
 }) {
   const [name, setName] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [kind] = useState<ProjectKind>("listening");
+  const openingDialog = useRef(false);
+  const nameInput = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [editVal, setEditVal] = useState("");
   const [deleting, setDeleting] = useState<number | null>(null);
   const [confirmVal, setConfirmVal] = useState("");
   const current = projects.find((p) => p.id === projectId);
 
+  function closeDialog() {
+    setDialogOpen(false);
+    setName("");
+  }
   async function create() {
     if (!name.trim()) return;
-    const p = await createProject(name.trim(), undefined, kind);
-    setName(""); setDialogOpen(false); onCreated(p);
+    const p = await createProject(name.trim());
+    closeDialog();
+    onCreated(p);
   }
   async function rename(id: number) {
     if (!editVal.trim()) return;
@@ -57,6 +63,13 @@ export function ProjectSwitcher({
         align="start"
         onInteractOutside={(e) => { if (editing !== null || deleting !== null) e.preventDefault(); }}
         onPointerDownOutside={(e) => { if (editing !== null || deleting !== null) e.preventDefault(); }}
+        // The menu traps focus while open, so the dialog input can only take it once the menu has closed
+        onCloseAutoFocus={(e) => {
+          if (!openingDialog.current) return;
+          e.preventDefault();
+          openingDialog.current = false;
+          nameInput.current?.focus();
+        }}
       >
         {projects.map((p) => {
           if (editing === p.id) {
@@ -95,23 +108,23 @@ export function ProjectSwitcher({
           );
         })}
         {projects.length > 0 && <DropdownMenuSeparator />}
-        <DropdownMenuItem onSelect={() => setDialogOpen(true)}>
+        <DropdownMenuItem onSelect={() => { openingDialog.current = true; setDialogOpen(true); }}>
           <Plus className="mr-2 h-4 w-4" /> Nuovo progetto
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
 
-    <Dialog open={dialogOpen} onClose={() => { setDialogOpen(false); setName(""); }} title="Nuovo progetto">
+    <Dialog open={dialogOpen} onClose={closeDialog} title="Nuovo progetto">
       <div className="space-y-4">
         <Input
-          autoFocus
+          ref={nameInput}
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") create(); }}
           placeholder="Nome del progetto"
         />
         <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => { setDialogOpen(false); setName(""); }}>Annulla</Button>
+          <Button variant="outline" onClick={closeDialog}>Annulla</Button>
           <Button disabled={!name.trim()} onClick={create}>Crea progetto</Button>
         </div>
       </div>
