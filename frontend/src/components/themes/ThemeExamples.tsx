@@ -2,6 +2,7 @@ import { ThemeExample } from "@/api";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatInt } from "@/lib/formatNumber";
 import { compactText } from "@/lib/themeExplain";
+import { safeHttpUrl } from "@/lib/safeUrl";
 
 export function ThemeExamples({ examples, loading }: { examples: ThemeExample[] | undefined; loading: boolean }) {
   if (loading) return <div className="mt-3 space-y-1.5" aria-busy="true"><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /></div>;
@@ -17,8 +18,8 @@ export function ThemeExamples({ examples, loading }: { examples: ThemeExample[] 
               <span>{e.author_handle ?? "(autore n/d)"}</span>
               {e.channel && <span>· {e.channel}</span>}
               <span>· {formatInt(e.interactions)} interazioni</span>
-              {e.url && (
-                <a href={e.url} target="_blank" rel="noreferrer noopener" className="font-medium text-primary underline">
+              {safeHttpUrl(e.url) && (
+                <a href={safeHttpUrl(e.url) ?? undefined} target="_blank" rel="noreferrer noopener" className="font-medium text-primary underline">
                   apri<span className="sr-only"> il post di {e.author_handle ?? "autore sconosciuto"}</span>
                 </a>
               )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { UNKNOWN_LABEL, buildMentionsParams, describePostsFilter, isHttpUrl, interactionsOf } from "./postsQuery";
+import { UNKNOWN_LABEL, buildMentionsParams, describePostsFilter, interactionsOf } from "./postsQuery";
 
 describe("buildMentionsParams", () => {
   it("always sends spam/duplicate flags explicitly so the total matches the widget", () => {
@@ -46,11 +46,6 @@ describe("describePostsFilter", () => {
 });
 
 describe("helpers", () => {
-  it("accepts only http(s) links", () => {
-    expect(isHttpUrl("https://x.com/a")).toBe(true);
-    expect(isHttpUrl("javascript:alert(1)")).toBe(false);
-    expect(isHttpUrl(null)).toBe(false);
-  });
 
   it("sums likes/comments/shares and falls back to engagement like the dashboard", () => {
     expect(interactionsOf({ likes: 3, comments: 2, shares: null, engagement: 99 })).toBe(5);

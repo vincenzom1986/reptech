@@ -3,6 +3,7 @@ import { ExternalLink } from "lucide-react";
 import { AnalyticsFilters, ThemeMentionsResult, getThemeMentions } from "@/api";
 import { Skeleton } from "@/components/ui/skeleton";
 import { sentimentTone } from "@/lib/sentimentTone";
+import { safeHttpUrl } from "@/lib/safeUrl";
 
 const TONE: Record<string, string> = {
   pos: "bg-pos/15 text-pos", neg: "bg-neg/15 text-neg",
@@ -35,8 +36,8 @@ export function ThemeMentions({ projectId, themeId, filters }: { projectId: numb
                 <span className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
                   {m.channel ?? "—"}{m.published_at ? ` · ${m.published_at.slice(0, 10)}` : ""}
                   <span className={`rounded-full px-1.5 py-0.5 ${TONE[t.tone]}`}>{t.label}</span>
-                  {m.url && (
-                    <a href={m.url} target="_blank" rel="noopener noreferrer" title="Apri il post originale" className="text-primary hover:text-primary/80">
+                  {safeHttpUrl(m.url) && (
+                    <a href={safeHttpUrl(m.url) ?? undefined} target="_blank" rel="noopener noreferrer" title="Apri il post originale" className="text-primary hover:text-primary/80">
                       <ExternalLink className="h-3 w-3" />
                     </a>
                   )}

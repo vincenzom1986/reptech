@@ -51,10 +51,6 @@ export function describePostsFilter(filter: PostsFilter): string {
   return parts.join(" · ");
 }
 
-export function isHttpUrl(url: string | null | undefined): boolean {
-  return typeof url === "string" && /^https?:\/\//i.test(url);
-}
-
 export function interactionsOf(m: {
   likes?: number | null; comments?: number | null; shares?: number | null; engagement?: number | null;
 }): number {

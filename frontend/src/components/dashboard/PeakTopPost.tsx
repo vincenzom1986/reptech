@@ -1,5 +1,6 @@
 import { InteractionTopPost } from "@/api";
 import { formatInt } from "@/lib/formatNumber";
+import { safeHttpUrl } from "@/lib/safeUrl";
 
 export function PeakTopPost({ post, nPosts, emptyLabel = "Nessun post interagito nel picco" }: {
   post: InteractionTopPost | null; nPosts?: number; emptyLabel?: string;
@@ -14,8 +15,8 @@ export function PeakTopPost({ post, nPosts, emptyLabel = "Nessun post interagito
       {nPosts !== undefined && (nPosts === 1
         ? <> · da 1 post soltanto</>
         : <> · 1 di {formatInt(nPosts)} post</>)}
-      {post.url && (
-        <> · <a href={post.url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary hover:underline">apri</a></>
+      {safeHttpUrl(post.url) && (
+        <> · <a href={safeHttpUrl(post.url) ?? undefined} target="_blank" rel="noopener noreferrer" className="font-medium text-primary hover:underline">apri</a></>
       )}
     </div>
   );

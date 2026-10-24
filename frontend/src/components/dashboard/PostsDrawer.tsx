@@ -4,8 +4,9 @@ import { AnalyticsFilters, Mention, listMentionsFiltered } from "@/api";
 import { SlideDrawer } from "@/components/ui/slide-drawer";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatInt } from "@/lib/formatNumber";
-import { PostsFilter, describePostsFilter, interactionsOf, isHttpUrl } from "@/lib/postsQuery";
+import { PostsFilter, describePostsFilter, interactionsOf } from "@/lib/postsQuery";
 import { sentimentTone } from "@/lib/sentimentTone";
+import { safeHttpUrl } from "@/lib/safeUrl";
 
 export interface OpenPostsArgs {
   filter: PostsFilter;
@@ -131,8 +132,8 @@ function PostItem({ m }: { m: Mention }) {
       <p className="whitespace-pre-wrap break-words">{text.length > 200 ? `${text.slice(0, 200)}…` : text || "(senza testo)"}</p>
       <div className="flex items-center gap-3 text-xs text-muted-foreground">
         <span className="tabular-nums">{formatInt(inter)} interazioni</span>
-        {isHttpUrl(m.url) && (
-          <a href={m.url ?? undefined} target="_blank" rel="noopener noreferrer"
+        {safeHttpUrl(m.url) && (
+          <a href={safeHttpUrl(m.url) ?? undefined} target="_blank" rel="noopener noreferrer"
             className="inline-flex items-center gap-1 text-primary underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             apri <ExternalLink className="h-3 w-3" aria-hidden="true" />
           </a>

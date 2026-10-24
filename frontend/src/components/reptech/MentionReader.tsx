@@ -7,6 +7,7 @@ import { Panel } from "./widgets";
 import { useReptech } from "./useReptech";
 import { FieldMessage } from "./FieldMessage";
 import { useFieldRules } from "./useFieldRules";
+import { safeHttpUrl } from "@/lib/safeUrl";
 
 const KINDS: { id: ReptechMentionKind; label: string }[] = [
   { id: "interlocutions", label: "Interlocuzioni" },
@@ -93,7 +94,7 @@ export function MentionReader({ projectId, filters, initialKind = "interlocution
                 </span>
               )}
               {m.topic && <span className="rounded border px-1.5" title={m.topic_evidence.length ? `Parole chiave: ${m.topic_evidence.join(", ")}` : undefined}>{topicLabel(m.topic)}</span>}
-              {m.url && <a href={m.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-primary underline underline-offset-2">fonte <ExternalLink className="h-3 w-3" /></a>}
+              {safeHttpUrl(m.url) && <a href={safeHttpUrl(m.url) ?? undefined} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-primary underline underline-offset-2">fonte <ExternalLink className="h-3 w-3" /></a>}
             </div>
             {m.title && <p className="font-medium">{m.title}</p>}
             <p className="whitespace-pre-wrap">{m.text}</p>
