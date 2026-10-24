@@ -2,6 +2,9 @@ services:
   db:
     image: postgres:16
     restart: unless-stopped
+    # Docker's default 64 MB /dev/shm makes PG16 parallel VACUUM/queries fail with
+    # "could not resize shared memory segment".
+    shm_size: "256m"
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
