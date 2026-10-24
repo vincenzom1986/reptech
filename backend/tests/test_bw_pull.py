@@ -20,14 +20,6 @@ def project(db_engine, db_org_id):
         return p
 
 
-@pytest.fixture
-def db(db_engine):
-    """Expose a direct DB session for assertions."""
-    S = sessionmaker(bind=db_engine)
-    with S() as s:
-        yield s
-
-
 def test_token_put_get_delete(client, db, monkeypatch):
     monkeypatch.setattr("app.api.brandwatch.login_with_password",
                         lambda email, password: "mytoken123")

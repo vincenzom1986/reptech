@@ -35,7 +35,6 @@ def _clear_caches():
     graph_cache.clear()
     graph_cache.panels.clear()
     graph_cache.brand_ids.clear()
-    graph_cache.exec_summary.clear()
     yield
 
 
@@ -93,10 +92,17 @@ def client(db_engine, db_org_id):
         finally:
             db.close()
 
-    # Fake AuthCtx so all endpoints work without real session cookie
+    # AuthCtx without a real session cookie. The user row is persisted so that
+    # endpoints writing user-keyed rows satisfy foreign keys on Postgres too.
     from app.models import User
-    fake_user = User(id=1, org_id=db_org_id, email="test@test.io",
-                     password_hash="x", name="Tester", role="owner", email_verified=True)
+    user_fields = dict(org_id=db_org_id, email="test@test.io", password_hash="x",
+                       name="Tester", role="owner", email_verified=True)
+    with TestingSessionLocal() as s:
+        row = User(**user_fields)
+        s.add(row)
+        s.commit()
+        user_id = row.id
+    fake_user = User(id=user_id, **user_fields)
     fake_ctx = AuthCtx(user=fake_user, org_id=db_org_id, role="owner")
 
     app.dependency_overrides[get_db] = override_get_db

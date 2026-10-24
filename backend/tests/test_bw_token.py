@@ -10,11 +10,8 @@ from app.security.crypto import encrypt, decrypt
 def db(db_engine):
     S = sessionmaker(bind=db_engine)
     with S() as s:
-        # Enable FK constraints on SQLite (no-op on Postgres)
-        try:
+        if db_engine.dialect.name == "sqlite":
             s.execute(sa.text("PRAGMA foreign_keys=ON"))
-        except Exception:
-            pass
         yield s
 
 
