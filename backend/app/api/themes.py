@@ -1,8 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.ai.themes import LiteLLMThemeGenerator, ThemeGenerator, sample_for_taxonomy
+import logging
+
+from app.ai.themes import (LiteLLMThemeGenerator, ThemeGenerator, brand_terms, prune_generic_keywords,
+                           sample_for_taxonomy)
 from app.api.analytics import (_fetch_rows, _get_or_seed_config, _norm_brand, _panel_cache_key,
                                _require_project, _resolve_brand_ids)
 from app.api.deps import get_current_user, AuthCtx
@@ -12,11 +15,12 @@ from app.db import get_db
 from app.metrics import graph_cache
 from app.metrics.insights import previous_window
 from app.metrics.sql_summary import _summary_where
-from app.metrics.theme_store import load_theme_assignments
+from app.metrics.theme_store import load_theme_assignments, store_is_valid
 from app.metrics.themes import mentions_for_theme, theme_breakdown
-from app.models import Mention, ProjectThemes
+from app.models import Mention, MentionTheme, ProjectThemes
 
 router = APIRouter(tags=["themes"])
+logger = logging.getLogger(__name__)
 
 # Dieta colonne (C-beta perf #2): theme_breakdown/_theme_metrics leggono SOLO queste 8
 # colonne (id=fast-path materializzato; text=fallback live + diversita'; author_handle=
@@ -55,12 +59,18 @@ def generate_themes(
     if not rows:
         raise HTTPException(status_code=422, detail="Nessun dato per generare i temi.")
     sample = sample_for_taxonomy(rows)
+    tracked = _get_or_seed_config(db, project_id).config.get("tracked_brands") or []
     try:
-        taxonomy = generator.generate(sample, model=model, db=db, org_id=ctx.org_id)
+        taxonomy = generator.generate(sample, model=model, db=db, org_id=ctx.org_id,
+                                      exclude_terms=sorted(brand_terms(tracked)))
     except NoProviderConfiguredError:
         raise
     except Exception:
         raise HTTPException(status_code=502, detail="Generazione temi non riuscita (LLM non disponibile o errore).")
+    taxonomy, generic_dropped = prune_generic_keywords(taxonomy, sample, tracked,
+                                                       corpus_texts=[r.get("text") or "" for r in rows])
+    if generic_dropped:
+        logger.info("themes: progetto %s, keyword scartate perché generiche/brand: %s", project_id, generic_dropped)
     if not taxonomy:
         raise HTTPException(status_code=502, detail="Nessun tema prodotto dal modello.")
     try:
@@ -77,7 +87,8 @@ def generate_themes(
         dt = dt.replace(tzinfo=None)
     return {"themes": taxonomy,
             "generated_at": dt.isoformat() if dt is not None else None,
-            "model": row.model, "sample_size": row.sample_size}
+            "model": row.model, "sample_size": row.sample_size,
+            "generic_keywords_dropped": generic_dropped}
 
 
 def _cached_themes(db: Session, project_id: int, tax_row: ProjectThemes, config: dict | None,
@@ -157,6 +168,23 @@ def theme_mentions(
 ) -> dict:
     _require_project(db, project_id, ctx)
     ids = _resolve_brand_ids(db, project_id, brand)
+    return _theme_mentions_payload(db, project_id, theme_id, frm, to, channel,
+                                   exclude_spam, exclude_duplicates, ids)
+
+
+def _row_to_dict(rec) -> dict:
+    r = dict(zip(_MENTION_COLS, rec))
+    dt = r["published_at"]
+    if dt is not None and dt.tzinfo is not None:
+        dt = dt.replace(tzinfo=None)
+    r["published_at"] = dt.isoformat() if dt is not None else None
+    return r
+
+
+def _theme_mentions_payload(db: Session, project_id: int, theme_id: str,
+                            frm: str | None = None, to: str | None = None, channel: str | None = None,
+                            exclude_spam: bool = True, exclude_duplicates: bool = True,
+                            ids: list[int] | None = None, use_store: bool | None = None) -> dict:
     tax_row = _latest_taxonomy(db, project_id)
     if tax_row is None:
         raise HTTPException(status_code=404, detail="Nessuna tassonomia per il progetto.")
@@ -169,17 +197,25 @@ def theme_mentions(
         return {"theme_id": theme_id, "theme_name": name, "total": 0, "mentions": []}
 
     conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
-    like = or_(*[Mention.text.ilike(f"%{_escape_like(kw)}%", escape="\\") for kw in keywords])
     cols = [getattr(Mention, c) for c in _MENTION_COLS]
-    candidates: list[dict] = []
-    for rec in db.execute(select(*cols).where(*conds, like)):
-        r = dict(zip(_MENTION_COLS, rec))
-        dt = r["published_at"]
-        if dt is not None and dt.tzinfo is not None:
-            dt = dt.replace(tzinfo=None)
-        r["published_at"] = dt.isoformat() if dt is not None else None
-        candidates.append(r)
+    if use_store is None:
+        use_store = store_is_valid(db, project_id, tax_row)
+    if use_store:
+        # mention_theme is written by the same assign_themes matcher: same ids as the live
+        # path, but the page is selected in SQL and `text` is fetched only for it.
+        in_theme = select(MentionTheme.mention_id).where(
+            MentionTheme.project_id == project_id, MentionTheme.tax_ref == tax_row.id,
+            MentionTheme.theme_id == theme_id)
+        total = db.execute(select(func.count()).select_from(Mention)
+                           .where(*conds, Mention.id.in_(in_theme))).scalar() or 0
+        page = db.execute(select(*cols).where(*conds, Mention.id.in_(in_theme))
+                          .order_by(Mention.published_at.desc().nulls_last(), Mention.id.desc())
+                          .limit(_MENTIONS_CAP))
+        return {"theme_id": theme_id, "theme_name": name, "total": total,
+                "mentions": [_row_to_dict(rec) for rec in page]}
 
+    like = or_(*[Mention.text.ilike(f"%{_escape_like(kw)}%", escape="\\") for kw in keywords])
+    candidates = [_row_to_dict(rec) for rec in db.execute(select(*cols).where(*conds, like))]
     matched = mentions_for_theme(candidates, theme)
     matched.sort(key=lambda m: m["published_at"] or "", reverse=True)
     return {"theme_id": theme_id, "theme_name": name, "total": len(matched), "mentions": matched[:_MENTIONS_CAP]}

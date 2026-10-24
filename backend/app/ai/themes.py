@@ -12,11 +12,79 @@ from app.metrics.dedup import norm_text
 
 _JSON_BLOCK = re.compile(r"\{.*\}", re.DOTALL)
 _SAMPLE_TRUNC = 280
+_KEYWORD_MIN_LEN = 4
+_GENERIC_MAX_SHARE = 0.5
+_MIN_SAMPLE_FOR_SHARE = 50
+_COVERAGE_CAP = 2000
+
+
+def brand_terms(tracked_brands: list[dict] | None) -> set[str]:
+    terms: set[str] = set()
+    for b in tracked_brands or []:
+        for term in [b.get("name"), *(b.get("keywords") or [])]:
+            if term and str(term).strip():
+                terms.add(str(term).strip().lower())
+    return terms
+
+
+def _is_brand_keyword(keyword: str, terms: set[str]) -> bool:
+    kw = keyword.lower()
+    for term in terms:
+        if kw == term:
+            return True
+        if re.search(r"(?<!\w)%s(?!\w)" % re.escape(kw), term) or re.search(r"(?<!\w)%s(?!\w)" % re.escape(term), kw):
+            return True
+    return False
+
+
+def _strided(texts: list[str], cap: int = _COVERAGE_CAP) -> list[str]:
+    if len(texts) <= cap:
+        return texts
+    step = len(texts) / cap
+    return [texts[int(i * step)] for i in range(cap)]
+
+
+def prune_generic_keywords(taxonomy: list[dict], sample: list[dict],
+                           tracked_brands: list[dict] | None,
+                           max_share: float = _GENERIC_MAX_SHARE,
+                           corpus_texts: list[str] | None = None) -> tuple[list[dict], list[dict]]:
+    """Drop keywords that cannot discriminate a theme: shorter than 4 chars ('AI' is also the
+    Italian preposition 'ai'), brand terms of the project, or matching more than `max_share`
+    of the corpus (an evenly strided subset of `corpus_texts`, else the LLM sample — the
+    sample is stratified by sentiment/reach and under-represents frequent words).
+    Themes left without keywords are removed."""
+    terms = brand_terms(tracked_brands)
+    texts = _strided([t or "" for t in corpus_texts]) if corpus_texts else [s.get("text") or "" for s in sample]
+    check_share = len(texts) >= _MIN_SAMPLE_FOR_SHARE
+    pruned: list[dict] = []
+    dropped: list[dict] = []
+    for theme in taxonomy:
+        kept: list[str] = []
+        for kw in theme.get("keywords", []):
+            k = kw.strip()
+            if _is_brand_keyword(k, terms):
+                dropped.append({"theme": theme["id"], "keyword": kw, "reason": "brand"})
+                continue
+            if len(k) < _KEYWORD_MIN_LEN:
+                dropped.append({"theme": theme["id"], "keyword": kw, "reason": "too_short"})
+                continue
+            if check_share:
+                pat = re.compile(r"(?<!\w)%s(?!\w)" % re.escape(k), re.IGNORECASE | re.UNICODE)
+                share = sum(1 for t in texts if pat.search(t)) / len(texts)
+                if share > max_share:
+                    dropped.append({"theme": theme["id"], "keyword": kw, "reason": "generic",
+                                    "share": round(share, 2)})
+                    continue
+            kept.append(kw)
+        if kept:
+            pruned.append({**theme, "keywords": kept})
+    return pruned, dropped
 
 
 class ThemeGenerator(Protocol):
     def generate(self, sample: list[dict], model: str | None = None,
-                 db: "Session | None" = None, org_id: int | None = None) -> list[dict]: ...
+                 db: "Session | None" = None, org_id: int | None = None,
+                 exclude_terms: list[str] | None = None) -> list[dict]: ...
 
 
 def _slug(name: str) -> str:
@@ -82,7 +150,7 @@ class FakeThemeGenerator:
         self._themes = themes
 
     def generate(self, sample: list[dict], model: str | None = None,
-                 db=None, org_id=None) -> list[dict]:
+                 db=None, org_id=None, exclude_terms: list[str] | None = None) -> list[dict]:
         return _coerce_taxonomy({"themes": self._themes})
 
 
@@ -97,13 +165,21 @@ class LiteLLMThemeGenerator:
 
         return complete
 
-    def _build_prompt(self, sample: list[dict]) -> str:
+    def _build_prompt(self, sample: list[dict], exclude_terms: list[str] | None = None) -> str:
         texts = [s["text"] for s in sample]
+        excluded = ""
+        if exclude_terms:
+            excluded = ("NON usare come keyword il brand monitorato né le sue varianti "
+                        f"({', '.join(exclude_terms)}): compaiono ovunque e non distinguono un tema. ")
         return (
             "Sei un analista di social listening. Dai testi seguenti individua 8-15 TEMI di business "
-            "ricorrenti (argomenti di cui si parla), in ITALIANO. Per ogni tema fornisci: un id breve "
-            "(slug minuscolo), un nome leggibile, una descrizione di una frase, e 5-12 keyword/frasi-chiave "
-            "(lemmi e varianti, italiano e inglese) utili a riconoscere il tema nei testi. "
+            "ricorrenti (argomenti di cui si parla), in ITALIANO. I temi devono essere SPECIFICI e "
+            "mutuamente esclusivi: ogni testo dovrebbe ricadere in un solo tema. Per ogni tema fornisci: "
+            "un id breve (slug minuscolo), un nome leggibile, una descrizione di una frase, e 5-12 "
+            "keyword/frasi-chiave (lemmi e varianti, italiano e inglese) utili a riconoscere il tema nei testi. "
+            "Ogni keyword deve avere almeno 4 lettere ed essere distintiva: niente sigle di 2-3 lettere, "
+            "niente parole generiche che compaiono nella maggior parte dei testi. "
+            f"{excluded}"
             "IGNORA frasi promozionali/marketing ripetute (sconti, codici, call-to-action) e i claim "
             "pubblicitari: NON sono temi. Individua argomenti di DISCUSSIONE reale tra le persone. "
             "Basati SOLO sui testi forniti.\n"
@@ -112,9 +188,9 @@ class LiteLLMThemeGenerator:
         )
 
     def generate(self, sample: list[dict], model: str | None = None,
-                 db=None, org_id=None) -> list[dict]:
+                 db=None, org_id=None, exclude_terms: list[str] | None = None) -> list[dict]:
         raw = self._complete_fn()(
-            [{"role": "user", "content": self._build_prompt(sample)}],
+            [{"role": "user", "content": self._build_prompt(sample, exclude_terms)}],
             model=model, db=db, org_id=org_id,
         )
         match = _JSON_BLOCK.search(raw or "")

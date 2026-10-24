@@ -105,7 +105,10 @@ def _theme_metrics(theme: dict, theme_rows: list[dict], classified: int,
         if volume >= 20:
             tr = distinct_texts / volume
             ar = distinct_authors / volume if volume else 1.0
-            if tr < 0.30 or ar < 0.20:
+            # News corpora have few authors by nature (outlets): on Test01 the ratio ranges
+            # 0.05-0.29 and a 0.20 threshold flagged 10 themes out of 12. 0.07 keeps only
+            # the affiliate-style networks (casino/crypto promo).
+            if tr < 0.30 or ar < 0.07:
                 low_div = True
                 reason = "frasi ripetute" if tr < 0.30 else "pochi autori"
 

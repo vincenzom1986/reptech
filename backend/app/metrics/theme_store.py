@@ -99,6 +99,11 @@ def rebuild_assignments(db: Session, project_id: int, taxonomy: list[dict],
     return mapping
 
 
+def store_is_valid(db: Session, project_id: int, tax_row: ProjectThemes | None) -> bool:
+    """True when `mention_theme` reflects the latest taxonomy and every current mention."""
+    return tax_row is not None and tax_row.assignments_data_ver == _mention_count(db, project_id)
+
+
 def load_theme_assignments(db: Session, project_id: int) -> dict[int, list[str]] | None:
     """None se il progetto non ha taxonomy. Self-heal se assente/stantio."""
     tax_row = _latest_tax_row(db, project_id)
