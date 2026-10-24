@@ -229,7 +229,7 @@ def test_sql_summary_lite_skips_audience_breakdowns(monkeypatch, db_engine, db_o
     assert out["domain_breakdown"] == []
     assert out["media_type_breakdown"] == []
     assert out["country_breakdown"] == {"items": [], "known": 0, "total": 0}
-    assert out["gender_breakdown"] == {"items": [], "known": 0, "total": 0}
+    assert out["gender_breakdown"] == {"items": [], "known": 0, "total": 0, "eligible": 0}
     assert out["age_breakdown"] == {"items": [], "known": 0, "total": 0, "eligible": 0, "avg_confidence": None, "llm_count": 0}
     db.close()
 

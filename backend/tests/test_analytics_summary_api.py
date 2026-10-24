@@ -79,7 +79,7 @@ def test_summary_lite_omits_audience_panels(client, db_engine, db_org_id):
     assert body["domain_breakdown"] == []
     assert body["media_type_breakdown"] == []
     assert body["country_breakdown"] == {"items": [], "known": 0, "total": 0}
-    assert body["gender_breakdown"] == {"items": [], "known": 0, "total": 0}
+    assert body["gender_breakdown"] == {"items": [], "known": 0, "total": 0, "eligible": 0}
 
 
 def test_audience_endpoint_returns_lazy_panels(client, db_engine, db_org_id):
