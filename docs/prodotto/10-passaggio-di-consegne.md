@@ -1,9 +1,9 @@
 # Passaggio di Consegne — Research.Insight
 
 **Data:** 2026-10-24
-**Stato del codice:** `main` @ `aef63f5`, allineato con GitHub (`vincenzom1986/research-insight`), albero di lavoro pulito
-**Database locale:** testa migrazioni `ee5f6a7b8c9d`
-**Test:** 942 backend su SQLite · 150 frontend, tutti verdi (ultima esecuzione su Postgres: 934, prima del drill-down)
+**Stato del codice:** `main` @ `f148cdf`, allineato con GitHub (`vincenzom1986/research-insight`), albero di lavoro pulito
+**Database locale:** testa migrazioni `ff6a7b8c9d0e`
+**Test:** 948 backend su SQLite · 946 su Postgres · 150 frontend, tutti verdi
 
 Questo documento serve a chi prende in mano il progetto senza averne seguito la storia. Dice cos'è, come si avvia, cosa è stato fatto di recente, cosa resta aperto e le trappole note. I dettagli tecnici stanno nei documenti collegati: non vengono ripetuti qui.
 
@@ -89,6 +89,7 @@ Sessione di audit completo e correzioni, 20 commit. In ordine di importanza per 
 | Temi | Keyword generiche scartate alla generazione (es. "AI" che coincide con la preposizione "ai"), badge "promo" ricalibrato | Un tema copriva l'87% delle mention |
 | Prestazioni | "Mostra conversazioni" di un tema da 57 s a < 1 s; VACUUM e autovacuum su `mentions`; indice parziale sulle righe attive; 256 MB di memoria condivisa per Postgres | Il database non si puliva mai da solo |
 | Interfaccia | Indici in cima alla Dashboard, numeri formattati in modo uniforme, barra filtri unica e fissa su tutte le pagine, etichette sulle bolle dei temi, sezione Dati con un solo pannello "Arricchisci i dati" | Esito degli audit UX |
+| Temi senza testi | La pagina Temi non legge più il testo: ogni mention ha una firma (`text_sig`) e il badge "promo" conta le firme distinte; Temi a cache fredda 40-52 s → 5 s | Era la pagina più lenta alla prima apertura |
 | Sintesi AI | Rimosso l'"executive summary" separato: la card in Dashboard mostra lo stesso insight del Report e delle slide | Una sola chiamata AI invece di due |
 | Dipendenze | `pytest` fuori dall'immagine di produzione; `passlib` sostituito da `bcrypt` diretto (gli hash esistenti restano validi) | Libreria non mantenuta dal 2020 |
 | Drill-down degli indici | La data dell'estremo nella card Visibilità/Reputazionale apre il box "Picco" con il post rappresentativo (`GET /analytics/index-peak`) | Chiude la serie "Picchi spiegati" |
@@ -97,7 +98,7 @@ Sessione di audit completo e correzioni, 20 commit. In ordine di importanza per 
 
 ## 5. Trappole note (leggere prima di toccare qualcosa)
 
-1. **Memoria di Docker.** La VM di Docker Desktop aveva 2,8 GB; il backend arriva a 2 GB e viene ucciso senza messaggi ("Killed" nei log, riavvio silenzioso) quando il precalcolo in background e un'operazione pesante (generazione temi, migrazione) girano insieme. Con 3,6 GB la rigenerazione dei temi su 77k è passata con un picco misurato di **2,87 GB**: basta appena, e solo a precalcolo finito. Consigliati **6 GB**.
+1. **Memoria.** Il Mac ha **8 GB di RAM**: la VM di Docker non può averne 6 (3,6 GB è il massimo realistico). Il backend arriva a 2,9 GB durante la generazione dei temi su 77k mention. Una operazione pesante alla volta, **sempre a precalcolo finito** (`warmer: progetto N completato` nei log), e mai un secondo Postgres con copie grandi: macOS uccide la VM (signal 9). Se Docker non risponde dopo un crash: `pkill -9 -f com.docker.backend`, poi `open -a Docker`; i dati stanno nei volumi e non si perdono.
 2. **Il precalcolo (warmer) parte a ogni riavvio** e tiene occupato il backend 6-19 minuti sui progetti da 77k mention. Le prime richieste dopo un riavvio sono lente per questo, non per un bug.
 3. **SQLite nei test non è Postgres.** Due classi di errori (GROUP BY rigoroso, booleani `0/1` vs `true/false`) passano su SQLite e falliscono su Postgres. Smoke su Postgres prima del merge.
 4. **Migrazioni con lo stesso id.** Se due file di migrazione dichiarano lo stesso `revision`, Alembic ne esegue una sola e il database si crede aggiornato. Controllo: `grep -h "^revision" backend/alembic/versions/*.py | sort | uniq -d` deve essere vuoto.
@@ -117,6 +118,8 @@ Sessione di audit completo e correzioni, 20 commit. In ordine di importanza per 
 - **Sezione "Fonti"**: quali connettori offrire e con quale profilo legale. Advisory già dato: niente scraping proprietario dei social (ToS/GDPR); oggi ci sono export, API Brandwatch, RSS e GDELT.
 
 **Debito noto, non urgente:** il precalcolo di 6-19 minuti su 77k è CPU su testo (la leva vera sarebbe la ricerca full-text dentro Postgres); export XLSX su 77k ~5 minuti; la pagina Temi alla prima visita ~40 s.
+
+**Ricerca testuale in Postgres (spike concluso, nulla cablato):** vedi `docs/superpowers/specs/2026-10-25-textsearch-postgres-spike.md`. La word cloud via `tsvector` passa (100% di sovrapposizione) ma farebbe risparmiare solo ~2 minuti su 6-19 di precalcolo e costa una riscrittura della tabella (~100 s di lock): da decidere. Il match di temi e brand in SQL NON è equivalente (URL, sigle, punteggiatura): resta in Python.
 
 ## 7. Ambiente locale di riferimento
 
