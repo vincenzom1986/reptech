@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getAgeRefineStatus, startAgeRefine, AgeRefineStatus } from "@/api";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { EnrichShell } from "@/components/EnrichShell";
 
-export function AgeRefineCard({ projectId, reloadKey = 0 }: { projectId: number; reloadKey?: number }) {
+export function AgeRefineCard({ projectId, reloadKey = 0, bare = false }: { projectId: number; reloadKey?: number; bare?: boolean }) {
   const [st, setSt] = useState<AgeRefineStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -22,37 +22,35 @@ export function AgeRefineCard({ projectId, reloadKey = 0 }: { projectId: number;
     catch { setErr("Avvio non riuscito (job già in corso o chiave LLM mancante)"); }
   };
   if (!st) return err ? (
-    <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Affina età (AI)</CardTitle></CardHeader>
-      <CardContent className="space-y-2 text-sm"><div className="text-neg">{err}</div>
-        <Button size="sm" variant="outline" onClick={refresh}>Riprova</Button></CardContent></Card>
+    <EnrichShell title="Affina età (AI)" bare={bare}>
+      <div className="text-neg">{err}</div>
+      <Button size="sm" variant="outline" onClick={refresh}>Riprova</Button>
+    </EnrichShell>
   ) : null;
   const done = st.done + st.failed;
   const pct = st.total > 0 ? Math.round((done / st.total) * 100) : 0;
   return (
-    <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Affina età (AI)</CardTitle></CardHeader>
-      <CardContent className="space-y-2 text-sm">
-        {st.status === "running" ? (
-          <>
-            <div>Affinamento AI… {done}/{st.total} autori</div>
-            <div className="h-2 w-full rounded bg-muted"><div className="h-2 rounded bg-primary" style={{ width: `${pct}%` }} /></div>
-          </>
-        ) : (
-          <>
-            {st.status === "error" && <div className="text-neg">Ultimo tentativo non riuscito — puoi riprovare.</div>}
-            <div className="text-muted-foreground">
-              {st.remaining > 0
-                ? `${st.remaining.toLocaleString("it-IT")} autori affinabili con AI`
-                : "Nessun autore da affinare"}
-            </div>
-            {st.remaining > 0 && (
-              <Button size="sm" onClick={start}>Affina età con AI (top 200)</Button>
-            )}
-            <div className="text-xs text-muted-foreground">Affina i più influenti con un LLM (costo). Il resto resta stima euristica.</div>
-          </>
-        )}
-        {err && <div className="text-neg">{err}</div>}
-      </CardContent>
-    </Card>
+    <EnrichShell title="Affina età (AI)" bare={bare}>
+      {st.status === "running" ? (
+        <>
+          <div>Affinamento AI… {done}/{st.total} autori</div>
+          <div className="h-2 w-full rounded bg-muted"><div className="h-2 rounded bg-primary" style={{ width: `${pct}%` }} /></div>
+        </>
+      ) : (
+        <>
+          {st.status === "error" && <div className="text-neg">Ultimo tentativo non riuscito — puoi riprovare.</div>}
+          <div className="text-muted-foreground">
+            {st.remaining > 0
+              ? `${st.remaining.toLocaleString("it-IT")} autori affinabili con AI`
+              : "Nessun autore da affinare"}
+          </div>
+          {st.remaining > 0 && (
+            <Button size="sm" onClick={start}>Affina età con AI (top 200)</Button>
+          )}
+          <div className="text-xs text-muted-foreground">Affina i più influenti con un LLM (costo). Il resto resta stima euristica.</div>
+        </>
+      )}
+      {err && <div className="text-neg">{err}</div>}
+    </EnrichShell>
   );
 }

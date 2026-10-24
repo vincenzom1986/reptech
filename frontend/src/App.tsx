@@ -6,9 +6,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Sidebar, Section } from "@/components/layout/Sidebar";
 import { Topbar } from "@/components/layout/Topbar";
 import { DatasetList } from "@/components/DatasetList";
-import { SentimentEnrichCard } from "@/components/SentimentEnrichCard";
-import { AgeEstimateCard } from "@/components/AgeEstimateCard";
-import { AgeRefineCard } from "@/components/AgeRefineCard";
+import { EnrichDataPanel } from "@/components/EnrichDataPanel";
 import { BwSyncCard } from "@/components/BwSyncCard";
 import { UploadPanel } from "@/components/UploadPanel";
 import { MappingReview } from "@/components/MappingReview";
@@ -152,12 +150,10 @@ function AppInner() {
               <div className="space-y-4">
                 {isReptech && <EnrichCard projectId={projectId} reloadKey={reloadKey} />}
                 <UploadPanel projectId={projectId} onPreview={setPreview} />
-                <SourcesPanel projectId={projectId} onCollected={() => setReloadKey((k) => k + 1)} />
+                <SourcesPanel projectId={projectId} collapsible={!isReptech} onCollected={() => setReloadKey((k) => k + 1)} />
                 <DatasetList projectId={projectId} reloadKey={reloadKey} onChanged={() => setReloadKey((k) => k + 1)} />
                 {!isReptech && <BwSyncCard projectId={projectId} />}
-                {!isReptech && <SentimentEnrichCard projectId={projectId} reloadKey={reloadKey} />}
-                {!isReptech && <AgeEstimateCard projectId={projectId} reloadKey={reloadKey} />}
-                {!isReptech && <AgeRefineCard projectId={projectId} reloadKey={reloadKey} />}
+                {!isReptech && <EnrichDataPanel projectId={projectId} reloadKey={reloadKey} />}
                 <MentionsTable projectId={projectId} reloadKey={reloadKey} />
               </div>
             )

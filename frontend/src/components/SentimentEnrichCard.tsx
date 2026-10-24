@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getSentimentEnrichStatus, startSentimentEnrich, SentimentEnrichStatus } from "@/api";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { EnrichShell } from "@/components/EnrichShell";
 
-export function SentimentEnrichCard({ projectId, reloadKey = 0 }: { projectId: number; reloadKey?: number }) {
+export function SentimentEnrichCard({ projectId, reloadKey = 0, bare = false }: { projectId: number; reloadKey?: number; bare?: boolean }) {
   const [st, setSt] = useState<SentimentEnrichStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -35,47 +35,41 @@ export function SentimentEnrichCard({ projectId, reloadKey = 0 }: { projectId: n
   if (!st) {
     if (!err) return null;
     return (
-      <Card>
-        <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Sentiment AI</CardTitle></CardHeader>
-        <CardContent className="space-y-2 text-sm">
-          <div className="text-neg">{err}</div>
-          <Button size="sm" variant="outline" onClick={refresh}>Riprova</Button>
-        </CardContent>
-      </Card>
+      <EnrichShell title="Sentiment AI" bare={bare}>
+        <div className="text-neg">{err}</div>
+        <Button size="sm" variant="outline" onClick={refresh}>Riprova</Button>
+      </EnrichShell>
     );
   }
   const pct = st.total > 0 ? Math.round(((st.done + st.failed) / st.total) * 100) : 0;
   return (
-    <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Sentiment AI</CardTitle></CardHeader>
-      <CardContent className="space-y-2 text-sm">
-        {st.status === "running" ? (
-          <>
-            <div>Calcolo in corso… {st.done + st.failed}/{st.total}</div>
-            <div className="h-2 w-full rounded bg-muted">
-              <div className="h-2 rounded bg-primary" style={{ width: `${pct}%` }} />
-            </div>
-          </>
-        ) : (
-          <>
-            {st.status === "error" && (
-              <div className="text-neg">Ultimo tentativo non riuscito — puoi riprovare.</div>
-            )}
-            <div className="text-muted-foreground">
-              {st.remaining > 0
-                ? `${st.remaining.toLocaleString("it-IT")} post senza sentiment`
-                : "Tutti i post hanno un sentiment"}
-              {st.status === "done" && ` · ultimo giro: ${st.done} calcolati${st.failed ? `, ${st.failed} falliti` : ""}`}
-            </div>
-            {st.remaining > 0 && (
-              <Button size="sm" onClick={start}>
-                Calcola sentiment mancante ({st.remaining.toLocaleString("it-IT")})
-              </Button>
-            )}
-          </>
-        )}
-        {err && <div className="text-neg">{err}</div>}
-      </CardContent>
-    </Card>
+    <EnrichShell title="Sentiment AI" bare={bare}>
+      {st.status === "running" ? (
+        <>
+          <div>Calcolo in corso… {st.done + st.failed}/{st.total}</div>
+          <div className="h-2 w-full rounded bg-muted">
+            <div className="h-2 rounded bg-primary" style={{ width: `${pct}%` }} />
+          </div>
+        </>
+      ) : (
+        <>
+          {st.status === "error" && (
+            <div className="text-neg">Ultimo tentativo non riuscito — puoi riprovare.</div>
+          )}
+          <div className="text-muted-foreground">
+            {st.remaining > 0
+              ? `${st.remaining.toLocaleString("it-IT")} post senza sentiment`
+              : "Tutti i post hanno un sentiment"}
+            {st.status === "done" && ` · ultimo giro: ${st.done} calcolati${st.failed ? `, ${st.failed} falliti` : ""}`}
+          </div>
+          {st.remaining > 0 && (
+            <Button size="sm" onClick={start}>
+              Calcola sentiment mancante ({st.remaining.toLocaleString("it-IT")})
+            </Button>
+          )}
+        </>
+      )}
+      {err && <div className="text-neg">{err}</div>}
+    </EnrichShell>
   );
 }

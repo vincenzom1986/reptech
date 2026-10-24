@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { Pause, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useId, useState } from "react";
+import { ChevronDown, Pause, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { DataSourceRow, createSource, deleteSource, listSources, runSource, updateSource } from "@/api";
 import { useAuthContext } from "@/auth";
 import { Button } from "@/components/ui/button";
@@ -15,8 +15,10 @@ function describe(s: DataSourceRow): string {
 }
 
 /** Fonti automatiche del progetto (RSS delle testate, GDELT): raccolta continua conforme, solo admin. */
-export function SourcesPanel({ projectId, onCollected }: { projectId: number; onCollected?: () => void }) {
+export function SourcesPanel({ projectId, onCollected, collapsible = false }: { projectId: number; onCollected?: () => void; collapsible?: boolean }) {
   const { me } = useAuthContext();
+  const [open, setOpen] = useState(!collapsible);
+  const bodyId = useId();
   const admin = me?.user.role === "admin" || me?.user.role === "owner";
   const [rows, setRows] = useState<DataSourceRow[]>([]);
   const [kind, setKind] = useState("rss");
@@ -51,14 +53,27 @@ export function SourcesPanel({ projectId, onCollected }: { projectId: number; on
     kind, name: name || (kind === "gdelt" ? `GDELT: ${target}` : target), interval_minutes: interval,
     config: kind === "gdelt" ? { query: target, language: "it", timespan: "1d" } : { url: target },
   }).then(() => { setName(""); setTarget(""); }), "Fonte aggiunta");
+  const hint = <InfoHint text="Raccolta continua da fonti pubbliche e conformi: feed RSS/Atom delle testate (titolo, sommario, link) e GDELT (metadati degli articoli per parole chiave: il testo integrale resta sul sito dell'editore). I contenuti entrano come un caricamento di file, con deduplica per link." />;
   return (
     <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-1.5 text-sm font-medium">Fonti automatiche
-          <InfoHint text="Raccolta continua da fonti pubbliche e conformi: feed RSS/Atom delle testate (titolo, sommario, link) e GDELT (metadati degli articoli per parole chiave: il testo integrale resta sul sito dell'editore). I contenuti entrano come un caricamento di file, con deduplica per link." />
-        </CardTitle>
+      <CardHeader className={collapsible && !open ? "" : "pb-2"}>
+        {collapsible ? (
+          <CardTitle className="flex items-center gap-1.5 text-sm font-medium">
+            <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((v) => !v)}
+              className="flex items-center gap-1.5 rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+              <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+              Fonti automatiche
+              <span className="font-normal text-muted-foreground">
+                ({rows.length === 1 ? "1 configurata" : `${rows.length} configurate`})
+              </span>
+            </button>
+            {hint}
+          </CardTitle>
+        ) : (
+          <CardTitle className="flex items-center gap-1.5 text-sm font-medium">Fonti automatiche {hint}</CardTitle>
+        )}
       </CardHeader>
-      <CardContent className="space-y-3 text-sm">
+      <CardContent id={bodyId} hidden={!open} className="space-y-3 text-sm">
         {rows.length === 0 ? <p className="text-muted-foreground">Nessuna fonte configurata.</p> : (
           <table className="w-full">
             <thead className="text-left text-xs text-muted-foreground">

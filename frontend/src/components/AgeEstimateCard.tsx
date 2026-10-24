@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getAgeStatus, startAgeEstimate, AgeStatus } from "@/api";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { EnrichShell } from "@/components/EnrichShell";
 
-export function AgeEstimateCard({ projectId, reloadKey = 0 }: { projectId: number; reloadKey?: number }) {
+export function AgeEstimateCard({ projectId, reloadKey = 0, bare = false }: { projectId: number; reloadKey?: number; bare?: boolean }) {
   const [st, setSt] = useState<AgeStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -27,37 +27,35 @@ export function AgeEstimateCard({ projectId, reloadKey = 0 }: { projectId: numbe
   };
 
   if (!st) return err ? (
-    <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Stima età (cluster)</CardTitle></CardHeader>
-      <CardContent className="space-y-2 text-sm"><div className="text-neg">{err}</div>
-        <Button size="sm" variant="outline" onClick={refresh}>Riprova</Button></CardContent></Card>
+    <EnrichShell title="Stima età (cluster)" bare={bare}>
+      <div className="text-neg">{err}</div>
+      <Button size="sm" variant="outline" onClick={refresh}>Riprova</Button>
+    </EnrichShell>
   ) : null;
 
   const pct = st.total > 0 ? Math.round((st.done / st.total) * 100) : 0;
   return (
-    <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Stima età (cluster)</CardTitle></CardHeader>
-      <CardContent className="space-y-2 text-sm">
-        {st.status === "running" ? (
-          <>
-            <div>Stima in corso… {st.done}/{st.total} autori</div>
-            <div className="h-2 w-full rounded bg-muted"><div className="h-2 rounded bg-primary" style={{ width: `${pct}%` }} /></div>
-          </>
-        ) : (
-          <>
-            {st.status === "error" && <div className="text-neg">Ultimo tentativo non riuscito — puoi riprovare.</div>}
-            <div className="text-muted-foreground">
-              {st.remaining > 0
-                ? `${st.remaining.toLocaleString("it-IT")} autori social senza stima età`
-                : "Stima età calcolata per gli autori social"}
-            </div>
-            {st.remaining > 0 && (
-              <Button size="sm" onClick={start}>Stima età autori ({st.remaining.toLocaleString("it-IT")})</Button>
-            )}
-            <div className="text-xs text-muted-foreground">Stima statistica di cluster (canale + linguaggio), non un dato certo del singolo.</div>
-          </>
-        )}
-        {err && <div className="text-neg">{err}</div>}
-      </CardContent>
-    </Card>
+    <EnrichShell title="Stima età (cluster)" bare={bare}>
+      {st.status === "running" ? (
+        <>
+          <div>Stima in corso… {st.done}/{st.total} autori</div>
+          <div className="h-2 w-full rounded bg-muted"><div className="h-2 rounded bg-primary" style={{ width: `${pct}%` }} /></div>
+        </>
+      ) : (
+        <>
+          {st.status === "error" && <div className="text-neg">Ultimo tentativo non riuscito — puoi riprovare.</div>}
+          <div className="text-muted-foreground">
+            {st.remaining > 0
+              ? `${st.remaining.toLocaleString("it-IT")} autori social senza stima età`
+              : "Stima età calcolata per gli autori social"}
+          </div>
+          {st.remaining > 0 && (
+            <Button size="sm" onClick={start}>Stima età autori ({st.remaining.toLocaleString("it-IT")})</Button>
+          )}
+          <div className="text-xs text-muted-foreground">Stima statistica di cluster (canale + linguaggio), non un dato certo del singolo.</div>
+        </>
+      )}
+      {err && <div className="text-neg">{err}</div>}
+    </EnrichShell>
   );
 }
