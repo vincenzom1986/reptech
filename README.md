@@ -180,6 +180,7 @@ Tutte le route di progetto sono isolate per organizzazione (un progetto di un'al
 ## Test
 
 ```bash
+cd backend && pip install -r requirements-dev.txt   # dipendenze di test (l'immagine prod usa solo requirements.txt)
 cd backend && pytest -o addopts=""   # ~900 test, SQLite in-memory (nessuna chiamata LLM reale)
 cd frontend && npx vitest run
 
