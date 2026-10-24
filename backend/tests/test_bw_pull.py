@@ -126,3 +126,22 @@ def test_pull_marks_duplicates(client, db, project, monkeypatch):
     duplicates = [m for m in rows if m.is_duplicate is True]
     # Il cluster ha 5 mention con stesso (author, text) → tutte tranne la prima marcate
     assert len(duplicates) == 4
+
+
+def test_pull_logs_phase_timings(client, db, project, monkeypatch, caplog):
+    import logging
+    monkeypatch.setattr("app.api.brandwatch.login_with_password", lambda e, p: "tok")
+    client.put("/me/brandwatch-token", json={"email": "u@example.com", "password": "pw"})
+    from app.ingest.sources.brandwatch import FakeBrandwatchClient
+    fake_mentions = [{"resourceId": "t1", "snippet": "Timing mention", "pageTypeName": "Twitter",
+                      "author": "u1", "sentiment": "neutral", "date": "2026-01-15T10:00:00.000+0000"}]
+    monkeypatch.setattr("app.api.brandwatch.BrandwatchClient", lambda token: FakeBrandwatchClient(fake_mentions))
+    with caplog.at_level(logging.INFO, logger="app.api.brandwatch"):
+        r = client.post(f"/projects/{project.id}/sources/brandwatch/pull", json={
+            "bw_project_id": 1, "bw_query_id": 2,
+            "start_date": "2026-01-01", "end_date": "2026-01-31"})
+    assert r.status_code == 202
+    line = next(m for m in caplog.messages if m.startswith("bw_pull timings"))
+    for phase in ("fetch_insert", "commit", "duplicates", "themes", "brands", "daily", "total"):
+        assert f"{phase}=" in line
+    assert "inserted=1" in line

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import time
 from datetime import date, datetime, timezone, timedelta
 
 import httpx
@@ -21,6 +23,8 @@ from app.metrics.themes import text_signature
 from app.models import Dataset, Mention
 from app.models.user_brandwatch_token import UserBrandwatchToken
 from app.security.crypto import decrypt, encrypt
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["brandwatch"])
 
@@ -89,6 +93,7 @@ def _do_pull(
     Extracted as a module-level function so Task 4 (scheduled pull) can import
     and call it directly without going through the HTTP route.
     """
+    t_start = time.perf_counter()
     existing_keys = _load_existing_keys(db, project_id)
 
     # Create a Dataset row so post-insert hooks can reference this import
@@ -142,24 +147,37 @@ def _do_pull(
         db.bulk_insert_mappings(Mention, batch)
         inserted += len(batch)
 
+    t_fetched = time.perf_counter()
     db.commit()
+    t_committed = time.perf_counter()
 
     # Post-insert hooks (same order as ingest.py confirm)
     from app.metrics.dedup import recompute_duplicates
     recompute_duplicates(db, project_id, [ds.id])
+    t_dups = time.perf_counter()
 
     from app.metrics.theme_store import append_assignments
     append_assignments(db, project_id, [ds.id])
+    t_themes = time.perf_counter()
 
     from app.metrics.brand_store import append_brand_assignments
     append_brand_assignments(db, project_id, [ds.id])
+    t_brands = time.perf_counter()
 
     from app.metrics.daily_store import rebuild_metrics_daily
     rebuild_metrics_daily(db, project_id)
+    t_daily = time.perf_counter()
 
     from app.metrics import warmer
     warmer.enqueue(project_id, "bw_pull")
 
+    logger.info(
+        "bw_pull timings project=%s total_mentions=%s inserted=%s skipped=%s "
+        "fetch_insert=%.1fs commit=%.1fs duplicates=%.1fs themes=%.1fs brands=%.1fs daily=%.1fs total=%.1fs",
+        project_id, total, inserted, skipped,
+        t_fetched - t_start, t_committed - t_fetched, t_dups - t_committed,
+        t_themes - t_dups, t_brands - t_themes, t_daily - t_brands, t_daily - t_start,
+    )
     return {"total": total, "inserted": inserted, "skipped": skipped}
 
 
