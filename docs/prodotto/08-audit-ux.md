@@ -51,10 +51,10 @@ Già noti e non ri-diagnosticati qui: [06-audit-funzionale.md](06-audit-funziona
 | Punto | Stato | Nota |
 |---|---|---|
 | Percorso 2, creare un progetto | ✅ | Confermato dopo i fix (colonna `kind`, focus, colore del bottone) |
-| Dashboard: "Reach totale 0" in evidenza | ⏳ parziale | L'indice di Visibilità non dipende più dalla reach vuota (peso ridistribuito e dichiarato); la card KPI "Reach totale" è ancora da rivedere |
+| Dashboard: "Reach totale 0" in evidenza | ✅ | L'indice di Visibilità non dipende più dalla reach vuota (peso ridistribuito e dichiarato); quando la reach manca la card diventa una nota "non disponibile" e non un KPI a zero |
 | Dashboard: riepilogo AI | ✅ | La card "Sintesi per il management" mostra l'insight salvato (stesso testo di Report e slide) |
-| Filtro brand uguale ovunque | ✅ backend | Il brand ora vale su Temi, Chiedi ai dati ed export; resta da uniformare la barra dei filtri (sfondo opaco, brand visibile nel Report) |
+| Filtro brand uguale ovunque | ✅ | Il brand vale su Temi, Chiedi ai dati ed export; una sola barra dei filtri (`FiltersBar`) opaca e fissa in alto su Dashboard, Temi, Chiedi ai dati e Report |
 | Invito residuo `uxaudit-test@example.com` | ✅ | Rimosso |
-| Cima della Dashboard, 10 pulsanti "Mostra", numeri incoerenti, scala del Reputazionale | ⏳ aperto | — |
-| Temi: etichette sulle bolle, badge promo, nome del modello, costo di "Aggiorna temi" | ⏳ aperto | — |
+| Cima della Dashboard, 10 pulsanti "Mostra", numeri incoerenti, scala del Reputazionale | ✅ | Indici subito sotto i filtri con la scala, un solo formato per i numeri (`lib/formatNumber`), pannelli economici in auto-caricamento, i restanti in una riga "Approfondimenti" |
+| Temi: etichette sulle bolle, badge promo, nome del modello, costo di "Aggiorna temi" | ✅ (nome del modello ⏳) | Nome sulle 6 bolle più grandi, tooltip sul criterio del badge (ora su 2 temi, non 10), conferma inline con avviso di costo; l'id tecnico del modello resta visibile |
 | Import: zona di caricamento che non cita JSON, nomi dei dataset | ⏳ aperto | — |

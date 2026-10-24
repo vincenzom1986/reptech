@@ -20,6 +20,7 @@ Cosa il sistema deve fare. Ogni requisito descrive un comportamento che si può 
 | RF-IMP-08 | Marcare i duplicati promozionali (stesso autore e testo ≥ 5 volte) e lo spam | ✅ |
 | RF-IMP-09 | Importare fonti automatiche RSS e GDELT con deduplica | ✅ |
 | RF-IMP-10 | Scaricare le mention dalle API Brandwatch (token personale cifrato, per query e periodo) leggendo reach stimata, follower e interazioni dai campi specifici di ogni piattaforma | ✅ |
+| RF-IMP-11 | Riconoscere lo strumento di origine di ogni dataset dalle intestazioni (Brandwatch, Sprinklr, Apify; RSS/GDELT e API dal connettore) e salvarlo su dataset e mention, con chip in Dati ed export CSV | ✅ |
 
 ## RF-PRJ — Progetti e organizzazione
 
@@ -41,8 +42,8 @@ Cosa il sistema deve fare. Ogni requisito descrive un comportamento che si può 
 | RF-DASH-04 | Sentiment nel tempo con settimane più positiva e più negativa spiegate | ✅ |
 | RF-DASH-05 | Interazioni nel tempo con spaccato like / commenti / condivisioni | ✅ |
 | RF-DASH-06 | Canali con barra del sentiment | ✅ |
-| RF-DASH-07 | Influencer per impatto (follower e interazioni, pesi configurabili), senza autori placeholder | ✅ |
-| RF-DASH-08 | Domini, tipo media, paese e genere (nascosti se il dato copre meno del 15%) | ✅ |
+| RF-DASH-07 | Influencer e top autori per impatto (pesi configurabili), senza autori placeholder né firme di sistema (admin, root, redazione, "RSS feed") e senza domini spam; anche i post rappresentativi preferiscono contenuti puliti | ✅ |
+| RF-DASH-08 | Domini, tipo media, paese e genere (nascosti se il dato copre meno del 15%; il genere è misurato sui soli autori-persona: canali social o genere dichiarato) | ✅ |
 | RF-DASH-09 | Word cloud ed entità (#hashtag, @menzioni), caricate su richiesta | ✅ |
 | RF-DASH-10 | "Cosa sta cambiando": KPI periodo su periodo e temi in crescita o in calo | ✅ |
 | RF-DASH-11 | "Sintesi per il management" in cima alla Dashboard: mostra l'ultimo insight AI salvato del progetto (stesso testo di Report e PPTX) con pulsante Genera/Rigenera | ✅ |
@@ -53,7 +54,7 @@ Cosa il sistema deve fare. Ogni requisito descrive un comportamento che si può 
 
 | ID | Requisito | Stato |
 |---|---|---|
-| RF-TEMI-01 | Generare la tassonomia dei temi con LLM su un campione deduplicato | ✅ |
+| RF-TEMI-01 | Generare la tassonomia dei temi con LLM su un campione deduplicato, scartando brand tracciati, parole sotto i 4 caratteri e parole che coprono più di metà del campione | ✅ |
 | RF-TEMI-02 | Segnalare i temi a bassa diversità (ricorrenze o promo) | ✅ |
 | RF-TEMI-03 | Grafo delle connessioni tra temi con zoom, spostamento e sottotemi su richiesta | ✅ |
 | RF-TEMI-04 | Grafico a bolle volume × sentiment × reach | ✅ |

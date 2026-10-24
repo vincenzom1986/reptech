@@ -76,6 +76,6 @@ Legenda proposte: **Togliere** · **Unire** · **Nascondere** (dietro un'opzione
 | 4. Codice morto | ✅ fatto | 7 file (374 righe) e 3 dipendenze Radix rimossi |
 | 5. Sezione Dati più semplice | ✅ fatto, con una variante | Pannello unico "Arricchisci i dati"; affinamento AI sotto "Opzioni avanzate". Le Fonti automatiche NON sono nascoste nei progetti listening (servono anche lì, es. RSS): sono richiudibili, chiuse all'apertura |
 | Top autori + Influencer in una tabella | ⏳ aperto | — |
-| `pytest` nell'immagine di produzione, `passlib` | ⏳ aperto | — |
+| `pytest` nell'immagine di produzione, `passlib` | ✅ fatto | `requirements-dev.txt` per i test; `passlib` rimosso, bcrypt diretto con gli hash esistenti validi |
 | Word cloud fuori dal warmer | ⏳ aperto | — |
-| Due progetti "Brandwatch" (91, 92) | ⏳ decide l'utente | — |
+| Due progetti "Brandwatch" (91, 92) | ✅ fatto | Tenuto il 91, cancellato il 92 |

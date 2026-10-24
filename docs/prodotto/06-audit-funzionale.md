@@ -137,12 +137,12 @@
 
 | Problema | Stato | Nota |
 |---|---|---|
-| Riavvio spontaneo del backend (❌ Stabilità) | ⏳ causa individuata | Memoria esaurita: VM Docker da 3 GB, backend ~2 GB, stack `reptech-*` in parallelo; `docker inspect` non lo segna. Da fare: Docker Desktop ≥ 6 GB |
+| Riavvio spontaneo del backend (❌ Stabilità) | ⏳ causa individuata | Memoria esaurita: VM Docker da 3 GB, backend ~2 GB, stack `reptech-*` in parallelo; `docker inspect` non lo segna; successo di nuovo (2 volte) rigenerando i temi. Da fare: Docker Desktop ≥ 6 GB |
 | Reach assente negli export | ✅ mitigato | L'indice di Visibilità ridistribuisce il peso della reach sotto il 15% di copertura e lo dichiara nella card; dalle API Brandwatch la reach ora arriva (49% sul progetto 91) |
 | Creazione progetto (bug della sessione) | ✅ risolto | Colonna `projects.kind` ripristinata + focus del dialog |
 | Test Brandwatch falliti su Postgres | ✅ risolto | Utente di test persistito; suite 904/902 tutta verde |
-| Conteggio mention a ogni richiesta (1,5–2,5 s), VACUUM | ⏳ aperto | — |
-| "Mostra conversazioni" di un tema 60 s | ⏳ aperto | — |
-| Classifiche sporcate da firme CMS e spam | ⏳ aperto | — |
-| Temi troppo larghi | ⏳ aperto | — |
-| Fonte del dataset non salvata (`source_tool` sempre vuoto) | ⏳ aperto | Emerso dopo l'audit |
+| Conteggio mention a ogni richiesta (1,5–2,5 s), VACUUM | ✅ risolto | VACUUM + autovacuum al 2% sulla tabella, `shm_size: 256m` (con 64 MB il VACUUM falliva); il COUNT è a ~11 ms: il tempo visto era contesa col precalcolo, nessuna modifica al codice |
+| "Mostra conversazioni" di un tema 60 s | ✅ risolto | Store `mention_theme` + indice parziale: < 1 s a freddo, ~0,2 s a caldo |
+| Classifiche sporcate da firme CMS e spam | ✅ risolto | Firme di sistema e domini spam esclusi da autori, domini, esempi brand, top post e post dei picchi (dati intatti) |
+| Temi troppo larghi | ✅ nel codice, ⏳ da rigenerare | La keyword "AI" coincideva con la preposizione "ai" (69% dei testi): le keyword generiche/brand/corte vengono scartate; la rigenerazione con LLM su Test01 è fallita per memoria (Docker 2,8 GB) e va rifatta |
+| Fonte del dataset non salvata (`source_tool` sempre vuoto) | ✅ risolto | Riconosciuta dalle intestazioni e salvata; i dataset esistenti sono 30 Sprinklr, 8 Apify, 2 Brandwatch (i "ConversationStreamDistribution" sono Sprinklr) |

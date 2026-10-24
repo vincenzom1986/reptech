@@ -13,7 +13,7 @@ Questo documento descrive architettura, componenti, dati e interfacce del sistem
 
 | Livello | Tecnologie |
 |---|---|
-| Backend | Python · FastAPI · SQLAlchemy 2.0 · Alembic · Polars · LiteLLM · passlib (bcrypt) · Uvicorn |
+| Backend | Python · FastAPI · SQLAlchemy 2.0 · Alembic · Polars · LiteLLM · bcrypt · Uvicorn |
 | Frontend | React · TypeScript · Vite · Tailwind CSS · shadcn/ui · Recharts · d3-force · lucide |
 | Database | PostgreSQL 16 in esercizio; SQLite in memoria nei test |
 | Infrastruttura | Docker Compose · Nginx (SPA + proxy `/api/` → backend) |
@@ -36,7 +36,7 @@ Versione grafica modificabile: [architettura.excalidraw](architettura.excalidraw
 
 | Modulo | Percorso | Responsabilità |
 |---|---|---|
-| Ingest | `backend/app/ingest/` | Riconoscimento formato, lettura Polars, mappatura (template → euristica → LLM), normalizzazione, dedup, staging, due fasi preview → confirm |
+| Ingest | `backend/app/ingest/` | Riconoscimento formato e dello strumento di origine (`source_detect.py`: firme di colonne Brandwatch/Sprinklr/Apify), lettura Polars, mappatura (template → euristica → LLM), normalizzazione, dedup, staging, due fasi preview → confirm |
 | Fonti | `backend/app/ingest/sources/` | RSS, GDELT, scheduler, guardia SSRF; connettore API Brandwatch (`brandwatch.py`: normalizza reach, follower e interazioni dai campi specifici di ogni piattaforma; `bw_sync.py`) |
 | Metriche | `backend/app/metrics/` | Indici, aggregati (overview, summary, audience), cache LRU, warmer, `metrics_daily`, store temi e brand |
 | AI | `backend/app/ai/` | Insight (riusato dalla Dashboard come sintesi per il management), peak summary, sentiment, stima età; ogni generatore ha versione LiteLLM e Fake. L'executive summary separato è stato rimosso il 2026-10-24 |
@@ -78,7 +78,7 @@ Definito in `backend/app/ingest/normalize.py` (`FIELD_TYPES`) e `backend/app/mod
 
 Regola: ogni tabella con chiave esterna verso `projects` o `mentions` va aggiunta a `delete_project_cascade`.
 
-Testa delle migrazioni Alembic: `cc3d4e5f6a7b` (backfill delle metriche Brandwatch dal `raw`, a blocchi keyset da 1.000 righe). La precedente `bb2c3d4e5f6a` aggiunge `projects.kind` solo se manca: su alcuni database la migrazione originale era stata saltata per un identificativo duplicato.
+Testa delle migrazioni Alembic: `ee5f6a7b8c9d` (indice parziale `ix_mentions_project_id_active` su `(project_id, id) WHERE spam/duplicati esclusi`, solo Postgres). Prima: `dd4e5f6a7b8c` (backfill di `datasets.source_tool` e delle mention dalla prima riga `raw`), `cc3d4e5f6a7b` (backfill delle metriche Brandwatch dal `raw`, a blocchi keyset da 1.000 righe). La precedente `bb2c3d4e5f6a` aggiunge `projects.kind` solo se manca: su alcuni database la migrazione originale era stata saltata per un identificativo duplicato.
 
 ## 7. Interfacce (API REST)
 

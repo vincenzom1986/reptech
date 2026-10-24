@@ -77,7 +77,7 @@ Provider-agnostico via **LiteLLM** — Anthropic, OpenAI, Gemini, OpenRouter —
 - **Sentiment mancante**: calcola via LLM il sentiment delle mention che ne sono prive, con job in background e barra di avanzamento.
 - **Affinamento età**: stima la fascia d'età degli autori più rilevanti leggendone testi e canale.
 
-Sentiment e stima dell'età si lanciano dal pannello **"Arricchisci i dati"** della sezione Dati; l'affinamento con AI sta sotto "Opzioni avanzate".
+Sentiment e stima dell'età si lanciano dal pannello **"Arricchisci i dati"** della sezione Dati; l'affinamento con AI sta sotto "Opzioni avanzate". Ogni dataset mostra la **sorgente riconosciuta** dalle intestazioni (Brandwatch, Sprinklr, Apify, RSS, GDELT); il valore finisce anche nell'export CSV (`source_tool`).
 
 Tutte le funzioni AI sono **lazy** (partono su richiesta), cacheate e degradano con errori chiari se manca la chiave.
 
