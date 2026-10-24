@@ -110,9 +110,15 @@ def delete_dataset(project_id: int, dataset_id: int, db: Session = Depends(get_d
     ds = db.get(Dataset, dataset_id)
     if ds is None or ds.project_id != project_id:
         raise HTTPException(status_code=404, detail="Dataset not found")
+    filename = ds.filename
+    n_mentions = db.query(Mention).filter(Mention.dataset_id == dataset_id).count()
     delete_dataset_cascade(db, dataset_id)
     # Self-heal: la cancellazione può far scendere un cluster near-dup sotto la soglia
     # (min_cluster=5); il recompute incrementale è solo additivo → serve un ricalcolo
     # completo per de-marcare le righe rimaste. Azione rara (admin), full-scan accettabile.
     from app.metrics.dedup import recompute_duplicates_full
     recompute_duplicates_full(db, project_id)
+    from app.security import audit
+    audit.record(db, "dataset.delete", user=ctx.user,
+                 detail={"project_id": project_id, "dataset_id": dataset_id,
+                         "filename": filename, "mentions": n_mentions})

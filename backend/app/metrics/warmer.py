@@ -106,6 +106,7 @@ def warm_project(db, project_id: int, rebuild_brands: bool = False) -> dict:
             (f"summary_lite[{bn}]", lambda bn=bn: _cached_summary(db, project_id, config, *F, bn, True)),
             (f"summary_full[{bn}]", lambda bn=bn: _cached_summary(db, project_id, config, *F, bn, False)),
             (f"indices[{bn}]", lambda bn=bn: _cached_indices(db, project_id, config, *F, bn)),
+            (f"themes[{bn}]", lambda bn=bn: _warm_themes(db, project_id, config, bn)),
         ]
     for name, fn in steps:
         try:
@@ -118,9 +119,9 @@ def warm_project(db, project_id: int, rebuild_brands: bool = False) -> dict:
     return out
 
 
-def _warm_themes(db, project_id: int, config: dict):
+def _warm_themes(db, project_id: int, config: dict, brand: str | None = None):
     from app.api.themes import _cached_themes, _latest_taxonomy
     tax_row = _latest_taxonomy(db, project_id)
     if tax_row is None:
         return None  # needs_generation: niente da scaldare (e non si cachea)
-    return _cached_themes(db, project_id, tax_row, config, None, None, None, True, True)
+    return _cached_themes(db, project_id, tax_row, config, None, None, None, True, True, brand)

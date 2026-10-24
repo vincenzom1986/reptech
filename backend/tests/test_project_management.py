@@ -96,3 +96,23 @@ def test_delete_dataset_wrong_project_404(client, db_engine, db_org_id):
         d = Dataset(project_id=a.id, filename="x.csv"); s.add(d); s.commit()
         bid, did = b.id, d.id
     assert client.delete(f"/projects/{bid}/datasets/{did}").status_code == 404
+
+
+def test_delete_dataset_is_recorded_in_audit_log(client, db_engine, db_org_id):
+    from app.models.audit import AuditEvent
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        p = Project(name="P", org_id=db_org_id); s.add(p); s.flush()
+        d = Dataset(project_id=p.id, filename="brandwatch:1:2026-09-01:2026-09-30"); s.add(d); s.flush()
+        s.add_all([Mention(project_id=p.id, dataset_id=d.id, text="secret post text a"),
+                   Mention(project_id=p.id, dataset_id=d.id, text="secret post text b")])
+        s.commit(); pid, did = p.id, d.id
+    assert client.delete(f"/projects/{pid}/datasets/{did}").status_code == 204
+    with Session() as s:
+        ev = s.query(AuditEvent).filter(AuditEvent.event == "dataset.delete").one()
+        assert ev.outcome == "ok"
+        assert ev.detail["project_id"] == pid
+        assert ev.detail["dataset_id"] == did
+        assert ev.detail["filename"] == "brandwatch:1:2026-09-01:2026-09-30"
+        assert ev.detail["mentions"] == 2
+        assert "secret post text" not in str(ev.detail)
