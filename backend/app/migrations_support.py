@@ -42,6 +42,46 @@ def backfill_enrichment_from_raw(conn) -> int:
     return updated
 
 
+_BW_METRIC_FIELDS = ("reach", "author_followers", "likes", "comments", "shares", "views")
+
+
+def backfill_bw_metrics_from_raw(conn) -> int:
+    """Ricalcola reach/follower/interazioni delle mention scaricate dalle API Brandwatch
+    a partire dal raw salvato. Idempotente: il valore dipende solo dal raw."""
+    import json
+    from app.ingest.sources.brandwatch import normalize_bw_mention
+
+    # Keyset batches: the raw payloads are large, loading them all at once exhausts memory.
+    select_batch = text(
+        "SELECT m.id, m.raw FROM mentions m JOIN datasets d ON d.id = m.dataset_id "
+        "WHERE d.filename LIKE 'brandwatch:%' AND m.raw IS NOT NULL AND m.id > :last "
+        "ORDER BY m.id LIMIT :size"
+    )
+    update_row = text(
+        "UPDATE mentions SET reach=:reach, author_followers=:author_followers, likes=:likes, "
+        "comments=:comments, shares=:shares, views=:views WHERE id=:id"
+    )
+    updated = 0
+    last_id = 0
+    while True:
+        rows = conn.execute(select_batch, {"last": last_id, "size": 1000}).fetchall()
+        if not rows:
+            return updated
+        for mid, raw in rows:
+            last_id = mid
+            try:
+                data = raw if isinstance(raw, dict) else json.loads(raw)
+            except (TypeError, ValueError):
+                continue
+            rec = normalize_bw_mention(data)
+            params = {f: rec.get(f) for f in _BW_METRIC_FIELDS}
+            if all(v is None for v in params.values()):
+                continue
+            params["id"] = mid
+            conn.execute(update_row, params)
+            updated += 1
+
+
 def backfill_is_duplicate(conn, min_cluster: int = 5) -> int:
     from app.metrics.dedup import mark_duplicates
     pids = [r[0] for r in conn.execute(text("SELECT id FROM projects")).fetchall()]

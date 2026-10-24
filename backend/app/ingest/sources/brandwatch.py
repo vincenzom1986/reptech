@@ -42,6 +42,51 @@ _SENTIMENT_MAP: dict[str, float] = {
     "neutral": 0.0,
 }
 
+# Brandwatch spreads the same metric over generic and platform-specific keys;
+# the first positive value wins, so a generic 0 does not hide a platform count.
+_REACH_KEYS = ("reachEstimate", "impressions", "linkedinImpressions", "tiktokReach")
+_FOLLOWER_KEYS = (
+    "twitterFollowers", "instagramFollowerCount", "blueskyFollowers",
+    "sinaWeiboFollowers", "potentialAudience",
+)
+_LIKE_KEYS = (
+    "likes", "facebookLikes", "instagramLikeCount", "twitterLikeCount", "blueskyLikes",
+    "youtubeLikes", "linkedinLikes", "tiktokLikes", "threadsLikes",
+)
+_COMMENT_KEYS = (
+    "comments", "facebookComments", "instagramCommentCount", "redditComments",
+    "twitterReplyCount", "youtubeComments", "linkedinComments", "tiktokComments",
+)
+_SHARE_KEYS = (
+    "shares", "facebookShares", "socialShares", "twitterRetweets", "blueskyReposts",
+    "linkedinShares", "tiktokShares", "threadsReposts", "threadsShares",
+)
+_VIEW_KEYS = (
+    "views", "viewership", "youtubeViews", "tiktokViews", "threadsViews",
+    "linkedinVideoViews", "resourceViews",
+)
+
+
+def _as_int(value) -> int | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def _first_positive(raw: dict, keys: tuple[str, ...]) -> int | None:
+    found: int | None = None
+    for key in keys:
+        n = _as_int(raw.get(key))
+        if n is None:
+            continue
+        if n > 0:
+            return n
+        found = n
+    return found
+
 
 def normalize_bw_mention(raw: dict) -> dict:
     """Convert a raw Brandwatch mention dict into canonical FIELD_TYPES fields.
@@ -73,12 +118,16 @@ def normalize_bw_mention(raw: dict) -> dict:
         "channel": raw.get("pageTypeName"),
         "author_handle": raw.get("author"),
         "author_name": raw.get("fullname"),
-        "author_followers": raw.get("twitterFollowers"),
+        "author_followers": _first_positive(raw, _FOLLOWER_KEYS),
         "sentiment": sentiment,
         "domain": raw.get("domain"),
         "country": raw.get("country"),
         "gender": raw.get("gender"),
-        "reach": raw.get("impressions"),
+        "reach": _first_positive(raw, _REACH_KEYS),
+        "likes": _first_positive(raw, _LIKE_KEYS),
+        "comments": _first_positive(raw, _COMMENT_KEYS),
+        "shares": _first_positive(raw, _SHARE_KEYS),
+        "views": _first_positive(raw, _VIEW_KEYS),
         "url": raw.get("url"),
         "language": raw.get("language"),
         "raw": raw,
