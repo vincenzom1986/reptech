@@ -13,11 +13,68 @@ from app.metrics.indices import normalize_series
 _PLACEHOLDER_HANDLES = {
     "instagram user", "facebook user", "twitter user", "x user", "linkedin user",
     "youtube user", "tiktok user", "reddit user", "pinterest user", "anonymous", "(sconosciuto)",
+    "service bot", "bot", "noreply", "no-reply", "no reply", "guest", "user", "utente", "unknown",
 }
+# Firme generiche di CMS/feed che non identificano una persona o una testata:
+# "admin", "admin2", "Webkul Admin", "kynose_admin", "Redazione online", "editor, editor",
+# "pointblog.net RSS feed", "Chili Wealth | News Feed". Il token deve essere isolato da
+# altre lettere (lookaround), così "Staffetta", "EDITORI", "Adminata", "Rootless" restano autori.
+_GENERIC_HANDLE_RE = re.compile(
+    r"(?<![a-z])(admin|administrator|administrador|root|redazione|editor|staff|webmaster|newsroom|moderator)(?![a-z])"
+    r"|(?<![a-z])(rss|news)\s*feed(?![a-z])",
+)
 
 
 def is_placeholder_handle(h: str | None) -> bool:
-    return (h or "").strip().lower() in _PLACEHOLDER_HANDLES or not (h or "").strip()
+    key = (h or "").strip().lower()
+    if not key or key in _PLACEHOLDER_HANDLES:
+        return True
+    return _GENERIC_HANDLE_RE.search(key) is not None
+
+
+# Domini di spam (splog, SEO-spam, gioco non autorizzato): esclusi SOLO dalle classifiche,
+# mai scritti nel DB come spam. Indizi: "non aams"/gacor/togel/viagra/pharma/porn/escort,
+# etichette con 5+ cifre consecutive (sottodomini generati) e piattaforme di splog note.
+# "casino"/"bet"/"poker" NON sono indizi: per un regolatore del gioco sono stampa legittima.
+_SPAM_DOMAIN_RE = re.compile(
+    r"non-?aams|nonaams|gacor|togel|viagra|pharma|porn|xxx|escort|\d{5,}",
+)
+_SPAM_HOST_SUFFIXES = (".onesmablog.com", ".pointblog.net")
+# Solo marcatori di gioco NON autorizzato: "bonus"/"betway"/"casino" compaiono anche
+# nella stampa di settore legittima (sport.it, jamma.it) e non sono indizi.
+_SPAM_TEXT_RE = re.compile(r"non\s*aams|gacor|togel", re.IGNORECASE)
+# Account predefiniti dei CMS (non "redazione"/"editor", che molte testate usano davvero).
+_CMS_DEFAULT_RE = re.compile(r"^(admin|administrator|administrador|root)\d*$")
+
+
+def is_cms_default_handle(h: str | None) -> bool:
+    return _CMS_DEFAULT_RE.match((h or "").strip().lower()) is not None
+
+
+def rank_domains(counts: dict[str, dict[str, int]], top_n: int) -> list[dict]:
+    """counts: dominio (già strip) -> {"total", "cms"}. Esclude i domini spam e quelli
+    firmati SOLO da account predefiniti del CMS (es. splog con tutti i post di "admin")."""
+    out = [{"domain": d, "volume": c["total"]} for d, c in counts.items()
+           if c["total"] > 0 and c["cms"] < c["total"] and not is_spam_domain(d)]
+    out.sort(key=lambda x: (-x["volume"], x["domain"]))
+    return out[:top_n]
+
+
+def is_spam_domain(d: str | None) -> bool:
+    host = (d or "").strip().lower()
+    if not host:
+        return False
+    if host.endswith(_SPAM_HOST_SUFFIXES):
+        return True
+    return _SPAM_DOMAIN_RE.search(host) is not None
+
+
+def is_noise_post(r: dict) -> bool:
+    """Riga da tenere fuori dagli esempi e dalle classifiche di post: dominio spam,
+    firma generica dell'autore o testo con indizi di spam."""
+    if is_spam_domain(r.get("domain")) or is_placeholder_handle(r.get("author_handle")):
+        return True
+    return _SPAM_TEXT_RE.search(r.get("text") or "") is not None
 
 
 def week_start(iso: str) -> str:
@@ -295,15 +352,16 @@ def top_influencers(rows, top_n: int = 10, w_aud: float = 0.6, w_res: float = 0.
 
 
 def domain_breakdown(rows, top_n: int = 10):
-    c: dict[str, int] = {}
+    counts: dict[str, dict[str, int]] = {}
     for r in rows:
         d = (r.get("domain") or "").strip()
         if not d:
             continue
-        c[d] = c.get(d, 0) + 1
-    out = [{"domain": d, "volume": v} for d, v in c.items()]
-    out.sort(key=lambda x: (-x["volume"], x["domain"]))
-    return out[:top_n]
+        c = counts.setdefault(d, {"total": 0, "cms": 0})
+        c["total"] += 1
+        if is_cms_default_handle(r.get("author_handle")):
+            c["cms"] += 1
+    return rank_domains(counts, top_n)
 
 
 _MEDIA_LABELS = {"PHOTO": "Foto", "VIDEO": "Video", "CAROUSEL": "Carosello", "LINK": "Link", "GIF": "GIF"}

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from app.metrics.aggregate import summarize
-from app.metrics.insights import word_cloud
+from app.metrics.insights import is_noise_post, word_cloud
 from app.metrics.themes import assign_themes
 
 _EXAMPLE_MAXLEN = 140
@@ -24,8 +24,11 @@ def _drivers_and_examples(brand_rows: list[dict], brand_name: str) -> tuple[dict
     def terms(rs: list[dict]) -> list[str]:
         return [t["term"] for t in word_cloud(rs, top_n=6) if t["term"] not in exclude][:3]
 
-    neg_ex = min(neg, key=lambda r: (r["sentiment"], -(r.get("reach") or 0))) if neg else None
-    pos_ex = max(pos, key=lambda r: (r["sentiment"], r.get("reach") or 0)) if pos else None
+    # Esempi: prima i post puliti (autore reale, dominio e testo non spam), poi il resto.
+    neg_clean = [r for r in neg if not is_noise_post(r)] or neg
+    pos_clean = [r for r in pos if not is_noise_post(r)] or pos
+    neg_ex = min(neg_clean, key=lambda r: (r["sentiment"], -(r.get("reach") or 0))) if neg_clean else None
+    pos_ex = max(pos_clean, key=lambda r: (r["sentiment"], r.get("reach") or 0)) if pos_clean else None
     drivers = {"negative": terms(neg), "positive": terms(pos)}
     examples = {"negative": _truncate(neg_ex["text"]) if neg_ex else None,
                 "positive": _truncate(pos_ex["text"]) if pos_ex else None}

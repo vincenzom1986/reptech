@@ -8,7 +8,7 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Mention, ProjectThemes
-from app.metrics.insights import week_start, _peaks_from_weeks, _POST_TYPE_ORDER, word_cloud, is_placeholder_handle, normalize_media_type, normalize_country, normalize_gender
+from app.metrics.insights import week_start, _peaks_from_weeks, _POST_TYPE_ORDER, word_cloud, is_placeholder_handle, is_cms_default_handle, rank_domains, normalize_media_type, normalize_country, normalize_gender
 from app.metrics.indices import normalize_series
 from app.metrics.themes import _match, interaction_peak, peak_detail
 from app.metrics.age import SOCIAL_CHANNELS
@@ -640,18 +640,22 @@ def sql_domain_breakdown(db: Session, conds: list, top_n: int = 10) -> list:
     # GROUP BY sul valore RAW, poi ri-aggrega in Python con la STESSA .strip()
     # della pure domain_breakdown: così ' x.com ' e 'x.com' collassano nello stesso
     # gruppo (parità garantita anche su valori paddati).
+    # GROUP BY (domain, author_handle) così la quota di post firmati da account CMS
+    # predefiniti si calcola in Python con lo stesso is_cms_default_handle della pura.
     rows = db.execute(
-        select(Mention.domain, func.count().label("vol")).where(*conds).group_by(Mention.domain)
+        select(Mention.domain, Mention.author_handle, func.count().label("vol"))
+        .where(*conds).group_by(Mention.domain, Mention.author_handle)
     ).all()
-    c: dict[str, int] = {}
-    for dom, vol in rows:
+    counts: dict[str, dict[str, int]] = {}
+    for dom, handle, vol in rows:
         d = (dom or "").strip()
         if not d:
             continue
-        c[d] = c.get(d, 0) + int(vol)
-    out = [{"domain": d, "volume": v} for d, v in c.items()]
-    out.sort(key=lambda x: (-x["volume"], x["domain"]))
-    return out[:top_n]
+        c = counts.setdefault(d, {"total": 0, "cms": 0})
+        c["total"] += int(vol)
+        if is_cms_default_handle(handle):
+            c["cms"] += int(vol)
+    return rank_domains(counts, top_n)
 
 
 def sql_media_type_breakdown(db: Session, conds: list) -> list:

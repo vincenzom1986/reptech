@@ -12,6 +12,26 @@ def test_is_placeholder_handle():
     for h in ["GibelliRoberto", "Cookist", "mario.rossi"]:
         assert is_placeholder_handle(h) is False
 
+
+def test_generic_signatures_are_placeholders():
+    # firme generiche di CMS/feed osservate sui dati reali (Test01 / Brandwatch 91)
+    generic = [
+        "admin", "Admin", "ADMIN", "admin2", "admin3137", "Webkul Admin", "kynose_admin",
+        "administrator", "administrador", "root", "Redazione", "REDAZIONE", "Redazione online",
+        "Scritto da Redazione", "Redazione Jamma", "Editor", "editor, editor", "staff", "Webmaster",
+        "noreply", "no-reply", "newsroom", "moderator", "Service Bot",
+        "pointblog.net RSS feed", "onesmablog.com RSS feed", "Chili Wealth | News Feed",
+    ]
+    for h in generic:
+        assert is_placeholder_handle(h) is True, h
+    real = [
+        "Staffetta Quotidiana", "GAM EDITORI", "Adnkronos", "Mostafa Maher", "davidcisneros",
+        "carbonmagazine.co.uk", "Benjamin Von Wong", "Energy Manager", "Rinnovabili", "Jobie Grado",
+        "Rootless Crew", "Adminata", "Botanica Verde", "ENEA - Agenzia nazionale",
+    ]
+    for h in real:
+        assert is_placeholder_handle(h) is False, h
+
 def _seed(db_engine, db_org_id):
     S = sessionmaker(bind=db_engine)
     with S() as s:
