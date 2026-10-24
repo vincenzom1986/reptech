@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnalyticsFilters, getWordCloud, WordCloudTerm } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePostsDrawer } from "./PostsDrawer";
 
 const COLOR: Record<string, string> = {
   positive: "hsl(var(--pos))", negative: "hsl(var(--neg))",
@@ -13,6 +14,7 @@ interface Placed { text: string; size: number; x: number; y: number; rotate: num
 const W = 720, H = 320;
 
 export function WordCloud({ projectId, filters, autoLoad = false }: { projectId: number; filters: AnalyticsFilters; autoLoad?: boolean }) {
+  const posts = usePostsDrawer();
   const [terms, setTerms] = useState<WordCloudTerm[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
@@ -98,12 +100,21 @@ export function WordCloud({ projectId, filters, autoLoad = false }: { projectId:
               {placed.map((p) => (
                 <text key={p.text} textAnchor="middle"
                   transform={`translate(${p.x},${p.y}) rotate(${p.rotate})`}
-                  style={{ fontSize: p.size, fill: COLOR[p.sentiment], fontWeight: 600, fontFamily: "sans-serif" }}>
+                  style={{ fontSize: p.size, fill: COLOR[p.sentiment], fontWeight: 600, fontFamily: "sans-serif" }}
+                  {...(posts ? {
+                    role: "button", tabIndex: 0, "aria-label": `Vedi i post che contengono ${p.text}`,
+                    className: "cursor-pointer outline-none hover:underline focus-visible:underline",
+                    onClick: () => posts.openPosts({ filter: { q: p.text } }),
+                    onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); posts.openPosts({ filter: { q: p.text } }); } },
+                  } : {})}>
                   {p.text}
                 </text>
               ))}
             </g>
           </svg>
+        )}
+        {posts && terms !== null && terms.length > 0 && !error && (
+          <p className="mt-1 text-[11px] text-muted-foreground">Clicca una parola per vedere i post che la contengono.</p>
         )}
       </CardContent>
     </Card>

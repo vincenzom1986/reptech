@@ -12,11 +12,32 @@ interface SlideDrawerProps {
 
 export function SlideDrawer({ open, onClose, title, children, width = "min(640px,95vw)" }: SlideDrawerProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
 
-  // focus trap: quando si apre, focus al pulsante chiudi
+  // Quando si apre il focus va al pulsante chiudi; alla chiusura torna a chi ha aperto il drawer.
   useEffect(() => {
-    if (open) closeRef.current?.focus();
+    if (open) {
+      openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      closeRef.current?.focus();
+      return;
+    }
+    openerRef.current?.focus();
+    openerRef.current = null;
   }, [open]);
+
+  // Focus trap: Tab e Shift+Tab restano dentro il pannello.
+  function trapTab(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== "Tab" || !panelRef.current) return;
+    const focusable = Array.from(panelRef.current.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])',
+    )).filter((el) => el.tabIndex >= 0);
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
 
   // chiudi con Escape
   useEffect(() => {
@@ -41,9 +62,12 @@ export function SlideDrawer({ open, onClose, title, children, width = "min(640px
 
       {/* pannello laterale */}
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        aria-hidden={!open}
+        onKeyDown={trapTab}
         style={{ width }}
         className={cn(
           "fixed right-0 top-0 z-50 flex h-full flex-col bg-background shadow-2xl",
@@ -56,6 +80,7 @@ export function SlideDrawer({ open, onClose, title, children, width = "min(640px
           <h2 className="text-base font-semibold">{title ?? "Dettaglio"}</h2>
           <button
             ref={closeRef}
+            tabIndex={open ? 0 : -1}
             onClick={onClose}
             aria-label="Chiudi"
             className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"

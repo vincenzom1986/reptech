@@ -24,15 +24,31 @@ import { ExecutiveSummary } from "./ExecutiveSummary";
 import { EntityPanel } from "./EntityPanel";
 import { TrackedBrands } from "./TrackedBrands";
 import { AudienceDetails } from "./AudienceDetails";
+import { PostsDrawerProvider, usePostsDrawer } from "./PostsDrawer";
+import { PostsFilter } from "@/lib/postsQuery";
+import { cn } from "@/lib/utils";
 
-function Kpi({ label, value, valueClass, hint, sub }: { label: string; value: string; valueClass?: string; hint?: ReactNode; sub?: string }) {
+function Kpi({ label, value, valueClass, hint, sub, onOpen }: {
+  label: string; value: string; valueClass?: string; hint?: ReactNode; sub?: string; onOpen?: () => void;
+}) {
+  const interactive = onOpen
+    ? {
+        role: "button" as const, tabIndex: 0, onClick: onOpen,
+        "aria-label": `${label}: ${value}. Vedi i post`,
+        onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(); } },
+      }
+    : {};
   return (
-    <Card className="relative overflow-hidden pt-1">
+    <Card {...interactive}
+      className={cn("relative overflow-hidden pt-1", onOpen && "cursor-pointer transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}>
       <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(262,60%,75%)]" />
       <CardContent className="p-4">
-        <div className="flex items-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">{label}{hint}</div>
+        <div className="flex items-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">
+          {label}<span onClick={(e) => e.stopPropagation()}>{hint}</span>
+        </div>
         <div className={`mt-1 text-2xl font-bold tracking-tight tabular-nums ${valueClass ?? ""}`}>{value}</div>
         {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
+        {onOpen && <div className="mt-1 text-[11px] font-medium text-primary">Vedi i post →</div>}
       </CardContent>
     </Card>
   );
@@ -44,9 +60,19 @@ function SectionSkeleton({ className = "h-64" }: { className?: string }) {
 
 type Extra = "audience" | "wordcloud";
 
-export function Dashboard({
-  projectId, filters, onFilters,
-}: { projectId: number; filters: AnalyticsFilters; onFilters: (f: AnalyticsFilters) => void }) {
+interface DashboardProps { projectId: number; filters: AnalyticsFilters; onFilters: (f: AnalyticsFilters) => void }
+
+export function Dashboard(props: DashboardProps) {
+  return (
+    <PostsDrawerProvider projectId={props.projectId} filters={props.filters}>
+      <DashboardBody {...props} />
+    </PostsDrawerProvider>
+  );
+}
+
+function DashboardBody({ projectId, filters, onFilters }: DashboardProps) {
+  const posts = usePostsDrawer();
+  const open = (filter: PostsFilter) => (posts ? () => posts.openPosts({ filter }) : undefined);
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
   const [indices, setIndices] = useState<IndicesResult | null>(null);
@@ -153,8 +179,8 @@ export function Dashboard({
         )}
       </div>
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
-        <Kpi label="Menzioni" value={formatKpi(base.total_mentions)} sub={`${formatInt(base.total_mentions)} dopo i filtri attivi`} />
-        <Kpi label="Interazioni" value={formatKpi(base.total_interactions)} sub={formatInt(base.total_interactions)}
+        <Kpi label="Menzioni" value={formatKpi(base.total_mentions)} sub={`${formatInt(base.total_mentions)} dopo i filtri attivi`} onOpen={open({})} />
+        <Kpi label="Interazioni" value={formatKpi(base.total_interactions)} sub={formatInt(base.total_interactions)} onOpen={open({ order: "interactions" })}
           hint={
             <TooltipProvider><Tooltip>
               <TooltipTrigger asChild><Info className="h-3 w-3 cursor-help opacity-60" aria-label="Come si calcolano le interazioni" /></TooltipTrigger>
@@ -172,11 +198,11 @@ export function Dashboard({
           <Kpi label="Reach totale" value={formatKpi(base.total_reach)} sub={formatInt(base.total_reach)} />
         )}
         <Kpi label="Positivi" value={formatInt(base.sentiment_breakdown.positive)} valueClass="text-pos"
-          sub={formatPct(base.sentiment_breakdown.positive, base.total_mentions)} />
+          sub={formatPct(base.sentiment_breakdown.positive, base.total_mentions)} onOpen={open({ sentiment: "pos" })} />
         <Kpi label="Neutri" value={formatInt(base.sentiment_breakdown.neutral)} valueClass="text-muted-foreground"
-          sub={formatPct(base.sentiment_breakdown.neutral, base.total_mentions)} />
+          sub={formatPct(base.sentiment_breakdown.neutral, base.total_mentions)} onOpen={open({ sentiment: "neu" })} />
         <Kpi label="Negativi" value={formatInt(base.sentiment_breakdown.negative)} valueClass="text-neg"
-          sub={formatPct(base.sentiment_breakdown.negative, base.total_mentions)} />
+          sub={formatPct(base.sentiment_breakdown.negative, base.total_mentions)} onOpen={open({ sentiment: "neg" })} />
       </div>
       <ExecutiveSummary projectId={projectId} filters={filters} />
       <WhatsChanging projectId={projectId} filters={filters} autoLoad />
@@ -188,7 +214,7 @@ export function Dashboard({
         <InteractionsOverTime data={summary.weekly_interactions} projectId={projectId} filters={filters} onFilter={(patch) => onFilters({ ...filters, ...patch })} />
       ) : <SectionSkeleton className="h-80" />}
       <div className="grid gap-4 md:grid-cols-3">
-        <SentimentChart summary={base} />
+        <SentimentChart summary={base} onSelect={posts ? (sentiment) => posts.openPosts({ filter: { sentiment } }) : undefined} />
         {summary ? (
           <div className="md:col-span-2">
             <SentimentOverTime data={summary.sentiment_over_time} extremes={summary.sentiment_extremes} projectId={projectId} filters={filters} onFilter={(patch) => onFilters({ ...filters, ...patch })} />

@@ -1,7 +1,10 @@
 import { EnrichedAuthorRow } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { UNKNOWN_LABEL } from "@/lib/postsQuery";
+import { usePostsDrawer } from "./PostsDrawer";
 
 export function TopAuthorsTable({ rows }: { rows: EnrichedAuthorRow[] }) {
+  const posts = usePostsDrawer();
   return (
     <Card>
       <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Top autori</CardTitle></CardHeader>
@@ -22,7 +25,15 @@ export function TopAuthorsTable({ rows }: { rows: EnrichedAuthorRow[] }) {
               {rows.length === 0 && <tr><td colSpan={6} className="py-3 text-muted-foreground">nessun dato</td></tr>}
               {rows.map((a, i) => (
                 <tr key={i} className="border-b border-border/60">
-                  <td className="py-1.5 pr-2 truncate max-w-[160px]">{a.author_handle ?? "(n/d)"}</td>
+                  <td className="py-1.5 pr-2 truncate max-w-[160px]">
+                    {posts ? (
+                      <button type="button" aria-label={`Vedi i post di ${a.author_handle ?? "autore sconosciuto"}`}
+                        onClick={() => posts.openPosts({ filter: { author: a.author_handle ?? UNKNOWN_LABEL, order: "interactions" } })}
+                        className="max-w-[160px] truncate rounded text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        {a.author_handle ?? "(n/d)"}
+                      </button>
+                    ) : (a.author_handle ?? "(n/d)")}
+                  </td>
                   <td className="py-1.5 pr-2 text-muted-foreground">{a.channel ?? "(n/d)"}</td>
                   <td className="py-1.5 pr-2 text-right">{a.mentions}</td>
                   <td className="py-1.5 pr-2 text-right">

@@ -7,8 +7,10 @@ import { RankedBarList } from "./RankedBarList";
 import { CoveragePanel } from "./CoveragePanel";
 import { AgeCoveragePanel } from "./AgeCoveragePanel";
 import { GenderCoveragePanel } from "./GenderCoveragePanel";
+import { usePostsDrawer } from "./PostsDrawer";
 
 export function AudienceDetails({ projectId, filters, autoLoad = false }: { projectId: number; filters: AnalyticsFilters; autoLoad?: boolean }) {
+  const posts = usePostsDrawer();
   const [data, setData] = useState<AnalyticsAudience | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
@@ -65,6 +67,7 @@ export function AudienceDetails({ projectId, filters, autoLoad = false }: { proj
           title="Domini"
           hint="I domini web più citati nelle conversazioni (dai link condivisi). Volume = numero di menzioni."
           items={(data.domain_breakdown ?? []).map((d) => ({ label: d.domain, volume: d.volume }))}
+          onSelect={posts ? (domain) => posts.openPosts({ filter: { domain } }) : undefined}
         />
         <RankedBarList
           title="Tipo media"

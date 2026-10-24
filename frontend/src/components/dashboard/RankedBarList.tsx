@@ -2,8 +2,10 @@ import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoHint } from "./InfoHint";
 
-export function RankedBarList({ title, hint, items, caption }: {
+export function RankedBarList({ title, hint, items, caption, onSelect }: {
   title: string; hint: string; items: { label: string; volume: number }[]; caption?: string;
+  /** Se presente, la riga diventa un pulsante (es. apre i post di quel dominio). */
+  onSelect?: (label: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const max = Math.max(1, ...items.map((i) => i.volume));
@@ -22,7 +24,12 @@ export function RankedBarList({ title, hint, items, caption }: {
           {items.length === 0 && <li className="text-muted-foreground">nessun dato</li>}
           {shown.map((it, i) => (
             <li key={i} className="flex items-center gap-2">
-              <span className="w-36 shrink-0 truncate">{it.label}</span>
+              {onSelect ? (
+                <button type="button" onClick={() => onSelect(it.label)} aria-label={`Vedi i post di ${it.label}`}
+                  className="w-36 shrink-0 truncate rounded text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  {it.label}
+                </button>
+              ) : <span className="w-36 shrink-0 truncate">{it.label}</span>}
               <span className="h-2 rounded-full bg-chart" style={{ width: `${(it.volume / max) * 100}%`, minWidth: 4 }} />
               <span className="ml-auto shrink-0 text-xs text-muted-foreground">{it.volume.toLocaleString("it-IT")}</span>
             </li>

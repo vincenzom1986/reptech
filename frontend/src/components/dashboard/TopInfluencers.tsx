@@ -3,8 +3,11 @@ import { InfluencerRow } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoHint } from "./InfoHint";
 import { EmptyState } from "@/components/ui/empty-state";
+import { UNKNOWN_LABEL } from "@/lib/postsQuery";
+import { usePostsDrawer } from "./PostsDrawer";
 
 export function TopInfluencers({ data }: { data: InfluencerRow[] }) {
+  const posts = usePostsDrawer();
   const [expanded, setExpanded] = useState(false);
   const shown = expanded ? data : data.slice(0, 5);
   const rest = data.length - 5;
@@ -29,7 +32,15 @@ export function TopInfluencers({ data }: { data: InfluencerRow[] }) {
               {data.length === 0 && <tr><td colSpan={7}><EmptyState title="Nessun influencer" description="Nessun autore con dati di follower o interazioni nel periodo selezionato." /></td></tr>}
               {shown.map((row, i) => (
                 <tr key={i} className="border-b border-border/60">
-                  <td className="py-1.5 pr-2 truncate max-w-[160px]">{row.author_handle ?? "(n/d)"}</td>
+                  <td className="py-1.5 pr-2 truncate max-w-[160px]">
+                    {posts ? (
+                      <button type="button" aria-label={`Vedi i post di ${row.author_handle ?? "autore sconosciuto"}`}
+                        onClick={() => posts.openPosts({ filter: { author: row.author_handle ?? UNKNOWN_LABEL, order: "interactions" } })}
+                        className="max-w-[160px] truncate rounded text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        {row.author_handle ?? "(n/d)"}
+                      </button>
+                    ) : (row.author_handle ?? "(n/d)")}
+                  </td>
                   <td className="py-1.5 pr-2">
                     <div className="flex items-center gap-1.5">
                       <span className="h-2 rounded-full bg-chart" style={{ width: `${row.impact}%`, minWidth: 4 }} />
