@@ -29,10 +29,10 @@ export function NegativoSection(ctx: SectionCtx) {
         {payload.brands.length > 0 && <LensCard title="Prodotti nel negativo"><Bars rows={neg} by="pr" color={color} title="Prodotto (negativo)" drill={drill} /></LensCard>}
         <LensCard title="Canali nel negativo"><Bars rows={neg} by="p" color={color} title="Canale (negativo)" drill={drill} /></LensCard>
       </div>
-      <LensCard className="mb-4" title="Negative per giorno" note="Clicca un giorno per i post">
-        <LineChart rows={neg} scaleRows={rows} filters={filters} days={payload.days} series={["negative"]} title="Negative per giorno" drill={drill} />
+      <LensCard className="mb-4" title="Negative per giorno">
+        <LineChart rows={neg} filters={filters} days={payload.days} series={["negative"]} title="Negative per giorno" drill={drill} />
       </LensCard>
-      <LensCard title="Tutte le mention negative" note="Prime 200 per interazioni · cerca per autore, canale, tema o prodotto · clicca una riga per leggere il post">
+      <LensCard title="Tutte le mention negative" note="Prime 200 per interazioni · cerca per autore, canale, tema o prodotto · clicca una riga per leggere la mention">
         <div className="mb-3 flex"><SearchBox value={q} onChange={setQ} placeholder="Cerca autore, canale, tema, prodotto…" ariaLabel="Cerca nelle mention negative" /></div>
         <DataTable title="Mention negative" head={MENTION_HEAD} numCols={MENTION_NUM} drill={drill} rows={list.map(mentionCells)} rowDrill={list.map(mentionDrill)} />
       </LensCard>

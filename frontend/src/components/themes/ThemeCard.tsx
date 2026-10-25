@@ -40,7 +40,7 @@ export function ThemeCard({ theme, projectId, filters, open, onToggle, examples,
                     </button>
                   </TooltipTrigger>
                   <TooltipContent className="max-w-xs text-xs">
-                    Molte menzioni di questo tema sono testi quasi identici o promozionali, quindi il volume pesa meno di quanto sembra.
+                    Molte mention di questo tema sono testi quasi identici o promozionali, quindi il volume pesa meno di quanto sembra.
                     {theme.diversity_reason && <> Criterio: {theme.diversity_reason}.</>}
                   </TooltipContent>
                 </Tooltip></TooltipProvider>

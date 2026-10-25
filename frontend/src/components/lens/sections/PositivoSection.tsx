@@ -6,6 +6,7 @@ import type { SectionCtx } from "../ctx";
 import { InsightBox } from "../InsightBox";
 import { KpiGrid } from "../KpiGrid";
 import { LensCard } from "../LensCard";
+import { LineChart } from "../LineChart";
 import { SENT_COLOR } from "../colors";
 import { MENTION_HEAD, MENTION_NUM, mentionCells, mentionDrill } from "./common";
 import { sentimentKpis, topByImpact } from "./kpis";
@@ -26,7 +27,10 @@ export function PositivoSection(ctx: SectionCtx) {
         {payload.brands.length > 0 && <LensCard title="Prodotti nel positivo"><Bars rows={pos} by="pr" color={color} title="Prodotto (positivo)" drill={drill} /></LensCard>}
         <LensCard title="Canali nel positivo"><Bars rows={pos} by="p" color={color} title="Canale (positivo)" drill={drill} /></LensCard>
       </div>
-      <LensCard title="Mention positive a maggiore impatto" note="Ordinate per interazioni e reach · clicca una riga per leggere il post">
+      <LensCard className="mb-4" title="Positive per giorno">
+        <LineChart rows={pos} filters={filters} days={payload.days} series={["positive"]} title="Positive per giorno" drill={drill} />
+      </LensCard>
+      <LensCard title="Mention positive a maggiore impatto" note="Ordinate per interazioni e reach · clicca una riga per leggere la mention">
         <DataTable title="Mention positive" head={MENTION_HEAD} numCols={MENTION_NUM} drill={drill}
           rows={top.map(mentionCells)} rowDrill={top.map(mentionDrill)} />
       </LensCard>

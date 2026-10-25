@@ -22,7 +22,7 @@ describe("drawerLogic", () => {
   });
   it("count line mentions the limit only when exceeded", () => {
     const c = { positive: 1, neutral: 2, negative: 3 };
-    expect(countLine(6, c)).toBe("6 post · 1 positivi · 2 neutri · 3 negativi");
+    expect(countLine(6, c)).toBe("6 mention · 1 positivi · 2 neutri · 3 negativi");
     expect(countLine(301, c)).toContain("mostrati i primi 300");
   });
   it("search matches text and author, case-insensitive", () => {
@@ -32,7 +32,7 @@ describe("drawerLogic", () => {
     expect(searchPosts(posts, " ")).toHaveLength(2);
   });
   it("search note only with a query and a long list", () => {
-    expect(searchNote("a", 301)).toContain("300");
+    expect(searchNote("a", 301)).toBe("La ricerca copre solo le prime 300 mention dell'ordinamento scelto.");
     expect(searchNote("", 301)).toBeNull();
     expect(searchNote("a", 10)).toBeNull();
   });

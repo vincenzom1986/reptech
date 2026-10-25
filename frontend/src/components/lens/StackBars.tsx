@@ -2,7 +2,7 @@ import { formatInt } from "@/lib/formatNumber";
 import { LBL, SENT, ranked, sc } from "@/lib/lens/core";
 import type { RowKey } from "@/lib/lens/core";
 import type { LensRow } from "@/lib/lens/types";
-import { CLICK_CLS, clickableProps } from "./clickable";
+import { CLICK_CLS, clickableProps, mouseClickProps } from "./clickable";
 import { SENT_COLOR } from "./colors";
 import { SentimentLegend } from "./SentimentLegend";
 
@@ -22,12 +22,13 @@ export function StackBars({ rows, by, title, drill, top = 15, skip }: {
       {list.map(([key, rs]) => {
         const c = sc(rs);
         return (
-          <div key={key} {...clickableProps(`${title} · ${key}: ${formatInt(rs.length)} post`, () => drill(`${title} · ${key}`, rs))}
-            className={`${CLICK_CLS} my-1.5 flex items-center gap-2.5 rounded-lg px-1 py-0.5 text-[12.5px] hover:bg-muted`}>
-            <div className="w-32 shrink-0 truncate sm:w-48" title={key}>{key}</div>
+          <div key={key} {...mouseClickProps(`${title} · ${key}: ${formatInt(rs.length)} mention`, () => drill(`${title} · ${key}`, rs))}
+            className="my-1.5 flex cursor-pointer items-center gap-2.5 rounded-lg px-1 py-0.5 text-[12.5px] hover:bg-muted">
+            <div {...clickableProps(`${title} · ${key}: ${formatInt(rs.length)} mention`, () => drill(`${title} · ${key}`, rs))}
+              className={`${CLICK_CLS} w-32 shrink-0 truncate sm:w-48`}>{key}</div>
             <div className="flex h-3 flex-1 overflow-hidden rounded-md bg-muted" style={{ maxWidth: `${(100 * rs.length) / max}%`, minWidth: "8%" }}>
               {SENT.filter((s) => c[s]).map((s) => (
-                <div key={s} {...clickableProps(`${title} · ${key} · ${LBL[s]}: ${formatInt(c[s])} post`, () => drill(`${title} · ${key} · ${LBL[s]}`, rs.filter((r) => r.s === s)))}
+                <div key={s} {...clickableProps(`${title} · ${key} · ${LBL[s]}: ${formatInt(c[s])} mention`, () => drill(`${title} · ${key} · ${LBL[s]}`, rs.filter((r) => r.s === s)))}
                   className="h-full hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   style={{ width: `${(100 * c[s]) / rs.length}%`, background: SENT_COLOR[s] }} />
               ))}

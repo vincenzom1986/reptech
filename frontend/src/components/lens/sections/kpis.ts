@@ -18,16 +18,16 @@ export function sintesiKpis(rows: LensRow[], prev: PrevWindow): KpiItem[] {
   const reach = sumReach(rows);
   const inter = sumInteractions(rows);
   return [
-    { label: "Mention", value: formatInt(rows.length), rows, delta: has ? deltaBadge(rows.length, prev.rows.length, "n") : null },
+    { label: "Mention", value: formatInt(rows.length), count: rows.length, rows, delta: has ? deltaBadge(rows.length, prev.rows.length, "n") : null },
     { label: "Sentiment netto", value: net(c.positive, c.negative), sub: "(positive − negative) / (positive + negative)",
       title: "Sentiment netto (positive e negative)", rows: [...pos, ...neg],
       delta: has ? deltaBadge(netN(c.positive, c.negative), netN(pc.positive, pc.negative), "%") : null },
-    { label: "Positive", value: formatInt(c.positive), sub: `${pct(c.positive, rows.length)} del totale`, color: SENT_COLOR.positive, rows: pos,
+    { label: "Positive", value: formatInt(c.positive), count: c.positive, sub: `${pct(c.positive, rows.length)} del totale`, color: SENT_COLOR.positive, rows: pos,
       delta: has ? deltaBadge(c.positive, pc.positive, "n") : null },
-    { label: "Negative", value: formatInt(c.negative), sub: `${pct(c.negative, rows.length)} del totale`, color: SENT_COLOR.negative, rows: neg,
+    { label: "Negative", value: formatInt(c.negative), count: c.negative, sub: `${pct(c.negative, rows.length)} del totale`, color: SENT_COLOR.negative, rows: neg,
       delta: has ? deltaBadge(c.negative, pc.negative, "n", true) : null },
-    { label: "Reach", value: formatInt(reach), rows: rows.filter((r) => r.r > 0), delta: has ? deltaBadge(reach, sumReach(prev.rows), "n") : null },
-    { label: "Interazioni", value: formatInt(inter), rows: rows.filter((r) => r.i > 0), delta: has ? deltaBadge(inter, sumInteractions(prev.rows), "n") : null },
+    { label: "Reach", value: formatInt(reach), count: reach, rows: rows.filter((r) => r.r > 0), delta: has ? deltaBadge(reach, sumReach(prev.rows), "n") : null },
+    { label: "Interazioni", value: formatInt(inter), count: inter, rows: rows.filter((r) => r.i > 0), delta: has ? deltaBadge(inter, sumInteractions(prev.rows), "n") : null },
   ];
 }
 
@@ -36,10 +36,10 @@ export function sentimentKpis(rows: LensRow[], s: "positive" | "neutral"): KpiIt
   const sub = ofSent(rows, s);
   const label = s === "positive" ? "Mention positive" : "Mention neutre";
   const kpis: KpiItem[] = [
-    { label, value: formatInt(sub.length), sub: `${pct(sub.length, rows.length)} del totale`, color: SENT_COLOR[s], rows: sub },
-    { label: s === "positive" ? "Reach del positivo" : "Reach del neutro", value: formatInt(sumReach(sub)), rows: sub.filter((r) => r.r > 0) },
+    { label, value: formatInt(sub.length), count: sub.length, sub: `${pct(sub.length, rows.length)} del totale`, color: SENT_COLOR[s], rows: sub },
+    { label: s === "positive" ? "Reach del positivo" : "Reach del neutro", value: formatInt(sumReach(sub)), count: sumReach(sub), rows: sub.filter((r) => r.r > 0) },
   ];
-  if (s === "positive") kpis.push({ label: "Interazioni del positivo", value: formatInt(sumInteractions(sub)), rows: sub.filter((r) => r.i > 0) });
+  if (s === "positive") kpis.push({ label: "Interazioni del positivo", value: formatInt(sumInteractions(sub)), count: sumInteractions(sub), rows: sub.filter((r) => r.i > 0) });
   return kpis;
 }
 
@@ -48,8 +48,8 @@ export function negativoKpis(rows: LensRow[]): KpiItem[] {
   const neg = ofSent(rows, "negative");
   const media = neg.filter((r) => r.media);
   return [
-    { label: "Mention negative", value: formatInt(neg.length), sub: `${pct(neg.length, rows.length)} del totale`, color: SENT_COLOR.negative, rows: neg },
-    { label: "Negative da media (news, blog)", value: formatInt(media.length), sub: `${pct(media.length, neg.length)} delle negative`, color: SENT_COLOR.negative, rows: media },
+    { label: "Mention negative", value: formatInt(neg.length), count: neg.length, sub: `${pct(neg.length, rows.length)} del totale`, color: SENT_COLOR.negative, rows: neg },
+    { label: "Negative da media (news, blog)", value: formatInt(media.length), count: media.length, sub: `${pct(media.length, neg.length)} delle negative`, color: SENT_COLOR.negative, rows: media },
   ];
 }
 

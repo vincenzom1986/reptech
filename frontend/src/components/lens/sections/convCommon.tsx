@@ -20,7 +20,7 @@ export function sentimentText(s: LensRow["s"]): ReactNode {
 export const themesText = (r: LensRow) => (r.t.length ? r.t.join(", ") : "–");
 export const authorText = (a: string) => (a ? `@${a}` : "autore n.d.");
 
-/** bullets with bold parts and a "vedi post" button, like InsightBox but without the card chrome */
+/** bullets with bold parts and a "vedi mention" button, like InsightBox but without the card chrome */
 export function InsightList({ insights, drill }: { insights: Insight[]; drill: (title: string, rows: LensRow[]) => void }) {
   return (
     <ul className="m-0 list-disc space-y-1.5 pl-5 text-sm leading-relaxed">
@@ -29,7 +29,7 @@ export function InsightList({ insights, drill }: { insights: Insight[]; drill: (
           {ins.parts.map((p, j) => (typeof p === "string" ? <span key={j}>{p}</span> : <b key={j} className="text-foreground">{p.b}</b>))}
           {ins.rows && ins.rows.length > 0 && (
             <button type="button" className="ml-1.5 whitespace-nowrap text-[11.5px] font-bold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={() => drill(ins.title ?? "Insight", ins.rows!)}>vedi post →</button>
+              onClick={() => drill(ins.title ?? "Insight", ins.rows!)}>vedi mention →</button>
           )}
         </li>
       ))}

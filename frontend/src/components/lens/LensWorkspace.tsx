@@ -8,8 +8,11 @@ import { LensFiltersBar } from "./LensFiltersBar";
 import { UntaggedNotice } from "./UntaggedNotice";
 import { DrawerState, PostDrawer } from "./PostDrawer";
 import { SECTION_COMPONENTS } from "./sections";
-import { filtersReducer } from "./filtersState";
+import { counterRows, filtersReducer } from "./filtersState";
 import { useLensData } from "./useLensData";
+
+/** pages where the "no theme" banner makes no sense (themes page itself, empty web-analytics pages, report) */
+const NO_NOTICE: ReadonlySet<LensSection> = new Set(["temi", "impatto", "traffico", "report"]);
 
 function Ready({ projectId, payload, section, onGo }: { projectId: number; payload: LensPayload; section: LensSection; onGo: SectionCtx["go"] }) {
   const [filters, dispatch] = useReducer(filtersReducer, payload.days, (d): LensFilters => defaultFilters(d));
@@ -17,14 +20,15 @@ function Ready({ projectId, payload, section, onGo }: { projectId: number; paylo
   const [noticeClosed, setNoticeClosed] = useState(false);
   const untagged = useMemo(() => untaggedThemes(payload.rows, payload.themes.length), [payload.rows, payload.themes]);
   const rows = useMemo(() => applyFilters(payload.rows, filters), [payload.rows, filters]);
+  const shown = useMemo(() => counterRows(payload.rows, filters, section === "temi").length, [payload.rows, filters, section]);
   const prev = useMemo(() => previousWindow(payload.rows, filters, payload.days), [payload.rows, filters, payload.days]);
   const drill = useCallback((title: string, r: LensRow[]) => setDrawer({ title, rows: r }), []);
   const ctx: SectionCtx = { projectId, payload, rows, prev, filters, drill, go: onGo };
   const Section = SECTION_COMPONENTS[section];
   return (
     <div>
-      <LensFiltersBar payload={payload} allRows={payload.rows} filters={filters} shown={rows.length} dispatch={dispatch} />
-      {untagged && !noticeClosed && <UntaggedNotice {...untagged} onUpdate={() => onGo("temi")} onDismiss={() => setNoticeClosed(true)} />}
+      <LensFiltersBar payload={payload} hideTheme={section === "temi"} filters={filters} shown={shown} dispatch={dispatch} />
+      {untagged && !noticeClosed && !NO_NOTICE.has(section) && <UntaggedNotice {...untagged} onUpdate={() => onGo("temi")} onDismiss={() => setNoticeClosed(true)} />}
       <Section {...ctx} />
       <PostDrawer projectId={projectId} state={drawer} onClose={() => setDrawer(null)} />
     </div>

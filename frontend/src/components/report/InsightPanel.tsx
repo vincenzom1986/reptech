@@ -3,6 +3,7 @@ import { AnalyticsFilters, Insight, InsightItem, generateInsight, getInsight } f
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ModelCustomInput, ModelHelp, ModelSelect, useModelSelect } from "@/components/ai/ModelSelect";
+import { generatedLabel, staleNotice } from "@/lib/insightScope";
 import { TimeoutError, withTimeout } from "@/lib/withTimeout";
 
 function Section({ title, items }: { title: string; items: InsightItem[] }) {
@@ -56,6 +57,16 @@ export function InsightPanel({ projectId, filters }: { projectId: number; filter
         <ModelCustomInput model={model} custom={custom} onCustom={setCustom} />
         <ModelHelp />
         {error && <p className="text-sm text-destructive">{error}</p>}
+        {insight && (
+          <div className="space-y-1">
+            <p className="text-xs text-muted-foreground">{generatedLabel(insight.created_at, insight.filters)}</p>
+            {staleNotice(insight.filters, filters) && (
+              <p role="status" className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900">
+                ⚠ {staleNotice(insight.filters, filters)}
+              </p>
+            )}
+          </div>
+        )}
         {!c && <p className="text-sm text-muted-foreground">Nessun insight ancora. Premi "Genera".</p>}
         {c && (
           <>

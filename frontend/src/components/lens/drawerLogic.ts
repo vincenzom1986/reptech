@@ -42,11 +42,11 @@ export function searchPosts(posts: LensPost[], q: string): LensPost[] {
 }
 
 export function countLine(total: number, counts: Record<Sentiment, number>, limit = DRAWER_LIMIT): string {
-  return `${formatInt(total)} post · ${formatInt(counts.positive)} positivi · ${formatInt(counts.neutral)} neutri · ${formatInt(counts.negative)} negativi`
+  return `${formatInt(total)} mention · ${formatInt(counts.positive)} positivi · ${formatInt(counts.neutral)} neutri · ${formatInt(counts.negative)} negativi`
     + (total > limit ? ` · mostrati i primi ${limit}` : "");
 }
 
 /** note shown when a search is typed and the list is longer than the hydrated window */
 export function searchNote(q: string, total: number, limit = DRAWER_LIMIT): string | null {
-  return q.trim() && total > limit ? `La ricerca copre solo i primi ${limit} post dell'ordinamento scelto.` : null;
+  return q.trim() && total > limit ? `La ricerca copre solo le prime ${limit} mention dell'ordinamento scelto.` : null;
 }

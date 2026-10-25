@@ -47,7 +47,7 @@ export function ModelCustomInput({ model, custom, onCustom }: { model: string; c
 export function ModelHelp() {
   return (
     <p className="text-xs text-muted-foreground">
-      Più in alto = qualità migliore, più in basso = più economico. La chiave del provider si imposta in Impostazioni.
+      Più in alto = qualità migliore, più in basso = più economico. La chiave del provider si imposta in Collegamenti.
     </p>
   );
 }

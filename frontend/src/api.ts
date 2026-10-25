@@ -1299,6 +1299,20 @@ async function srcJson<T>(pid: number, path: string, init?: RequestInit): Promis
   }
   return r.status === 204 ? (undefined as T) : r.json();
 }
+// --- Brand tracciati: proposta AI (/projects/{id}/brands/suggest) ---------------------------
+
+export interface BrandSuggestion { name: string; keywords: string[]; sample_mentions: number }
+export async function suggestBrands(projectId: number, model?: string): Promise<{ suggestions: BrandSuggestion[]; checked: number }> {
+  const r = await apiFetch(`/projects/${projectId}/brands/suggest`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(model ? { model } : {}),
+  });
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw new Error(typeof detail.detail === "string" ? detail.detail : `brands suggest failed: ${r.status}`);
+  }
+  return r.json();
+}
+
 export const listSourceKinds = (pid: number) => srcJson<{ kind: string; label: string }[]>(pid, "/kinds");
 export const listSources = (pid: number) => srcJson<DataSourceRow[]>(pid, "");
 export const createSource = (pid: number, body: { kind: string; name: string; config: Record<string, unknown>; interval_minutes: number }) =>

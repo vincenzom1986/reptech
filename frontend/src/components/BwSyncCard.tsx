@@ -8,7 +8,7 @@ import { Switch } from "@/components/ui/switch";
 
 type BwSync = NonNullable<IndexConfigData["bw_sync"]>;
 
-export function BwSyncCard({ projectId }: { projectId: number }) {
+export function BwSyncCard({ projectId, emptyHint }: { projectId: number; emptyHint?: string }) {
   const [bwSync, setBwSync] = useState<BwSync | null | undefined>(undefined);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +20,8 @@ export function BwSyncCard({ projectId }: { projectId: number }) {
       .catch(() => setBwSync(null));
   }, [projectId]);
 
-  if (bwSync === undefined || bwSync === null) return null;
+  if (bwSync === undefined) return null;
+  if (bwSync === null) return emptyHint ? <p className="text-xs text-muted-foreground">{emptyHint}</p> : null;
 
   async function toggleEnabled() {
     if (!bwSync) return;

@@ -1,7 +1,7 @@
 import { formatInt } from "@/lib/formatNumber";
 import { LBL, SENT, net, pct, sc } from "@/lib/lens/core";
 import type { LensRow } from "@/lib/lens/types";
-import { CLICK_CLS, clickableProps } from "./clickable";
+import { CLICK_CLS, clickableProps, mouseClickProps } from "./clickable";
 import { SENT_COLOR } from "./colors";
 
 /** Usage: <Donut rows={rows} drill={ctx.drill} />
@@ -23,7 +23,7 @@ export function Donut({ rows, drill }: { rows: LensRow[]; drill: (title: string,
       <svg viewBox="0 0 150 150" width={150} height={150} role="img" aria-label={`Sentiment netto ${net(c.positive, c.negative)}: ${SENT.map((s) => `${LBL[s]} ${formatInt(c[s])}`).join(", ")}`}>
         <circle cx={75} cy={75} r={R} fill="none" stroke="hsl(var(--muted))" strokeWidth={18} />
         {segs.map(({ s, len, off: o }) => (
-          <circle key={s} {...clickableProps(`Sentiment · ${LBL[s]}: ${formatInt(c[s])} post`, () => open(s))}
+          <circle key={s} {...mouseClickProps(`Sentiment · ${LBL[s]}: ${formatInt(c[s])} mention`, () => open(s))}
             className={CLICK_CLS} cx={75} cy={75} r={R} fill="none" stroke={SENT_COLOR[s]} strokeWidth={18}
             strokeDasharray={`${len} ${CC - len}`} strokeDashoffset={-o} transform="rotate(-90 75 75)" />
         ))}
@@ -32,7 +32,7 @@ export function Donut({ rows, drill }: { rows: LensRow[]; drill: (title: string,
       </svg>
       <div>
         {SENT.map((s) => (
-          <div key={s} {...clickableProps(`Sentiment · ${LBL[s]}: ${formatInt(c[s])} post`, () => open(s))}
+          <div key={s} {...clickableProps(`Sentiment · ${LBL[s]}: ${formatInt(c[s])} mention`, () => open(s))}
             className={`${CLICK_CLS} my-1.5 flex items-center gap-2 rounded-lg px-1.5 py-0.5 text-[13px] hover:bg-muted`}>
             <i className="inline-block h-3 w-3 rounded" style={{ background: SENT_COLOR[s] }} />
             <span>{LBL[s]}</span>

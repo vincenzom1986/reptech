@@ -1,3 +1,4 @@
+import { formatDay } from "@/lib/dateIt";
 import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { AnalyticsFilters, ThemeMentionsResult, getThemeMentions } from "@/api";
@@ -34,7 +35,7 @@ export function ThemeMentions({ projectId, themeId, filters }: { projectId: numb
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium">{m.author_handle ?? "(n/d)"}</span>
                 <span className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                  {m.channel ?? "—"}{m.published_at ? ` · ${m.published_at.slice(0, 10)}` : ""}
+                  {m.channel ?? "—"}{m.published_at ? ` · ${formatDay(m.published_at)}` : ""}
                   <span className={`rounded-full px-1.5 py-0.5 ${TONE[t.tone]}`}>{t.label}</span>
                   {safeHttpUrl(m.url) && (
                     <a href={safeHttpUrl(m.url) ?? undefined} target="_blank" rel="noopener noreferrer" title="Apri il post originale" className="text-primary hover:text-primary/80">

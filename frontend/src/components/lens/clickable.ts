@@ -14,4 +14,12 @@ export function clickableProps(label: string, onActivate: () => void) {
   };
 }
 
+/** Mouse-only click (no role/tabindex): for pieces inside an svg role="img" or inside another control, where a keyboard path exists elsewhere. */
+export function mouseClickProps(label: string, onActivate: () => void) {
+  return {
+    title: label,
+    onClick: (e: { stopPropagation: () => void }) => { e.stopPropagation(); onActivate(); },
+  };
+}
+
 export const CLICK_CLS = "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";

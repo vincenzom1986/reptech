@@ -1,6 +1,7 @@
+import { formatMonthIt } from "../dateIt";
 import type { LensPayload, LensRow } from "./types";
 
-// Global filters (VeraLab: Periodo, Dal, Al, 7/14/30/90 gg, Canale, Topic, Prodotto, Reset). All date math is UTC.
+// Global filters (VeraLab: Periodo, Dal, Al, 7/14/30/90 gg, Canale, Tema, Prodotto, Reset). All date math is UTC.
 
 export interface LensFilters {
   /** "" = whole period | "2026-Q3" | "2026-09" | "custom" */
@@ -33,8 +34,8 @@ export function periodOptions(rows: LensRow[]): { value: string; label: string }
   const desc = (s: Set<string>) => [...s].sort().reverse();
   return [
     { value: "", label: "Tutto il periodo" },
-    ...desc(quarters).map((q) => ({ value: q, label: "Trimestre " + q })),
-    ...desc(months).map((m) => ({ value: m, label: "Mese " + m })),
+    ...desc(quarters).map((q) => ({ value: q, label: `${q.slice(6)}° trimestre ${q.slice(0, 4)}` })),
+    ...desc(months).map((m) => ({ value: m, label: formatMonthIt(m) })),
     { value: "custom", label: "Personalizzato" },
   ];
 }

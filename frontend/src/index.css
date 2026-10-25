@@ -29,6 +29,9 @@
     --pos: 163 78% 35%;
     --neu: 223 13% 68%;
     --neg: 358 75% 59%;
+    /* neutro delle sezioni a lente: grigio medio-chiaro per riempimenti e linee (contrasto ~3:1 su bianco, WCAG 1.4.11); il testo sul chip usa --neu-text, scuro */
+    --neu-lens: 224 12% 58%;
+    --neu-text: 224 25% 10%;
     /* varianti per il TESTO (contrasto ≥ 4,5:1 su bianco, WCAG 1.4.3): i colori pieni restano per barre e grafici */
     --pos-text: 163 80% 24%;
     --neg-text: 358 70% 42%;

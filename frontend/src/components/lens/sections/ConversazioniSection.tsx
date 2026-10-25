@@ -1,3 +1,4 @@
+import { formatDay } from "@/lib/dateIt";
 import { autoInsights } from "@/lib/lens/insights";
 import { net, pct, ranked, sc, sumReach } from "@/lib/lens/core";
 import { threads } from "@/lib/lens/series";
@@ -28,12 +29,12 @@ export function ConversazioniSection(ctx: SectionCtx) {
           <DataTable title="Conversazione" drill={drill}
             head={["Autore post", "Commenti", "Positivi", "Neutri", "Negativi", "Post", "Link"]} numCols={[1, 2, 3, 4]}
             rows={th.map((t) => [
-              authorText(t.parent?.a ?? ""),
+              { v: authorText(t.parent?.a ?? ""), rows: t.rows, title: "Commenti al post" },
               { v: formatInt(t.rows.length), rows: t.rows, title: "Commenti al post" },
               { v: formatInt(t.counts.positive), rows: t.rows.filter((r) => r.s === "positive"), title: "Commenti positivi" },
               { v: formatInt(t.counts.neutral), rows: t.rows.filter((r) => r.s === "neutral"), title: "Commenti neutri" },
               { v: formatInt(t.counts.negative), rows: t.rows.filter((r) => r.s === "negative"), title: "Commenti negativi" },
-              <span key="x" className="line-clamp-2 max-w-[360px]">{t.parent?.x || "–"}</span>,
+              { v: <span className="line-clamp-2 max-w-[360px]">{t.parent?.x || "–"}</span>, rows: t.rows, title: "Commenti al post" },
               linkCell(t.parent?.u ?? ""),
             ])}
             rowDrill={th.map((t) => ["Commenti al post", t.rows])} />
@@ -41,12 +42,12 @@ export function ConversazioniSection(ctx: SectionCtx) {
       </LensCard>
       <LensCard title="Contenuti con più reach">
         <DataTable title="Contenuti con più reach" drill={drill} head={["Data", "Canale", "Autore", "Reach", "Sentiment", "Link"]} numCols={[3]}
-          rows={top.map((r) => [r.d, r.p, authorText(r.a), formatInt(r.r), sentimentText(r.s), linkCell(r.u)])}
+          rows={top.map((r) => [formatDay(r.d), r.p, authorText(r.a), formatInt(r.r), sentimentText(r.s), linkCell(r.u)])}
           rowDrill={top.map((r) => ["Contenuto", [r]])} />
       </LensCard>
       <LensCard title="Copertura media (news, blog, forum)">
         <DataTable title="Copertura media" drill={drill} head={["Data", "Fonte", "Autore", "Sentiment", "Temi", "Link"]}
-          rows={media.map((r) => [r.d, r.dom || r.p, authorText(r.a), sentimentText(r.s), themesText(r), linkCell(r.u)])}
+          rows={media.map((r) => [formatDay(r.d), r.dom || r.p, authorText(r.a), sentimentText(r.s), themesText(r), linkCell(r.u)])}
           rowDrill={media.map((r) => ["Copertura media", [r]])}
           empty="Nessuna mention da canali media (news, blog, forum) con questi filtri." />
       </LensCard>

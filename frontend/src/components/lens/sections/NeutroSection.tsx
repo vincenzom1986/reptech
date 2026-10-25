@@ -6,6 +6,7 @@ import type { SectionCtx } from "../ctx";
 import { InsightBox } from "../InsightBox";
 import { KpiGrid } from "../KpiGrid";
 import { LensCard } from "../LensCard";
+import { LineChart } from "../LineChart";
 import { SENT_COLOR } from "../colors";
 import { formatInt } from "@/lib/formatNumber";
 import { pct } from "@/lib/lens/core";
@@ -20,7 +21,7 @@ export function NeutroSection(ctx: SectionCtx) {
   const showQ = useMemo(() => hasQuestions(rows), [rows]);
   const kpis = useMemo(() => {
     const k = sentimentKpis(rows, "neutral");
-    if (showQ) k.push({ label: "Domande / richieste info", value: formatInt(questions.length), sub: `${pct(questions.length, neu.length)} delle neutre`, rows: questions });
+    if (showQ) k.push({ label: "Domande / richieste info", value: formatInt(questions.length), count: questions.length, sub: `${pct(questions.length, neu.length)} delle neutre`, rows: questions });
     return k;
   }, [rows, showQ, questions, neu.length]);
   const top = useMemo(() => topByImpact(neu, 60), [neu]);
@@ -35,12 +36,15 @@ export function NeutroSection(ctx: SectionCtx) {
         <LensCard title="Temi nel neutro"><Bars rows={neu} by="t" color={color} title="Tema (neutro)" drill={drill} /></LensCard>
         {payload.brands.length > 0 && <LensCard title="Prodotti nel neutro"><Bars rows={neu} by="pr" color={color} title="Prodotto (neutro)" drill={drill} /></LensCard>}
       </div>
+      <LensCard className="mb-4" title="Neutre per giorno">
+        <LineChart rows={neu} filters={filters} days={payload.days} series={["neutral"]} title="Neutre per giorno" drill={drill} />
+      </LensCard>
       {showQ && (
         <LensCard className="mb-4" title="Domande degli utenti" note="Mention neutre con un punto interrogativo">
           <DataTable title="Domande" head={MENTION_HEAD} numCols={MENTION_NUM} drill={drill} rows={qTop.map(mentionCells)} rowDrill={qTop.map(mentionDrill)} />
         </LensCard>
       )}
-      <LensCard title="Mention neutre a maggiore impatto" note="Ordinate per interazioni e reach · clicca una riga per leggere il post">
+      <LensCard title="Mention neutre a maggiore impatto" note="Ordinate per interazioni e reach · clicca una riga per leggere la mention">
         <DataTable title="Mention neutre" head={MENTION_HEAD} numCols={MENTION_NUM} drill={drill} rows={top.map(mentionCells)} rowDrill={top.map(mentionDrill)} />
       </LensCard>
     </div>

@@ -11,12 +11,14 @@ function fmtSize(bytes: number): string {
 }
 
 export function UploadPanel({
-  projectId, onPreview,
+  projectId, onPreview, allowBrandwatch = true,
 }: {
   projectId: number;
+  allowBrandwatch?: boolean;
   onPreview: (preview: IngestPreview) => void;
 }) {
-  const [tab, setTab] = useState<"file" | "bw">("file");
+  const [tabState, setTab] = useState<"file" | "bw">("file");
+  const tab = allowBrandwatch ? tabState : "file";
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -47,7 +49,7 @@ export function UploadPanel({
               Carica un export di social listening e ottieni indici di reputazione, temi e un report pronto per il management.
             </p>
           </div>
-          <div className="flex gap-1 text-xs">
+          {allowBrandwatch && <div className="flex gap-1 text-xs">
             <button onClick={() => setTab("file")}
               className={`rounded-md px-3 py-1 transition-colors ${tab === "file" ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
               Da file
@@ -56,7 +58,7 @@ export function UploadPanel({
               className={`rounded-md px-3 py-1 transition-colors ${tab === "bw" ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
               Da Brandwatch
             </button>
-          </div>
+          </div>}
         </div>
       </CardHeader>
       <CardContent className="space-y-3">

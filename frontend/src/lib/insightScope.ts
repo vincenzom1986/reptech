@@ -1,6 +1,8 @@
 import { AnalyticsFilters } from "@/api";
 
-const itDate = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
+import { formatDay } from "@/lib/dateIt";
+
+const itDate = formatDay;
 
 // The saved management summary remembers the filters it was generated with: say which period it covers.
 export function describeScope(f: AnalyticsFilters | null | undefined): string {
@@ -17,4 +19,19 @@ export function sameScope(a: AnalyticsFilters | null | undefined, b: AnalyticsFi
   const key = (f: AnalyticsFilters | null | undefined) =>
     [f?.from || "", f?.to || "", f?.channel || "", f?.brand || ""].join("|");
   return key(a) === key(b);
+}
+
+// Warning shown when the saved summary was made for filters other than the active ones; null when they match.
+export function staleNotice(
+  saved: AnalyticsFilters | null | undefined,
+  active: AnalyticsFilters | null | undefined,
+): string | null {
+  if (sameScope(saved, active)) return null;
+  return `Generata per un altro periodo (${describeScope(saved)}): premi Rigenera per aggiornarla`;
+}
+
+// Header line of the saved summary: when it was generated and for which scope.
+export function generatedLabel(createdAt: string | null | undefined, saved: AnalyticsFilters | null | undefined): string {
+  const day = createdAt ? formatDay(createdAt) : "";
+  return day ? `Generata il ${day} · ${describeScope(saved)}` : `Generata per: ${describeScope(saved)}`;
 }

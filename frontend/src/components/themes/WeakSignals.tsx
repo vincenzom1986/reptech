@@ -24,7 +24,7 @@ export function WeakSignals({ themes, focus, projectId, filters, openId, onToggl
             <div key={t.id} className={`rounded-lg border p-3 ${openId === t.id ? "border-primary/50 ring-2 ring-primary/30" : "border-border"}`}>
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold">{t.name}</span>
-                <span className="text-xs text-muted-foreground tabular-nums">{t.volume} menzioni</span>
+                <span className="text-xs text-muted-foreground tabular-nums">{t.volume} mention</span>
               </div>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {t.weak_signal.reasons.map((r) => (

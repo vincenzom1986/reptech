@@ -23,8 +23,8 @@ describe("filters", () => {
     const o = periodOptions([row({ d: "2026-01-05" }), row({ d: "2026-08-01" }), row({ d: "2025-12-31" })]);
     expect(o.map((x) => x.value)).toEqual(["", "2026-Q3", "2026-Q1", "2025-Q4", "2026-08", "2026-01", "2025-12", "custom"]);
     expect(o[0].label).toBe("Tutto il periodo");
-    expect(o[1].label).toBe("Trimestre 2026-Q3");
-    expect(o[4].label).toBe("Mese 2026-08");
+    expect(o[1].label).toBe("3° trimestre 2026");
+    expect(o[4].label).toBe("agosto 2026");
     expect(o[7].label).toBe("Personalizzato");
   });
   it("rangeForPeriod handles quarters, month ends and leap years", () => {

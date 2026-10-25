@@ -5,27 +5,48 @@ import { ProviderKeyRow } from "./ProviderKeyRow";
 import { useAuthContext } from "@/auth";
 import { MembersSection } from "./MembersSection";
 import { BrandwatchTokenSection } from "./BrandwatchTokenSection";
+import type { ConnectionManage } from "@/lib/connections";
+import { Button } from "@/components/ui/button";
 
-export function SettingsPanel() {
+function ConnectionsPointer({ onGo, target }: { onGo?: (focus: ConnectionManage) => void; target: ConnectionManage }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Collegamenti e chiavi AI</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-sm text-muted-foreground">
+          L'accesso a Brandwatch, le fonti automatiche e le chiavi dei modelli AI si gestiscono in Collegamenti.
+        </p>
+        <Button variant="outline" size="sm" onClick={() => onGo?.(target)}>Gestisci in Collegamenti</Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+export function SettingsPanel({ kind, onGo }: { kind?: "listening" | "reptech"; onGo?: (focus: ConnectionManage) => void }) {
+  // undefined (no project selected) keeps the full inline controls, like reptech
+  const listening = kind === "listening";
   const { me } = useAuthContext();
   const [keys, setKeys] = useState<LlmKeyStatus[]>([]);
   const [error, setError] = useState(false);
   const [reload, setReload] = useState(0);
   useEffect(() => {
+    if (listening) return; // the keys card exists only for RepTech projects
     listLlmKeys()
       .then((k) => {
         setKeys(k);
         setError(false);
       })
       .catch(() => setError(true));
-  }, [reload]);
+  }, [reload, listening]);
 
   const canManage = me && (me.user.role === "owner" || me.user.role === "admin");
 
   if (!canManage) {
     return (
       <div className="space-y-6">
-        <BrandwatchTokenSection />
+        {listening ? <ConnectionsPointer onGo={onGo} target={canManage ? "ai-keys" : "brandwatch"} /> : <BrandwatchTokenSection />}
         <Card>
           <CardHeader>
             <CardTitle>Impostazioni</CardTitle>
@@ -40,9 +61,9 @@ export function SettingsPanel() {
 
   return (
     <div className="space-y-6">
-      <BrandwatchTokenSection />
+      {listening ? <ConnectionsPointer onGo={onGo} target={canManage ? "ai-keys" : "brandwatch"} /> : <BrandwatchTokenSection />}
       {me && <MembersSection me={me} />}
-      <Card>
+      {!listening && <Card>
         <CardHeader>
           <CardTitle>Chiavi LLM</CardTitle>
         </CardHeader>
@@ -55,7 +76,7 @@ export function SettingsPanel() {
             <ProviderKeyRow key={k.provider} status={k} onChanged={() => setReload((n) => n + 1)} />
           ))}
         </CardContent>
-      </Card>
+      </Card>}
     </div>
   );
 }

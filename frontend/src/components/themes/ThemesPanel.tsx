@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ModelCustomInput, ModelHelp, ModelSelect, useModelSelect } from "@/components/ai/ModelSelect";
 import { FiltersBar } from "@/components/dashboard/Filters";
 import { formatInt } from "@/lib/formatNumber";
+import { untaggedSentence } from "@/lib/lens/untagged";
 import { ThemeBubble } from "./ThemeBubble";
 import { ThemeBuildInfo } from "./ThemeBuildInfo";
 import { ThemeCard } from "./ThemeCard";
@@ -14,8 +15,10 @@ import { ThemeNetwork } from "./ThemeNetwork";
 import { WeakSignals } from "./WeakSignals";
 import { TimeoutError, withTimeout } from "@/lib/withTimeout";
 
-export function ThemesPanel({ projectId, filters, onFilters }: {
+export function ThemesPanel({ projectId, filters, onFilters, coverage: shared }: {
   projectId: number; filters: AnalyticsFilters; onFilters?: (f: AnalyticsFilters) => void;
+  /** the single coverage figure shared with the workspace banner (dated mentions with no theme); replaces the panel's own line */
+  coverage?: { untagged: number; total: number };
 }) {
   const [data, setData] = useState<ThemesResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,6 +31,14 @@ export function ThemesPanel({ projectId, filters, onFilters }: {
   const [open, setOpen] = useState<{ id: string; source: "grid" | "weak" } | null>(null);
   const toggle = (id: string, source: "grid" | "weak") =>
     setOpen((o) => (o && o.id === id && o.source === source ? null : { id, source }));
+  // a bubble of the chart opens that theme's card and brings it into view
+  const selectTheme = (id: string) => {
+    setOpen({ id, source: "grid" });
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`theme-card-${id}`);
+      if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
 
   const [examples, setExamples] = useState<Record<string, ThemeExample[]> | null>(null);
 
@@ -138,7 +149,9 @@ export function ThemesPanel({ projectId, filters, onFilters }: {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="text-xs text-muted-foreground">
           {data.meta?.generated_at && <>Temi generati il {new Date(data.meta.generated_at).toLocaleDateString("it-IT")}{data.meta.model ? ` · ${data.meta.model}` : ""} · </>}
-          {formatInt(data.classified)} di {formatInt(data.total)} menzioni classificate · {coverage}% non classificate
+          {shared
+            ? untaggedSentence(shared.untagged, shared.total)
+            : <>{formatInt(data.classified)} di {formatInt(data.total)} mention classificate · {coverage}% non classificate</>}
         </div>
         {selector}
       </div>
@@ -150,13 +163,15 @@ export function ThemesPanel({ projectId, filters, onFilters }: {
       <WeakSignals themes={data.themes} focus={data.meta?.focus ?? "emergent"}
         projectId={projectId} filters={filters}
         openId={open?.source === "weak" ? open.id : null} onToggle={(id) => toggle(id, "weak")} />
-      <ThemeBubble themes={data.themes} />
+      <ThemeBubble themes={data.themes} onSelect={selectTheme} />
       <ThemeNetwork projectId={projectId} filters={filters} />
       <div className="grid gap-4 md:grid-cols-2">
         {[...data.themes].sort((a, b) => Number(a.low_diversity ?? false) - Number(b.low_diversity ?? false)).map((t) => (
-          <ThemeCard key={t.id} theme={t} projectId={projectId} filters={filters}
-            open={open?.source === "grid" && open.id === t.id} onToggle={() => toggle(t.id, "grid")}
-            examples={examples?.[t.id]} examplesLoading={examples === null} />
+          <div key={t.id} id={`theme-card-${t.id}`} className="min-w-0">
+            <ThemeCard theme={t} projectId={projectId} filters={filters}
+              open={open?.source === "grid" && open.id === t.id} onToggle={() => toggle(t.id, "grid")}
+              examples={examples?.[t.id]} examplesLoading={examples === null} />
+          </div>
         ))}
       </div>
     </div>

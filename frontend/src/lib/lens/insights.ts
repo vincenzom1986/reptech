@@ -1,3 +1,4 @@
+import { formatDay, formatDayShort, formatMonthIt, formatRangeIt } from "../dateIt";
 import type { LensParent, LensRow } from "./types";
 import type { Days, LensFilters, PrevWindow } from "./filters";
 import { spanDays } from "./filters";
@@ -11,7 +12,7 @@ export type InsightPart = string | { b: string };
 export interface Insight {
   /** text parts; { b } is bold */
   parts: InsightPart[];
-  /** rows behind the sentence: the UI shows "vedi post →" which opens the drawer with them */
+  /** rows behind the sentence: the UI shows "vedi mention →" which opens the drawer with them */
   rows?: LensRow[];
   /** drawer title for those rows */
   title?: string;
@@ -82,7 +83,9 @@ function sintesi(x: Ctx): Insight[] {
   const prods = ranked(rows, "pr");
   const gt = ranked(G, "t")[0];
   const gp = ranked(G, "pr")[0];
+  const P = rows.filter((r) => r.s === "positive");
   return compact([
+    opening(c, n, P, G, topics[0]?.[0]),
     ins([
       B(`${fmt(n)} mention`),
       nd === 1 ? ` in 1 giorno, reach stimata ${reach}.` : ` in ${nd} giorni (${fmt(Math.round(n / nd))} al giorno), reach stimata ${reach}.`,
@@ -97,12 +100,12 @@ function sintesi(x: Ctx): Insight[] {
     ], G, "Mention negative del periodo"),
     peaks.length ? ins([
       "Giorni di picco: ",
-      ...peaks.flatMap(([d, rs], i): InsightPart[] => [i ? "; " : "", B(`${d} (${fmt(rs.length)})`), why(d) ? ` – ${why(d)}` : ""]), ".",
+      ...peaks.flatMap(([d, rs], i): InsightPart[] => [i ? "; " : "", B(`${formatDayShort(d)} (${fmt(rs.length)})`), why(d) ? ` – ${why(d)}` : ""]), ".",
     ], peaks.flatMap((p) => p[1]), "Mention nei giorni di picco") : null,
     topics.length ? ins([
       "Temi principali: ", B(topList(topics)), ".",
       ...(prods.length ? [" Prodotti più citati: ", B(topList(prods)), "."] : []),
-    ], topics[0][1], `Topic · ${topics[0][0]}`) : null,
+    ], topics[0][1], `Tema · ${topics[0][0]}`) : null,
     G.length && (gt || gp) ? ins([
       "Negativo: ",
       ...(gt ? ["tema più citato ", B(`${gt[0]} (${gt[1].length})`)] : []),
@@ -110,6 +113,21 @@ function sintesi(x: Ctx): Insight[] {
       ...(gp ? ["prodotto con più negative ", B(`${gp[0]} (${gp[1].length})`)] : []), ".",
     ], G, "Mention negative") : null,
   ]);
+}
+
+/** Human opening line of the Sintesi: who wins, positive or negative, with the percentages on all the mentions. */
+function opening(c: Ctx["c"], n: number, P: LensRow[], G: LensRow[], topTheme?: string): Insight | null {
+  const { positive: p, negative: g } = c;
+  if (!p && !g) return null;
+  const pp = pct(p, n);
+  const gp = pct(g, n);
+  const ratio = p ? (g / p).toFixed(1).replace(".", ",") : "";
+  const head: InsightPart[] =
+    g >= 2 * p && p > 0 ? ["Le negative superano le positive di circa ", B(`${ratio} a 1`), ` (${gp} contro ${pp})`]
+    : g > p ? [`Le negative superano le positive (${gp} contro ${pp})`]
+    : p > g ? [`Le positive superano le negative (${pp} contro ${gp})`]
+    : [`Positive e negative sono in equilibrio (${pp} e ${gp})`];
+  return ins([...head, ...(topTheme ? [`; il tema più citato è ${topTheme}`] : [])], [...P, ...G], "Mention positive e negative");
 }
 
 function positivo(x: Ctx): Insight[] {
@@ -164,7 +182,7 @@ function negativo(x: Ctx): Insight[] {
     gt.length ? ins(["Temi principali: ", B(topList(gt, 4)), "."], gt[0][1], `Tema negativo · ${gt[0][0]}`) : null,
     gp.length ? ins(["Prodotti coinvolti: ", B(topList(gp)), "."], gp[0][1], `Negative · ${gp[0][0]}`) : null,
     gm.length ? ins([B(`${fmt(gm.length)} negative da media`), " (news, blog, forum)", ...(ranked(gm, "t").length ? [": temi ", B(topList(ranked(gm, "t")))] : []), "."], gm, "Negative da media") : null,
-    gday.length ? ins(["Giorno con più negative: ", B(`${gday[0][0]} (${gday[0][1].length})`), "."], gday[0][1], `Negative del ${gday[0][0]}`) : null,
+    gday.length ? ins(["Giorno con più negative: ", B(`${formatDayShort(gday[0][0])} (${gday[0][1].length})`), "."], gday[0][1], `Negative del ${formatDay(gday[0][0])}`) : null,
   ]);
 }
 
@@ -181,7 +199,7 @@ function conversazioni(x: Ctx): Insight[] {
     ], t.rows, `Commenti al post di ${who(t.parent!.a)}`)),
     big && big.r > 0 ? ins([`Contenuto con più reach: ${who(big.a)} su ${big.p} (${fmt(big.r)}).`], [big], "Contenuto con più reach") : null,
     media.length ? ins([
-      B(`${fmt(media.length)} articoli e post media`), `, sentiment netto ${net(mc.positive, mc.negative)}`,
+      B(`${fmt(media.length)} articoli e mention media`), `, sentiment netto ${net(mc.positive, mc.negative)}`,
       ...(ranked(media, "t").length ? ["; temi: ", B(topList(ranked(media, "t")))] : []), ".",
     ], media, "Copertura media") : null,
   ]);
@@ -206,7 +224,7 @@ function trend(x: Ctx): Insight[] {
   const dv = dvOf(x);
   const head = prev.has
     ? ins([
-      `Confronto con ${nd === 1 ? "il giorno precedente" : `i ${nd} giorni precedenti`} (${prev.from} → ${prev.to}): mention `,
+      `Confronto con ${nd === 1 ? "il giorno precedente" : `i ${nd} giorni precedenti`} (${formatRangeIt(prev.from, prev.to)}): mention `,
       B(dv === null ? "n.d." : signed(dv)),
       `, sentiment netto da ${pc ? net(pc.positive, pc.negative) : "–"} a ${net(c.positive, c.negative)}, negative da ${pc ? fmt(pc.negative) : "–"} a ${fmt(c.negative)}.`,
     ], prev.rows, "Mention del periodo precedente")
@@ -217,7 +235,7 @@ function trend(x: Ctx): Insight[] {
     ...monthsOf(rows).map((m) => {
       const rs = months.get(m) ?? [];
       const cc = sc(rs);
-      return ins([B(m), `: ${fmt(rs.length)} mention, sentiment netto ${net(cc.positive, cc.negative)}, ${fmt(cc.negative)} negative.`], rs, `Mention di ${m}`);
+      return ins([B(formatMonthIt(m)), `: ${fmt(rs.length)} mention, sentiment netto ${net(cc.positive, cc.negative)}, ${fmt(cc.negative)} negative.`], rs, `Mention di ${formatMonthIt(m)}`);
     }),
   ];
 }

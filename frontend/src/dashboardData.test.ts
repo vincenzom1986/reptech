@@ -43,7 +43,9 @@ test("index settings fetches config only after opening", () => {
 test("app code-splits heavy sections", () => {
   const source = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
   expect(source).toContain('lazy(() => import("@/components/dashboard/Dashboard")');
-  expect(source).toContain('lazy(() => import("@/components/themes/ThemesPanel")');
+  // Temi now lives in the lens workspace; its section still loads the panel lazily
+  const temi = readFileSync(new URL("./components/lens/sections/TemiSection.tsx", import.meta.url), "utf8");
+  expect(temi).toContain('lazy(() => import("@/components/themes/ThemesPanel")');
   expect(source).not.toContain('import { Dashboard } from "@/components/dashboard/Dashboard"');
   expect(source).not.toContain('import { ThemesPanel } from "@/components/themes/ThemesPanel"');
 });

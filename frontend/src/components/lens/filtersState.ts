@@ -1,4 +1,11 @@
-import type { LensFilters } from "@/lib/lens";
+import { formatDay } from "@/lib/dateIt";
+import { applyFilters, quickRange, spanDays } from "@/lib/lens";
+import type { Days, LensFilters, LensRow } from "@/lib/lens";
+
+/** Rows counted by the «N mention con data» line: on the Temi page the Tema select is hidden, so a Tema picked elsewhere must not count. */
+export function counterRows(all: LensRow[], filters: LensFilters, hideTheme: boolean): LensRow[] {
+  return applyFilters(all, hideTheme ? { ...filters, theme: "" } : filters);
+}
 
 // Pure state transitions of the filter bar. Date ranges are computed by the caller (rangeForPeriod / quickRange)
 // and passed in the action, so this file has no dependency on the data.
@@ -35,4 +42,28 @@ export function filtersReducer(state: LensFilters, a: FilterAction): LensFilters
     case "brand": return { ...state, brand: a.value };
     case "reset": return a.filters;
   }
+}
+
+export type QuickChoice = 7 | 14 | 30 | 90 | "all" | "custom";
+
+/** Which quick button matches the current range: "all" (whole data, no period picked), 7/14/30/90, or "custom". */
+export function activeQuick(f: LensFilters, days: Days): QuickChoice {
+  if (!days) return "custom";
+  if (f.period === "" && f.from === days.first && f.to === days.last) return "all";
+  if (f.period === "" || f.period === "custom") {
+    for (const n of [7, 14, 30, 90] as const) {
+      const [from, to] = quickRange(n, days);
+      if (f.from === from && f.to === to) return n;
+    }
+    if (f.from === days.first && f.to === days.last) return "all";
+  }
+  return "custom";
+}
+
+/** Note shown when a quick preset (7/14/30/90 gg) reaches back before the first day of the data (the range is the whole dataset). */
+export function datasetStartNote(f: LensFilters, days: Days): string | null {
+  if (!days) return null;
+  const a = activeQuick(f, days);
+  if (typeof a === "number" && spanDays(days.first, days.last) < a) return `Dati disponibili dal ${formatDay(days.first)}`;
+  return null;
 }

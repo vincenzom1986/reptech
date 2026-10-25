@@ -21,24 +21,24 @@ export function SintesiSection(ctx: SectionCtx) {
       <InsightBox insights={ins} filters={filters} drill={drill} />
       <KpiGrid cols={6} items={kpis} drill={drill} />
       <div className="mb-4 grid gap-4 lg:grid-cols-[2fr_1fr]">
-        <LensCard title="Andamento giornaliero per sentiment" note="Clicca un giorno per i post">
+        <LensCard title="Andamento giornaliero per sentiment">
           <LineChart rows={rows} filters={filters} days={payload.days} series={["positive", "neutral", "negative"]} title="Andamento giornaliero" drill={drill} />
         </LensCard>
         <LensCard title="Distribuzione del sentiment"><Donut rows={rows} drill={drill} /></LensCard>
       </div>
       <div className={`mb-4 grid gap-4 ${hasBrands ? "lg:grid-cols-2" : "lg:grid-cols-1"}`}>
         {hasBrands && (
-          <LensCard title="Sentiment per prodotto" note="Prodotto = brand tracciati (Impostazioni)">
+          <LensCard title="Sentiment per prodotto" note="Prodotto = brand tracciati (Collegamenti → Brand tracciati)">
             <StackBars rows={rows} by="pr" title="Prodotto" drill={drill} />
           </LensCard>
         )}
         {hasThemes ? (
-          <LensCard title="Sentiment per topic" note="Una mention può appartenere a più temi">
-            <StackBars rows={rows} by="t" title="Topic" drill={drill} />
+          <LensCard title="Sentiment per tema" note="Una mention può appartenere a più temi">
+            <StackBars rows={rows} by="t" title="Tema" drill={drill} />
           </LensCard>
         ) : (
-          <LensCard title="Sentiment per topic">
-            <p className="mb-2 text-sm text-muted-foreground">Genera i temi per vedere i topic.</p>
+          <LensCard title="Sentiment per tema">
+            <p className="mb-2 text-sm text-muted-foreground">Genera i temi per vederli qui.</p>
             <button type="button" onClick={() => go("temi")} className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Vai ai temi</button>
           </LensCard>
         )}

@@ -8,7 +8,8 @@ import type { LensSection } from "@/components/lens/ctx";
 import { Topbar } from "@/components/layout/Topbar";
 import { DatasetList } from "@/components/DatasetList";
 import { EnrichDataPanel } from "@/components/EnrichDataPanel";
-import { BwSyncCard } from "@/components/BwSyncCard";
+import { ConnectBanner } from "@/components/connections/ConnectBanner";
+import type { ConnectionManage } from "@/lib/connections";
 import { UploadPanel } from "@/components/UploadPanel";
 import { MappingReview } from "@/components/MappingReview";
 import { MentionsTable } from "@/components/MentionsTable";
@@ -18,7 +19,6 @@ import { Button } from "@/components/ui/button";
 import { nextProjectIdAfterRefresh } from "@/appState";
 
 const Dashboard = lazy(() => import("@/components/dashboard/Dashboard").then((m) => ({ default: m.Dashboard })));
-const ThemesPanel = lazy(() => import("@/components/themes/ThemesPanel").then((m) => ({ default: m.ThemesPanel })));
 const AskPanel = lazy(() => import("@/components/ask/AskPanel").then((m) => ({ default: m.AskPanel })));
 const LensWorkspace = lazy(() => import("@/components/lens").then((m) => ({ default: m.LensWorkspace })));
 const ReptechHome = lazy(() => import("@/components/reptech/ReptechHome").then((m) => ({ default: m.ReptechHome })));
@@ -35,11 +35,13 @@ const ReptechFiltersBar = lazy(() => import("@/components/reptech/ReptechFilters
 const EnrichCard = lazy(() => import("@/components/reptech/EnrichCard").then((m) => ({ default: m.EnrichCard })));
 const ReptechConfig = lazy(() => import("@/components/reptech/ReptechConfig").then((m) => ({ default: m.ReptechConfig })));
 const HelpPanel = lazy(() => import("@/components/help/HelpPanel").then((m) => ({ default: m.HelpPanel })));
+const ConnectionsPage = lazy(() => import("@/components/connections/ConnectionsPage").then((m) => ({ default: m.ConnectionsPage })));
 const SettingsPanel = lazy(() => import("@/components/settings/SettingsPanel").then((m) => ({ default: m.SettingsPanel })));
 
 // One line under each page title, in VeraLab's spirit: what question this page answers.
 const SUBTITLES: Partial<Record<Section, string>> = {
-  dati: "Importa i dati e controlla cosa c'è nel progetto",
+  dati: "Cosa c'è nel progetto: file importati, mention e arricchimenti",
+  collegamenti: "Da dove arrivano i dati e l'AI, e lo stato di ogni collegamento",
   dashboard: "Il quadro del periodo: volumi, sentiment e temi principali",
   sintesi: "Il quadro del periodo: volumi, sentiment e temi principali",
   positivo: "Cosa genera apprezzamento e chi lo esprime",
@@ -47,7 +49,7 @@ const SUBTITLES: Partial<Record<Section, string>> = {
   negativo: "Aree critiche, cause e momenti in cui emergono",
   conversazioni: "Post, contenuti e media che hanno guidato la conversazione",
   community: "Promoter e detractor: chi parla bene e chi parla male",
-  trend: "Evoluzione nel tempo di volumi, temi e prodotti",
+  trend: "Evoluzione nel tempo di volumi, temi e brand: chi si cita di più e come cambia",
   impatto: "Picchi di conversazione social e traffico del sito, a confronto",
   traffico: "Sessioni, utenti, canali di acquisizione e pagine del sito",
   temi: "Di cosa si parla e come i temi si collegano tra loro",
@@ -58,6 +60,7 @@ const SUBTITLES: Partial<Record<Section, string>> = {
 
 const TITLES: Record<Section, string> = {
   dati: "Dati",
+  collegamenti: "Collegamenti",
   dashboard: "Dashboard",
   sintesi: "Sintesi",
   positivo: "Positivo",
@@ -65,7 +68,7 @@ const TITLES: Record<Section, string> = {
   negativo: "Negativo",
   conversazioni: "Conversazioni rilevanti",
   community: "Community",
-  trend: "Trend",
+  trend: "Trend e brand",
   impatto: "Social e sito a confronto",
   traffico: "Traffico del sito",
   temi: "Temi",
@@ -84,7 +87,7 @@ const TITLES: Record<Section, string> = {
   "rt-config": "Configurazione",
 };
 
-const LENS_SECTIONS: Section[] = ["sintesi", "positivo", "neutro", "negativo", "conversazioni", "community", "trend", "impatto", "traffico", "report"];
+const LENS_SECTIONS: Section[] = ["sintesi", "positivo", "neutro", "negativo", "conversazioni", "community", "trend", "temi", "impatto", "traffico", "report"];
 
 function SectionFallback() {
   return <div className="rounded-lg border border-border p-6 text-sm text-muted-foreground">Caricamento sezione...</div>;
@@ -96,7 +99,11 @@ function AppInner() {
   const [, setNamesTick] = useState(0);        // ridisegna le sezioni RepTech quando arrivano i nomi dei topic
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState<number | null>(null);
-  const [section, setSection] = useState<Section>("dati");
+  const [section, setSectionRaw] = useState<Section>("dati");
+  const [connectionsFocus, setConnectionsFocus] = useState<ConnectionManage | null>(null);
+  // Any ordinary section change clears the Collegamenti focus, so the sidebar never auto-opens a card.
+  const setSection = useCallback((s: Section) => { setConnectionsFocus(null); setSectionRaw(s); }, []);
+  const goConnections = useCallback((focus: ConnectionManage | null) => { setSectionRaw("collegamenti"); setConnectionsFocus(focus); }, []);
   const [preview, setPreview] = useState<IngestPreview | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [filters, setFilters] = useState<AnalyticsFilters>({});
@@ -104,7 +111,8 @@ function AppInner() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpTarget, setHelpTarget] = useState<string | undefined>(undefined);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
-  const isReptech = projects.find((p) => p.id === projectId)?.kind === "reptech";
+  const projectKind = projects.find((p) => p.id === projectId)?.kind ?? "listening";
+  const isReptech = projectKind === "reptech";
 
   async function refreshProjects() {
     const list = await listProjects();
@@ -149,7 +157,10 @@ function AppInner() {
 
   return (
     <AppShell sidebar={sidebar}>
-      <Topbar title={topbarTitle} subtitle={section === "settings" ? SUBTITLES.settings : projectId === null ? undefined : SUBTITLES[section]}>
+      <Topbar title={topbarTitle} subtitle={section === "settings" ? (projectId !== null && !isReptech ? "Membri e preferenze dell'organizzazione" : SUBTITLES.settings) : projectId === null ? undefined : SUBTITLES[section]}>
+        {section === "sintesi" && projectId !== null && !isReptech && (
+          <Button size="sm" onClick={() => setSection("report")}>Report completo →</Button>
+        )}
         <Button variant="outline" size="sm" onClick={() => setHelpOpen(true)} aria-haspopup="dialog">
           <CircleHelp className="mr-1 h-4 w-4" /> Aiuto
         </Button>
@@ -166,7 +177,7 @@ function AppInner() {
       <div className="flex-1 overflow-y-auto p-6">
         <Suspense fallback={<SectionFallback />}>
           {section === "settings" ? (
-            <SettingsPanel />
+            <SettingsPanel kind={projectId === null ? undefined : projectKind} onGo={(f) => goConnections(f)} />
           ) : projectId === null ? (
             <div className="grid h-full place-items-center text-center">
               <div>
@@ -174,6 +185,9 @@ function AppInner() {
                 <p className="mt-1 text-sm text-muted-foreground">Crea o scegli un progetto dalla sidebar per iniziare.</p>
               </div>
             </div>
+          ) : section === "collegamenti" ? (
+            <ConnectionsPage projectId={projectId} onGo={(t) => setSection(t)} focus={connectionsFocus}
+              onCollected={() => setReloadKey((k) => k + 1)} />
           ) : section === "dati" ? (
             preview ? (
               <MappingReview
@@ -186,11 +200,11 @@ function AppInner() {
               />
             ) : (
               <div className="space-y-4">
+                {!isReptech && <ConnectBanner onGo={() => goConnections(null)} />}
                 {isReptech && <EnrichCard projectId={projectId} reloadKey={reloadKey} />}
-                <UploadPanel projectId={projectId} onPreview={setPreview} />
-                <SourcesPanel projectId={projectId} collapsible={!isReptech} onCollected={() => setReloadKey((k) => k + 1)} />
+                <UploadPanel projectId={projectId} onPreview={setPreview} allowBrandwatch={isReptech} />
+                {isReptech && <SourcesPanel projectId={projectId} collapsible={false} onCollected={() => setReloadKey((k) => k + 1)} />}
                 <DatasetList projectId={projectId} reloadKey={reloadKey} onChanged={() => setReloadKey((k) => k + 1)} />
-                {!isReptech && <BwSyncCard projectId={projectId} />}
                 {!isReptech && <EnrichDataPanel projectId={projectId} reloadKey={reloadKey} />}
                 <MentionsTable projectId={projectId} reloadKey={reloadKey} />
               </div>
@@ -216,11 +230,9 @@ function AppInner() {
             </div>
           ) : LENS_SECTIONS.includes(section) ? (
             <LensWorkspace key={projectId} projectId={projectId} section={section as LensSection}
-              onGo={(t) => setSection(t)} />
+              onGo={(t) => (t === "brands" ? goConnections("brands") : t === "collegamenti" ? goConnections(null) : setSection(t as Section))} />
           ) : section === "dashboard" ? (
             <Dashboard projectId={projectId} filters={filters} onFilters={setFilters} />
-          ) : section === "temi" ? (
-            <ThemesPanel projectId={projectId} filters={filters} onFilters={setFilters} />
           ) : section === "ask" ? (
             <AskPanel projectId={projectId} filters={filters} onFilters={setFilters} />
           ) : null}

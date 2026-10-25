@@ -11,7 +11,7 @@ import { authorText, themesText } from "./convCommon";
 function PeopleCard({ ctx, s, title }: { ctx: SectionCtx; s: Sentiment; title: string }) {
   const list = people(ctx.rows, s);
   return (
-    <LensCard title={title} note="Autori con più mention di questo sentiment. Clicca una riga per leggere i loro post.">
+    <LensCard title={title} note="Autori con più mention di questo sentiment. Clicca una riga per leggere le loro mention.">
       <DataTable title={title} drill={ctx.drill} head={["Autore", "Mention", "Reach max", "Canale", "Esempio (temi)"]} numCols={[1, 2]}
         rows={list.map((p) => [authorText(p.author), formatInt(p.mentions), formatInt(p.maxReach), p.channel, themesText(p.example)])}
         rowDrill={list.map((p) => [`${title} · ${authorText(p.author)}`, p.rows])} />

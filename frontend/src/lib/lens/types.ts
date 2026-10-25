@@ -50,7 +50,9 @@ export interface LensPayload {
   days: { first: string; last: string } | null;
   /** number of mentions in the project after the spam/duplicate exclusion */
   total: number;
-  /** all theme names of the project (for the Topic filter); [] when the themes were not generated */
+  /** valid mentions with no publication date: they cannot be placed on a day, so they are not in `rows` */
+  undated: number;
+  /** all theme names of the project (for the Tema filter); [] when the themes were not generated */
   themes: string[];
   /** tracked-brand names (for the Prodotto filter); [] when none configured */
   brands: string[];

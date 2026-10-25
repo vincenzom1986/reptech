@@ -20,7 +20,7 @@ export function ThemeBuildInfo({ meta, themes }: { meta: ThemesMeta; themes: The
           <li>
             <span className="font-medium text-foreground">Generazione.</span>{" "}
             Un modello AI{meta.model ? ` (${meta.model})` : ""} ha letto un campione di{" "}
-            {meta.sample_size ? `${formatInt(meta.sample_size)} menzioni` : "menzioni"} del progetto
+            {meta.sample_size ? `${formatInt(meta.sample_size)} mention` : "mention"} del progetto
             {meta.generated_at ? ` il ${new Date(meta.generated_at).toLocaleDateString("it-IT")}` : ""}{" "}
             e ha proposto {meta.count} temi, ognuno con le sue parole chiave. Il campione non cambia con i filtri.
           </li>

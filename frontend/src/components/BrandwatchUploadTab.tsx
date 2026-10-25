@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { bwPull, bwSyncConfig, bwTokenStatus, fetchBwProjects, fetchBwQueries } from "@/api";
 import { Button } from "@/components/ui/button";
 
 interface BwProject { id: number; name: string; }
 interface BwQuery { id: number; name: string; }
 
-export function BrandwatchUploadTab({ projectId }: { projectId: number }) {
+const DEFAULT_NO_TOKEN_HINT = <>Configura il tuo token Brandwatch in <strong>Impostazioni</strong> per usare questa funzione.</>;
+
+export function BrandwatchUploadTab({ projectId, noTokenHint = DEFAULT_NO_TOKEN_HINT, onChanged }: { projectId: number; noTokenHint?: ReactNode; onChanged?: () => void }) {
   const [hasToken, setHasToken] = useState<boolean | null>(null);
   const [projects, setProjects] = useState<BwProject[]>([]);
   const [queries, setQueries] = useState<BwQuery[]>([]);
@@ -52,6 +54,7 @@ export function BrandwatchUploadTab({ projectId }: { projectId: number }) {
         end_date: endDate,
       });
       setResult(`Importate ${res.inserted} mention${res.skipped > 0 ? ` (${res.skipped} già presenti)` : ""} su ${res.total} totali.`);
+      onChanged?.();
     } catch (e) {
       setError(String(e));
     } finally {
@@ -64,7 +67,7 @@ export function BrandwatchUploadTab({ projectId }: { projectId: number }) {
   if (!hasToken) {
     return (
       <div className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-        Configura il tuo token Brandwatch in <strong>Impostazioni</strong> per usare questa funzione.
+        {noTokenHint}
       </div>
     );
   }
@@ -135,6 +138,7 @@ export function BrandwatchUploadTab({ projectId }: { projectId: number }) {
                     bw_query_id: selQuery!,
                   });
                   setSyncSaved(true);
+                  onChanged?.();
                 } catch (e) {
                   setError(String(e));
                 }

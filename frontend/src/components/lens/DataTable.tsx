@@ -30,12 +30,14 @@ export function DataTable({ head, rows, numCols = [], rowDrill, drill, title = "
         <tbody>
           {rows.map((r, ri) => {
             const rd = rowDrill?.[ri];
-            const rowProps = rd && rd[1].length ? clickableProps(`${rd[0]}: ${formatInt(rd[1].length)} post`, () => drill(rd[0], rd[1])) : null;
+            // a row that has clickable cells is not itself a control: the cells are the targets (no nested interactive elements)
+            const hasCellDrill = r.some((c) => isClickCell(c) && c.rows.length > 0);
+            const rowProps = rd && rd[1].length && !hasCellDrill ? clickableProps(`${rd[0]}: ${formatInt(rd[1].length)} mention`, () => drill(rd[0], rd[1])) : null;
             return (
               <tr key={ri} {...(rowProps ?? {})} className={`${rowProps ? CLICK_CLS : ""} hover:bg-muted/60`}>
                 {r.map((c, i) => {
                   const cc = isClickCell(c) ? c : null;
-                  const props = cc && cc.rows.length ? clickableProps(`${cc.title ?? title}: ${formatInt(cc.rows.length)} post`, () => drill(cc.title ?? title, cc.rows)) : null;
+                  const props = cc && cc.rows.length ? clickableProps(`${cc.title ?? title}: ${formatInt(cc.rows.length)} mention`, () => drill(cc.title ?? title, cc.rows)) : null;
                   return (
                     <td key={i} {...(props ?? {})}
                       className={`border-b border-border px-2.5 py-2 align-top ${numCols.includes(i) ? "whitespace-nowrap text-right tabular-nums" : ""} ${props ? `${CLICK_CLS} font-semibold text-[hsl(var(--primary-2))] hover:underline` : ""}`}>

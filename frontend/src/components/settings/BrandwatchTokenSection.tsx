@@ -3,7 +3,7 @@ import { bwTokenDelete, bwTokenSave, bwTokenStatus } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-export function BrandwatchTokenSection() {
+export function BrandwatchTokenSection({ onChanged }: { onChanged?: () => void } = {}) {
   const [hasToken, setHasToken] = useState(false);
   const [createdAt, setCreatedAt] = useState<string | null>(null);
   const [email, setEmail] = useState("");
@@ -30,6 +30,7 @@ export function BrandwatchTokenSection() {
       setEmail(""); setPassword("");
       setSuccess(true);
       await refresh();
+      onChanged?.();
     } catch (e) {
       setError(String(e));
     } finally {
@@ -43,6 +44,7 @@ export function BrandwatchTokenSection() {
       await bwTokenDelete();
       setSuccess(false);
       await refresh();
+      onChanged?.();
     } catch (e) {
       setError(String(e));
     }

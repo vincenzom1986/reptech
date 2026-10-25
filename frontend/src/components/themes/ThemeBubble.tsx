@@ -7,10 +7,11 @@ import { Box, pickLabelPosition, sentimentDomain, truncateLabel } from "@/lib/bu
 
 const MAX_LABEL = 22;
 
-export function ThemeBubble({ themes }: { themes: Theme[] }) {
+/** Clicking a bubble (or its keyboard twin in the hidden list) opens that theme's card: `onSelect(themeId)`. */
+export function ThemeBubble({ themes, onSelect }: { themes: Theme[]; onSelect?: (themeId: string) => void }) {
   const points = themes
     .filter((t) => t.sentiment_score != null)
-    .map((t) => ({ name: t.name, volume: t.volume, sentiment_score: t.sentiment_score as number, reach_sum: t.reach_sum }))
+    .map((t) => ({ id: t.id, name: t.name, volume: t.volume, sentiment_score: t.sentiment_score as number, reach_sum: t.reach_sum }))
     // dal più grande: ha la precedenza nel piazzare il nome, gli altri passano col mouse
     .sort((a, b) => b.volume - a.volume);
 
@@ -36,11 +37,11 @@ export function ThemeBubble({ themes }: { themes: Theme[] }) {
   };
 
   return (
-    <Card>
+    <Card className={onSelect ? "[&_.recharts-scatter-symbol]:cursor-pointer" : undefined}>
       <CardHeader className="pb-2">
         <CardTitle className="flex items-center gap-1.5">
           Temi: volume × sentiment × reach
-          <InfoHint text="Ogni bolla è un tema (i nomi compaiono dove c'è spazio; per gli altri passa col mouse). Orizzontale = volume (n. menzioni); verticale = sentiment medio (−1 negativo … +1 positivo); dimensione = reach totale. In alto a destra: temi molto discussi e positivi; in basso: negativi." />
+          <InfoHint text="Ogni bolla è un tema (i nomi compaiono dove c'è spazio; per gli altri passa col mouse). Orizzontale = volume (n. mention); verticale = sentiment medio (−1 negativo … +1 positivo); dimensione = reach totale. In alto a destra: temi molto discussi e positivi; in basso: negativi." />
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -84,11 +85,21 @@ export function ThemeBubble({ themes }: { themes: Theme[] }) {
                 );
               }}
             />
-            <Scatter data={points} fill="hsl(var(--primary))" fillOpacity={0.65}>
+            <Scatter data={points} fill="hsl(var(--primary))" fillOpacity={0.65}
+              onClick={(d: unknown) => {
+                const p = d as { id?: string; payload?: { id?: string } };
+                const id = p.id ?? p.payload?.id;
+                if (id && onSelect) onSelect(id);
+              }}>
               <LabelList dataKey="name" content={bubbleLabel} />
             </Scatter>
           </ScatterChart>
         </ResponsiveContainer>
+        {onSelect && (
+          <ul className="sr-only" aria-label="Temi del grafico">
+            {points.map((p) => <li key={p.id}><button type="button" onClick={() => onSelect(p.id)}>Apri il tema {p.name}</button></li>)}
+          </ul>
+        )}
       </CardContent>
     </Card>
   );
