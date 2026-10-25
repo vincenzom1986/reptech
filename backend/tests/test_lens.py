@@ -169,3 +169,27 @@ def test_parents_top_50(client, db_engine, db_org_id):
     d = client.get(f"/projects/{pid}/lens/rows").json()
     assert len(d["parents"]) == 50
     assert all(v["x"].startswith("parent") for k, v in d["parents"].items() if k.startswith("pk"))
+
+
+def test_undated_counts_rows_without_date(client, db_engine, db_org_id):
+    # base seed already has 1 undated valid row (e5); add a duplicate undated one and a spam undated one
+    pid, _ = _seed(db_engine, db_org_id, extra=[
+        dict(text="senza data dup", channel="X", published_at=None, is_duplicate=True),
+        dict(text="senza data spam", channel="X", published_at=None, spam=True),
+    ])
+    d = client.get(f"/projects/{pid}/lens/rows").json()
+    assert d["undated"] == 1
+    d2 = client.get(f"/projects/{pid}/lens/rows?exclude_duplicates=false").json()
+    assert d2["undated"] == 2
+
+
+def test_undated_zero_without_undated_rows(client, db_engine, db_org_id):
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        p = Project(name="Dated", org_id=db_org_id)
+        s.add(p); s.flush()
+        s.add(IndexConfig(project_id=p.id, config=copy.deepcopy(DEFAULT_INDEX_CONFIG)))
+        s.add(Mention(project_id=p.id, text="a", sentiment=0.1, channel="X", published_at=_dt(1)))
+        s.commit()
+        pid = p.id
+    assert client.get(f"/projects/{pid}/lens/rows").json()["undated"] == 0

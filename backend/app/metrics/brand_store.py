@@ -133,3 +133,16 @@ def append_brand_assignments(db: Session, project_id: int, dataset_ids: list[int
     cfg.brand_data_ver = expected_before + len(new_ids)
     db.add(cfg)
     db.commit()
+
+
+def match_counts(texts: list[str], brands: list[dict]) -> dict[str, int]:
+    """Quanti testi corrispondono a ciascun brand (chiave = nome), con lo stesso
+    motore (assign_themes) usato per il filtro brand. Nessun accesso al DB."""
+    counts = {b["name"]: 0 for b in brands}
+    if not texts or not brands:
+        return counts
+    rows = [{"id": i, "text": t} for i, t in enumerate(texts)]
+    by_brand, _ = assign_themes(rows, _pseudo_taxonomy(brands))
+    for b in brands:
+        counts[b["name"]] = len(by_brand.get(str(b["name"]).strip().lower(), []))
+    return counts

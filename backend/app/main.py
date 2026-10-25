@@ -27,6 +27,7 @@ from app.api import audit as audit_routes
 from app.api import retention as retention_routes
 from app.api import brandwatch as brandwatch_routes
 from app.api import lens as lens_routes
+from app.api import brands as brands_routes
 
 validate_runtime_config(settings)
 configure_logging(settings)
@@ -102,6 +103,7 @@ app.include_router(audit_routes.router)
 app.include_router(retention_routes.router)
 app.include_router(brandwatch_routes.router)
 app.include_router(lens_routes.router)
+app.include_router(brands_routes.router)
 
 install_exception_handlers(app)
 

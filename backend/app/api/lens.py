@@ -71,6 +71,8 @@ def _build_payload(db: Session, project_id: int, config: dict,
     themes_by, theme_names = _theme_map(db, project_id)
     brands_by, brand_names = _brand_map(db, project_id, config)
     conds = _summary_where(project_id, None, None, None, exclude_spam, exclude_duplicates)
+    # valid mentions without a publication date: kept out of the day-based rows, but counted honestly
+    undated = db.execute(select(func.count()).select_from(Mention).where(*conds, Mention.published_at.is_(None))).scalar() or 0
     conds.append(Mention.published_at.isnot(None))
     stmt = select(
         Mention.id, _utc_day_expr(db).label("day"), Mention.channel, Mention.sentiment,
@@ -98,6 +100,7 @@ def _build_payload(db: Session, project_id: int, config: dict,
         "rows": rows,
         "days": {"first": first, "last": last} if rows else None,
         "total": len(rows),
+        "undated": int(undated),
         "themes": theme_names,
         "brands": brand_names,
         "channels": sorted(channels),
