@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AnalyticsFilters, Insight, generateInsight, getInsight } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { describeScope, sameScope } from "@/lib/insightScope";
 
 export function ExecutiveSummary({ projectId, filters }: { projectId: number; filters: AnalyticsFilters }) {
   const [insight, setInsight] = useState<Insight | null>(null);
@@ -32,7 +33,7 @@ export function ExecutiveSummary({ projectId, filters }: { projectId: number; fi
   return (
     <Card>
       <CardHeader className="pb-2 flex flex-row items-center justify-between">
-        <CardTitle className="text-sm font-medium">Sintesi per il management</CardTitle>
+        <CardTitle className="text-base font-medium">Sintesi per il management</CardTitle>
         <button onClick={generate} disabled={loading}
           className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted transition-colors duration-150 disabled:opacity-50">
           {loading ? "Genero…" : insight ? "Rigenera" : "Genera riepilogo"}
@@ -58,7 +59,12 @@ export function ExecutiveSummary({ projectId, filters }: { projectId: number; fi
             </ul>
             {generatedOn && (
               <p className="text-xs text-muted-foreground">
-                Generato il {generatedOn}. Lo stesso testo compare nel tab Report e nel PPTX.
+                Generato il {generatedOn}, riferito a: {describeScope(insight?.filters)}. Lo stesso testo compare nel tab Report e nel PPTX.
+              </p>
+            )}
+            {generatedOn && !sameScope(insight?.filters, filters) && (
+              <p className="text-xs text-muted-foreground">
+                I filtri attivi ora sono diversi: il testo qui sopra non li segue. Premi «Rigenera» per aggiornarlo.
               </p>
             )}
           </div>

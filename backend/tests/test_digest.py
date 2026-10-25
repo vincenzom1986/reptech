@@ -26,3 +26,17 @@ def test_build_digest_has_metrics_and_sample():
     assert d["reputational_index"]["coverage"] == 1.0
     assert len(d["text_sample"]) >= 1
     assert {"author_handle", "text", "reach", "sentiment"} <= set(d["top_posts"][0])
+
+
+def test_digest_engagement_is_the_same_interactions_total_the_dashboard_shows():
+    """Real exports leave the aggregate `engagement` column empty: the digest must count likes+comments+shares."""
+    rows = [
+        {"id": 1, "text": "a", "likes": 100, "comments": 20, "shares": 5, "engagement": None, "reach": 1,
+         "published_at": "2026-05-01T00:00:00", "sentiment": 0.5, "channel": "x"},
+        {"id": 2, "text": "b", "likes": 10, "comments": None, "shares": None, "engagement": None, "reach": 1,
+         "published_at": "2026-05-02T00:00:00", "sentiment": 0.1, "channel": "x"},
+        {"id": 3, "text": "c", "likes": None, "comments": None, "shares": None, "engagement": 7, "reach": 1,
+         "published_at": "2026-05-03T00:00:00", "sentiment": 0.0, "channel": "x"},
+    ]
+    d = build_digest(rows, DEFAULT_INDEX_CONFIG)
+    assert d["totals"]["engagement"] == 100 + 20 + 5 + 10 + 7

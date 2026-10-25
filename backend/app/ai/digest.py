@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.metrics.aggregate import daily_visibility_components, summarize
+from app.metrics.aggregate import daily_visibility_components, interactions, summarize
 from app.metrics.indices import reputational_impact_index, visibility_index
 
 _TEXT_TRUNC = 280
@@ -48,7 +48,7 @@ def build_digest(rows: list[dict], config: dict) -> dict:
         "totals": {
             "mentions": summary["total_mentions"],
             "reach": summary["total_reach"],
-            "engagement": summary["total_engagement"],
+            "engagement": round(sum(interactions(r) for r in rows), 4),
         },
         "sentiment_breakdown": summary["sentiment_breakdown"],
         "trend": summary["trend"],
