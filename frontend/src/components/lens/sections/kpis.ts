@@ -20,6 +20,7 @@ export function sintesiKpis(rows: LensRow[], prev: PrevWindow): KpiItem[] {
   return [
     { label: "Mention", value: formatInt(rows.length), rows, delta: has ? deltaBadge(rows.length, prev.rows.length, "n") : null },
     { label: "Sentiment netto", value: net(c.positive, c.negative), sub: "(positive − negative) / (positive + negative)",
+      title: "Sentiment netto (positive e negative)", rows: [...pos, ...neg],
       delta: has ? deltaBadge(netN(c.positive, c.negative), netN(pc.positive, pc.negative), "%") : null },
     { label: "Positive", value: formatInt(c.positive), sub: `${pct(c.positive, rows.length)} del totale`, color: SENT_COLOR.positive, rows: pos,
       delta: has ? deltaBadge(c.positive, pc.positive, "n") : null },

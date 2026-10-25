@@ -39,9 +39,9 @@ export function TrendSection(ctx: SectionCtx) {
       { v: formatInt(c.positive), rows: rs.filter((r) => r.s === "positive"), title: `Positive · ${m}` },
       { v: formatInt(c.neutral), rows: rs.filter((r) => r.s === "neutral"), title: `Neutre · ${m}` },
       { v: formatInt(c.negative), rows: rs.filter((r) => r.s === "negative"), title: `Negative · ${m}` },
-      net(c.positive, c.negative),
-      pct(c.negative, rs.length),
-      formatInt(sumReach(rs)),
+      { v: net(c.positive, c.negative), rows: rs.filter((r) => r.s === "positive" || r.s === "negative"), title: `Positive e negative · ${m}` },
+      { v: pct(c.negative, rs.length), rows: rs.filter((r) => r.s === "negative"), title: `Negative · ${m}` },
+      { v: formatInt(sumReach(rs)), rows: rs.filter((r) => r.r > 0), title: `Mention con reach · ${m}` },
     ];
   });
   const themes = payload.themes.length ? crossTab(rows, "t", months, 15) : null;
