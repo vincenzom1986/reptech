@@ -187,10 +187,12 @@ configurabile (§4.2), non scritta qui.
 
 ## 7. Decisioni del proprietario
 
-1. **Default per le org nuove**: AI spenta (più sicuro per clienti esterni) o accesa? Proposta: spenta
-   per le nuove, accesa per l'org Internal esistente (migrazione che la imposta).
-2. **Chiavi d'istanza** (`.env` del server): ammesse per tutte le org, solo per Internal, o mai in
-   prod? Proposta: `allow_instance_keys` false di default, true solo per Internal.
+1. **Default per le org nuove**: **DECISO (utente, 2026-10-25): tutte le organizzazioni partono con l'AI spenta, Internal compresa.**
+   Si attiva dal menu (Collegamenti → «Chiavi dei modelli AI»), da admin/owner. La migrazione imposta Internal a «spenta».
+2. **Chiavi d'istanza** (`.env` del server): **DECISO (utente, 2026-10-25): l'AI si attiva «con le proprie chiavi».**
+   Ogni organizzazione usa SOLO le chiavi salvate da lei (`ProviderKey`); le chiavi del server non servono mai a un'org
+   (niente ripiego su `.env` nelle richieste delle org). Il flag `allow_instance_keys` non serve più. Per attivare l'AI
+   serve almeno una chiave dell'org.
 3. **Prezzi**: chi compila e aggiorna `PRICE_PER_MTOK` e in che valuta; accettare stime in soli token
    per i modelli senza prezzo.
 4. **Tetto mensile**: valore di default (nessuno / X €) e se a tetto raggiunto bloccare o solo avvisare.
