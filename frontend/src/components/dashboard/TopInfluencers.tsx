@@ -14,7 +14,7 @@ export function TopInfluencers({ data }: { data: InfluencerRow[] }) {
   const rest = data.length - 5;
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="flex items-center gap-1.5 text-sm font-medium">Influencer <InfoHint text="Classifica per Impatto (0–100): combina follower (60%) e interazioni (40%) normalizzati (log + min-max) per smorzare gli outlier. Autori anonimi/placeholder esclusi." /></CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="flex items-center gap-1.5 text-lg font-semibold">Influencer <InfoHint text="Classifica per Impatto (0–100): combina follower (60%) e interazioni (40%) normalizzati (log + min-max) per smorzare gli outlier. Autori anonimi/placeholder esclusi." /></CardTitle></CardHeader>
       <CardContent>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

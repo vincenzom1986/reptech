@@ -16,7 +16,7 @@ export function VolumePeaks({ data, peaks, extremes, projectId, filters, onFilte
     extremeLabelPosition(data.findIndex((d) => d.week_start === weekStart), lastIdx, base);
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-base font-medium">Volume nel tempo · picchi rilevati</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="text-lg font-semibold">Volume nel tempo · picchi rilevati</CardTitle></CardHeader>
       <CardContent>
         <div className="grid gap-4 md:grid-cols-[1.6fr_1fr]">
           <ResponsiveContainer width="100%" height={220}>
@@ -40,7 +40,7 @@ export function VolumePeaks({ data, peaks, extremes, projectId, filters, onFilte
                 const theme = extremes && ws === extremes.max.week_start ? extremes.max.theme
                   : extremes && ws === extremes.min.week_start ? extremes.min.theme : null;
                 return (
-                  <div className="rounded-md border border-border bg-background px-2 py-1 text-xs shadow-sm">
+                  <div className="rounded-md border border-border bg-background px-2 py-1 text-xs shadow-[0_1px_2px_hsl(var(--foreground)/0.07)]">
                     <div className="font-medium">{ws} · {payload[0].value}</div>
                     {theme && <div className="text-muted-foreground">Tema: {theme}</div>}
                   </div>

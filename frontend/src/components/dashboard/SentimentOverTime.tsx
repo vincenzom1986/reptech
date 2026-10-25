@@ -66,7 +66,7 @@ function SentimentPeakCard({ polarity, weekStart, fallbackTheme, projectId, filt
 export function SentimentOverTime({ data, extremes, projectId, filters, onFilter }: { data: SentimentWeekPoint[]; extremes: SentimentExtremes | null; projectId: number; filters: AnalyticsFilters; onFilter?: (patch: Partial<AnalyticsFilters>) => void }) {
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-base font-medium">Sentiment nel tempo</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="text-lg font-semibold">Sentiment nel tempo</CardTitle></CardHeader>
       <CardContent>
         <ResponsiveContainer width="100%" height={200}>
           <AreaChart
@@ -100,7 +100,7 @@ export function SentimentOverTime({ data, extremes, projectId, filters, onFilter
               const isPos = !!extremes && ws === extremes.positive.week_start;
               const peakTheme = isNeg ? extremes!.negative.theme : isPos ? extremes!.positive.theme : null;
               return (
-                <div className="rounded-md border border-border bg-background px-2 py-1 text-xs shadow-sm">
+                <div className="rounded-md border border-border bg-background px-2 py-1 text-xs shadow-[0_1px_2px_hsl(var(--foreground)/0.07)]">
                   <div className="font-medium">{ws}</div>
                   {payload.map((p, i) => <div key={p.name || i} style={{ color: p.color }}>{p.name}: {p.value}</div>)}
                   {isNeg && <div className="mt-0.5 font-medium text-neg">▼ Picco negativi · Tema: {peakTheme ?? "—"}</div>}

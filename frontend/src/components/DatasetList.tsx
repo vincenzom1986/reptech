@@ -21,7 +21,7 @@ export function DatasetList({ projectId, reloadKey, onChanged }: { projectId: nu
   if (!datasets) return null;
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-base font-medium">Dataset caricati</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="text-lg font-semibold">Dataset caricati</CardTitle></CardHeader>
       <CardContent>
         {datasets.length === 0 && <p className="text-sm text-muted-foreground">nessun dataset caricato</p>}
         <ul className="space-y-1.5 text-sm">

@@ -25,7 +25,7 @@ export function AgeCoveragePanel({ data }: { data: AnalyticsAudience["age_breakd
   const shell = (body: ReactNode) => (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-1.5 text-sm font-medium">{TITLE}<InfoHint text={hint} /></CardTitle>
+        <CardTitle className="flex items-center gap-1.5 text-lg font-semibold">{TITLE}<InfoHint text={hint} /></CardTitle>
       </CardHeader>
       <CardContent>{body}</CardContent>
     </Card>

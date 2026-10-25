@@ -41,7 +41,7 @@ export function ChannelList({ data, activeChannel, onFilter }: ChannelListProps)
 
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-base font-medium">Mention per canale</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="text-lg font-semibold">Mention per canale</CardTitle></CardHeader>
       <CardContent>
         {data.length === 0 ? (
           <EmptyState title="Nessun canale" description="Importa dei dati per vedere la distribuzione per canale." />

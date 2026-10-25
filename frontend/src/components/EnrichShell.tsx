@@ -14,7 +14,7 @@ export function EnrichShell({ title, bare = false, children }: { title: string; 
   }
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-base font-medium">{title}</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="text-lg font-semibold">{title}</CardTitle></CardHeader>
       <CardContent className="space-y-2 text-sm">{children}</CardContent>
     </Card>
   );

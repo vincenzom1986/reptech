@@ -59,7 +59,7 @@ export function SourcesPanel({ projectId, onCollected, collapsible = false }: { 
     <Card>
       <CardHeader className={collapsible && !open ? "" : "pb-2"}>
         {collapsible ? (
-          <CardTitle className="flex items-center gap-1.5 text-sm font-medium">
+          <CardTitle className="flex items-center gap-1.5 text-lg font-semibold">
             <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((v) => !v)}
               className="flex items-center gap-1.5 rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
               <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
@@ -71,7 +71,7 @@ export function SourcesPanel({ projectId, onCollected, collapsible = false }: { 
             {hint}
           </CardTitle>
         ) : (
-          <CardTitle className="flex items-center gap-1.5 text-sm font-medium">Fonti automatiche {hint}</CardTitle>
+          <CardTitle className="flex items-center gap-1.5 text-lg font-semibold">Fonti automatiche {hint}</CardTitle>
         )}
       </CardHeader>
       <CardContent id={bodyId} hidden={!open} className="space-y-3 text-sm">

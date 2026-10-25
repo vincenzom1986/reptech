@@ -11,7 +11,7 @@ export function EnrichDataPanel({ projectId, reloadKey = 0 }: { projectId: numbe
   const advancedId = useId();
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-base font-medium">Arricchisci i dati</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="text-lg font-semibold">Arricchisci i dati</CardTitle></CardHeader>
       <CardContent className="divide-y">
         <SentimentEnrichCard projectId={projectId} reloadKey={reloadKey} bare />
         <AgeEstimateCard projectId={projectId} reloadKey={reloadKey} bare />

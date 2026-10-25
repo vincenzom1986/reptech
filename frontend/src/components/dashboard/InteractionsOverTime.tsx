@@ -36,7 +36,7 @@ export function InteractionsOverTime({ data, projectId, filters, onFilter }: { d
 
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-base font-medium">Interazioni nel tempo</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="text-lg font-semibold">Interazioni nel tempo</CardTitle></CardHeader>
       <CardContent>
         {data.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nessun dato nel periodo.</p>
@@ -66,7 +66,7 @@ export function InteractionsOverTime({ data, projectId, filters, onFilter }: { d
                 <Tooltip content={({ active, label, payload }: TooltipProps<number, string>) => {
                   if (!active || !payload?.length) return null;
                   return (
-                    <div className="rounded-md border border-border bg-background px-2 py-1 text-xs shadow-sm">
+                    <div className="rounded-md border border-border bg-background px-2 py-1 text-xs shadow-[0_1px_2px_hsl(var(--foreground)/0.07)]">
                       <div className="font-medium">{String(label)}</div>
                       <div className="text-muted-foreground">{formatInt(Number(payload[0].value))} interazioni</div>
                     </div>

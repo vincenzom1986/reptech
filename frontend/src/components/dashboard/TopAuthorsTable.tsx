@@ -8,7 +8,7 @@ export function TopAuthorsTable({ rows }: { rows: EnrichedAuthorRow[] }) {
   const posts = usePostsDrawer();
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-base font-medium">Top autori</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="text-lg font-semibold">Top autori</CardTitle></CardHeader>
       <CardContent>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

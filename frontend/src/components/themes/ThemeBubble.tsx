@@ -38,7 +38,7 @@ export function ThemeBubble({ themes }: { themes: Theme[] }) {
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-1.5 text-sm font-medium">
+        <CardTitle className="flex items-center gap-1.5 text-lg font-semibold">
           Temi: volume × sentiment × reach
           <InfoHint text="Ogni bolla è un tema (i nomi compaiono dove c'è spazio; per gli altri passa col mouse). Orizzontale = volume (n. menzioni); verticale = sentiment medio (−1 negativo … +1 positivo); dimensione = reach totale. In alto a destra: temi molto discussi e positivi; in basso: negativi." />
         </CardTitle>
@@ -75,7 +75,7 @@ export function ThemeBubble({ themes }: { themes: Theme[] }) {
                 if (!active || !payload?.length) return null;
                 const d = payload[0].payload as { name: string; volume: number; sentiment_score: number; reach_sum: number };
                 return (
-                  <div className="rounded-md border border-border bg-background px-2 py-1 text-xs shadow-sm">
+                  <div className="rounded-md border border-border bg-background px-2 py-1 text-xs shadow-[0_1px_2px_hsl(var(--foreground)/0.07)]">
                     <div className="font-medium">{d.name}</div>
                     <div className="text-muted-foreground">Volume: {formatInt(d.volume)}</div>
                     <div className="text-muted-foreground">Sentiment: {d.sentiment_score.toFixed(2)}</div>

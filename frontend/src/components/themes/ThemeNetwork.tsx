@@ -119,7 +119,7 @@ export function ThemeNetwork({ projectId, filters }: { projectId: number; filter
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-1.5 text-sm font-medium">
+        <CardTitle className="flex items-center gap-1.5 text-lg font-semibold">
           Rete dei temi
           <InfoHint text="Ogni nodo è un tema (dimensione = volume, colore = sentiment). Un arco collega due temi discussi insieme (spessore = quante discussioni li toccano entrambi). Attiva 'Mostra sottotemi' per vedere le keyword che compongono ciascun tema; passa il mouse su un tema per leggerne i sottotemi. Usa rotella/bottoni per zoomare e trascina per spostarti." />
         </CardTitle>
@@ -198,7 +198,7 @@ export function ThemeNetwork({ projectId, filters }: { projectId: number; filter
                 if (!n) return null;
                 if (n.kind === "sub") {
                   return (
-                    <div className="pointer-events-none absolute left-2 top-2 max-w-[18rem] rounded-md border border-border bg-background px-2 py-1 text-xs shadow-sm">
+                    <div className="pointer-events-none absolute left-2 top-2 max-w-[18rem] rounded-md border border-border bg-background px-2 py-1 text-xs shadow-[0_1px_2px_hsl(var(--foreground)/0.07)]">
                       <div className="font-medium">{n.label}</div>
                       <div className="text-muted-foreground">Sottotema di {layout.themeName[n.theme_id]}</div>
                       <div className="text-muted-foreground">Volume: {formatInt(n.volume)}</div>
@@ -207,7 +207,7 @@ export function ThemeNetwork({ projectId, filters }: { projectId: number; filter
                 }
                 const subs = layout.subsByTheme[n.id];
                 return (
-                  <div className="pointer-events-none absolute left-2 top-2 max-w-[20rem] rounded-md border border-border bg-background px-2 py-1 text-xs shadow-sm">
+                  <div className="pointer-events-none absolute left-2 top-2 max-w-[20rem] rounded-md border border-border bg-background px-2 py-1 text-xs shadow-[0_1px_2px_hsl(var(--foreground)/0.07)]">
                     <div className="font-medium">{n.name}</div>
                     <div className="text-muted-foreground">Volume: {formatInt(n.volume)} · Reach: {formatInt(n.reach)}</div>
                     <div className="text-muted-foreground">Temi connessi: {layout.degree[n.id] || 0}</div>

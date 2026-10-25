@@ -16,7 +16,7 @@ export function GenderCoveragePanel({ data }: { data: AnalyticsAudience["gender_
   const shell = (body: ReactNode) => (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-1.5 text-sm font-medium">{TITLE}<InfoHint text={HINT} /></CardTitle>
+        <CardTitle className="flex items-center gap-1.5 text-lg font-semibold">{TITLE}<InfoHint text={HINT} /></CardTitle>
       </CardHeader>
       <CardContent>{body}</CardContent>
     </Card>

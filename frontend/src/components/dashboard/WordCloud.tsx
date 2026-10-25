@@ -81,7 +81,7 @@ export function WordCloud({ projectId, filters, autoLoad = false }: { projectId:
 
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-base font-medium">Word cloud</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="text-lg font-semibold">Word cloud</CardTitle></CardHeader>
       <CardContent>
         {loading ? (
           <Skeleton className="h-48 w-full rounded-lg" />

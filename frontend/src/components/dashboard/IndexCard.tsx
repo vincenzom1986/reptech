@@ -55,7 +55,7 @@ export function IndexCard({
     if (!active || !payload?.length) return null;
     const tip = label ? tipByDate.get(String(label)) : undefined;
     return (
-      <div className="rounded-md border border-border bg-background px-2 py-1 text-xs shadow-sm">
+      <div className="rounded-md border border-border bg-background px-2 py-1 text-xs shadow-[0_1px_2px_hsl(var(--foreground)/0.07)]">
         <div className="font-medium">{String(label)} · {formatIndex(Number(payload[0].value))}</div>
         {tip && <div className="text-muted-foreground">{tip}</div>}
       </div>

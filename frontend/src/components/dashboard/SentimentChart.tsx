@@ -17,7 +17,7 @@ export function SentimentChart({ summary, onSelect }: {
   const data = sentimentChartData(summary);
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-base font-medium">Sentiment</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="text-lg font-semibold">Sentiment</CardTitle></CardHeader>
       <CardContent>
         <ResponsiveContainer width="100%" height={200}>
           <PieChart>

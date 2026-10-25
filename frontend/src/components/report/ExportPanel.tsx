@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 export function ExportPanel({ projectId, filters }: { projectId: number; filters: AnalyticsFilters }) {
   return (
     <Card>
-      <CardHeader><CardTitle className="text-base">Esportazione</CardTitle></CardHeader>
+      <CardHeader><CardTitle className="text-lg">Esportazione</CardTitle></CardHeader>
       <CardContent className="space-y-3">
         <p className="text-xs text-muted-foreground">I file rispettano tutti i filtri attivi (periodo, canale, spam, duplicati, brand). Excel include i fogli Mentions + Summary.</p>
         <div className="flex gap-2">

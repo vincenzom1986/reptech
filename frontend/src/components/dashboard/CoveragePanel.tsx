@@ -12,7 +12,7 @@ export function CoveragePanel({ title, hint, breakdown, threshold = 15 }: {
     return (
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="flex items-center gap-1.5 text-sm font-medium">{title}<InfoHint text={hint} /></CardTitle>
+          <CardTitle className="flex items-center gap-1.5 text-lg font-semibold">{title}<InfoHint text={hint} /></CardTitle>
         </CardHeader>
         <CardContent>
           <p className="text-sm text-muted-foreground">Dato insufficiente: solo {pct}% dei post ha il dato.</p>
