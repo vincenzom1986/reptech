@@ -1,0 +1,18 @@
+import type { LensFilters, LensPayload, LensRow, PrevWindow } from "@/lib/lens";
+
+export type LensSection = "sintesi" | "positivo" | "neutro" | "negativo" | "conversazioni" | "community" | "trend" | "impatto" | "report";
+
+/** everything a section needs; built by LensWorkspace */
+export interface SectionCtx {
+  projectId: number;
+  payload: LensPayload;
+  /** rows after the global filters */
+  rows: LensRow[];
+  /** the equal-length window before the selected one (for the "vs periodo precedente" deltas) */
+  prev: PrevWindow;
+  filters: LensFilters;
+  /** open the right-hand drawer with these rows */
+  drill: (title: string, rows: LensRow[]) => void;
+  /** jump to another page (e.g. "temi" to generate the themes, "dati" to import) */
+  go: (target: LensSection | "temi" | "dati" | "settings") => void;
+}
