@@ -53,14 +53,14 @@ describe("activeQuick / datasetStartNote", () => {
     const short: Days = { first: "2026-01-01", last: "2026-02-19" }; // 50 days
     const ff = f({ period: "custom", from: "2026-01-01", to: "2026-02-19" });
     expect(activeQuick(ff, short)).toBe(90);
-    expect(datasetStartNote(ff, short)).toBe("Dati disponibili dal 01/01/2026");
+    expect(datasetStartNote(ff, short)).toBe("Dati disponibili dal 01/01/2026: questo periodo li mostra tutti");
   });
   it("note for any preset longer than the data (7/14/30/90)", () => {
     const tiny: Days = { first: "2026-03-22", last: "2026-03-31" }; // 10 days
     const at = (n: 7 | 14 | 30 | 90) => { const [a, b] = quickRange(n, tiny); return f({ period: "custom", from: a, to: b }); };
-    expect(datasetStartNote(at(14), tiny)).toBe("Dati disponibili dal 22/03/2026");
-    expect(datasetStartNote(at(30), tiny)).toBe("Dati disponibili dal 22/03/2026");
-    expect(datasetStartNote(at(90), tiny)).toBe("Dati disponibili dal 22/03/2026");
+    expect(datasetStartNote(at(14), tiny)).toBe("Dati disponibili dal 22/03/2026: questo periodo li mostra tutti");
+    expect(datasetStartNote(at(30), tiny)).toBe("Dati disponibili dal 22/03/2026: questo periodo li mostra tutti");
+    expect(datasetStartNote(at(90), tiny)).toBe("Dati disponibili dal 22/03/2026: questo periodo li mostra tutti");
     expect(datasetStartNote(at(7), tiny)).toBeNull();
   });
   it("no note when the range is a real window", () => {

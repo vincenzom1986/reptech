@@ -64,6 +64,6 @@ export function activeQuick(f: LensFilters, days: Days): QuickChoice {
 export function datasetStartNote(f: LensFilters, days: Days): string | null {
   if (!days) return null;
   const a = activeQuick(f, days);
-  if (typeof a === "number" && spanDays(days.first, days.last) < a) return `Dati disponibili dal ${formatDay(days.first)}`;
+  if (typeof a === "number" && spanDays(days.first, days.last) < a) return `Dati disponibili dal ${formatDay(days.first)}: questo periodo li mostra tutti`;
   return null;
 }

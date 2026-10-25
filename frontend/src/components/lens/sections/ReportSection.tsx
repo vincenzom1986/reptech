@@ -36,7 +36,7 @@ export function ReportSection(ctx: SectionCtx) {
         </div>
       </LensCard>
       <LensCard title="Esportazioni"><ExportPanel projectId={projectId} filters={af} /></LensCard>
-      <LensCard title="Analisi dell'analista"><InsightPanel projectId={projectId} filters={af} /></LensCard>
+      <LensCard title="Analisi dell'analista"><InsightPanel projectId={projectId} filters={af} dataRange={payload.days ? { first: payload.days.first, last: payload.days.last } : undefined} /></LensCard>
     </div>
   );
 }

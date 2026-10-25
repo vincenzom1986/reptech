@@ -2,27 +2,27 @@ import { DroppedKeyword, ThemeOverlap, ThemesSummary } from "@/api";
 import { formatDecimal, formatInt } from "@/lib/formatNumber";
 
 export const ASSIGNMENT_RULE =
-  "Una menzione appartiene a un tema se contiene una sua parola chiave intera (maiuscole e minuscole non contano). " +
+  "Una mention appartiene a un tema se contiene una sua parola chiave intera (maiuscole e minuscole non contano). " +
   "Può appartenere a più temi; se non ne contiene nessuna resta non classificata.";
 
 export function summaryText(s: ThemesSummary): string {
   const n = s.themes_with_posts;
   const cover = n === 1
-    ? `1 tema copre il ${formatDecimal(s.covered_pct)}% delle menzioni`
-    : `${formatInt(n)} temi coprono il ${formatDecimal(s.covered_pct)}% delle menzioni`;
+    ? `1 tema copre il ${formatDecimal(s.covered_pct)}% delle mention`
+    : `${formatInt(n)} temi coprono il ${formatDecimal(s.covered_pct)}% delle mention`;
   return `${cover} · ${formatDecimal(s.unclassified_pct)}% non classificate · ${formatDecimal(s.multi_pct)}% delle classificate è in più di un tema`;
 }
 
 export function shareText(shareOfTotal: number | undefined): string | null {
   if (shareOfTotal === undefined) return null;
-  return `${formatDecimal(shareOfTotal * 100)}% delle menzioni`;
+  return `${formatDecimal(shareOfTotal * 100)}% delle mention`;
 }
 
 export function overlapText(o: ThemeOverlap | undefined): string | null {
   if (!o) return null;
-  if (o.multi === 0) return "Nessuna menzione condivisa con altri temi";
+  if (o.multi === 0) return "Nessuna mention condivisa con altri temi";
   const who = o.with.map((w) => `${w.name} (${formatInt(w.count)})`).join(", ");
-  return `Il ${formatDecimal(o.multi_pct)}% delle sue menzioni è anche in: ${who}`;
+  return `Il ${formatDecimal(o.multi_pct)}% delle sue mention è anche in: ${who}`;
 }
 
 const REASONS: Record<string, string> = {

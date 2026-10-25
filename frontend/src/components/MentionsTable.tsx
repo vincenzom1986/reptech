@@ -74,7 +74,7 @@ export function MentionsTable({ projectId, reloadKey }: { projectId: number; rel
         ) : mentions.length === 0 && !error ? (
           <p className="text-sm text-muted-foreground">Nessuna mention ancora. Carica e importa un file.</p>
         ) : (
-          <div className="max-h-[480px] overflow-auto" tabIndex={0} role="region" aria-label="Tabella delle menzioni (scorrevole)">
+          <div className="max-h-[480px] overflow-auto" tabIndex={0} role="region" aria-label="Tabella delle mention (scorrevole)">
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-muted/60 backdrop-blur">
                 <tr className="text-left text-xs text-muted-foreground">

@@ -36,7 +36,7 @@ export function DatasetList({ projectId, reloadKey, onChanged }: { projectId: nu
               </span>
               {d.rows_ok === 0 && d.rows_total === 0 && (
                 <span className="shrink-0 text-xs text-muted-foreground">
-                  — vuoto: nel periodo non c'erano menzioni o l'importazione non è riuscita. Se ne aspettavi, eliminalo e ripeti l'importazione.
+                  — vuoto: nel periodo non c'erano mention o l'importazione non è riuscita. Se ne aspettavi, eliminalo e ripeti l'importazione.
                 </span>
               )}
               <span className="ml-auto flex shrink-0 items-center gap-1">

@@ -21,13 +21,23 @@ export function sameScope(a: AnalyticsFilters | null | undefined, b: AnalyticsFi
   return key(a) === key(b);
 }
 
+// A period that spans the whole data set is the same scope as no period at all: the workspace always sends an
+// explicit from/to for «Tutto», while a summary saved without a period has none.
+function withoutWholeRange(f: AnalyticsFilters | null | undefined, range?: { first: string; last: string }): AnalyticsFilters | null | undefined {
+  if (!f || !range || f.from !== range.first || f.to !== range.last) return f;
+  return { ...f, from: undefined, to: undefined };
+}
+
 // Warning shown when the saved summary was made for filters other than the active ones; null when they match.
+// `dataRange` (first/last day of the data) lets «Tutto» match a summary saved without a period.
 export function staleNotice(
   saved: AnalyticsFilters | null | undefined,
   active: AnalyticsFilters | null | undefined,
+  dataRange?: { first: string; last: string },
 ): string | null {
-  if (sameScope(saved, active)) return null;
-  return `Generata per un altro periodo (${describeScope(saved)}): premi Rigenera per aggiornarla`;
+  const s = withoutWholeRange(saved, dataRange);
+  if (sameScope(s, withoutWholeRange(active, dataRange))) return null;
+  return `Generata per un altro periodo (${describeScope(s)}): premi Rigenera per aggiornarla`;
 }
 
 // Header line of the saved summary: when it was generated and for which scope.

@@ -11,7 +11,7 @@ export function BrandComparisonTable({ rows }: { rows: BrandComparisonRow[] }) {
           <div key={b.brand} className="rounded-md border border-border/60 p-2 text-xs">
             <div className="flex items-center justify-between">
               <span className="font-semibold">{b.brand}</span>
-              <span className="tabular-nums text-muted-foreground">{formatInt(b.volume)} menzioni · {b.share_of_voice}% SoV</span>
+              <span className="tabular-nums text-muted-foreground">{formatInt(b.volume)} mention · {b.share_of_voice}% SoV</span>
             </div>
             <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-muted">
               <span className="bg-pos" style={{ width: pct(b.sentiment.positive) }} />

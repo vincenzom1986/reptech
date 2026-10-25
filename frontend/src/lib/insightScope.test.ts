@@ -36,3 +36,15 @@ test("generatedLabel combines date and scope", () => {
     .toBe("Generata il 24/10/2026 · dal 01/10/2026 al 23/10/2026");
   expect(generatedLabel(null, null)).toBe("Generata per: tutto il periodo dei dati");
 });
+
+test("staleNotice: «Tutto» over the same data is the same scope as a summary saved without a period", () => {
+  const range = { first: "2026-10-01", last: "2026-10-23" };
+  // the workspace always sends an explicit from/to equal to the whole dataset; an old summary was saved with {}
+  expect(staleNotice({}, { from: "2026-10-01", to: "2026-10-23" }, range)).toBeNull();
+  expect(staleNotice({ from: "2026-10-01", to: "2026-10-23" }, {}, range)).toBeNull();
+  // a real sub-period is still different
+  expect(staleNotice({}, { from: "2026-10-10", to: "2026-10-23" }, range))
+    .toBe("Generata per un altro periodo (tutto il periodo dei dati): premi Rigenera per aggiornarla");
+  // without a known range the behaviour is unchanged
+  expect(staleNotice({}, { from: "2026-10-01", to: "2026-10-23" })).not.toBeNull();
+});

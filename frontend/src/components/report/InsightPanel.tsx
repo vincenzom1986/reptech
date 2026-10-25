@@ -25,7 +25,7 @@ function Section({ title, items }: { title: string; items: InsightItem[] }) {
   );
 }
 
-export function InsightPanel({ projectId, filters }: { projectId: number; filters: AnalyticsFilters }) {
+export function InsightPanel({ projectId, filters, dataRange }: { projectId: number; filters: AnalyticsFilters; dataRange?: { first: string; last: string } }) {
   const [insight, setInsight] = useState<Insight | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,9 +60,9 @@ export function InsightPanel({ projectId, filters }: { projectId: number; filter
         {insight && (
           <div className="space-y-1">
             <p className="text-xs text-muted-foreground">{generatedLabel(insight.created_at, insight.filters)}</p>
-            {staleNotice(insight.filters, filters) && (
+            {staleNotice(insight.filters, filters, dataRange) && (
               <p role="status" className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900">
-                ⚠ {staleNotice(insight.filters, filters)}
+                ⚠ {staleNotice(insight.filters, filters, dataRange)}
               </p>
             )}
           </div>

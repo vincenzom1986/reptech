@@ -5,17 +5,17 @@ const S = { themes_with_posts: 8, classified: 67384, unclassified: 7938, total: 
 
 describe("themeExplain", () => {
   it("summarises coverage, unclassified and overlap in italian", () => {
-    expect(summaryText(S)).toBe("8 temi coprono il 89,5% delle menzioni · 10,5% non classificate · 29,7% delle classificate è in più di un tema");
+    expect(summaryText(S)).toBe("8 temi coprono il 89,5% delle mention · 10,5% non classificate · 29,7% delle classificate è in più di un tema");
     expect(summaryText({ ...S, themes_with_posts: 1 })).toContain("1 tema copre il 89,5%");
   });
   it("formats the share of total", () => {
-    expect(shareText(0.6797)).toBe("68,0% delle menzioni");
+    expect(shareText(0.6797)).toBe("68,0% delle mention");
     expect(shareText(undefined)).toBeNull();
   });
   it("describes overlap, including none", () => {
-    expect(overlapText({ multi: 0, multi_pct: 0, with: [] })).toBe("Nessuna menzione condivisa con altri temi");
+    expect(overlapText({ multi: 0, multi_pct: 0, with: [] })).toBe("Nessuna mention condivisa con altri temi");
     expect(overlapText({ multi: 2, multi_pct: 66.7, with: [{ id: "f", name: "Fiere", count: 2 }, { id: "g", name: "Gioco", count: 1 }] }))
-      .toBe("Il 66,7% delle sue menzioni è anche in: Fiere (2), Gioco (1)");
+      .toBe("Il 66,7% delle sue mention è anche in: Fiere (2), Gioco (1)");
     expect(overlapText(undefined)).toBeNull();
   });
   it("explains dropped keywords with a readable reason", () => {

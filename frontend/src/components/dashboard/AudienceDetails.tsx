@@ -65,7 +65,7 @@ export function AudienceDetails({ projectId, filters, autoLoad = false }: { proj
       <div className="grid gap-4 md:grid-cols-2">
         <RankedBarList
           title="Domini"
-          hint="I domini web più citati nelle conversazioni (dai link condivisi). Volume = numero di menzioni."
+          hint="I domini web più citati nelle conversazioni (dai link condivisi). Volume = numero di mention."
           items={(data.domain_breakdown ?? []).map((d) => ({ label: d.domain, volume: d.volume }))}
           onSelect={posts ? (domain) => posts.openPosts({ filter: { domain } }) : undefined}
         />
