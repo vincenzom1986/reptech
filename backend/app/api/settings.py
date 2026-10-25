@@ -1,5 +1,3 @@
-import os
-
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -47,8 +45,6 @@ def _status(db: Session, provider: str, org_id: int) -> dict:
         if dt is not None and dt.tzinfo is not None:
             dt = dt.replace(tzinfo=None)
         updated = dt.isoformat() if dt is not None else None
-    elif os.environ.get(PROVIDER_ENV[provider]):
-        value, source, updated = os.environ[PROVIDER_ENV[provider]], "env", None
     else:
         value, source, updated = None, None, None
     return {
@@ -100,17 +96,26 @@ def delete_llm_key(provider: str, db: Session = Depends(get_db),
     db.commit()
     from app.security import audit
     audit.record(db, "config.provider_key", user=ctx.user, detail={"provider": provider, "action": "delete"})
+    # l'AI funziona solo con le chiavi dell'org: tolta l'ultima, si spegne
+    from app.ai.policy import ai_enabled
+    from app.models import OrgAiSettings
+    from app.security.keys import configured_providers
+    if ai_enabled(db, ctx.org_id) and not configured_providers(db, ctx.org_id):
+        db.get(OrgAiSettings, ctx.org_id).ai_enabled = False
+        db.commit()
+        audit.record(db, "ai.settings", user=ctx.user, detail={"enabled": False, "reason": "last_key_deleted"})
 
 
 @router.post("/llm-keys/{provider}/test")
 def test_llm_key(provider: str, db: Session = Depends(get_db),
                  ctx: AuthCtx = Depends(require_role("admin"))) -> dict:
     _require_known(provider)
-    if resolve_api_key(provider, db, ctx.org_id) is None:
+    key = resolve_api_key(provider, db, ctx.org_id)
+    if key is None:
         raise HTTPException(status_code=422, detail="Nessuna chiave configurata per questo provider.")
     try:
         complete([{"role": "user", "content": "ping"}], model=_TEST_MODEL[provider],
-                 db=db, org_id=ctx.org_id, timeout=15.0)
+                 db=db, org_id=ctx.org_id, timeout=15.0, bypass_switch=True)
         return {"ok": True}
     except Exception as exc:  # noqa: BLE001 — riportiamo l'errore in modo leggibile
-        return {"ok": False, "error": str(exc)[:200]}
+        return {"ok": False, "error": str(exc).replace(key, "***")[:200]}  # a provider may echo the key back

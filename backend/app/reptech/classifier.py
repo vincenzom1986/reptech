@@ -15,6 +15,7 @@ from typing import Callable, Protocol
 
 from sqlalchemy.orm import Session
 
+from app.ai.errors import AiUnavailableError
 from app.models import DictionaryUpload, Mention, MentionEnrichment
 from dataclasses import replace
 
@@ -36,6 +37,11 @@ class ReptechClassifier(Protocol):
                  org_id: int | None = None) -> list[Label | None]: ...
 
 
+def classifier_messages(items: list[LabelItem], topics: list[Topic]) -> list[dict]:
+    """Messaggi di UNA chiamata del backend `llm` (testi mascherati): azione vera e stima del costo."""
+    return build_messages([(i.source_type, i.text_masked) for i in items], topics)
+
+
 class LiteLLMReptechClassifier:
     backend = "llm"
 
@@ -45,7 +51,7 @@ class LiteLLMReptechClassifier:
 
     def classify(self, items, topics, *, db=None, org_id=None):
         from app.ingest.ai.llm import complete  # lazy: nessuna rete nei test
-        out = complete(build_messages([(i.source_type, i.text_masked) for i in items], topics),
+        out = complete(classifier_messages(items, topics),
                        model=self.model, db=db, org_id=org_id, timeout=self.timeout)
         return parse_response(out, items, topics, self.version)
 
@@ -68,10 +74,6 @@ class FakeReptechClassifier:
             out.append(None if r is None else Label(it.uid, self.version, PROMPT_VERSION, r[0], None,
                                                     tuple(r[1]), r[2] if it.source_type == "post" else None))
         return out
-
-
-def get_reptech_classifier() -> ReptechClassifier:
-    return LiteLLMReptechClassifier()
 
 
 class _TopicVersions:
@@ -200,8 +202,9 @@ def _with_content(chunk):
     return [(e, content_of(title, text, e.source_type), published) for e, text, published, title in chunk]
 
 
-def _classify_chunk(db, chunk, classifier, ents, topic_versions, org_id):
-    """(items, labels) per un blocco di righe: testo mascherato verso l'ente target."""
+def chunk_items(chunk, ents, topic_versions) -> tuple[list[LabelItem], list]:
+    """(items mascherati, topic del batch) di un blocco di righe: è ciò che il classificatore
+    riceve. Stessa costruzione per la classificazione vera e per la stima del costo."""
     # il batch LLM condivide un dizionario tematico: si usa quello della prima riga, le regole
     # invece girano per riga con la versione in vigore alla sua data
     _, batch_topics, _ = topic_versions.for_date(chunk[0][2].date() if chunk[0][2] else None)
@@ -210,11 +213,27 @@ def _classify_chunk(db, chunk, classifier, ents, topic_versions, org_id):
         _, matcher, _ = ents.for_date(published.date() if published else None)
         masked = matcher.mask(text, enr.target_entity) if matcher else text
         items.append(LabelItem(str(enr.mention_id), enr.source_type, masked))
+    return items, batch_topics
+
+
+def _classify_chunk(db, chunk, classifier, ents, topic_versions, org_id):
+    """(items, labels) per un blocco di righe: testo mascherato verso l'ente target."""
+    items, batch_topics = chunk_items(chunk, ents, topic_versions)
     try:
         labels = classifier.classify(items, batch_topics, db=db, org_id=org_id)
+    except AiUnavailableError:
+        raise                      # AI spenta a metà: il chiamante si ferma pulito (non «falliti»)
     except Exception:  # noqa: BLE001 — errore del provider: batch ritentabile
         labels = [None] * len(items)
     return items, labels
+
+
+def _stop(stats: dict, job: dict | None, exc: AiUnavailableError) -> None:
+    """AI non più disponibile durante il job: si ferma pulito. Le righe già classificate restano,
+    le altre restano da classificare (NON contate come fallite) e lo stato dice il perché."""
+    stats["stopped"] = exc.code
+    if job is not None:
+        job["stop_reason"] = exc.code
 
 
 def _score(lbl: Label, source_type: str) -> float:
@@ -283,7 +302,11 @@ def run_classification(db: Session, project_id: int, classifier: ReptechClassifi
         if not chunk:
             break
         last_id = chunk[-1][0].mention_id
-        items, labels = _classify_chunk(db, chunk, classifier, ents, topic_versions, org_id)
+        try:
+            items, labels = _classify_chunk(db, chunk, classifier, ents, topic_versions, org_id)
+        except AiUnavailableError as exc:
+            _stop(stats, job, exc)
+            break
         masked_by_id = {int(i.uid): i.text_masked for i in items}
         now = datetime.now(timezone.utc)
         ok = []
@@ -310,6 +333,32 @@ def run_classification(db: Session, project_id: int, classifier: ReptechClassifi
     return stats
 
 
+def prediction_targets(db: Session, project_id: int, model_id: int | None):
+    """Righe da classificare con un modello del registro: le eleggibili senza una sua predizione
+    (`model_id` None = modello non ancora registrato → tutte). Usata dal job e dalla stima."""
+    from app.models import MentionPrediction
+    base = _eligible(db, project_id)
+    if model_id is None:
+        return base
+    has = (db.query(MentionPrediction.id).filter(MentionPrediction.model_id == model_id,
+                                                  MentionPrediction.mention_id == MentionEnrichment.mention_id)
+           .exists())
+    return base.filter(~has)
+
+
+def iter_target_chunks(base, batch_size: int):
+    """Blocchi di `batch_size` righe (enrichment, contenuto, data) in ordine di mention_id —
+    keyset, stessa paginazione del job vero e della stima."""
+    last_id = 0
+    while True:
+        chunk = _with_content(base.filter(MentionEnrichment.mention_id > last_id)
+                              .order_by(MentionEnrichment.mention_id).limit(batch_size).all())
+        if not chunk:
+            return
+        last_id = chunk[-1][0].mention_id
+        yield chunk
+
+
 def classify_into_predictions(db: Session, project_id: int, classifier: ReptechClassifier, *,
                               org_id: int | None = None, job: dict | None = None) -> dict:
     """Classifica con un modello SENZA toccare la dashboard: solo predizioni (confronto tra
@@ -319,21 +368,16 @@ def classify_into_predictions(db: Session, project_id: int, classifier: ReptechC
     model = registry.register(db, project_id, classifier, activate_if_none=False)
     ents = _Versions(db, project_id)
     topic_versions = _TopicVersions(db, project_id)
-    has = (db.query(MentionPrediction.id).filter(MentionPrediction.model_id == model.id,
-                                                  MentionPrediction.mention_id == MentionEnrichment.mention_id)
-           .exists())
-    base = _eligible(db, project_id).filter(~has)
+    base = prediction_targets(db, project_id, model.id)
     stats = {"done": 0, "failed": 0, "model_id": model.id}
     if job is not None:
         job["total"], job["done"], job["failed"] = base.count(), 0, 0
-    last_id = 0
-    while True:
-        chunk = _with_content(base.filter(MentionEnrichment.mention_id > last_id)
-                              .order_by(MentionEnrichment.mention_id).limit(classifier.batch_size).all())
-        if not chunk:
+    for chunk in iter_target_chunks(base, classifier.batch_size):
+        try:
+            items, labels = _classify_chunk(db, chunk, classifier, ents, topic_versions, org_id)
+        except AiUnavailableError as exc:
+            _stop(stats, job, exc)
             break
-        last_id = chunk[-1][0].mention_id
-        items, labels = _classify_chunk(db, chunk, classifier, ents, topic_versions, org_id)
         ok = [(enr, *refine_with_tone(lbl, it.text_masked, enr.source_type, classifier.version))
               for (enr, _, _), it, lbl in zip(chunk, items, labels)
               if lbl is not None and lbl.sentiment in SENTIMENT_CLASSES]

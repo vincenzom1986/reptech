@@ -11,11 +11,10 @@ _ENV_KEYS = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "GEMIN
 
 
 @pytest.fixture(autouse=True)
-def _llm_env(monkeypatch):
-    # il pre-flight resolve_default_model richiede un provider configurato:
-    # nell'ambiente test/CI non ci sono chiavi env -> ne simuliamo una (pattern
-    # test_sentiment_enrich.py).
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+def _llm_key(org_key):
+    # il pre-flight resolve_default_model richiede una chiave salvata dall'org
+    # (l'env del server non vale per le richieste di un'org): ne salviamo una.
+    org_key("anthropic")
 
 
 def _seed(db_engine, org_id):
@@ -119,3 +118,4 @@ def test_refine_no_llm_key_409(raw_client, db_engine, auth_org, monkeypatch):
         monkeypatch.delenv(k, raising=False)
     r = raw_client.post(f"/projects/{pid}/age/refine")
     assert r.status_code == 409
+    assert r.json()["code"] == "ai_disabled"  # org reale senza riga org_ai_settings = AI spenta

@@ -37,12 +37,12 @@ PROVIDER_DEFAULT_MODEL = {
 _PROVIDER_PRIORITY = ["anthropic", "openai", "gemini", "openrouter"]
 
 
-class NoProviderConfiguredError(Exception):
-    """L'organizzazione non ha alcun provider LLM configurato (né DB né env)."""
+# ri-esportato: gli import esistenti `from app.ai.models import NoProviderConfiguredError` restano validi
+from app.ai.errors import NoProviderConfiguredError  # noqa: E402,F401
 
 
 def available_models(db: "Session", org_id: int) -> list[dict]:
-    # Un modello compare se il suo provider ha una chiave configurata (DB o env) per questa org.
+    # Un modello compare se il suo provider ha una chiave salvata dall'org (ProviderKey; mai l'env).
     # Import lazy per evitare il ciclo models <-> keys.
     from app.security.keys import configured_providers
 
@@ -55,9 +55,12 @@ def resolve_default_model(db: "Session", org_id: int) -> str:
 
     Se il provider del default globale (`settings.llm_model`) è configurato per
     l'org lo mantiene; altrimenti sceglie il modello bilanciato del primo provider
-    configurato per priorità. Solleva NoProviderConfiguredError se l'org non ha
-    alcun provider (né DB né env)."""
+    configurato per priorità. Solleva AiDisabledError se l'AI è spenta per l'org e
+    NoProviderConfiguredError se l'org non ha salvato alcuna chiave (l'env non conta)."""
+    from app.ai.policy import ensure_ai_allowed  # lazy: policy importa i modelli ORM
     from app.security.keys import configured_providers  # lazy: evita ciclo models <-> keys
+
+    ensure_ai_allowed(db, org_id)
 
     provs = configured_providers(db, org_id)
     if not provs:

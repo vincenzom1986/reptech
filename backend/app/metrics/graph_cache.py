@@ -45,6 +45,10 @@ graph = LruCache(_MAXSIZE)
 # pannelli × combinazioni di filtro utente. Ogni entry è l'output già serializzato.
 panels = LruCache(256)
 brand_ids = LruCache(16)
+# Campione limitato di testi per i temi manuali (suggerimenti + anteprima): 2 voci al massimo
+# sulla VM da 3,6 GB; una voce sopra _SAMPLE_CACHE_MAX_BYTES (theme_manual) non entra in cache.
+# Valore = {"rows": [{id, text}], "exact": bool}.
+theme_sample = LruCache(2)
 
 
 # API modulo storica (rete dei temi): delega all'istanza `graph`.

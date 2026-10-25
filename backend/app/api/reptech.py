@@ -150,7 +150,7 @@ def enrich_status(project_id: int, db: Session = Depends(get_db),
 
 def _job_out(job: dict) -> dict:
     return {k: job.get(k) for k in ("status", "kind", "stage", "total", "done", "failed", "classified", "excluded",
-                                    "warning", "error", "model_id")}
+                                    "warning", "error", "model_id", "stop_reason")}
 
 
 # --- sezioni della dashboard -----------------------------------------------------------------

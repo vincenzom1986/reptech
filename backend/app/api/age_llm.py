@@ -8,8 +8,11 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.ai.age_estimator import AgeEstimator, get_age_estimator
+from app.ai.errors import AiUnavailableError
 from app.ai.models import resolve_default_model
 from app.api.analytics import _require_project
+from app.ai.policy import require_ai_enabled
+from app.ai.usage import ai_context
 from app.api.deps import AuthCtx, get_current_user
 from app.db import get_db
 from app.metrics import graph_cache
@@ -25,6 +28,7 @@ _SESSION_FACTORY = None
 _BATCH = 10
 _UPDATE_CHUNK = 1000
 _DEFAULT_TOP_N = 200
+TOP_N_MIN, TOP_N_MAX = 1, 2000      # limiti di `top_n` (endpoint e stima del costo)
 _TEXT_CAP = 600
 
 
@@ -71,18 +75,34 @@ def _author_profile(db: Session, project_id: int, author: str) -> dict:
     return {"channel": dominant, "text": text}
 
 
-def _run_job(project_id: int, estimator: AgeEstimator, org_id, top_n: int) -> None:
+def age_profile_batches(db: Session, project_id: int, authors: list[str]):
+    """(autori, profili) a lotti di `_BATCH`, nell'ordine del top-N: stessa selezione per il job
+    vero e per la stima del costo (gli autori vengono da `_top_authors`)."""
+    for i in range(0, len(authors), _BATCH):
+        batch = authors[i:i + _BATCH]
+        yield batch, [_author_profile(db, project_id, a) for a in batch]
+
+
+def _run_job(project_id: int, estimator: AgeEstimator, org_id, top_n: int,
+             user_id: int | None = None) -> None:
+    # gira in un thread: la ContextVar dell'endpoint non arriva qui → contesto impostato nel worker
+    with ai_context("age_refine", project_id=project_id, user_id=user_id):
+        _run_job_body(project_id, estimator, org_id, top_n)
+
+
+def _run_job_body(project_id: int, estimator: AgeEstimator, org_id, top_n: int) -> None:
     job = _JOBS[project_id]
     db = None
     try:
         db = _session_factory()()
         authors = _top_authors(db, project_id, top_n)
         job["total"] = len(authors)
-        for i in range(0, len(authors), _BATCH):
-            batch = authors[i:i + _BATCH]
-            profiles = [_author_profile(db, project_id, a) for a in batch]
+        for batch, profiles in age_profile_batches(db, project_id, authors):
             try:
                 out = estimator.estimate(profiles, db=db, org_id=org_id)
+            except AiUnavailableError as exc:
+                job["status"], job["stop_reason"] = "stopped", exc.code   # stop pulito, non «falliti»
+                break
             except Exception:
                 out = None
             if out is None:
@@ -99,7 +119,8 @@ def _run_job(project_id: int, estimator: AgeEstimator, org_id, top_n: int) -> No
                          "age_source": "llm"}, synchronize_session=False)
                 db.commit()
                 job["done"] += 1
-        job["status"] = "done"
+        if job["status"] != "stopped":
+            job["status"] = "done"
     except Exception:
         if db is not None:
             db.rollback()
@@ -117,10 +138,11 @@ def _remaining(db: Session, project_id: int) -> int:
 
 
 @router.post("/projects/{project_id}/age/refine", status_code=202)
-def start_refine(project_id: int, top_n: int = Query(_DEFAULT_TOP_N, ge=1, le=2000),
+def start_refine(project_id: int, top_n: int = Query(_DEFAULT_TOP_N, ge=TOP_N_MIN, le=TOP_N_MAX),
                  db: Session = Depends(get_db),
                  estimator: AgeEstimator = Depends(get_age_estimator),
-                 ctx: AuthCtx = Depends(get_current_user)) -> dict:
+                 ctx: AuthCtx = Depends(get_current_user),
+                 _ai: AuthCtx = Depends(require_ai_enabled)) -> dict:
     _require_project(db, project_id, ctx)
     resolve_default_model(db, ctx.org_id)   # pre-flight: org senza chiave → 409 (handler globale)
     with _LOCK:
@@ -129,7 +151,8 @@ def start_refine(project_id: int, top_n: int = Query(_DEFAULT_TOP_N, ge=1, le=20
         total = min(top_n, _remaining(db, project_id))
         _JOBS[project_id] = {"status": "running", "total": total, "done": 0, "failed": 0}
     try:
-        _spawn(lambda: _run_job(project_id, estimator, ctx.org_id, top_n))
+        uid = ctx.user.id
+        _spawn(lambda: _run_job(project_id, estimator, ctx.org_id, top_n, uid))
     except Exception:
         _JOBS[project_id]["status"] = "error"
         raise HTTPException(status_code=500, detail="Avvio del job non riuscito")
@@ -145,4 +168,4 @@ def refine_status(project_id: int, db: Session = Depends(get_db),
     if job is None:
         return {"status": "idle", "total": 0, "done": 0, "failed": 0, "remaining": remaining}
     return {"status": job["status"], "total": job["total"], "done": job["done"],
-            "failed": job["failed"], "remaining": remaining}
+            "failed": job["failed"], "remaining": remaining, "stop_reason": job.get("stop_reason")}

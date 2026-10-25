@@ -58,21 +58,16 @@ def test_listening_project_has_no_reptech_job(client, inline_jobs):
     assert client.post(f"/projects/{pid}/reptech/enrich").status_code == 409
 
 
-def test_without_llm_keys_falls_back_to_lexicon(client, monkeypatch, db_engine, db):
-    from app.ai.models import NoProviderConfiguredError
-    from app.reptech.classifier import LiteLLMReptechClassifier
+def test_pipeline_classifies_with_lexicon_by_default(client, monkeypatch, db_engine, db):
+    # nessun override del classificatore: la pipeline automatica usa il lessico gratuito (senza avvisi
+    # se il progetto non ha un modello LLM attivo)
     monkeypatch.setattr(reptech_jobs, "_spawn", lambda target: target())
     monkeypatch.setattr(reptech_jobs, "_SESSION_FACTORY", sessionmaker(bind=db_engine))
-    monkeypatch.setattr(pipeline, "CLASSIFIER_FACTORY", lambda: LiteLLMReptechClassifier())
-
-    def no_keys(db, org_id):
-        raise NoProviderConfiguredError("nessuna chiave")
-    monkeypatch.setattr("app.ai.models.resolve_default_model", no_keys)
     pid = client.post("/projects", json={"name": "RT", "kind": "reptech"}).json()["id"]
     _dict(client, pid, ENTI, "enti")
     _ingest(client, pid)
     st = client.get(f"/projects/{pid}/reptech/enrich/status").json()
-    assert st["status"] == "done" and "lessicale" in st["warning"]
+    assert st["status"] == "done" and not st.get("warning")
     assert db.query(MentionEnrichment).filter(MentionEnrichment.target_entity.isnot(None)).count() == 3
     classified = db.query(MentionEnrichment).filter(MentionEnrichment.sentiment_class.isnot(None)).all()
     assert len(classified) == 2 and {e.model_versions["sentiment"] for e in classified} == {"lexicon@v1"}

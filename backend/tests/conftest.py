@@ -35,7 +35,23 @@ def _clear_caches():
     graph_cache.clear()
     graph_cache.panels.clear()
     graph_cache.brand_ids.clear()
+    graph_cache.theme_sample.clear()
+    from app.api import themes as _themes_api
+    _themes_api._REBUILDING.clear()
     yield
+
+
+def _inline_theme_rebuild(session_factory):
+    """Temi manuali: il ricalcolo dello store gira inline sul DB di test (mai un thread
+    che apra SessionLocal sul DB reale). Ritorna la funzione che ripristina i seam."""
+    from app.api import themes as _themes_api
+    saved = (_themes_api._spawn, _themes_api._SESSION_FACTORY)
+    _themes_api._spawn = lambda target: target()
+    _themes_api._SESSION_FACTORY = session_factory
+
+    def _restore():
+        _themes_api._spawn, _themes_api._SESSION_FACTORY = saved
+    return _restore
 
 
 @pytest.fixture
@@ -97,9 +113,14 @@ def client(db_engine, db_org_id):
     from app.models import User
     user_fields = dict(org_id=db_org_id, email="test@test.io", password_hash="x",
                        name="Tester", role="owner", email_verified=True)
+    from app.models import OrgAiSettings
     with TestingSessionLocal() as s:
         row = User(**user_fields)
         s.add(row)
+        # simula l'admin che ha acceso l'AI: i test esistenti usano generatori Fake via DI
+        # (le chiavi restano assenti: chi le vuole usa il fixture `org_key`)
+        if s.get(OrgAiSettings, db_org_id) is None:
+            s.add(OrgAiSettings(org_id=db_org_id, ai_enabled=True))
         s.commit()
         user_id = row.id
     fake_user = User(id=user_id, **user_fields)
@@ -135,9 +156,54 @@ def client(db_engine, db_org_id):
     _age_llm_api._JOBS.clear()
     _age_llm_api._SESSION_FACTORY = None
 
+    restore_themes = _inline_theme_rebuild(TestingSessionLocal)
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
+    restore_themes()
+
+
+@pytest.fixture
+def ai_off(db, db_org_id):
+    """Spegne l'AI per l'org di test (anche dopo che `client` l'ha accesa)."""
+    from app.models import OrgAiSettings
+    row = db.get(OrgAiSettings, db_org_id)
+    if row is None:
+        db.add(OrgAiSettings(org_id=db_org_id, ai_enabled=False))
+    else:
+        row.ai_enabled = False
+    db.commit()
+
+
+@pytest.fixture
+def ai_on(db, db_org_id):
+    """Accende l'AI per l'org di test (per i test che non usano `client`)."""
+    from app.models import OrgAiSettings
+    row = db.get(OrgAiSettings, db_org_id)
+    if row is None:
+        db.add(OrgAiSettings(org_id=db_org_id, ai_enabled=True))
+    else:
+        row.ai_enabled = True
+    db.commit()
+
+
+@pytest.fixture
+def org_key(db, db_org_id):
+    """Salva una ProviderKey dell'org di test: `org_key()` (anthropic) o `org_key("openrouter")`.
+    Le chiamate AI di un'org usano solo queste chiavi, mai l'env del server."""
+    from app.models import ProviderKey
+    from app.security.crypto import encrypt
+
+    def _add(provider: str = "anthropic", value: str = "test-key", org_id: int | None = None):
+        oid = db_org_id if org_id is None else org_id
+        row = db.get(ProviderKey, (oid, provider))
+        if row is None:
+            db.add(ProviderKey(org_id=oid, provider=provider, encrypted_key=encrypt(value)))
+        else:
+            row.encrypted_key = encrypt(value)
+        db.commit()
+        return provider
+    return _add
 
 
 @pytest.fixture
@@ -154,9 +220,11 @@ def raw_client(db_engine):
 
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_mapping_suggester] = lambda: FakeMappingSuggester({})
+    restore_themes = _inline_theme_rebuild(TestingSessionLocal)
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
+    restore_themes()
 
 
 @pytest.fixture

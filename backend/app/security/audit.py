@@ -27,11 +27,13 @@ EVENT_LABEL = {
     "access.denied": "Accesso negato (ruolo)", "access.other_org": "Accesso negato (risorsa di altra organizzazione)",
     "org.invite": "Invito utente", "org.invite_revoke": "Invito revocato", "org.member_role": "Modifica ruolo",
     "org.member_remove": "Rimozione utente", "config.provider_key": "Chiave modello linguistico",
+    "ai.settings": "Impostazioni AI", "ai.prices": "Prezzi modelli AI",
     "config.help": "Help online", "config.field_rule": "Controllo sui campi", "config.index": "Configurazione indici",
     "config.dictionary": "Dizionario", "config.model": "Modello attivato", "config.source": "Fonte automatica",
     "project.create": "Progetto creato", "project.delete": "Progetto eliminato", "dataset.delete": "Dataset eliminato", "audit.export": "Esportazione del registro",
     "data.retention_policy": "Tempi di conservazione dei dati", "data.retention_purge": "Cancellazione per scadenza dei termini",
     "data.export": "Estrazione dei dati su richiesta", "data.delete": "Cancellazione dei dati su richiesta",
+    "themes.manual_save": "Temi modificati a mano",
 }
 ALERT_EVENTS = ("auth.login", "auth.locked", "access.denied", "access.other_org")
 

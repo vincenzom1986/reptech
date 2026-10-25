@@ -66,9 +66,10 @@ def test_backfill_dates_only_undated_brandwatch_tweets_and_invalidates_daily_sto
     with S() as s:
         rows = {m.text: m.published_at for m in s.query(Mention).filter(Mention.project_id == pid)}
         marker = s.query(IndexConfig).filter(IndexConfig.project_id == pid).one().metrics_daily_ver
-    assert rows["undated tweet"] == datetime(2026, 10, 23, 22, 39, 27, 825000)
+    naive = lambda d: d.replace(tzinfo=None) if d is not None else None  # Postgres returns timestamptz as aware
+    assert naive(rows["undated tweet"]) == datetime(2026, 10, 23, 22, 39, 27, 825000)
     assert rows["undated reddit"] is None
-    assert rows["already dated"] == datetime(2026, 9, 1)
+    assert naive(rows["already dated"]) == datetime(2026, 9, 1)
     assert rows["from a file"] is None
     # the day-level store was built before the dates existed: force it to rebuild
     assert marker is None

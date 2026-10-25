@@ -5,9 +5,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.ai.errors import AiUnavailableError
 from app.ai.models import resolve_default_model
 from app.ai.sentiment import SentimentScorer, get_sentiment_scorer
 from app.api.analytics import _require_project
+from app.ai.policy import require_ai_enabled
+from app.ai.usage import ai_context
 from app.api.deps import AuthCtx, get_current_user
 from app.db import get_db
 from app.metrics import graph_cache
@@ -16,7 +19,7 @@ from app.models.mention import Mention
 router = APIRouter(tags=["sentiment"])
 
 _BATCH = 20
-_JOBS: dict[int, dict] = {}          # {project_id: {status, total, done, failed}}
+_JOBS: dict[int, dict] = {}          # {project_id: {status, total, done, failed[, stop_reason]}}
 _LOCK = threading.Lock()
 _SESSION_FACTORY = None              # i test lo puntano al loro engine
 
@@ -40,19 +43,37 @@ def _target_filter(q, project_id: int):
                     Mention.is_duplicate.isnot(True))
 
 
-def _run_job(project_id: int, scorer: SentimentScorer, org_id: int | None) -> None:
+def sentiment_target_query(db: Session, project_id: int, *cols):
+    """Righe senza sentiment nell'ordine in cui il job le manda all'LLM a lotti di `_BATCH`:
+    stessa selezione per il job vero e per la stima del costo."""
+    return _target_filter(db.query(*cols), project_id).order_by(Mention.id)
+
+
+def _run_job(project_id: int, scorer: SentimentScorer, org_id: int | None,
+             user_id: int | None = None) -> None:
+    # gira in un thread: la ContextVar dell'endpoint non arriva qui → contesto impostato nel worker
+    with ai_context("sentiment", project_id=project_id, user_id=user_id):
+        _run_job_body(project_id, scorer, org_id)
+
+
+def _run_job_body(project_id: int, scorer: SentimentScorer, org_id: int | None) -> None:
     job = _JOBS[project_id]
     db = None
     try:
         db = _session_factory()()
         while True:
-            rows = (_target_filter(db.query(Mention.id, Mention.text), project_id)
-                    .order_by(Mention.id).limit(_BATCH).offset(job["failed"]).all())
+            rows = (sentiment_target_query(db, project_id, Mention.id, Mention.text)
+                    .limit(_BATCH).offset(job["failed"]).all())
             if not rows:
                 break
             scores = None
             try:
                 scores = scorer.score([t for _, t in rows], db=db, org_id=org_id)
+            except AiUnavailableError as exc:
+                # AI spenta/tetto/chiave tolta a metà: ci si ferma puliti, i batch già fatti
+                # restano salvati e quelli rimasti NON sono «falliti» (si riprendono dopo)
+                job["status"], job["stop_reason"] = "stopped", exc.code
+                break
             except Exception:
                 scores = None
             if scores is None:
@@ -62,7 +83,8 @@ def _run_job(project_id: int, scorer: SentimentScorer, org_id: int | None) -> No
                 db.query(Mention).filter(Mention.id == mid).update({"sentiment": s})
             db.commit()
             job["done"] += len(rows)
-        job["status"] = "done"
+        if job["status"] != "stopped":
+            job["status"] = "done"
     except Exception:
         if db is not None:
             db.rollback()
@@ -92,9 +114,10 @@ def _run_job(project_id: int, scorer: SentimentScorer, org_id: int | None) -> No
 @router.post("/projects/{project_id}/sentiment/enrich", status_code=202)
 def start_enrich(project_id: int, db: Session = Depends(get_db),
                  scorer: SentimentScorer = Depends(get_sentiment_scorer),
-                 ctx: AuthCtx = Depends(get_current_user)) -> dict:
+                 ctx: AuthCtx = Depends(get_current_user),
+                 _ai: AuthCtx = Depends(require_ai_enabled)) -> dict:
     _require_project(db, project_id, ctx)
-    # Pre-flight: org senza chiavi LLM → NoProviderConfiguredError → 409 chiaro
+    # Pre-flight: org senza chiavi LLM → AiUnavailableError(no_provider) → 409 chiaro
     # (handler globale in main.py) PRIMA di registrare il job; altrimenti il job
     # partirebbe e finirebbe "done" con done=0/failed=N senza indicare la causa.
     resolve_default_model(db, ctx.org_id)
@@ -104,7 +127,8 @@ def start_enrich(project_id: int, db: Session = Depends(get_db),
         total = _target_filter(db.query(func.count(Mention.id)), project_id).scalar() or 0
         _JOBS[project_id] = {"status": "running", "total": total, "done": 0, "failed": 0}
     try:
-        _spawn(lambda: _run_job(project_id, scorer, ctx.org_id))
+        uid = ctx.user.id
+        _spawn(lambda: _run_job(project_id, scorer, ctx.org_id, uid))
     except Exception:
         # Thread.start() può fallire (es. risorse esaurite): senza questo il job
         # resterebbe "running" per sempre → tutti i POST futuri 409 fino al riavvio.
@@ -121,4 +145,4 @@ def enrich_status(project_id: int, db: Session = Depends(get_db),
     job = _JOBS.get(project_id)
     if job is None:
         return {"status": "idle", "total": 0, "done": 0, "failed": 0, "remaining": remaining}
-    return {**job, "remaining": remaining}
+    return {**job, "stop_reason": job.get("stop_reason"), "remaining": remaining}

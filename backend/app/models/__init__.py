@@ -20,6 +20,7 @@ from app.models.reptech import (DictionaryUpload, EntityStats, GeneralTopic, Int
                                 MentionEntity, MentionPrediction, ReptechModel, SupervisedEntity,
                                 TopicModelRun)
 from app.models.user_brandwatch_token import UserBrandwatchToken
+from app.models.ai_settings import AiModelPrice, AiUsage, OrgAiSettings
 
 __all__ = ["Organization", "User", "Session", "AuthToken", "Invitation",
            "Project", "Dataset", "Mention", "MappingTemplate", "IndexConfig",
@@ -27,4 +28,4 @@ __all__ = ["Organization", "User", "Session", "AuthToken", "Invitation",
            "MetricsDaily", "DictionaryUpload", "SupervisedEntity", "EntityStats", "MentionEntity",
            "MentionEnrichment", "Interlocution", "TopicModelRun", "GeneralTopic", "ReptechModel",
            "MentionPrediction", "DataSource", "HelpEntry", "FieldRule", "AuditEvent",
-           "RetentionPolicy", "UserBrandwatchToken"]
+           "RetentionPolicy", "UserBrandwatchToken", "OrgAiSettings", "AiUsage", "AiModelPrice"]

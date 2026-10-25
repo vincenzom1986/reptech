@@ -16,7 +16,7 @@ class BrandSuggester(Protocol):
     def suggest(self, *, texts: list[str], model: str | None = None, db=None, org_id=None) -> str: ...
 
 
-def _build_messages(texts: list[str]) -> list[dict]:
+def build_messages(texts: list[str]) -> list[dict]:
     system = (
         "Sei un analista di social/web listening. Dai messaggi di esempio individua i brand, "
         "le aziende, i prodotti o le organizzazioni di cui si parla di più. "
@@ -31,9 +31,12 @@ def _build_messages(texts: list[str]) -> list[dict]:
             {"role": "user", "content": f"Messaggi (campione):\n{joined}"}]
 
 
+_build_messages = build_messages  # nome storico (test e import esistenti)
+
+
 class LiteLLMBrandSuggester:
     def suggest(self, *, texts: list[str], model: str | None = None, db=None, org_id=None) -> str:
-        return (complete(_build_messages(texts), model=model, db=db, org_id=org_id) or "").strip()
+        return (complete(build_messages(texts), model=model, db=db, org_id=org_id) or "").strip()
 
 
 class FakeBrandSuggester:

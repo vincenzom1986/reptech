@@ -7,16 +7,18 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.ai.policy import require_ai_enabled
+from app.ai.usage import ai_context
 from app.api.deps import get_current_user, AuthCtx
 from app.db import get_db
 from app.metrics.insights import word_cloud, entity_breakdown, momentum_kpis, previous_window, week_start as iso_week_start
 from app.metrics.sql_indices import sql_indices
 from app.metrics.sql_summary import sql_summary, sql_overview, sql_audience_breakdowns, peak_context, interaction_peak_context, sentiment_peak_context, _load_taxonomy
-from app.metrics.theme_store import load_theme_assignments
+from app.metrics.theme_store import load_theme_assignments, rebuild_in_progress
 from app.metrics.themes import theme_network, theme_breakdown, theme_movers
 from app.metrics.brands import brand_comparison
 from app.ai.peak_summary import PeakSummaryGenerator, get_peak_summary_generator
-from app.ai.models import NoProviderConfiguredError
+from app.ai.errors import AiUnavailableError
 from app.metrics.indices import DEFAULT_INDEX_CONFIG
 from app.metrics import graph_cache
 from app.models import IndexConfig, Mention, Project, ProjectThemes
@@ -481,6 +483,10 @@ def _cached_theme_network(db: Session, project_id: int, frm: str | None, to: str
     cached = graph_cache.get(key)
     if cached is not None:
         return {**cached}
+    if rebuild_in_progress(db, project_id):  # non attendere il job: grafo vuoto, MAI in cache
+        return {"nodes": [], "edges": [],
+                "stats": {"classified": 0, "multi_theme": 0, "cross_theme_pct": 0.0, "isolated": []},
+                "rebuilding": True}
     ids = _resolve_brand_ids(db, project_id, brand)
     assignments = load_theme_assignments(db, project_id)
     # dieta text: senza sottotemi e col materializzato disponibile, il fetch non serve "text"
@@ -528,11 +534,13 @@ def _cached_momentum(db: Session, project_id: int, config: dict | None, frm: str
         return {**cached}
     ids = _resolve_brand_ids(db, project_id, brand)
     taxonomy, _ = _load_taxonomy(db, project_id)
+    rebuilding = bool(taxonomy) and rebuild_in_progress(db, project_id)
     # assignments va caricato PRIMA di scegliere le colonne: se il materializzato non e'
     # disponibile (self-heal fallito/stantio — solo scenario di test forzato in pratica),
     # il matching ricade sull'oracolo live che richiede "text" → niente dieta in quel caso.
-    assignments = load_theme_assignments(db, project_id) if taxonomy else None
-    cols = _MOMENTUM_COLUMNS if (not taxonomy or assignments is not None) else _MENTION_COLUMNS
+    assignments = load_theme_assignments(db, project_id) if (taxonomy and not rebuilding) else None
+    cols = (_MOMENTUM_COLUMNS if (not taxonomy or rebuilding or assignments is not None)
+            else _MENTION_COLUMNS)
     # dieta text: momentum non legge mai row["text"] quando il fast-path materializzato e'
     # disponibile (KPI su sentiment/interazioni, matching dal materializzato, diversita' spenta).
     rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam,
@@ -546,6 +554,9 @@ def _cached_momentum(db: Session, project_id: int, config: dict | None, frm: str
         prev_rows = _fetch_rows(db, project_id, pf, pt, channel, exclude_spam=exclude_spam,
                                 exclude_duplicates=exclude_duplicates, columns=cols, ids=ids)
     kpis = momentum_kpis(rows, prev_rows)
+    if rebuilding:  # temi in ricalcolo: KPI esatti, movers vuoti; risposta MAI in cache
+        return {"kpis": kpis, "movers": {"rising": [], "falling": []}, "needs_generation": False,
+                "rebuilding": True}
     if not taxonomy:
         result = {"kpis": kpis, "movers": {"rising": [], "falling": []}, "needs_generation": True}
         graph_cache.panels.put(key, result)
@@ -605,6 +616,24 @@ def analytics_indices(
     config = _get_or_seed_config(db, project_id).config
     return _cached_indices(db, project_id, config, frm, to, channel,
                            exclude_spam, exclude_duplicates, brand)
+
+
+def select_peak_input(db: Session, project_id: int, week_start: str, frm: str | None, to: str | None,
+                      channel: str | None, exclude_spam: bool = True, exclude_duplicates: bool = True,
+                      polarity: str | None = None, brand: str | None = None) -> tuple[str | None, list[dict]]:
+    """Validazione (422) + (tema, righe) della settimana per «Cosa si dice»: stessa selezione per
+    l'azione vera e per la stima. Nessuna riga → nessuna chiamata LLM."""
+    try:
+        date.fromisoformat(week_start)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="week_start non valido (atteso YYYY-MM-DD).")
+    if polarity not in (None, "positive", "negative"):
+        raise HTTPException(status_code=422, detail="polarity deve essere 'positive' o 'negative'")
+    ids = _resolve_brand_ids(db, project_id, brand)
+    return peak_context(db, project_id, week_start, frm, to, channel,
+                        exclude_spam, exclude_duplicates, polarity=polarity, ids=ids)
+
+
 @router.get("/projects/{project_id}/analytics/peak-summary")
 def peak_summary(
     project_id: int,
@@ -620,24 +649,19 @@ def peak_summary(
     db: Session = Depends(get_db),
     generator: PeakSummaryGenerator = Depends(get_peak_summary_generator),
     ctx: AuthCtx = Depends(get_current_user),
+    _ai: AuthCtx = Depends(require_ai_enabled),
 ) -> dict:
     _require_project(db, project_id, ctx)
-    try:
-        date.fromisoformat(week_start)
-    except ValueError:
-        raise HTTPException(status_code=422, detail="week_start non valido (atteso YYYY-MM-DD).")
-    if polarity not in (None, "positive", "negative"):
-        raise HTTPException(status_code=422, detail="polarity deve essere 'positive' o 'negative'")
-    ids = _resolve_brand_ids(db, project_id, brand)
-    theme, rows = peak_context(db, project_id, week_start, frm, to, channel,
-                               exclude_spam, exclude_duplicates, polarity=polarity, ids=ids)
+    theme, rows = select_peak_input(db, project_id, week_start, frm, to, channel,
+                                    exclude_spam, exclude_duplicates, polarity, brand)
     if not rows:
         return {"week_start": week_start, "theme": None,
                 "summary": "Nessuna conversazione nel periodo."}
     try:
-        summary = generator.generate(theme=theme, mentions=rows, model=model,
-                                     db=db, org_id=ctx.org_id, polarity=polarity)
-    except NoProviderConfiguredError:
+        with ai_context("peak_summary", project_id=project_id, user_id=ctx.user.id):
+            summary = generator.generate(theme=theme, mentions=rows, model=model,
+                                         db=db, org_id=ctx.org_id, polarity=polarity)
+    except AiUnavailableError:
         raise
     except Exception:
         raise HTTPException(status_code=502,

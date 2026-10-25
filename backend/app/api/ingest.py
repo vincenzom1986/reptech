@@ -8,6 +8,9 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.ai.errors import AiUnavailableError
+from app.ai.policy import require_ai_enabled
+from app.ai.usage import ai_context
 from app.api.analytics import _require_project
 from app.api.deps import get_current_user, AuthCtx
 from app.config import settings
@@ -17,13 +20,14 @@ from app.ingest.classify import classify
 from app.ingest.dedup import dedup, dedup_key
 from app.ingest.extract import ExtractedFile, extract_files, read_dataframe
 from app.ingest.fingerprint import fingerprint as compute_fingerprint
-from app.ingest.mapping import propose_mapping
+from app.ingest.mapping import _AI_MAX_COLUMNS, propose_mapping
 from app.ingest.normalize import FIELD_TYPES, normalize_dataframe
 from app.ingest.source_detect import detect_source_tool
 from app.metrics.dedup import dup_cluster_key as _dup_cluster_key
 from app.metrics.themes import text_signature
 from app.models import Dataset, MappingTemplate, Mention
 from app.schemas.ingest import (
+    AiMappingRequest,
     ColumnProposalOut,
     ConfirmPayload,
     FilePreview,
@@ -80,7 +84,6 @@ def ingest_preview(
     project_id: int,
     files: list[UploadFile] = File(...),
     db: Session = Depends(get_db),
-    suggester: MappingSuggester = Depends(get_mapping_suggester),
     ctx: AuthCtx = Depends(get_current_user),
 ) -> IngestPreview:
     project = _require_project(db, project_id, ctx)
@@ -123,7 +126,9 @@ def ingest_preview(
         )
         template = template_row.mapping if template_row else None
         source_tool = (template_row.source_tool if template_row else None) or detect_source_tool(headers)
-        proposals = propose_mapping(headers, sample_rows, template=template, suggester=suggester,
+        # Mai AI in automatico: le colonne non riconosciute restano "unmapped" e
+        # l'utente decide se chiedere il suggerimento (endpoint ai-mapping).
+        proposals = propose_mapping(headers, sample_rows, template=template, suggester=None,
                                     db=db, org_id=project.org_id)
         will_skip = granularity == "aggregate"
         warnings = list(ef.warnings)
@@ -154,6 +159,64 @@ def ingest_preview(
 
     db.commit()
     return IngestPreview(upload_id=upload_id, files=previews)
+
+
+def select_mapping_input(db: Session, project_id: int, dataset_id: int,
+                         mapping: dict) -> tuple[list[str], list[dict], list[str]] | None:
+    """(intestazioni, righe campione, colonne da suggerire) del mapping AI: stessa selezione per
+    l'azione vera e per la stima. 404 se il dataset non è in anteprima; None (nessuna colonna
+    senza campo) → nessuna chiamata LLM."""
+    ds = db.get(Dataset, dataset_id)
+    if ds is None or ds.project_id != project_id or ds.status != "preview":
+        raise HTTPException(status_code=404, detail="Dataset not found")
+    unresolved = [c for c, f in mapping.items() if f is None][:_AI_MAX_COLUMNS]
+    if not unresolved:
+        return None
+    ef = ExtractedFile(
+        filename=ds.filename, file_format=ds.file_format or "csv",
+        encoding=ds.encoding, delimiter=ds.delimiter,
+        staging_path=ds.staging_path or "",
+    )
+    res = _parse_preview_file(ef)
+    if "error" in res:
+        raise HTTPException(status_code=502, detail="Suggerimento AI non disponibile")
+    headers = res["headers"]
+    return headers, res["sample_rows"], [c for c in unresolved if c in headers]
+
+
+@router.post(
+    "/projects/{project_id}/ingest/datasets/{dataset_id}/ai-mapping",
+    response_model=list[ColumnProposalOut],
+)
+def ingest_ai_mapping(
+    project_id: int,
+    dataset_id: int,
+    payload: AiMappingRequest,
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+    _ai: AuthCtx = Depends(require_ai_enabled),
+    suggester: MappingSuggester = Depends(get_mapping_suggester),
+) -> list[ColumnProposalOut]:
+    """Suggerimento AI esplicito per le sole colonne ancora senza campo."""
+    _require_project(db, project_id, ctx)
+    selected = select_mapping_input(db, project_id, dataset_id, payload.mapping)
+    if selected is None:
+        return []
+    headers, sample_rows, unresolved = selected
+    try:
+        with ai_context("mapping", project_id=project_id, user_id=ctx.user.id):
+            ai_map = suggester.suggest(
+                headers, sample_rows, unresolved, db=db, org_id=ctx.org_id,
+            )
+    except AiUnavailableError:
+        raise
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail="Suggerimento AI non disponibile")
+    return [
+        ColumnProposalOut(column=c, canonical_field=f, confidence=0.6, source="ai")
+        for c, f in ai_map.items()
+        if c in unresolved and f in FIELD_TYPES
+    ]
 
 
 def after_ingest(db: Session, project, dataset_ids: list[int], org_id: int | None) -> None:

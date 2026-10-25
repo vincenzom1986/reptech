@@ -51,6 +51,24 @@ def _coerce(data: object) -> dict:
     return out
 
 
+def insight_prompt(digest: dict) -> str:
+    return (
+        "Sei un analista di social listening. Scrivi un report in ITALIANO basato ESCLUSIVAMENTE "
+        "sui dati forniti (metriche pre-calcolate e un campione di testi reali). NON inventare numeri.\n"
+        "Cita le evidenze: in 'evidence' metti un numero del digest o una breve citazione dal campione.\n"
+        f"Digest JSON:\n{json.dumps(digest, ensure_ascii=False, default=str)}\n\n"
+        "Rispondi SOLO con un oggetto JSON con questa forma esatta:\n"
+        '{"summary": "...", "themes": [{"title","detail","evidence"}], '
+        '"anomalies": [{"title","detail","evidence"}], '
+        '"recommendations": [{"title","detail"}], "caveats": ["..."]}'
+    )
+
+
+def build_insight_messages(digest: dict) -> list[dict]:
+    """Messaggi della sintesi AI: usati dall'azione vera E dalla stima del costo."""
+    return [{"role": "user", "content": insight_prompt(digest)}]
+
+
 class FakeInsightGenerator:
     def __init__(self, result: dict) -> None:
         self._result = result
@@ -72,21 +90,12 @@ class LiteLLMInsightGenerator:
         return complete
 
     def _build_prompt(self, digest: dict) -> str:
-        return (
-            "Sei un analista di social listening. Scrivi un report in ITALIANO basato ESCLUSIVAMENTE "
-            "sui dati forniti (metriche pre-calcolate e un campione di testi reali). NON inventare numeri.\n"
-            "Cita le evidenze: in 'evidence' metti un numero del digest o una breve citazione dal campione.\n"
-            f"Digest JSON:\n{json.dumps(digest, ensure_ascii=False, default=str)}\n\n"
-            "Rispondi SOLO con un oggetto JSON con questa forma esatta:\n"
-            '{"summary": "...", "themes": [{"title","detail","evidence"}], '
-            '"anomalies": [{"title","detail","evidence"}], '
-            '"recommendations": [{"title","detail"}], "caveats": ["..."]}'
-        )
+        return insight_prompt(digest)
 
     def generate(self, digest: dict, *, model: str | None = None,
                  db: "Session | None" = None, org_id: int | None = None) -> dict:
         raw = self._complete_fn()(
-            [{"role": "user", "content": self._build_prompt(digest)}],
+            build_insight_messages(digest),
             model=model, db=db, org_id=org_id,
         )
         match = _JSON_BLOCK.search(raw or "")

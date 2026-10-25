@@ -58,6 +58,10 @@ def delete_project_cascade(db: Session, project_id: int) -> None:
     db.query(IndexConfig).filter(IndexConfig.project_id == project_id).delete(synchronize_session=False)
     db.query(AiInsight).filter(AiInsight.project_id == project_id).delete(synchronize_session=False)
     db.query(ProjectThemes).filter(ProjectThemes.project_id == project_id).delete(synchronize_session=False)
+    # registro dei consumi AI: le righe restano (consumo dell'org), senza più il progetto
+    from app.models import AiUsage
+    db.query(AiUsage).filter(AiUsage.project_id == project_id).update(
+        {AiUsage.project_id: None}, synchronize_session=False)
     db.query(Project).filter(Project.id == project_id).delete(synchronize_session=False)
     db.commit()
 

@@ -1,6 +1,6 @@
-def test_ai_models_filters_by_provider_key(client, monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+def test_ai_models_filters_by_provider_key(client, org_key, monkeypatch):
+    org_key("anthropic")  # chiave salvata dall'org (l'env del server non conta)
+    monkeypatch.setenv("OPENAI_API_KEY", "env-ignored")
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     body = client.get("/ai/models").json()
@@ -12,9 +12,11 @@ def test_ai_models_filters_by_provider_key(client, monkeypatch):
 
 
 def test_ai_models_empty_without_keys(client, monkeypatch):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    # anche con chiavi nell'env del server: senza ProviderKey dell'org nessun modello
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "env-ignored")
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     body = client.get("/ai/models").json()
     assert body["models"] == []
+    assert body["default"] is None

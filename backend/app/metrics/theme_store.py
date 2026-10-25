@@ -4,8 +4,16 @@ L'ORACOLO resta assign_themes: questo modulo lo esegue e ne persiste l'output
 (generazione temi, append al confirm, self-heal), poi i consumer ricostruiscono
 by_theme dalla mappa con assign_from_store (stessi oggetti riga, stesso ordine,
 stesso shape) -> parita' per costruzione.
+
+Ricalcolo in background (temi manuali): `_REBUILDING` contiene gli id ProjectThemes con un job
+in corso e `project_rebuild_lock` serializza i job dello stesso progetto. Durante il job i lettori
+non devono attendere il lock: usano `load_theme_assignments_nowait` (None = oracolo live sulle
+loro righe limitate) o `rebuild_in_progress` per rispondere subito in forma ridotta, MAI messa in
+cache. Stato per-processo: presuppone un solo worker uvicorn (come il resto delle cache in memoria).
 """
 from __future__ import annotations
+
+import threading
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
@@ -14,6 +22,44 @@ from app.metrics.themes import assign_themes
 from app.models import Mention, MentionTheme, ProjectThemes
 
 _BATCH = 1000
+
+_REBUILDING: set[int] = set()            # id ProjectThemes con ricalcolo in background in corso
+_REBUILDING_LOCK = threading.Lock()
+_PROJECT_LOCKS: dict[int, threading.Lock] = {}
+
+
+def project_rebuild_lock(project_id: int) -> threading.Lock:
+    """Lock per progetto tenuto per TUTTO un job di ricalcolo (creato sotto guardia)."""
+    with _REBUILDING_LOCK:
+        lock = _PROJECT_LOCKS.get(project_id)
+        if lock is None:
+            lock = _PROJECT_LOCKS[project_id] = threading.Lock()
+        return lock
+
+
+def mark_rebuilding(tax_id: int) -> None:
+    with _REBUILDING_LOCK:
+        _REBUILDING.add(tax_id)
+
+
+def unmark_rebuilding(tax_id: int) -> None:
+    with _REBUILDING_LOCK:
+        _REBUILDING.discard(tax_id)
+
+
+def is_marked_rebuilding(tax_id: int) -> bool:
+    with _REBUILDING_LOCK:
+        return tax_id in _REBUILDING
+
+
+def rebuild_in_progress(db: Session, project_id: int) -> bool:
+    """True se l'ULTIMA tassonomia del progetto ha un ricalcolo in background in corso.
+    Nessuna query quando non c'e' alcun ricalcolo (percorso normale invariato)."""
+    with _REBUILDING_LOCK:
+        if not _REBUILDING:
+            return False
+    latest = _latest_tax_row(db, project_id)
+    return latest is not None and is_marked_rebuilding(latest.id)
 
 
 def assign_from_store(rows: list[dict], taxonomy: list[dict],
@@ -120,6 +166,14 @@ def load_theme_assignments(db: Session, project_id: int) -> dict[int, list[str]]
             out.setdefault(mid, []).append(tid)
         return out
     return rebuild_assignments(db, project_id, tax_row.themes, tax_row)
+
+
+def load_theme_assignments_nowait(db: Session, project_id: int) -> dict[int, list[str]] | None:
+    """Come load_theme_assignments, ma durante un ricalcolo in background ritorna None senza
+    attendere: i chiamanti ricadono sull'oracolo live (assign_themes) sulle proprie righe."""
+    if rebuild_in_progress(db, project_id):
+        return None
+    return load_theme_assignments(db, project_id)
 
 
 def append_assignments(db: Session, project_id: int, dataset_ids: list[int]) -> None:

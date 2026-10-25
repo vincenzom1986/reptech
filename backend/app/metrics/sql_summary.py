@@ -501,8 +501,8 @@ def peak_context(db: Session, project_id: int, week_start: str,
     if not rows:
         return None, []
     taxonomy, name_by_id = _load_taxonomy(db, project_id)
-    from app.metrics.theme_store import load_theme_assignments
-    assignments = load_theme_assignments(db, project_id)
+    from app.metrics.theme_store import load_theme_assignments_nowait
+    assignments = load_theme_assignments_nowait(db, project_id)
     return _top_theme(rows, taxonomy, name_by_id, assignments=assignments), rows
 
 
@@ -535,8 +535,8 @@ def interaction_peak_context(db: Session, project_id: int, week_start: str,
     conds = _summary_where(project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids=ids)
     rows = _interaction_peak_rows(db, conds, week_start, _week_end(week_start))
     taxonomy, name_by_id = _load_taxonomy(db, project_id)
-    from app.metrics.theme_store import load_theme_assignments
-    assignments = load_theme_assignments(db, project_id)
+    from app.metrics.theme_store import load_theme_assignments_nowait
+    assignments = load_theme_assignments_nowait(db, project_id)
     return interaction_peak(rows, taxonomy, name_by_id, assignments=assignments)
 
 
@@ -551,8 +551,8 @@ def sentiment_peak_context(db: Session, project_id: int, week_start: str, polari
     elif polarity == "negative":
         rows = [r for r in rows if r.get("sentiment") is not None and r["sentiment"] < -0.33]
     taxonomy, name_by_id = _load_taxonomy(db, project_id)
-    from app.metrics.theme_store import load_theme_assignments
-    assignments = load_theme_assignments(db, project_id)
+    from app.metrics.theme_store import load_theme_assignments_nowait
+    assignments = load_theme_assignments_nowait(db, project_id)
     return peak_detail(rows, taxonomy, name_by_id, assignments=assignments)
 
 
@@ -826,8 +826,8 @@ def sql_summary(db: Session, project_id: int, frm: str | None, to: str | None,
     daily = load_daily_rows(db, project_id, frm, to, channel) if use_metrics_daily(exclude_spam, exclude_duplicates, ids) else None
     temp = temporal(db, conds, k=float(config.get("peak_sensitivity", 2.0)), daily_rows=daily)
     if include_theme_context:
-        from app.metrics.theme_store import load_theme_assignments
-        assignments = assignments if assignments is not None else load_theme_assignments(db, project_id)
+        from app.metrics.theme_store import load_theme_assignments_nowait
+        assignments = assignments if assignments is not None else load_theme_assignments_nowait(db, project_id)
     peaks = (_enrich_peaks_with_theme(db, project_id, temp["peaks"], conds, assignments=assignments)
              if include_theme_context else _peaks_without_theme(temp["peaks"]))
     taxonomy = name_by_id = None

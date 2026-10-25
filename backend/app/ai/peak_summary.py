@@ -11,7 +11,7 @@ class PeakSummaryGenerator(Protocol):
                  model: str | None = None, db=None, org_id=None, polarity: str | None = None) -> str: ...
 
 
-def _build_messages(theme: str | None, mentions: list[dict], polarity: str | None = None) -> list[dict]:
+def build_peak_messages(theme: str | None, mentions: list[dict], polarity: str | None = None) -> list[dict]:
     seen: set[str] = set()
     texts: list[str] = []
     for m in mentions:
@@ -44,10 +44,13 @@ def _build_messages(theme: str | None, mentions: list[dict], polarity: str | Non
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
+_build_messages = build_peak_messages  # nome storico (test e import esistenti)
+
+
 class LiteLLMPeakSummaryGenerator:
     def generate(self, *, theme: str | None, mentions: list[dict],
                  model: str | None = None, db=None, org_id=None, polarity: str | None = None) -> str:
-        messages = _build_messages(theme, mentions, polarity)
+        messages = build_peak_messages(theme, mentions, polarity)
         out = complete(messages, model=model, db=db, org_id=org_id)
         return (out or "").strip()
 

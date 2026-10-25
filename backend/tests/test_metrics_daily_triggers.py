@@ -17,10 +17,10 @@ from app.models.project import Project
 
 
 @pytest.fixture(autouse=True)
-def _llm_env(monkeypatch):
-    # pre-flight resolve_default_model del job sentiment richiede un provider
-    # configurato: nell'ambiente test/CI non ci sono chiavi env -> simuliamo una.
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+def _llm_key(org_key):
+    # il pre-flight resolve_default_model richiede una chiave salvata dall'org
+    # (l'env del server non vale per le richieste di un'org): ne salviamo una.
+    org_key("anthropic")
 
 
 def _preview(client, project_id, name, content):

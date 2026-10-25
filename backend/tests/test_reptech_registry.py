@@ -83,7 +83,9 @@ def test_lexicon_active_gives_way_to_llm(db, db_org_id):
     assert registry.active_model(db, pid).version == "fake@neg"
 
 
-def test_pipeline_uses_active_llm_model(db, db_org_id, monkeypatch):
+def test_pipeline_does_not_use_active_llm_model(db, db_org_id, monkeypatch):
+    """La pipeline automatica classifica col lessico anche se il modello attivo è un LLM: l'LLM parte
+    solo da «Esegui modello»; l'LLM resta il modello attivo del registro."""
     from app.reptech import pipeline
     from app.reptech.classifier import LiteLLMReptechClassifier
     pid, _ = _seed(db, db_org_id)
@@ -100,5 +102,8 @@ def test_pipeline_uses_active_llm_model(db, db_org_id, monkeypatch):
     monkeypatch.setattr(LiteLLMReptechClassifier, "classify", fake_classify)
     job = {}
     pipeline.run_pipeline(db, pid, job)
-    assert seen == ["x/y"] and job["classified"] == 2
-    assert db.query(MentionPrediction).filter_by(model_id=m.id).count() == 2
+    assert seen == [] and job["classified"] == 2 and "lessico" in job["warning"]
+    assert db.query(MentionPrediction).filter_by(model_id=m.id).count() == 0
+    assert registry.active_model(db, pid).id == m.id
+    lex = db.query(ReptechModel).filter_by(project_id=pid, backend="lexicon").one()
+    assert db.query(MentionPrediction).filter_by(model_id=lex.id).count() == 2

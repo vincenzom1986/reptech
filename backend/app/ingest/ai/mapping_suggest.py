@@ -37,6 +37,27 @@ def _extract_json(raw: str) -> dict:
         return {}
 
 
+def mapping_prompt(headers, sample_rows, unresolved, valid_fields: set[str] | None = None) -> str:
+    fields = ", ".join(sorted(valid_fields or set(FIELD_TYPES)))
+    samples = json.dumps(sample_rows[:3], ensure_ascii=False)
+    cols = ", ".join(unresolved)
+    return (
+        "Sei un assistente che mappa le colonne di un export di social listening "
+        "verso uno schema canonico di 'mention'.\n"
+        f"Campi canonici ammessi: {fields}.\n"
+        f"Colonne da mappare: {cols}.\n"
+        f"Tutte le intestazioni del file: {', '.join(headers)}.\n"
+        f"Righe campione (JSON): {samples}.\n"
+        "Rispondi SOLO con un oggetto JSON {colonna: campo_canonico|null}. "
+        "Usa null se nessun campo canonico è adatto."
+    )
+
+
+def build_messages(headers, sample_rows, unresolved, valid_fields: set[str] | None = None) -> list[dict]:
+    """Messaggi del suggerimento di mapping: usati dall'azione vera E dalla stima del costo."""
+    return [{"role": "user", "content": mapping_prompt(headers, sample_rows, unresolved, valid_fields)}]
+
+
 class LiteLLMMappingSuggester:
     def __init__(
         self,
@@ -54,19 +75,7 @@ class LiteLLMMappingSuggester:
         return complete
 
     def _build_prompt(self, headers, sample_rows, unresolved) -> str:
-        fields = ", ".join(sorted(self._valid))
-        samples = json.dumps(sample_rows[:3], ensure_ascii=False)
-        cols = ", ".join(unresolved)
-        return (
-            "Sei un assistente che mappa le colonne di un export di social listening "
-            "verso uno schema canonico di 'mention'.\n"
-            f"Campi canonici ammessi: {fields}.\n"
-            f"Colonne da mappare: {cols}.\n"
-            f"Tutte le intestazioni del file: {', '.join(headers)}.\n"
-            f"Righe campione (JSON): {samples}.\n"
-            "Rispondi SOLO con un oggetto JSON {colonna: campo_canonico|null}. "
-            "Usa null se nessun campo canonico è adatto."
-        )
+        return mapping_prompt(headers, sample_rows, unresolved, self._valid)
 
     def _parse(self, raw: str, unresolved: list[str]) -> dict[str, str | None]:
         data = _extract_json(raw)
@@ -77,6 +86,6 @@ class LiteLLMMappingSuggester:
         return out
 
     def suggest(self, headers, sample_rows, unresolved, db=None, org_id=None):
-        prompt = self._build_prompt(headers, sample_rows, unresolved)
-        raw = self._complete_fn()([{"role": "user", "content": prompt}], db=db, org_id=org_id)
+        raw = self._complete_fn()(build_messages(headers, sample_rows, unresolved, self._valid),
+                                  db=db, org_id=org_id)
         return self._parse(raw, unresolved)

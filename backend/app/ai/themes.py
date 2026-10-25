@@ -145,6 +145,34 @@ def sample_for_taxonomy(rows: list[dict], cap: int = 400) -> list[dict]:
     return out
 
 
+def taxonomy_prompt(sample: list[dict], exclude_terms: list[str] | None = None) -> str:
+    texts = [s["text"] for s in sample]
+    excluded = ""
+    if exclude_terms:
+        excluded = ("NON usare come keyword il brand monitorato né le sue varianti "
+                    f"({', '.join(exclude_terms)}): compaiono ovunque e non distinguono un tema. ")
+    return (
+        "Sei un analista di social listening. Dai testi seguenti individua 8-15 TEMI di business "
+        "ricorrenti (argomenti di cui si parla), in ITALIANO. I temi devono essere SPECIFICI e "
+        "mutuamente esclusivi: ogni testo dovrebbe ricadere in un solo tema. Per ogni tema fornisci: "
+        "un id breve (slug minuscolo), un nome leggibile, una descrizione di una frase, e 5-12 "
+        "keyword/frasi-chiave (lemmi e varianti, italiano e inglese) utili a riconoscere il tema nei testi. "
+        "Ogni keyword deve avere almeno 4 lettere ed essere distintiva: niente sigle di 2-3 lettere, "
+        "niente parole generiche che compaiono nella maggior parte dei testi. "
+        f"{excluded}"
+        "IGNORA frasi promozionali/marketing ripetute (sconti, codici, call-to-action) e i claim "
+        "pubblicitari: NON sono temi. Individua argomenti di DISCUSSIONE reale tra le persone. "
+        "Basati SOLO sui testi forniti.\n"
+        f"Testi (campione):\n{json.dumps(texts, ensure_ascii=False)}\n\n"
+        'Rispondi SOLO con JSON: {"themes":[{"id","name","description","keywords":[...]}]}'
+    )
+
+
+def build_taxonomy_messages(sample: list[dict], exclude_terms: list[str] | None = None) -> list[dict]:
+    """Messaggi della generazione dei temi: usati dall'azione vera E dalla stima del costo."""
+    return [{"role": "user", "content": taxonomy_prompt(sample, exclude_terms)}]
+
+
 class FakeThemeGenerator:
     def __init__(self, themes: list[dict]) -> None:
         self._themes = themes
@@ -166,31 +194,12 @@ class LiteLLMThemeGenerator:
         return complete
 
     def _build_prompt(self, sample: list[dict], exclude_terms: list[str] | None = None) -> str:
-        texts = [s["text"] for s in sample]
-        excluded = ""
-        if exclude_terms:
-            excluded = ("NON usare come keyword il brand monitorato né le sue varianti "
-                        f"({', '.join(exclude_terms)}): compaiono ovunque e non distinguono un tema. ")
-        return (
-            "Sei un analista di social listening. Dai testi seguenti individua 8-15 TEMI di business "
-            "ricorrenti (argomenti di cui si parla), in ITALIANO. I temi devono essere SPECIFICI e "
-            "mutuamente esclusivi: ogni testo dovrebbe ricadere in un solo tema. Per ogni tema fornisci: "
-            "un id breve (slug minuscolo), un nome leggibile, una descrizione di una frase, e 5-12 "
-            "keyword/frasi-chiave (lemmi e varianti, italiano e inglese) utili a riconoscere il tema nei testi. "
-            "Ogni keyword deve avere almeno 4 lettere ed essere distintiva: niente sigle di 2-3 lettere, "
-            "niente parole generiche che compaiono nella maggior parte dei testi. "
-            f"{excluded}"
-            "IGNORA frasi promozionali/marketing ripetute (sconti, codici, call-to-action) e i claim "
-            "pubblicitari: NON sono temi. Individua argomenti di DISCUSSIONE reale tra le persone. "
-            "Basati SOLO sui testi forniti.\n"
-            f"Testi (campione):\n{json.dumps(texts, ensure_ascii=False)}\n\n"
-            'Rispondi SOLO con JSON: {"themes":[{"id","name","description","keywords":[...]}]}'
-        )
+        return taxonomy_prompt(sample, exclude_terms)
 
     def generate(self, sample: list[dict], model: str | None = None,
                  db=None, org_id=None, exclude_terms: list[str] | None = None) -> list[dict]:
         raw = self._complete_fn()(
-            [{"role": "user", "content": self._build_prompt(sample, exclude_terms)}],
+            build_taxonomy_messages(sample, exclude_terms),
             model=model, db=db, org_id=org_id,
         )
         match = _JSON_BLOCK.search(raw or "")

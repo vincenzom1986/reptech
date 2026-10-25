@@ -1,21 +1,31 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from typing import Any
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 import logging
+import threading
 
 from app.ai.themes import (LiteLLMThemeGenerator, ThemeGenerator, brand_terms, prune_generic_keywords,
                            sample_for_taxonomy)
 from app.api.analytics import (_fetch_rows, _get_or_seed_config, _norm_brand, _panel_cache_key,
                                _require_project, _resolve_brand_ids)
+from app.ai.policy import require_ai_enabled
+from app.ai.usage import ai_context
 from app.api.deps import get_current_user, AuthCtx
-from app.ai.models import resolve_default_model, NoProviderConfiguredError
+from app.ai.models import resolve_default_model
+from app.ai.errors import AiUnavailableError
 from app.config import settings
 from app.db import get_db
 from app.metrics import graph_cache
 from app.metrics.insights import is_noise_post, previous_window
 from app.metrics.sql_summary import _INTERACTIONS, _summary_where
-from app.metrics.theme_store import load_theme_assignments, store_is_valid
+from app.metrics.theme_manual import (ManualThemesError, coverage_preview, manual_warnings,
+                                      normalize_manual_taxonomy, suggest_keywords, text_sample)
+from app.metrics import theme_store
+from app.metrics.theme_store import (load_theme_assignments, rebuild_assignments, rebuild_in_progress,
+                                     store_is_valid)
 from app.metrics.themes import mentions_for_theme, theme_breakdown
 from app.models import Mention, MentionTheme, ProjectThemes
 
@@ -48,6 +58,24 @@ def _latest_taxonomy(db: Session, project_id: int) -> ProjectThemes | None:
     )
 
 
+def theme_exclude_terms(db: Session, project_id: int) -> tuple[list[dict], list[str]]:
+    """(brand tracciati, termini da non usare come keyword) della generazione temi."""
+    tracked = _get_or_seed_config(db, project_id).config.get("tracked_brands") or []
+    return tracked, sorted(brand_terms(tracked))
+
+
+def select_theme_sample(db: Session, project_id: int, exclude_spam: bool = True,
+                        exclude_duplicates: bool = True) -> tuple[list[dict], list[dict], list[dict], list[str]]:
+    """(righe, campione per l'LLM, brand tracciati, termini esclusi) della generazione temi: stessa
+    selezione per l'azione vera e per la stima del costo. Tassonomia globale, stabile tra filtri."""
+    rows = _fetch_rows(db, project_id, None, None, None, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)
+    if not rows:
+        return rows, [], [], []
+    sample = sample_for_taxonomy(rows)
+    tracked, exclude_terms = theme_exclude_terms(db, project_id)
+    return rows, sample, tracked, exclude_terms
+
+
 @router.post("/projects/{project_id}/themes/generate")
 def generate_themes(
     project_id: int,
@@ -57,17 +85,17 @@ def generate_themes(
     db: Session = Depends(get_db),
     generator: ThemeGenerator = Depends(get_theme_generator),
     ctx: AuthCtx = Depends(get_current_user),
+    _ai: AuthCtx = Depends(require_ai_enabled),
 ) -> dict:
     _require_project(db, project_id, ctx)
-    rows = _fetch_rows(db, project_id, None, None, None, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates)  # tassonomia globale, stabile tra filtri
+    rows, sample, tracked, exclude_terms = select_theme_sample(db, project_id, exclude_spam, exclude_duplicates)
     if not rows:
         raise HTTPException(status_code=422, detail="Nessun dato per generare i temi.")
-    sample = sample_for_taxonomy(rows)
-    tracked = _get_or_seed_config(db, project_id).config.get("tracked_brands") or []
     try:
-        taxonomy = generator.generate(sample, model=model, db=db, org_id=ctx.org_id,
-                                      exclude_terms=sorted(brand_terms(tracked)))
-    except NoProviderConfiguredError:
+        with ai_context("themes", project_id=project_id, user_id=ctx.user.id):
+            taxonomy = generator.generate(sample, model=model, db=db, org_id=ctx.org_id,
+                                          exclude_terms=exclude_terms)
+    except AiUnavailableError:
         raise
     except Exception:
         raise HTTPException(status_code=502, detail="Generazione temi non riuscita (LLM non disponibile o errore).")
@@ -79,7 +107,7 @@ def generate_themes(
         raise HTTPException(status_code=502, detail="Nessun tema prodotto dal modello.")
     try:
         used_model = model or resolve_default_model(db, ctx.org_id)
-    except NoProviderConfiguredError:
+    except AiUnavailableError:
         used_model = model or settings.llm_model
     row = ProjectThemes(project_id=project_id, themes=taxonomy,
                         sample_size=len(sample), model=used_model,
@@ -104,6 +132,8 @@ def _cached_themes(db: Session, project_id: int, tax_row: ProjectThemes, config:
     cached = graph_cache.panels.get(key)
     if cached is not None:
         return {**cached}
+    if rebuild_in_progress(db, project_id):
+        return _rebuilding_themes_payload(tax_row, config)  # risposta ridotta: MAI in cache
     ids = _resolve_brand_ids(db, project_id, brand)
     assignments = load_theme_assignments(db, project_id)
     cols = _THEMES_COLUMNS_SIG if assignments is not None else _THEMES_COLUMNS
@@ -117,18 +147,34 @@ def _cached_themes(db: Session, project_id: int, tax_row: ProjectThemes, config:
         prev_rows = _fetch_rows(db, project_id, pf, pt, channel, exclude_spam=exclude_spam, exclude_duplicates=exclude_duplicates, columns=cols, ids=ids)
     result = theme_breakdown(rows, prev_rows, tax_row.themes, config, assignments=assignments, explain=True)
     result["needs_generation"] = False
+    result["meta"] = _themes_meta(tax_row, config)
+    graph_cache.panels.put(key, result)
+    return {**result}
+
+
+def _themes_meta(tax_row: ProjectThemes, config: dict | None) -> dict:
     dt = tax_row.created_at
     if dt is not None and dt.tzinfo is not None:
         dt = dt.replace(tzinfo=None)
-    result["meta"] = {
+    return {
         "generated_at": dt.isoformat() if dt is not None else None,
         "model": tax_row.model, "count": len(tax_row.themes),
-        "focus": (config.get("weak_signal") or {}).get("focus", "emergent"),
+        "focus": ((config or {}).get("weak_signal") or {}).get("focus", "emergent"),
         "sample_size": tax_row.sample_size,
         "generic_keywords_dropped": (tax_row.meta or {}).get("generic_keywords_dropped") or [],
+        "source": _taxonomy_source(tax_row),
+        "edited_from": (tax_row.meta or {}).get("edited_from"),
+        "warnings": (tax_row.meta or {}).get("warnings") or [],
     }
-    graph_cache.panels.put(key, result)
-    return {**result}
+
+
+def _rebuilding_themes_payload(tax_row: ProjectThemes, config: dict | None) -> dict:
+    """GET /themes mentre lo store si ricalcola: nomi/parole dalla tassonomia, nessun conteggio."""
+    return {"needs_generation": False, "rebuilding": True,
+            "themes": [{"id": t["id"], "name": t.get("name", t["id"]),
+                        "description": t.get("description", ""), "keywords": list(t.get("keywords", []))}
+                       for t in tax_row.themes],
+            "classified": 0, "unclassified": 0, "total": 0, "meta": _themes_meta(tax_row, config)}
 
 
 @router.get("/projects/{project_id}/themes")
@@ -153,6 +199,192 @@ def get_themes(
                           exclude_spam, exclude_duplicates, brand)
 
 
+# --- Temi manuali (AI opzionale F3) ---------------------------------------------------------
+# Ogni salvataggio scrive una riga ProjectThemes NUOVA (le righe AI restano come storico):
+# tax_ver = max(ProjectThemes.id) e lo store mention_theme (tax_ref + marker) si invalidano da soli.
+# Il ricalcolo dello store legge tutti i testi (minuti su 77k righe) e gira in un thread.
+_SESSION_FACTORY = None              # i test lo puntano al loro engine
+_REBUILDING = theme_store._REBUILDING  # stesso oggetto: id ProjectThemes con ricalcolo in corso
+
+
+def _session_factory():
+    if _SESSION_FACTORY is not None:
+        return _SESSION_FACTORY
+    from app.db import SessionLocal
+    return SessionLocal
+
+
+def _spawn(target) -> None:          # seam: i test lo rendono inline/no-op
+    threading.Thread(target=target, daemon=True).start()
+
+
+def _taxonomy_source(tax_row: ProjectThemes | None) -> str | None:
+    if tax_row is None:
+        return None
+    return (tax_row.meta or {}).get("source") or "ai"
+
+
+def _rebuild_job(project_id: int, tax_id: int) -> None:
+    """Ricalcola lo store per la riga `tax_id`, se è ancora l'ultima (sessione propria)."""
+    rebuilt = False
+    try:
+        # Un job alla volta per progetto (due salvataggi ravvicinati bloccherebbero righe
+        # taxonomy DIVERSE e la UNIQUE di mention_theme ignora tax_ref). "Sono ancora l'ultima?"
+        # si controlla DOPO aver preso il lock, prima del lavoro pesante.
+        with theme_store.project_rebuild_lock(project_id):
+            with _session_factory()() as s:
+                latest = _latest_taxonomy(s, project_id)
+                if latest is None or latest.id != tax_id:
+                    return  # superata da un salvataggio più recente: ci pensa il suo job
+                rebuild_assignments(s, project_id, latest.themes, latest)
+                rebuilt = True
+    except Exception:
+        logger.exception("themes: ricalcolo store non riuscito (progetto %s, tassonomia %s)",
+                         project_id, tax_id)
+    finally:
+        theme_store.unmark_rebuilding(tax_id)
+    if rebuilt:  # flag già tolto: il warmer non trova la tassonomia "in ricalcolo"
+        try:
+            from app.metrics import warmer
+            warmer.enqueue(project_id, "themes")
+        except Exception:
+            logger.exception("themes: warmer non accodato (progetto %s)", project_id)
+
+
+def _validated_manual(payload: Any, previous: ProjectThemes | None) -> list[dict]:
+    try:
+        return normalize_manual_taxonomy(payload.get("themes") if isinstance(payload, dict) else None,
+                                         previous.themes if previous is not None else None)
+    except ManualThemesError as e:
+        raise HTTPException(status_code=422, detail={"message": str(e), "errors": e.errors})
+
+
+@router.put("/projects/{project_id}/themes/manual")
+def save_manual_themes(
+    project_id: int,
+    payload: dict[str, Any] = Body(default_factory=dict),
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+) -> dict:
+    """Salva temi scritti a mano. Stessi permessi di POST /themes/generate, nessuna AI."""
+    _require_project(db, project_id, ctx)
+    previous = _latest_taxonomy(db, project_id)
+    taxonomy = _validated_manual(payload, previous)
+    tracked = _get_or_seed_config(db, project_id).config.get("tracked_brands") or []
+    sample, _exact = text_sample(db, project_id)   # campione LIMITATO (mai tutti i testi), in cache
+    warnings = manual_warnings(taxonomy, tracked, sample_texts=[r["text"] for r in sample])
+    edited_from = previous.id if previous is not None else None
+    row = ProjectThemes(project_id=project_id, themes=taxonomy, sample_size=None, model=None,
+                        meta={"source": "manual", "edited_from": edited_from, "warnings": warnings})
+    db.add(row)
+    db.flush()
+    tax_id = row.id
+    # segnato PRIMA del commit: nessun lettore vede la riga nuova senza il flag e si mette
+    # a ricostruire lo store dentro la propria richiesta
+    theme_store.mark_rebuilding(tax_id)
+    try:
+        db.commit()
+    except Exception:
+        theme_store.unmark_rebuilding(tax_id)
+        raise
+    # La riga è salvata: da qui in poi il flag va SEMPRE tolto se il job non parte, altrimenti
+    # /themes, lens, grafo e momentum resterebbero in risposta ridotta fino al riavvio.
+    started = False
+    try:
+        try:
+            from app.security import audit
+            audit.record(db, "themes.manual_save", user=ctx.user,
+                         detail={"project_id": project_id, "tax_id": tax_id, "themes": len(taxonomy),
+                                 "keywords": sum(len(t["keywords"]) for t in taxonomy),
+                                 "edited_from": edited_from})
+        except Exception:
+            logger.warning("themes: evento di registro non scritto (progetto %s, tassonomia %s)",
+                           project_id, tax_id, exc_info=True)
+        _spawn(lambda: _rebuild_job(project_id, tax_id))
+        started = True
+    except Exception:
+        # thread non avviato: lo store si ricostruisce comunque alla prima lettura (self-heal)
+        logger.exception("themes: avvio ricalcolo non riuscito (progetto %s)", project_id)
+    finally:
+        if not started:
+            theme_store.unmark_rebuilding(tax_id)
+    rebuilding = theme_store.is_marked_rebuilding(tax_id)
+    return {"tax_id": tax_id, "themes": taxonomy, "warnings": warnings, "rebuilding": rebuilding}
+
+
+_SEED_MAX, _SEED_MIN_LEN, _SEED_MAX_LEN = 30, 3, 60
+
+
+# Suggerimenti e anteprima leggono SOLO il campione limitato dei testi (text_sample), non lo
+# store mention_theme: durante un ricalcolo in background rispondono normalmente.
+@router.post("/projects/{project_id}/themes/manual/preview")
+def preview_manual_themes(
+    project_id: int,
+    payload: dict[str, Any] = Body(default_factory=dict),
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+) -> dict:
+    """Quante mention classificherebbero questi temi (stessa validazione del PUT, nessun salvataggio)."""
+    _require_project(db, project_id, ctx)
+    taxonomy = _validated_manual(payload, _latest_taxonomy(db, project_id))
+    tracked = _get_or_seed_config(db, project_id).config.get("tracked_brands") or []
+    sample, exact = text_sample(db, project_id)
+    texts = [r["text"] for r in sample]
+    return {**coverage_preview(taxonomy, texts),
+            "warnings": manual_warnings(taxonomy, tracked, sample_texts=texts),
+            "sample_size": len(sample), "exact": exact}
+
+
+@router.get("/projects/{project_id}/themes/suggest-keywords")
+def suggest_theme_keywords(
+    project_id: int,
+    seed: str | None = Query(None),
+    theme_id: str | None = Query(None),
+    limit: int = Query(30, ge=1, le=50),
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+) -> dict:
+    """Parole chiave suggerite dai testi del progetto (campione limitato, nessuna AI).
+    `seed` = parole separate da virgola; `theme_id` = usa come seed le parole di quel tema."""
+    _require_project(db, project_id, ctx)
+    tax_row = _latest_taxonomy(db, project_id)
+    seeds = {p.strip().lower() for p in (seed or "").split(",") if p.strip()}
+    if len(seeds) > _SEED_MAX or any(not (_SEED_MIN_LEN <= len(x) <= _SEED_MAX_LEN) for x in seeds):
+        raise HTTPException(status_code=422, detail=(
+            f"Parole di partenza: al massimo {_SEED_MAX}, ciascuna di {_SEED_MIN_LEN}-{_SEED_MAX_LEN} caratteri."))
+    if theme_id:
+        theme = next((t for t in (tax_row.themes if tax_row else []) if t.get("id") == theme_id), None)
+        if theme is None:
+            raise HTTPException(status_code=404, detail="Tema non trovato.")
+        seeds |= {k.strip().lower() for k in theme.get("keywords", []) if k and k.strip()}
+    seed_norm = tuple(sorted(seeds))
+    config = _get_or_seed_config(db, project_id).config
+    # la chiave contiene tax_ver (parole già usate) e config_hash (brand tracciati)
+    key = _panel_cache_key(db, "theme-suggest", project_id, config, seed_norm, limit)
+    cached = graph_cache.panels.get(key)
+    if cached is not None:
+        return {**cached}
+    used = {k.lower() for t in (tax_row.themes if tax_row else []) for k in t.get("keywords", []) if k}
+    sample, exact = text_sample(db, project_id)
+    terms = suggest_keywords([r["text"] for r in sample], list(seed_norm), used, limit=limit,
+                             brands=brand_terms((config or {}).get("tracked_brands") or []))
+    result = {"terms": terms, "sample_size": len(sample), "exact": exact}
+    graph_cache.panels.put(key, result)
+    return {**result}
+
+
+@router.get("/projects/{project_id}/themes/status")
+def themes_status(project_id: int, db: Session = Depends(get_db),
+                  ctx: AuthCtx = Depends(get_current_user)) -> dict:
+    _require_project(db, project_id, ctx)
+    tax_row = _latest_taxonomy(db, project_id)
+    if tax_row is None:
+        return {"has_taxonomy": False, "source": None, "store_valid": False, "rebuilding": False}
+    rebuilding = theme_store.is_marked_rebuilding(tax_row.id)
+    return {"has_taxonomy": True, "source": _taxonomy_source(tax_row),
+            "store_valid": store_is_valid(db, project_id, tax_row), "rebuilding": rebuilding}
+
+
 _EXAMPLES_PER_THEME = 3
 _EXAMPLES_CANDIDATES = 12   # top by interactions per theme, from which the noise filter picks 3
 _EXAMPLE_TEXT_MAX = 160
@@ -173,6 +405,8 @@ def _theme_examples_payload(db: Session, project_id: int, frm: str | None, to: s
     tax_row = _latest_taxonomy(db, project_id)
     if tax_row is None:
         return {"examples": {}}
+    if rebuild_in_progress(db, project_id):  # non attendere il job: risposta ridotta, mai in cache
+        return {"examples": {t["id"]: [] for t in tax_row.themes}, "rebuilding": True}
     if not store_is_valid(db, project_id, tax_row):
         load_theme_assignments(db, project_id)  # same lazy self-heal /themes performs
         if not store_is_valid(db, project_id, tax_row):
@@ -236,7 +470,8 @@ def theme_examples(
         return {**cached}
     ids = _resolve_brand_ids(db, project_id, brand)
     result = _theme_examples_payload(db, project_id, frm, to, channel, exclude_spam, exclude_duplicates, ids)
-    graph_cache.panels.put(key, result)
+    if not result.get("rebuilding"):
+        graph_cache.panels.put(key, result)
     return {**result}
 
 

@@ -22,7 +22,8 @@ def test_seed_end_to_end_and_reset(client, inline_jobs):
     out = seed(client, name="Demo T", users=120, months=6, wait=True, timeout=60, log=logs.append)
     pid = out["project_id"]
     assert out["rows"] > 150 and out["enrich"]["status"] == "done"
-    assert "lessicale" in (out["enrich"]["warning"] or "")           # nessuna chiave LLM nei test
+    # classificazione sempre lessicale (nessun LLM automatico): niente avviso, il demo non ha un LLM attivo
+    assert not out["enrich"].get("warning") and out["enrich"]["classified"] > 0
     home = client.get(f"/projects/{pid}/reptech/home").json()
     assert home["totals"]["posts"] > 0 and home["totals"]["interlocutions"] > 0 and home["totals"]["articles"] > 0
     social = client.get(f"/projects/{pid}/reptech/social").json()

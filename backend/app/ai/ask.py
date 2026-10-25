@@ -68,6 +68,35 @@ def _coerce_filter(data: object) -> dict:
     return out
 
 
+def build_extract_messages(question: str, channels: list[str], date_min: str | None,
+                           date_max: str | None) -> list[dict]:
+    """1ª chiamata di «Chiedi ai dati» (filtro): usata dall'azione vera E dalla stima."""
+    prompt = (
+        "Estrai un filtro temporale e di canale dalla domanda su un dataset di social listening. "
+        f"Canali disponibili: {json.dumps(channels, ensure_ascii=False)}. "
+        f"Intervallo date del dataset: da {date_min} a {date_max}. "
+        "Se la domanda non indica un periodo o un canale, lascia i campi a null. "
+        "Usa SOLO canali dalla lista. Date in formato YYYY-MM-DD. "
+        "Elenca anche i BRAND/entità che la domanda mette a confronto in 'brands' (lista di nomi); "
+        "lista vuota se non è un confronto tra brand.\n"
+        f"Domanda: {question}\n"
+        'Rispondi SOLO con JSON: {"from": "YYYY-MM-DD"|null, "to": "YYYY-MM-DD"|null, "channel": "..."|null, "brands": ["..."]}'
+    )
+    return [{"role": "user", "content": prompt}]
+
+
+def build_answer_messages(question: str, context: dict) -> list[dict]:
+    """2ª chiamata di «Chiedi ai dati» (risposta): usata dall'azione vera E dalla stima."""
+    prompt = (
+        "Sei un analista di social listening. Rispondi alla domanda in ITALIANO usando ESCLUSIVAMENTE "
+        "i fatti pre-calcolati forniti. NON inventare numeri. Cita i numeri che usi. "
+        "Se il dato richiesto non è nei fatti, dillo esplicitamente.\n"
+        f"Fatti (JSON):\n{json.dumps(context, ensure_ascii=False, default=str)}\n\n"
+        f"Domanda: {question}"
+    )
+    return [{"role": "user", "content": prompt}]
+
+
 class FakeAskGenerator:
     def __init__(self, filter: dict | None = None, answer: str = "risposta fake") -> None:
         self._filter = filter or {"from": None, "to": None, "channel": None}
@@ -97,18 +126,7 @@ class LiteLLMAskGenerator:
 
     def extract_filter(self, question, channels, date_min, date_max, model=None,
                        db=None, org_id=None) -> dict:
-        prompt = (
-            "Estrai un filtro temporale e di canale dalla domanda su un dataset di social listening. "
-            f"Canali disponibili: {json.dumps(channels, ensure_ascii=False)}. "
-            f"Intervallo date del dataset: da {date_min} a {date_max}. "
-            "Se la domanda non indica un periodo o un canale, lascia i campi a null. "
-            "Usa SOLO canali dalla lista. Date in formato YYYY-MM-DD. "
-            "Elenca anche i BRAND/entità che la domanda mette a confronto in 'brands' (lista di nomi); "
-            "lista vuota se non è un confronto tra brand.\n"
-            f"Domanda: {question}\n"
-            'Rispondi SOLO con JSON: {"from": "YYYY-MM-DD"|null, "to": "YYYY-MM-DD"|null, "channel": "..."|null, "brands": ["..."]}'
-        )
-        raw = self._complete_fn()([{"role": "user", "content": prompt}],
+        raw = self._complete_fn()(build_extract_messages(question, channels, date_min, date_max),
                                   model=model, db=db, org_id=org_id)
         match = _JSON_BLOCK.search(raw or "")
         try:
@@ -118,12 +136,5 @@ class LiteLLMAskGenerator:
         return _coerce_filter(data)
 
     def answer(self, question, context, model=None, db=None, org_id=None) -> str:
-        prompt = (
-            "Sei un analista di social listening. Rispondi alla domanda in ITALIANO usando ESCLUSIVAMENTE "
-            "i fatti pre-calcolati forniti. NON inventare numeri. Cita i numeri che usi. "
-            "Se il dato richiesto non è nei fatti, dillo esplicitamente.\n"
-            f"Fatti (JSON):\n{json.dumps(context, ensure_ascii=False, default=str)}\n\n"
-            f"Domanda: {question}"
-        )
-        return self._complete_fn()([{"role": "user", "content": prompt}],
+        return self._complete_fn()(build_answer_messages(question, context),
                                   model=model, db=db, org_id=org_id) or ""

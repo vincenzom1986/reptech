@@ -51,7 +51,7 @@ class LiteLLMLabeler:
 
         messages = build_messages([(r.source_type, r.text_masked) for r in batch], topics)
         try:
-            out = complete(messages, model=self.model, timeout=self.timeout)
+            out = complete(messages, model=self.model, timeout=self.timeout, offline=True)  # chiave da env
         except Exception:  # noqa: BLE001 — errore del provider: batch ritentabile al prossimo run
             return [None] * len(batch)
         return parse_response(out, batch, topics, self.name)

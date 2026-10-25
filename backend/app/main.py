@@ -1,3 +1,4 @@
+import math
 import threading
 from contextlib import asynccontextmanager
 
@@ -11,7 +12,7 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from app.ai.models import NoProviderConfiguredError
+from app.ai.errors import AiCapReachedError, AiUnavailableError
 from app.config import settings
 from app.config_check import validate_runtime_config
 from app.db import get_db
@@ -22,6 +23,7 @@ from app.api import reptech as reptech_routes
 from app.api import reptech_monitor as reptech_monitor_routes
 from app.api import sources as sources_routes
 from app.api import settings as settings_routes
+from app.api import ai as ai_routes
 from app.api import ui_config
 from app.api import audit as audit_routes
 from app.api import retention as retention_routes
@@ -95,6 +97,8 @@ app.include_router(reptech_routes.router)
 app.include_router(reptech_monitor_routes.router)
 app.include_router(sources_routes.router)
 app.include_router(settings_routes.router)
+app.include_router(ai_routes.router)
+app.include_router(ai_routes.project_router)
 app.include_router(auth.router)
 app.include_router(orgs.router)
 app.include_router(ui_config.help_router)
@@ -115,6 +119,17 @@ _VALIDATION_IT = {"missing": "campo obbligatorio", "int_parsing": "deve essere u
                   "enum": "valore non ammesso", "literal_error": "valore non ammesso", "json_invalid": "JSON non valido"}
 
 
+def _sanitize_nonfinite(value):
+    """Copia di `value` con ogni float non finito (a qualsiasi profondità) sostituito dalla sua stringa."""
+    if isinstance(value, float):
+        return value if math.isfinite(value) else str(value)
+    if isinstance(value, dict):
+        return {k: _sanitize_nonfinite(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_sanitize_nonfinite(v) for v in value]
+    return value
+
+
 @app.exception_handler(RequestValidationError)
 async def _validation_it(request: Request, exc: RequestValidationError):
     """Errori di validazione in italiano (RNF-ACC-OBB-004): un messaggio leggibile in `detail`,
@@ -123,17 +138,35 @@ async def _validation_it(request: Request, exc: RequestValidationError):
     for e in exc.errors():
         loc = ".".join(str(x) for x in e.get("loc", ()) if x not in ("body", "query", "path", "form"))
         parts.append(f"«{loc or 'richiesta'}»: {_VALIDATION_IT.get(e.get('type', ''), 'valore non valido')}")
+    errors = jsonable_encoder(exc.errors())
+    errors = _sanitize_nonfinite(errors)  # NaN/Infinity nel corpo JSON non sono serializzabili
     return JSONResponse(status_code=422, content={"detail": "Dati non validi — " + "; ".join(parts),
-                                                  "errors": jsonable_encoder(exc.errors())})
+                                                  "errors": errors})
 
 
-@app.exception_handler(NoProviderConfiguredError)
-async def _no_provider_configured(request: Request, exc: NoProviderConfiguredError):
+_AI_UNAVAILABLE_IT = {
+    "ai_disabled": ("L'AI è spenta per la tua organizzazione. Un amministratore può accenderla in "
+                    "Collegamenti → Chiavi dei modelli AI."),
+    "no_provider": "Nessuna chiave LLM configurata per l'organizzazione: aggiungine una in Collegamenti → Chiavi dei modelli AI.",
+}
+
+
+def _fmt_eur(value: float) -> str:
+    return f"{value:.2f}".replace(".", ",")
+
+
+@app.exception_handler(AiUnavailableError)
+async def _ai_unavailable(request: Request, exc: AiUnavailableError):
+    """Un solo handler 409 per tutti gli errori AI (classe specifica → precedenza sul catch-all)."""
     rid = getattr(request.state, "request_id", None)
+    if isinstance(exc, AiCapReachedError):
+        detail = (f"Tetto mensile AI raggiunto ({_fmt_eur(exc.spent_eur)} € su {_fmt_eur(exc.cap_eur)} €). "
+                  "Il proprietario può alzarlo in Collegamenti → Chiavi dei modelli AI.")
+    else:
+        detail = _AI_UNAVAILABLE_IT.get(exc.code, "L'AI non è disponibile per la tua organizzazione.")
     return JSONResponse(
         status_code=409,
-        content={"detail": "Nessuna chiave LLM configurata per l'organizzazione: aggiungine una in Impostazioni.",
-                 "request_id": rid},
+        content={"detail": detail, "code": exc.code, "request_id": rid},
         headers={"X-Request-ID": rid} if rid else None,
     )
 

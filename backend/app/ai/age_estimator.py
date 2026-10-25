@@ -14,7 +14,7 @@ class AgeEstimator(Protocol):
                  db=None, org_id=None) -> list[dict] | None: ...
 
 
-def _build_messages(profiles: list[dict]) -> list[dict]:
+def build_messages(profiles: list[dict]) -> list[dict]:
     lines = []
     for i, p in enumerate(profiles):
         ch = p.get("channel") or "?"
@@ -28,6 +28,9 @@ def _build_messages(profiles: list[dict]) -> list[dict]:
               "Nessun altro testo.")
     return [{"role": "system", "content": system},
             {"role": "user", "content": "\n".join(lines)}]
+
+
+_build_messages = build_messages  # nome storico (test e import esistenti)
 
 
 class LiteLLMAgeEstimator:
@@ -55,7 +58,7 @@ class LiteLLMAgeEstimator:
 
     def estimate(self, profiles: list[dict], *, model: str | None = None,
                  db=None, org_id=None) -> list[dict] | None:
-        out = complete(_build_messages(profiles), model=model, db=db, org_id=org_id)
+        out = complete(build_messages(profiles), model=model, db=db, org_id=org_id)
         return self._parse(out, len(profiles))
 
 

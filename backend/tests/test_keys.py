@@ -18,10 +18,13 @@ def test_resolve_prefers_db_over_env(db_engine, db_org_id, monkeypatch):
     db.close()
 
 
-def test_resolve_falls_back_to_env(db_engine, db_org_id, monkeypatch):
+def test_resolve_ignores_env_with_org_context(db_engine, db_org_id, monkeypatch):
+    # con contesto org vale solo la chiave salvata dall'org: l'env del server mai
     db = _session(db_engine)
     monkeypatch.setenv("OPENAI_API_KEY", "env-openai")
-    assert resolve_api_key("openai", db, db_org_id) == "env-openai"
+    assert resolve_api_key("openai", db, db_org_id) is None
+    # senza contesto org (solo chiamate offline) l'env resta leggibile
+    assert resolve_api_key("openai") == "env-openai"
     db.close()
 
 
@@ -31,15 +34,15 @@ def test_resolve_unknown_provider_is_none(db_engine, db_org_id):
     db.close()
 
 
-def test_configured_providers_union_db_and_env(db_engine, db_org_id, monkeypatch):
+def test_configured_providers_db_only(db_engine, db_org_id, monkeypatch):
     db = _session(db_engine)
     db.add(ProviderKey(org_id=db_org_id, provider="gemini", encrypted_key=encrypt("g"))); db.commit()
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    monkeypatch.setenv("OPENAI_API_KEY", "x")
-    assert configured_providers(db, db_org_id) == {"gemini", "openai"}
+    monkeypatch.setenv("OPENAI_API_KEY", "x")  # env del server: non conta per l'org
+    assert configured_providers(db, db_org_id) == {"gemini"}
     db.close()
 
 

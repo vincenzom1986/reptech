@@ -4,9 +4,12 @@ from sqlalchemy.orm import Session
 
 from app.ai.digest import build_digest
 from app.ai.insight import InsightGenerator, LiteLLMInsightGenerator
-from app.ai.models import available_models, resolve_default_model, NoProviderConfiguredError
+from app.ai.models import available_models, resolve_default_model
+from app.ai.errors import AiUnavailableError
 from app.api.analytics import (_EXPORT_COLUMNS, _fetch_rows, _get_or_seed_config, _iter_rows,
                                _require_project, _resolve_brand_ids)
+from app.ai.policy import require_ai_enabled
+from app.ai.usage import ai_context
 from app.api.deps import get_current_user, AuthCtx
 from app.db import get_db
 from app.exports.csv import mentions_csv_iter
@@ -18,15 +21,19 @@ from app.exports.pptx import build_deck
 from app.models import AiInsight, Project
 from app.schemas.output import InsightOut
 
+from app.ai.policy import ai_enabled  # noqa: E402
+
 router = APIRouter(tags=["output"])
 
 
 @router.get("/ai/models")
 def ai_models(db: Session = Depends(get_db),
               ctx: AuthCtx = Depends(get_current_user)) -> dict:
+    if not ai_enabled(db, ctx.org_id):
+        return {"default": None, "models": []}
     try:
         default = resolve_default_model(db, ctx.org_id)
-    except NoProviderConfiguredError:
+    except AiUnavailableError:
         default = None
     return {"default": default, "models": available_models(db, ctx.org_id)}
 
@@ -52,6 +59,15 @@ def _insight_out(row: AiInsight) -> InsightOut:
     )
 
 
+def select_insight_input(db: Session, project_id: int, frm: str | None, to: str | None,
+                         channel: str | None) -> tuple[list[dict], dict]:
+    """(righe, config) della sintesi AI: stessa selezione per l'azione vera e per la stima.
+    Nessuna riga → nessuna chiamata LLM. Il digest si costruisce con `build_digest(rows, config)`."""
+    config = _get_or_seed_config(db, project_id).config
+    rows = _fetch_rows(db, project_id, frm, to, channel)
+    return rows, config
+
+
 @router.post("/projects/{project_id}/insight", response_model=InsightOut)
 def generate_insight(
     project_id: int,
@@ -62,19 +78,20 @@ def generate_insight(
     db: Session = Depends(get_db),
     generator: InsightGenerator = Depends(get_insight_generator),
     ctx: AuthCtx = Depends(get_current_user),
+    _ai: AuthCtx = Depends(require_ai_enabled),
 ) -> InsightOut:
     _require_project(db, project_id, ctx)
-    config = _get_or_seed_config(db, project_id).config
-    rows = _fetch_rows(db, project_id, frm, to, channel)
+    rows, config = select_insight_input(db, project_id, frm, to, channel)
     filters = {"from": frm, "to": to, "channel": channel}
     if not rows:
         content = {"summary": "", "themes": [], "anomalies": [], "recommendations": [],
                    "caveats": ["Nessun dato per i filtri selezionati."]}
     else:
         try:
-            content = generator.generate(build_digest(rows, config), model=model,
-                                         db=db, org_id=ctx.org_id)
-        except NoProviderConfiguredError:
+            with ai_context("insight", project_id=project_id, user_id=ctx.user.id):
+                content = generator.generate(build_digest(rows, config), model=model,
+                                             db=db, org_id=ctx.org_id)
+        except AiUnavailableError:
             raise
         except Exception:
             raise HTTPException(status_code=502, detail="Generazione insight non riuscita (LLM non disponibile o errore).")

@@ -13,7 +13,7 @@ class SentimentScorer(Protocol):
               db=None, org_id=None) -> list[float] | None: ...
 
 
-def _build_messages(texts: list[str]) -> list[dict]:
+def build_messages(texts: list[str]) -> list[dict]:
     numbered = "\n".join(f"{i + 1}. {t[:_MAX_TEXT_CHARS]}" for i, t in enumerate(texts))
     system = ("Sei un analista di social listening. Per OGNI testo assegna un punteggio di "
               "sentiment da -1.0 (molto negativo) a 1.0 (molto positivo), 0 se neutro. "
@@ -21,6 +21,9 @@ def _build_messages(texts: list[str]) -> list[dict]:
               "Nessun altro testo.")
     return [{"role": "system", "content": system},
             {"role": "user", "content": numbered}]
+
+
+_build_messages = build_messages  # nome storico (test e import esistenti)
 
 
 class LiteLLMSentimentScorer:
@@ -42,7 +45,7 @@ class LiteLLMSentimentScorer:
 
     def score(self, texts: list[str], *, model: str | None = None,
               db=None, org_id=None) -> list[float] | None:
-        out = complete(_build_messages(texts), model=model, db=db, org_id=org_id)
+        out = complete(build_messages(texts), model=model, db=db, org_id=org_id)
         return self._parse(out, len(texts))
 
 

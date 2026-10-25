@@ -17,7 +17,7 @@ from app.metrics import graph_cache
 from app.metrics.brand_store import load_brand_ids
 from app.metrics.lens import (UNKNOWN_CHANNEL, build_row, clean_author, safe_url, sentiment_bucket)
 from app.metrics.sql_summary import _INTERACTIONS, _load_taxonomy, _summary_where, _utc_day_expr
-from app.metrics.theme_store import load_theme_assignments
+from app.metrics.theme_store import load_theme_assignments, rebuild_in_progress
 from app.models import Mention
 
 router = APIRouter(tags=["lens"])
@@ -31,14 +31,18 @@ class PostsBody(BaseModel):
     ids: list[int]
 
 
-def _theme_map(db: Session, project_id: int) -> tuple[dict[int, list[str]], list[str]]:
-    """({mention_id: [theme names]}, all theme names) from the materialized store."""
+def _theme_map(db: Session, project_id: int) -> tuple[dict[int, list[str]], list[str], bool]:
+    """({mention_id: [theme names]}, all theme names, rebuilding) from the materialized store.
+    During a background rebuild it does not wait for the job: no assignments yet (rebuilding=True)."""
     taxonomy, name_by_id = _load_taxonomy(db, project_id)
     if not taxonomy:
-        return {}, []
+        return {}, [], False
+    names = [t.get("name", t["id"]) for t in taxonomy]
+    if rebuild_in_progress(db, project_id):
+        return {}, names, True
     assignments = load_theme_assignments(db, project_id) or {}
     mapped = {mid: [name_by_id.get(t, t) for t in tids] for mid, tids in assignments.items()}
-    return mapped, [t.get("name", t["id"]) for t in taxonomy]
+    return mapped, names, False
 
 
 def _brand_map(db: Session, project_id: int, config: dict) -> tuple[dict[int, list[str]], list[str]]:
@@ -68,7 +72,7 @@ def _resolve_parents(db: Session, project_id: int, keys: list[str], limit: int) 
 
 def _build_payload(db: Session, project_id: int, config: dict,
                    exclude_spam: bool, exclude_duplicates: bool) -> dict:
-    themes_by, theme_names = _theme_map(db, project_id)
+    themes_by, theme_names, themes_rebuilding = _theme_map(db, project_id)
     brands_by, brand_names = _brand_map(db, project_id, config)
     conds = _summary_where(project_id, None, None, None, exclude_spam, exclude_duplicates)
     # valid mentions without a publication date: kept out of the day-based rows, but counted honestly
@@ -96,7 +100,7 @@ def _build_payload(db: Session, project_id: int, config: dict,
         if last is None or d > last:
             last = d
     top = [k for k, _ in parent_counts.most_common(_TOP_PARENTS)]
-    return {
+    out = {
         "rows": rows,
         "days": {"first": first, "last": last} if rows else None,
         "total": len(rows),
@@ -106,6 +110,9 @@ def _build_payload(db: Session, project_id: int, config: dict,
         "channels": sorted(channels),
         "parents": _resolve_parents(db, project_id, top, 180),
     }
+    if themes_rebuilding:
+        out["themes_rebuilding"] = True  # temi non ancora assegnati: risposta mai messa in cache
+    return out
 
 
 @router.get("/projects/{project_id}/lens/rows")
@@ -125,7 +132,8 @@ def lens_rows(
     else:
         payload = _build_payload(db, project_id, config, exclude_spam, exclude_duplicates)
         body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-        graph_cache.panels.put(key, {"body": body})
+        if not payload.get("themes_rebuilding"):
+            graph_cache.panels.put(key, {"body": body})
     return Response(content=body, media_type="application/json")
 
 
@@ -152,7 +160,7 @@ def lens_posts(
         ).where(Mention.project_id == project_id, Mention.id.in_(ids))
     ).all()
     by_id = {r.id: r for r in rows}
-    themes_by, _ = _theme_map(db, project_id)
+    themes_by, _, _ = _theme_map(db, project_id)
     brands_by, _ = _brand_map(db, project_id, config)
     parents = _resolve_parents(db, project_id, sorted({r.parent for r in rows if r.parent}), 260)
     out = []

@@ -6,8 +6,10 @@ from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session
 
 from app.ai.ask import AskGenerator, LiteLLMAskGenerator, build_qa_context
-from app.ai.models import NoProviderConfiguredError
+from app.ai.errors import AiUnavailableError
 from app.api.analytics import _fetch_rows, _get_or_seed_config, _require_project, _resolve_brand_ids
+from app.ai.policy import require_ai_enabled
+from app.ai.usage import ai_context
 from app.api.deps import get_current_user, AuthCtx
 from app.api.themes import _latest_taxonomy
 from app.db import get_db
@@ -93,6 +95,27 @@ def _date_range(db: Session, project_id: int) -> tuple[str | None, str | None]:
     return mn, mx
 
 
+def select_ask_inputs(db: Session, project_id: int,
+                      brand: str | None) -> tuple[list[int] | None, list[str], str | None, str | None]:
+    """(id del brand, canali, data min, data max) per la 1ª chiamata: azione vera e stima."""
+    ids = _resolve_brand_ids(db, project_id, brand)
+    channels = _project_channels(db, project_id)
+    date_min, date_max = _date_range(db, project_id)
+    return ids, channels, date_min, date_max
+
+
+def build_ask_context(db: Session, project_id: int, rows: list[dict],
+                      brands: list[str]) -> tuple[dict, dict | None]:
+    """Fatti pre-calcolati della 2ª chiamata (+ confronto brand se ≥2): azione vera e stima."""
+    config = _get_or_seed_config(db, project_id).config
+    tax_row = _latest_taxonomy(db, project_id)
+    qa_context = build_qa_context(rows, config, tax_row.themes if tax_row else None)
+    comparison = brand_comparison(rows, brands) if len(brands) >= 2 else None
+    if comparison:
+        qa_context["brand_comparison"] = comparison
+    return qa_context, comparison
+
+
 @router.post("/projects/{project_id}/ask")
 def ask(
     project_id: int,
@@ -104,15 +127,15 @@ def ask(
     db: Session = Depends(get_db),
     generator: AskGenerator = Depends(get_ask_generator),
     ctx: AuthCtx = Depends(get_current_user),
+    _ai: AuthCtx = Depends(require_ai_enabled),
 ) -> dict:
     _require_project(db, project_id, ctx)
-    ids = _resolve_brand_ids(db, project_id, brand)
-    channels = _project_channels(db, project_id)
-    date_min, date_max = _date_range(db, project_id)
+    ids, channels, date_min, date_max = select_ask_inputs(db, project_id, brand)
     try:
-        raw = generator.extract_filter(payload.question, channels, date_min, date_max,
-                                       model=payload.model, db=db, org_id=ctx.org_id)
-    except NoProviderConfiguredError:
+        with ai_context("ask", project_id=project_id, user_id=ctx.user.id):
+            raw = generator.extract_filter(payload.question, channels, date_min, date_max,
+                                           model=payload.model, db=db, org_id=ctx.org_id)
+    except AiUnavailableError:
         raise
     except Exception:
         raise HTTPException(status_code=502, detail="Estrazione filtro non riuscita (LLM non disponibile o errore).")
@@ -124,16 +147,12 @@ def ask(
     if not rows:
         return {"answer": "Nessun dato per il periodo/filtro selezionato.", "used_filter": used,
                 "caveats": ["Nessuna mention nel periodo/canale richiesto."], "comparison": None}
-    config = _get_or_seed_config(db, project_id).config
-    tax_row = _latest_taxonomy(db, project_id)
-    qa_context = build_qa_context(rows, config, tax_row.themes if tax_row else None)
-    comparison = brand_comparison(rows, brands) if len(brands) >= 2 else None
-    if comparison:
-        qa_context["brand_comparison"] = comparison
+    qa_context, comparison = build_ask_context(db, project_id, rows, brands)
     try:
-        answer = generator.answer(payload.question, qa_context, model=payload.model,
-                                  db=db, org_id=ctx.org_id)
-    except NoProviderConfiguredError:
+        with ai_context("ask", project_id=project_id, user_id=ctx.user.id):
+            answer = generator.answer(payload.question, qa_context, model=payload.model,
+                                      db=db, org_id=ctx.org_id)
+    except AiUnavailableError:
         raise
     except Exception:
         raise HTTPException(status_code=502, detail="Risposta non riuscita (LLM non disponibile o errore).")

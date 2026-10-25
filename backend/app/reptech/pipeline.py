@@ -5,14 +5,21 @@ import logging
 
 from sqlalchemy.orm import Session
 
-from app.reptech.classifier import get_reptech_classifier
 from app.reptech.enrich import run_entities
 from app.reptech.exclusions import run_exclusions
 from app.reptech.interlocutions import run_interlocutions
 
 logger = logging.getLogger(__name__)
 
-CLASSIFIER_FACTORY = get_reptech_classifier      # seam: i test lo sostituiscono con un Fake
+
+def _lexicon_classifier():
+    from app.reptech.core.lexicon import LexiconReptechClassifier
+    return LexiconReptechClassifier()
+
+
+# Classificatore della pipeline automatica: SEMPRE il lessico gratuito (AI opzionale: l'LLM parte solo
+# da «Esegui modello» in Monitoraggio modelli). Seam: i test lo sostituiscono con un Fake.
+CLASSIFIER_FACTORY = _lexicon_classifier
 
 
 def _clear_caches() -> None:
@@ -22,21 +29,7 @@ def _clear_caches() -> None:
     graph_cache.clear()
 
 
-def _pick_classifier(db: Session, project_id: int):
-    """Il modello ATTIVO del progetto se ricostruibile (LLM con id salvato); altrimenti il default
-    (anche quando l'attivo è il ripiego lessicale: appena ci sono chiavi si torna all'LLM)."""
-    from app.reptech import registry
-    registry.ensure_registry(db, project_id)
-    active = registry.active_model(db, project_id)
-    if active is not None and active.backend == "llm":
-        clf = registry.classifier_for(active)
-        if clf is not None:
-            return clf
-    return CLASSIFIER_FACTORY()
-
-
 def run_pipeline(db: Session, project_id: int, job: dict) -> None:
-    from app.ai.models import NoProviderConfiguredError, resolve_default_model
     from app.reptech.classifier import run_classification
 
     try:
@@ -48,25 +41,15 @@ def run_pipeline(db: Session, project_id: int, job: dict) -> None:
 
         job["stage"] = "classification"
         org_id = job.get("org_id")
-        classifier = _pick_classifier(db, project_id)
-        try:
-            if org_id is not None and getattr(classifier, "backend", None) == "llm":
-                # pre-flight (org senza chiavi → ripiego) e modello concreto: nel registro finisce
-                # l'id reale del modello, non un "default" che cambierebbe nel tempo
-                default = resolve_default_model(db, org_id)
-                if classifier.model is None:
-                    from app.reptech.classifier import LiteLLMReptechClassifier
-                    classifier = LiteLLMReptechClassifier(model=default)
-            stats = run_classification(db, project_id, classifier, org_id=org_id, job=job)
-            job["classified"], job["failed"] = stats["done"], stats["failed"]
-        except NoProviderConfiguredError:
-            # ripiego deterministico: nessun costo né rete, dichiarato come tale
-            from app.reptech.core.lexicon import LexiconReptechClassifier
-            stats = run_classification(db, project_id, LexiconReptechClassifier(), org_id=org_id, job=job)
-            job["classified"], job["failed"] = stats["done"], stats["failed"]
-            job["warning"] = ("Nessuna chiave LLM configurata: sentiment e interlocuzioni stimati con il "
-                              "classificatore lessicale di ripiego (meno accurato). Aggiungi una chiave in "
-                              "Impostazioni e ricalcola con un modello LLM da Monitoraggio modelli.")
+        from app.reptech import registry
+        registry.ensure_registry(db, project_id)       # recupera lo storico: un LLM già attivo resta tale
+        stats = run_classification(db, project_id, CLASSIFIER_FACTORY(), org_id=org_id, job=job)
+        job["classified"], job["failed"] = stats["done"], stats["failed"]
+        active = registry.active_model(db, project_id)
+        if active is not None and active.backend == "llm":
+            job["warning"] = ("Nuovi contenuti classificati con il lessico (gratuito). Per usare il modello AI "
+                              "attivo avvia «Esegui modello» in Monitoraggio modelli: vedrai prima la stima "
+                              "del costo.")
 
         from app.reptech.classifier import apply_tone, apply_topic_rules
         job["stage"] = "topics"

@@ -10,7 +10,7 @@ import threading
 
 logger = logging.getLogger(__name__)
 
-_JOBS: dict[int, dict] = {}          # {project_id: {status, stage, total, done, failed, rerun, error}}
+_JOBS: dict[int, dict] = {}          # {project_id: {status, stage, total, done, failed, rerun, error[, stop_reason]}}
 _LOCK = threading.Lock()
 _SESSION_FACTORY = None              # i test lo puntano al loro engine
 
@@ -66,7 +66,8 @@ def _run_job(project_id: int, work=None) -> None:
                 work(db, job)
             else:
                 run_pipeline(db, project_id, job)
-            job["status"] = "done"
+            # AI spenta a metà classificazione: stop pulito dichiarato (i batch rimasti non sono «falliti»)
+            job["status"] = "stopped" if job.get("stop_reason") else "done"
         except Exception as exc:  # noqa: BLE001 — il job non deve abbattere il processo
             logger.exception("reptech: arricchimento fallito per il progetto %s", project_id)
             job["status"], job["error"] = "error", str(exc)[:300]
@@ -75,7 +76,8 @@ def _run_job(project_id: int, work=None) -> None:
                 db.close()
         with _LOCK:
             if job["status"] == "done" and job.get("rerun"):
-                job.update(status="running", rerun=False, stage="queued", done=0, failed=0, kind="enrich")
+                job.update(status="running", rerun=False, stage="queued", done=0, failed=0, kind="enrich",
+                           stop_reason=None)
                 work = None                          # dopo un job modelli, l'arricchimento richiesto
                 continue
             break

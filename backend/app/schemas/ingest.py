@@ -9,6 +9,10 @@ class ColumnProposalOut(BaseModel):
     demoted_for: str | None = None
 
 
+class AiMappingRequest(BaseModel):
+    mapping: dict[str, str | None]
+
+
 class FilePreview(BaseModel):
     dataset_id: int
     filename: str

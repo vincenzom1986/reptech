@@ -10,6 +10,8 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.ai.policy import ensure_ai_allowed
+from app.ai.usage import ai_context
 from app.api.deps import AuthCtx, require_role
 from app.api.reptech import _reptech_project
 from app.db import get_db
@@ -32,6 +34,15 @@ def _classifier(db: Session, project_id: int, model_id: int | None):
         raise HTTPException(status_code=422, detail="Modello non presente nel registro del progetto")
     clf = registry.classifier_for(m) if m is not None else None
     return clf if clf is not None else pipeline.CLASSIFIER_FACTORY()
+
+
+def _llm_classifier(db: Session, project_id: int, model_id: int | None, ctx: AuthCtx):
+    """Come `_classifier`, ma se il modello usa l'LLM e l'AI dell'org è spenta → 409 `ai_disabled`
+    PRIMA di leggere file/righe e di chiamare il modello (il lessicale resta sempre disponibile)."""
+    clf = _classifier(db, project_id, model_id)
+    if getattr(clf, "backend", None) == "llm":
+        ensure_ai_allowed(db, ctx.org_id)
+    return clf
 
 
 async def _read(file: UploadFile) -> bytes:
@@ -60,6 +71,19 @@ class ModelRunIn(BaseModel):
     activate: bool = False
 
 
+def model_run_classifier(db: Session, ctx: AuthCtx, backend: str, llm_model: str | None):
+    """Classificatore di «Esegui modello»: stesso oggetto (modello, batch_size, versione) per il job
+    vero e per la stima del costo."""
+    from app.reptech.classifier import LiteLLMReptechClassifier
+    from app.reptech.core.lexicon import LexiconReptechClassifier
+    if backend == "llm":
+        from app.ai.models import resolve_default_model
+        ensure_ai_allowed(db, ctx.org_id)          # anche con `llm_model` esplicito: AI spenta → 409
+        model = llm_model or resolve_default_model(db, ctx.org_id)      # 409 se l'org non ha chiavi
+        return LiteLLMReptechClassifier(model=model)
+    return LexiconReptechClassifier()
+
+
 @router.post("/models/run", status_code=202)
 def run_model(project_id: int, body: ModelRunIn, db: Session = Depends(get_db),
               ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
@@ -67,22 +91,18 @@ def run_model(project_id: int, body: ModelRunIn, db: Session = Depends(get_db),
     toccare la dashboard; con `activate` i risultati diventano quelli della dashboard."""
     from app.api.reptech import _job_out
     from app.api.reptech_jobs import start_model_job
-    from app.reptech.classifier import LiteLLMReptechClassifier, classify_into_predictions
-    from app.reptech.core.lexicon import LexiconReptechClassifier
+    from app.reptech.classifier import classify_into_predictions
     _reptech_project(db, project_id, ctx)
-    if body.backend == "llm":
-        from app.ai.models import resolve_default_model
-        model = body.llm_model or resolve_default_model(db, ctx.org_id)      # 409 se l'org non ha chiavi
-        clf = LiteLLMReptechClassifier(model=model)
-    else:
-        clf = LexiconReptechClassifier()
-    org_id = ctx.org_id
+    clf = model_run_classifier(db, ctx, body.backend, body.llm_model)
+    org_id, uid = ctx.org_id, ctx.user.id
 
     def work(session, job):
         from app.reptech.pipeline import _clear_caches
         try:
             job["stage"] = "classification"
-            stats = classify_into_predictions(session, project_id, clf, org_id=org_id, job=job)
+            # gira nel thread del job: il contesto del registro AI va impostato qui
+            with ai_context("reptech_model_run", project_id=project_id, user_id=uid):
+                stats = classify_into_predictions(session, project_id, clf, org_id=org_id, job=job)
             job["model_id"], job["classified"] = stats["model_id"], stats["done"]
             if body.activate:
                 job["stage"] = "activation"
@@ -148,10 +168,11 @@ def playground_analyze(project_id: int, body: AnalyzeIn, db: Session = Depends(g
     _reptech_project(db, project_id, ctx)
     from app.reptech.field_rules import enforce
     enforce(db, project_id, {"playground.testo": body.text})
-    clf = _classifier(db, project_id, body.model_id) if body.analysis != "topic" else None
+    clf = _llm_classifier(db, project_id, body.model_id, ctx) if body.analysis != "topic" else None
     try:
-        res = mon.analyze(db, project_id, [{"text": body.text, "target": body.target, "source": body.source}], clf,
-                          analysis=body.analysis, org_id=ctx.org_id)
+        with ai_context("reptech_monitor", project_id=project_id, user_id=ctx.user.id):
+            res = mon.analyze(db, project_id, [{"text": body.text, "target": body.target, "source": body.source}],
+                              clf, analysis=body.analysis, org_id=ctx.org_id)
     except mon.InputError as exc:
         raise _input_error(exc) from exc
     return res[0]
@@ -162,10 +183,11 @@ async def playground_batch(project_id: int, analysis: str = Form("all"), model_i
                            file: UploadFile = File(...), db: Session = Depends(get_db),
                            ctx: AuthCtx = Depends(SUPERVISOR)) -> Response:
     _reptech_project(db, project_id, ctx)
+    clf = _llm_classifier(db, project_id, model_id, ctx) if analysis != "topic" else None
     content = await _read(file)
-    clf = _classifier(db, project_id, model_id) if analysis != "topic" else None
     try:
-        data, n = mon.batch_workbook(db, project_id, content, clf, analysis=analysis, org_id=ctx.org_id)
+        with ai_context("reptech_monitor", project_id=project_id, user_id=ctx.user.id):
+            data, n = mon.batch_workbook(db, project_id, content, clf, analysis=analysis, org_id=ctx.org_id)
     except mon.InputError as exc:
         raise _input_error(exc) from exc
     name = (file.filename or "dataset.xlsx").rsplit(".", 1)[0]
@@ -182,10 +204,11 @@ async def monitor_evaluate(project_id: int, model_id: int | None = Form(None), f
                            db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
     """Dataset di test con valori attesi (golden) → metriche e punti RDI (RF-IA-MON-OBB-002/004)."""
     _reptech_project(db, project_id, ctx)
+    clf = _llm_classifier(db, project_id, model_id, ctx)
     content = await _read(file)
-    clf = _classifier(db, project_id, model_id)
     try:
-        data, summary = mon.evaluate_workbook(db, project_id, content, clf, org_id=ctx.org_id)
+        with ai_context("reptech_monitor", project_id=project_id, user_id=ctx.user.id):
+            data, summary = mon.evaluate_workbook(db, project_id, content, clf, org_id=ctx.org_id)
     except mon.InputError as exc:
         raise _input_error(exc) from exc
     return _file_json(data, "valutazione.xlsx", summary)
@@ -197,11 +220,12 @@ async def monitor_bias(project_id: int, model_id: int | None = Form(None), subst
                        ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
     """Bias per sostituzione del nome dell'ente target (RF-IA-MON-OBB-003)."""
     _reptech_project(db, project_id, ctx)
+    clf = _llm_classifier(db, project_id, model_id, ctx)
     content = await _read(file)
-    clf = _classifier(db, project_id, model_id)
     subs = [s.strip() for s in (substitutes or "").split(",") if s.strip()]
     try:
-        data, summary = mon.bias_workbook(db, project_id, content, clf, substitutes=subs, org_id=ctx.org_id)
+        with ai_context("reptech_monitor", project_id=project_id, user_id=ctx.user.id):
+            data, summary = mon.bias_workbook(db, project_id, content, clf, substitutes=subs, org_id=ctx.org_id)
     except mon.InputError as exc:
         raise _input_error(exc) from exc
     return _file_json(data, "bias.xlsx", summary)

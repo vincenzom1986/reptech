@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
+from app.ai.errors import AiUnavailableError
 from app.reptech.core import metrics as M
 from app.reptech.core import tone as tn
 from app.reptech.core import points as P
@@ -100,19 +101,33 @@ def _general_affinity(ctx: Context, scope: str, text: str) -> dict | None:
     return {"id": best[0], "label": best[1], "matched": best[2]} if best else None
 
 
-def classify_masked(db: Session, classifier, items: list[tuple[str, str]], topics, org_id) -> list:
-    """(source_type, testo mascherato) → Label|None, a lotti, con cache sui testi identici."""
-    uniq: dict[tuple[str, str], int] = {}
-    for it in items:
-        uniq.setdefault(it, len(uniq))
-    keys = list(uniq)
-    out: list = [None] * len(keys)
-    size = getattr(classifier, "batch_size", 20) or 20
+def batch_size_of(classifier) -> int:
+    return getattr(classifier, "batch_size", 20) or 20
+
+
+def masked_batches(keys: list[tuple[str, str]], size: int):
+    """(offset, batch di LabelItem) sui testi distinti: ciò che va al classificatore, chiamata per
+    chiamata. Stessa suddivisione per la classificazione vera e per la stima del costo."""
     for i in range(0, len(keys), size):
         chunk = keys[i:i + size]
-        batch = [LabelItem(str(i + j), st, text) for j, (st, text) in enumerate(chunk)]
+        yield i, [LabelItem(str(i + j), st, text) for j, (st, text) in enumerate(chunk)]
+
+
+def distinct_items(items: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Testi distinti nell'ordine di prima comparsa (la cache di `classify_masked`)."""
+    return list(dict.fromkeys(items))
+
+
+def classify_masked(db: Session, classifier, items: list[tuple[str, str]], topics, org_id) -> list:
+    """(source_type, testo mascherato) → Label|None, a lotti, con cache sui testi identici."""
+    keys = distinct_items(items)
+    uniq = {k: i for i, k in enumerate(keys)}
+    out: list = [None] * len(keys)
+    for i, batch in masked_batches(keys, batch_size_of(classifier)):
         try:
             labels = classifier.classify(batch, topics, db=db, org_id=org_id)
+        except AiUnavailableError:
+            raise                      # AI spenta a metà: 409 chiaro, non risultati «mancanti»
         except Exception:  # noqa: BLE001 — errore del provider: risultato mancante, non un 500
             labels = [None] * len(batch)
         for j, lbl in enumerate(labels):
@@ -120,12 +135,14 @@ def classify_masked(db: Session, classifier, items: list[tuple[str, str]], topic
     return [out[uniq[it]] for it in items]
 
 
-def analyze(db: Session, project_id: int, rows: list[dict], classifier, *, analysis: str = "all",
-            org_id: int | None = None, ctx: Context | None = None, masked: bool = True) -> list[dict]:
-    """rows = [{text, target?, source?}] → risultati spiegati, nello stesso ordine."""
+def check_analysis(analysis: str) -> None:
     if analysis not in ANALYSES:
         raise InputError(f"analisi deve essere una di {list(ANALYSES)}")
-    ctx = ctx or load_context(db, project_id)
+
+
+def prepare_rows(ctx: Context, rows: list[dict], *, masked: bool = True) -> list[tuple]:
+    """(testo, fonte, ente target, hit, testo mascherato) per ogni riga: il testo mascherato è ciò
+    che va all'LLM. Stessa preparazione per l'analisi vera e per la stima del costo."""
     prepared = []
     for r in rows:
         text = str(r.get("text") or "")
@@ -135,6 +152,15 @@ def analyze(db: Session, project_id: int, rows: list[dict], classifier, *, analy
         target = explicit_target or (hit.entity_id if hit else None)
         m_text = ctx.matcher.mask(text, target) if (ctx.matcher and masked) else text
         prepared.append((text, source_type_from(r.get("source")), target, hit, m_text))
+    return prepared
+
+
+def analyze(db: Session, project_id: int, rows: list[dict], classifier, *, analysis: str = "all",
+            org_id: int | None = None, ctx: Context | None = None, masked: bool = True) -> list[dict]:
+    """rows = [{text, target?, source?}] → risultati spiegati, nello stesso ordine."""
+    check_analysis(analysis)
+    ctx = ctx or load_context(db, project_id)
+    prepared = prepare_rows(ctx, rows, masked=masked)
     labels = [None] * len(prepared)
     if analysis != "topic" and classifier is not None:
         labels = classify_masked(db, classifier, [(st, mt) for _, st, _, _, mt in prepared], ctx.topics, org_id)

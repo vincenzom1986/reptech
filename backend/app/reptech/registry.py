@@ -35,13 +35,18 @@ def label_of(version: str, backend: str) -> str:
     return version
 
 
+def find_model(db: Session, project_id: int, version: str) -> ReptechModel | None:
+    """Riga del registro per una versione, senza crearla (la stima del costo non scrive)."""
+    return (db.query(ReptechModel).filter(ReptechModel.project_id == project_id, ReptechModel.version == version)
+            .first())
+
+
 def register(db: Session, project_id: int, classifier, *, activate_if_none: bool = False) -> ReptechModel:
     """Riga del registro per il classificatore (creata al primo uso). Se il progetto non ha ancora
     un modello attivo — o ha solo il ripiego lessicale — e `activate_if_none`, diventa l'attivo."""
     version = classifier.version
     backend = backend_of(classifier)
-    m = (db.query(ReptechModel).filter(ReptechModel.project_id == project_id, ReptechModel.version == version)
-         .first())
+    m = find_model(db, project_id, version)
     if m is None:
         params = {"llm_model": classifier.model} if backend == "llm" and getattr(classifier, "model", None) else {}
         m = ReptechModel(project_id=project_id, version=version, backend=backend, params=params,
