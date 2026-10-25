@@ -5,6 +5,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from starlette.requests import Request
@@ -25,6 +26,7 @@ from app.api import ui_config
 from app.api import audit as audit_routes
 from app.api import retention as retention_routes
 from app.api import brandwatch as brandwatch_routes
+from app.api import lens as lens_routes
 
 validate_runtime_config(settings)
 configure_logging(settings)
@@ -68,6 +70,7 @@ async def _lifespan(app: FastAPI):
 app = FastAPI(title="Research.Insight API", lifespan=_lifespan)
 
 app.add_middleware(RequestContextMiddleware)
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
@@ -98,6 +101,7 @@ app.include_router(ui_config.rules_router)
 app.include_router(audit_routes.router)
 app.include_router(retention_routes.router)
 app.include_router(brandwatch_routes.router)
+app.include_router(lens_routes.router)
 
 install_exception_handlers(app)
 
