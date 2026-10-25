@@ -66,7 +66,7 @@ function SentimentPeakCard({ polarity, weekStart, fallbackTheme, projectId, filt
 export function SentimentOverTime({ data, extremes, projectId, filters, onFilter }: { data: SentimentWeekPoint[]; extremes: SentimentExtremes | null; projectId: number; filters: AnalyticsFilters; onFilter?: (patch: Partial<AnalyticsFilters>) => void }) {
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-lg font-semibold">Sentiment nel tempo</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle>Sentiment nel tempo</CardTitle></CardHeader>
       <CardContent>
         <ResponsiveContainer width="100%" height={200}>
           <AreaChart

@@ -34,7 +34,7 @@ export function AcceptInvite({ token, refresh }: { token: string; refresh: AuthS
     <div className="grid min-h-screen place-items-center bg-background p-4">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle className="text-lg text-center">Accetta invito</CardTitle>
+          <CardTitle className="text-center">Accetta invito</CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">

@@ -72,14 +72,14 @@ export function Sidebar({
             disabled={projectId === null}
             onClick={() => onSection(id)}
             className={cn(
-              "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
+              "flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13.5px] transition-colors",
               "disabled:opacity-40 disabled:cursor-not-allowed",
               section === id
-                ? "bg-white/10 font-medium text-white shadow-[inset_3px_0_0_hsl(var(--primary))]"
+                ? "bg-gradient-to-r from-primary/30 to-[hsl(var(--primary-2))]/10 font-medium text-white shadow-[inset_3px_0_0_hsl(var(--primary))]"
                 : "text-white/60 hover:bg-white/5 hover:text-white",
             )}
           >
-            <span className="w-5 shrink-0 text-[11px] tabular-nums opacity-50">
+            <span className={cn("w-5 shrink-0 text-[11px] tabular-nums", section === id ? "text-[#ff7cc4]" : "opacity-50")}>
               {String(i + 1).padStart(2, "0")}
             </span>
             <Icon className="h-4 w-4 shrink-0" />
@@ -90,9 +90,9 @@ export function Sidebar({
       <button
         onClick={() => onSection("settings")}
         className={cn(
-          "mt-auto flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
+          "mt-auto flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13.5px] transition-colors",
           section === "settings"
-            ? "bg-white/10 font-medium text-white shadow-[inset_3px_0_0_hsl(var(--primary))]"
+            ? "bg-gradient-to-r from-primary/30 to-[hsl(var(--primary-2))]/10 font-medium text-white shadow-[inset_3px_0_0_hsl(var(--primary))]"
             : "text-white/60 hover:bg-white/5 hover:text-white",
         )}
       >

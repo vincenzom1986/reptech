@@ -15,7 +15,7 @@ export function VerifyScreen({ token }: { token: string }) {
     <div className="grid min-h-screen place-items-center bg-background p-4">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle className="text-lg text-center">Verifica email</CardTitle>
+          <CardTitle className="text-center">Verifica email</CardTitle>
         </CardHeader>
         <CardContent className="text-center space-y-3">
           {status === "loading" && <p className="text-sm text-muted-foreground">Verifica in corso…</p>}

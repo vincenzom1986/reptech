@@ -1,49 +1,44 @@
-@import "@fontsource/inter/400.css";
-@import "@fontsource/inter/500.css";
-@import "@fontsource/inter/600.css";
-@import "@fontsource/inter/700.css";
-/* display face for headings (page title, card titles, wordmark); Inter stays the body face */
-@import "@fontsource/fraunces/600.css";
-@import "@fontsource/fraunces/700.css";
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --background: 250 33% 99%;
-    --foreground: 252 28% 14%;
+    /* VeraLab palette: ink #1d1a27, background #f5f3f9, line #ebe7f2, accent #d6007e, accent 2 #7b2cbf */
+    --background: 260 33% 96.5%;
+    --foreground: 254 20% 13%;
     --card: 0 0% 100%;
-    --card-foreground: 252 28% 14%;
+    --card-foreground: 254 20% 13%;
     --popover: 0 0% 100%;
-    --popover-foreground: 252 28% 14%;
-    --primary: 292 52% 42%; /* brand plum-magenta: not a stock Tailwind hue, sits with the plum sidebar; white text contrast 6.4:1 */
+    --popover-foreground: 254 20% 13%;
+    --primary: 325 100% 42%;
+    --primary-2: 272 63% 46%; /* second accent: gradients, links */
     --primary-foreground: 0 0% 100%;
-    --secondary: 250 20% 96%;
-    --secondary-foreground: 252 28% 20%;
-    --muted: 250 20% 96%;
-    --muted-foreground: 250 8% 45%;
-    --accent: 292 40% 96%;
-    --accent-foreground: 292 50% 30%;
-    --destructive: 347 89% 61%;
+    --secondary: 260 30% 96%;
+    --secondary-foreground: 254 20% 20%;
+    --muted: 260 30% 96%;
+    --muted-foreground: 251 9% 46%;
+    --accent: 325 60% 97%;
+    --accent-foreground: 325 100% 36%;
+    --destructive: 358 75% 59%;
     --destructive-foreground: 0 0% 100%;
-    --border: 255 25% 92%;
-    --input: 255 25% 92%;
-    --ring: 292 52% 42%;
-    --radius: 0.75rem;
-    --pos: 160 84% 39%;
-    --neu: 252 10% 80%;
-    --neg: 347 89% 61%;
+    --border: 262 30% 92.7%;
+    --input: 262 30% 92.7%;
+    --ring: 325 100% 42%;
+    --radius: 1rem;
+    --pos: 163 78% 35%;
+    --neu: 223 13% 68%;
+    --neg: 358 75% 59%;
     /* varianti per il TESTO (contrasto ≥ 4,5:1 su bianco, WCAG 1.4.3): i colori pieni restano per barre e grafici */
-    --pos-text: 160 84% 24%;
-    --neg-text: 347 75% 40%;
-    --chart: 292 52% 42%;
+    --pos-text: 163 80% 24%;
+    --neg-text: 358 70% 42%;
+    --chart: 325 100% 42%;
   --sidebar-bg-from: #3a1030;
   --sidebar-bg-to: #15111c;
   }
   * { @apply border-border; }
-  body { @apply bg-background text-foreground antialiased; font-feature-settings: "cv02","cv03","cv04","cv11"; }
+  /* VeraLab type: system UI face (Segoe UI on Windows), 14px / 1.5 */
+  body { @apply bg-background text-foreground antialiased; font-size: 14px; line-height: 1.5; }
 }
 
 /* testo verde/rosso leggibile: sovrascrive text-pos/text-neg (le barre usano bg-pos/bg-neg, invariati) */

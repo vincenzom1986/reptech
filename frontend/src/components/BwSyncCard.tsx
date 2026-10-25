@@ -90,7 +90,7 @@ export function BwSyncCard({ projectId }: { projectId: number }) {
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-2 text-lg">
+        <CardTitle className="flex items-center gap-2">
           <RefreshCw className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
           Sincronizzazione Brandwatch automatica
         </CardTitle>

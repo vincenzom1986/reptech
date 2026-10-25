@@ -40,13 +40,13 @@ function Kpi({ label, value, valueClass, hint, sub, onOpen }: {
     : {};
   return (
     <Card {...interactive}
-      className={cn("relative overflow-hidden pt-1", onOpen && "cursor-pointer transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}>
-      <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(262,60%,75%)]" />
+      className={cn("relative overflow-hidden pt-1", onOpen && "cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-[0_14px_34px_hsl(var(--primary-2)/0.14)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}>
+      <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--primary-2))]" />
       <CardContent className="p-4">
-        <div className="flex items-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">
+        <div className="flex items-center gap-1 text-xs font-semibold text-muted-foreground">
           {label}<span onClick={(e) => e.stopPropagation()}>{hint}</span>
         </div>
-        <div className={`mt-1 text-2xl font-bold tracking-tight tabular-nums ${valueClass ?? ""}`}>{value}</div>
+        <div className={`mt-1 text-[28px] font-bold leading-tight tracking-tight tabular-nums ${valueClass ?? ""}`}>{value}</div>
         {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
         {onOpen && <div className="mt-1 text-[11px] font-medium text-primary">Vedi i post →</div>}
       </CardContent>

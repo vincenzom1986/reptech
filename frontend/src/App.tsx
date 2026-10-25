@@ -36,6 +36,16 @@ const ReptechConfig = lazy(() => import("@/components/reptech/ReptechConfig").th
 const HelpPanel = lazy(() => import("@/components/help/HelpPanel").then((m) => ({ default: m.HelpPanel })));
 const SettingsPanel = lazy(() => import("@/components/settings/SettingsPanel").then((m) => ({ default: m.SettingsPanel })));
 
+// One line under each page title, in VeraLab's spirit: what question this page answers.
+const SUBTITLES: Partial<Record<Section, string>> = {
+  dati: "Importa i dati e controlla cosa c'è nel progetto",
+  dashboard: "Il quadro del periodo: volumi, sentiment e temi principali",
+  temi: "Di cosa si parla e come i temi si collegano tra loro",
+  ask: "Fai una domanda in italiano sui dati filtrati",
+  report: "Sintesi per il management ed esportazioni",
+  settings: "Chiavi dei modelli, membri e preferenze",
+};
+
 const TITLES: Record<Section, string> = {
   dati: "Dati",
   dashboard: "Dashboard",
@@ -111,7 +121,7 @@ function AppInner() {
 
   return (
     <AppShell sidebar={sidebar}>
-      <Topbar title={topbarTitle}>
+      <Topbar title={topbarTitle} subtitle={section === "settings" ? SUBTITLES.settings : projectId === null ? undefined : SUBTITLES[section]}>
         <Button variant="outline" size="sm" onClick={() => setHelpOpen(true)} aria-haspopup="dialog">
           <CircleHelp className="mr-1 h-4 w-4" /> Aiuto
         </Button>

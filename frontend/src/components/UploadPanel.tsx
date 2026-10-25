@@ -42,7 +42,7 @@ export function UploadPanel({
       <CardHeader>
         <div className="flex items-center justify-between">
           <div>
-            <CardTitle className="text-lg">Importa dati</CardTitle>
+            <CardTitle>Importa dati</CardTitle>
             <p className="mt-1 text-xs text-muted-foreground">
               Carica un export di social listening e ottieni indici di reputazione, temi e un report pronto per il management.
             </p>

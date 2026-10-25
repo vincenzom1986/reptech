@@ -15,7 +15,7 @@ export function RankedBarList({ title, hint, items, caption, onSelect }: {
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-1.5 text-lg font-semibold">
+        <CardTitle className="flex items-center gap-1.5">
           {title}
           <InfoHint text={hint} />
         </CardTitle>

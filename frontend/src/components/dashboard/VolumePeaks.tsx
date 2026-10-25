@@ -16,7 +16,7 @@ export function VolumePeaks({ data, peaks, extremes, projectId, filters, onFilte
     extremeLabelPosition(data.findIndex((d) => d.week_start === weekStart), lastIdx, base);
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-lg font-semibold">Volume nel tempo · picchi rilevati</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle>Volume nel tempo · picchi rilevati</CardTitle></CardHeader>
       <CardContent>
         <div className="grid gap-4 md:grid-cols-[1.6fr_1fr]">
           <ResponsiveContainer width="100%" height={220}>

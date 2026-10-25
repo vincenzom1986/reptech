@@ -31,9 +31,12 @@ export function ExecutiveSummary({ projectId, filters }: { projectId: number; fi
   const generatedOn = insight?.created_at?.slice(0, 10);
 
   return (
-    <Card>
-      <CardHeader className="pb-2 flex flex-row items-center justify-between">
-        <CardTitle className="text-lg font-semibold">Sintesi per il management</CardTitle>
+    <Card className="border-[#f3d7e8] bg-[linear-gradient(135deg,#ffffff_0%,#fdf2f8_60%,#f5eefd_100%)]">
+      <CardHeader className="flex flex-row items-center justify-between pb-2">
+        <div className="flex items-center gap-2.5">
+          <span className="rounded-full bg-gradient-to-br from-primary to-[hsl(var(--primary-2))] px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-[0.07em] text-white">Insight</span>
+          <CardTitle>Sintesi per il management</CardTitle>
+        </div>
         <button onClick={generate} disabled={loading}
           className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted transition-colors duration-150 disabled:opacity-50">
           {loading ? "Genero…" : insight ? "Rigenera" : "Genera riepilogo"}

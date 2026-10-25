@@ -38,7 +38,7 @@ export function ThemeBubble({ themes }: { themes: Theme[] }) {
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-1.5 text-lg font-semibold">
+        <CardTitle className="flex items-center gap-1.5">
           Temi: volume × sentiment × reach
           <InfoHint text="Ogni bolla è un tema (i nomi compaiono dove c'è spazio; per gli altri passa col mouse). Orizzontale = volume (n. menzioni); verticale = sentiment medio (−1 negativo … +1 positivo); dimensione = reach totale. In alto a destra: temi molto discussi e positivi; in basso: negativi." />
         </CardTitle>

@@ -6,7 +6,7 @@ import { formatInt } from "@/lib/formatNumber";
 export function ConversationTypes({ data }: { data: ConversationType[] }) {
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-lg font-semibold">Tipo di conversazione</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle>Tipo di conversazione</CardTitle></CardHeader>
       <CardContent>
         <ul className="space-y-2.5 text-sm">
           {data.length === 0 && <li className="text-muted-foreground">nessun dato</li>}

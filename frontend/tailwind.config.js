@@ -4,8 +4,7 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
-        display: ["Fraunces", "Georgia", "ui-serif", "serif"],
+        sans: ['"Segoe UI Variable Text"', '"Segoe UI"', "system-ui", "Arial", "sans-serif"],
       },
       colors: {
         border: "hsl(var(--border))",

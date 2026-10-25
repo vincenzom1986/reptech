@@ -35,7 +35,7 @@ export function WhatsChanging({ projectId, filters, autoLoad = false }: { projec
   return (
     <Card>
       <CardHeader className="pb-2 flex flex-row items-center justify-between">
-        <CardTitle className="text-lg font-semibold">Cosa sta cambiando</CardTitle>
+        <CardTitle>Cosa sta cambiando</CardTitle>
         {!data && !autoLoad && (
           <button onClick={load} disabled={loading}
             className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted transition-colors duration-150 disabled:opacity-50">

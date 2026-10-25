@@ -5,7 +5,7 @@ export function AuthIntro({ headline, subtitle }: { headline: string; subtitle: 
   return (
     <header className="space-y-3 text-center">
       <div className="flex justify-center"><Brand /></div>
-      <h1 className="font-display text-2xl font-semibold leading-tight tracking-tight text-balance">{headline}</h1>
+      <h1 className="text-[26px] font-bold leading-tight tracking-tight text-balance">{headline}</h1>
       {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
     </header>
   );

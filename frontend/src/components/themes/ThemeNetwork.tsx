@@ -119,7 +119,7 @@ export function ThemeNetwork({ projectId, filters }: { projectId: number; filter
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-1.5 text-lg font-semibold">
+        <CardTitle className="flex items-center gap-1.5">
           Rete dei temi
           <InfoHint text="Ogni nodo è un tema (dimensione = volume, colore = sentiment). Un arco collega due temi discussi insieme (spessore = quante discussioni li toccano entrambi). Attiva 'Mostra sottotemi' per vedere le keyword che compongono ciascun tema; passa il mouse su un tema per leggerne i sottotemi. Usa rotella/bottoni per zoomare e trascina per spostarti." />
         </CardTitle>

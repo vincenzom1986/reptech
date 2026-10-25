@@ -52,7 +52,7 @@ export function MentionsTable({ projectId, reloadKey }: { projectId: number; rel
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-3">
-        <CardTitle className="text-lg">Contenuti ({formatInt(total)})</CardTitle>
+        <CardTitle>Contenuti ({formatInt(total)})</CardTitle>
         {total > 0 && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <span>{formatInt(pageStart)}-{formatInt(pageEnd)} di {formatInt(total)}</span>

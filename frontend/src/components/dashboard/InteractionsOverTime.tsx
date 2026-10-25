@@ -36,7 +36,7 @@ export function InteractionsOverTime({ data, projectId, filters, onFilter }: { d
 
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-lg font-semibold">Interazioni nel tempo</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle>Interazioni nel tempo</CardTitle></CardHeader>
       <CardContent>
         {data.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nessun dato nel periodo.</p>
