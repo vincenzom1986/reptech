@@ -7,8 +7,9 @@ import { AcceptInvite } from "./AcceptInvite";
 
 function Spinner() {
   return (
-    <div className="grid min-h-screen place-items-center">
-      <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+    <div className="grid min-h-screen place-items-center" role="status">
+      <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" aria-hidden="true" />
+      <span className="sr-only">Caricamento…</span>
     </div>
   );
 }

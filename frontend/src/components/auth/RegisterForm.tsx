@@ -36,7 +36,7 @@ export function RegisterForm({ onBack }: { onBack: () => void }) {
       <div className="grid min-h-screen place-items-center bg-background p-4">
         <Card className="w-full max-w-sm">
           <CardHeader>
-            <CardTitle className="text-center">Registrazione completata</CardTitle>
+            <CardTitle className="text-lg text-center">Registrazione completata</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-center">
             <p className="text-sm text-muted-foreground">Controlla la tua email per verificare l'account.</p>
@@ -58,7 +58,7 @@ export function RegisterForm({ onBack }: { onBack: () => void }) {
     <div className="grid min-h-screen place-items-center bg-background p-4">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle className="text-center">Crea account</CardTitle>
+          <CardTitle className="text-lg text-center">Crea account</CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">

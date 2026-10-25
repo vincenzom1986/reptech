@@ -57,7 +57,7 @@ export function ResetForm({ mode, token, refresh, onBack }: Props) {
         <div className="grid min-h-screen place-items-center bg-background p-4">
           <Card className="w-full max-w-sm">
             <CardHeader>
-              <CardTitle className="text-center">Email inviata</CardTitle>
+              <CardTitle className="text-lg text-center">Email inviata</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-center">
               <p className="text-sm text-muted-foreground">Controlla la tua email per il link di recupero.</p>
@@ -80,7 +80,7 @@ export function ResetForm({ mode, token, refresh, onBack }: Props) {
       <div className="grid min-h-screen place-items-center bg-background p-4">
         <Card className="w-full max-w-sm">
           <CardHeader>
-            <CardTitle className="text-center">Recupero password</CardTitle>
+            <CardTitle className="text-lg text-center">Recupero password</CardTitle>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleRequest} className="space-y-4">
@@ -112,7 +112,7 @@ export function ResetForm({ mode, token, refresh, onBack }: Props) {
       <div className="grid min-h-screen place-items-center bg-background p-4">
         <Card className="w-full max-w-sm">
           <CardHeader>
-            <CardTitle className="text-center">Password aggiornata</CardTitle>
+            <CardTitle className="text-lg text-center">Password aggiornata</CardTitle>
           </CardHeader>
           <CardContent className="text-center">
             <p className="text-sm text-muted-foreground">Password aggiornata. Accedi all'app.</p>
@@ -126,7 +126,7 @@ export function ResetForm({ mode, token, refresh, onBack }: Props) {
     <div className="grid min-h-screen place-items-center bg-background p-4">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle className="text-center">Nuova password</CardTitle>
+          <CardTitle className="text-lg text-center">Nuova password</CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleConfirm} className="space-y-4">

@@ -6,7 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Loader2 } from "lucide-react";
 import { useBranding } from "@/lib/branding";
+import { loginCopy } from "@/lib/loginCopy";
+import { AuthIntro } from "./AuthIntro";
 import { RegisterForm } from "./RegisterForm";
 import { ResetForm } from "./ResetForm";
 
@@ -48,9 +51,11 @@ export function LoginForm({ refresh }: { refresh: AuthState["refresh"] }) {
 
   return (
     <div className="grid min-h-screen place-items-center bg-background p-4">
-      <Card className={`w-full ${notice ? "max-w-md" : "max-w-sm"}`}>
+      <div className={`w-full space-y-6 ${notice ? "max-w-md" : "max-w-sm"}`}>
+      <AuthIntro {...loginCopy(brand)} />
+      <Card>
         <CardHeader>
-          <CardTitle className="text-center">{brand.name}</CardTitle>
+          <CardTitle className="text-center">Accedi</CardTitle>
         </CardHeader>
         <CardContent>
           {notice && (
@@ -66,7 +71,7 @@ export function LoginForm({ refresh }: { refresh: AuthState["refresh"] }) {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1">
               <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
+              <Input id="email" type="email" placeholder="nome@azienda.com" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
             </div>
             <div className="space-y-1">
               <Label htmlFor="password">Password</Label>
@@ -78,9 +83,14 @@ export function LoginForm({ refresh }: { refresh: AuthState["refresh"] }) {
                 <span>Ho letto e accetto {notice.title ? `«${notice.title}»` : "le condizioni d'uso"}.</span>
               </label>
             )}
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {/* fixed slot under the fields: errors and "in progress" appear here, so the user always sees what happened */}
+            <div className="min-h-5 text-sm" aria-live="polite">
+              {error
+                ? <p role="alert" className="text-destructive">{error}</p>
+                : loading ? <p className="text-muted-foreground">Verifico le credenziali…</p> : null}
+            </div>
             <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? "Accesso…" : "Accedi"}
+              {loading ? <><Loader2 className="animate-spin" aria-hidden="true" /> Accesso in corso…</> : "Accedi"}
             </Button>
           </form>
           <div className="mt-4 flex flex-col gap-2 text-center text-sm">
@@ -93,6 +103,7 @@ export function LoginForm({ refresh }: { refresh: AuthState["refresh"] }) {
           </div>
         </CardContent>
       </Card>
+      </div>
     </div>
   );
 }

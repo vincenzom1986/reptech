@@ -2,6 +2,9 @@
 @import "@fontsource/inter/500.css";
 @import "@fontsource/inter/600.css";
 @import "@fontsource/inter/700.css";
+/* display face for headings (page title, card titles, wordmark); Inter stays the body face */
+@import "@fontsource/fraunces/600.css";
+@import "@fontsource/fraunces/700.css";
 
 @tailwind base;
 @tailwind components;
@@ -15,19 +18,19 @@
     --card-foreground: 252 28% 14%;
     --popover: 0 0% 100%;
     --popover-foreground: 252 28% 14%;
-    --primary: 262 83% 58%;
+    --primary: 292 52% 42%; /* brand plum-magenta: not a stock Tailwind hue, sits with the plum sidebar; white text contrast 6.4:1 */
     --primary-foreground: 0 0% 100%;
     --secondary: 250 20% 96%;
     --secondary-foreground: 252 28% 20%;
     --muted: 250 20% 96%;
     --muted-foreground: 250 8% 45%;
-    --accent: 262 83% 96%;
-    --accent-foreground: 262 60% 40%;
+    --accent: 292 40% 96%;
+    --accent-foreground: 292 50% 30%;
     --destructive: 347 89% 61%;
     --destructive-foreground: 0 0% 100%;
     --border: 255 25% 92%;
     --input: 255 25% 92%;
-    --ring: 262 83% 58%;
+    --ring: 292 52% 42%;
     --radius: 0.75rem;
     --pos: 160 84% 39%;
     --neu: 252 10% 80%;
@@ -35,7 +38,7 @@
     /* varianti per il TESTO (contrasto ≥ 4,5:1 su bianco, WCAG 1.4.3): i colori pieni restano per barre e grafici */
     --pos-text: 160 84% 24%;
     --neg-text: 347 75% 40%;
-    --chart: 262 83% 58%;
+    --chart: 292 52% 42%;
   --sidebar-bg-from: #3a1030;
   --sidebar-bg-to: #15111c;
   }
@@ -47,6 +50,8 @@
 @layer utilities {
   .text-pos { color: hsl(var(--pos-text)); }
   .text-neg { color: hsl(var(--neg-text)); }
+  /* error text: the pure destructive red is too light on white (contrast); buttons keep bg-destructive */
+  .text-destructive { color: hsl(var(--neg-text)); }
   .sidebar-dark {
     background: radial-gradient(120% 60% at 0% 0%, var(--sidebar-bg-from) 0%, var(--sidebar-bg-to) 55%);
   }
