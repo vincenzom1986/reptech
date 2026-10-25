@@ -21,8 +21,8 @@ import os
 import sys
 from pathlib import Path
 
-SECTIONS = ["Sintesi", "Positivo", "Neutro", "Negativo", "Conversazioni rilevanti", "Community", "Trend", "Traffico del sito", "Social e sito a confronto",
-            "Report completo", "Dati", "Temi", "Impostazioni"]
+SECTIONS = ["Sintesi", "Positivo", "Neutro", "Negativo", "Conversazioni rilevanti", "Community", "Trend e brand", "Temi", "Report completo",
+            "Traffico del sito", "Social e sito a confronto", "Dati", "Collegamenti", "Impostazioni"]
 
 DETECTOR = """
 () => {
