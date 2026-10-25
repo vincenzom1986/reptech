@@ -1454,3 +1454,20 @@ export async function bwSyncDelete(projectId: number): Promise<void> {
   const r = await apiFetch(`/projects/${projectId}/sources/brandwatch/sync-config`, { method: "DELETE" });
   if (!r.ok && r.status !== 204) throw new Error(`bwSyncDelete failed: ${r.status}`);
 }
+
+// ---- Lens (VeraLab-style dashboard) ----
+export async function getLensRows(projectId: number): Promise<import("@/lib/lens/types").LensPayload> {
+  const r = await apiFetch(`/projects/${projectId}/lens/rows`);
+  if (!r.ok) throw new Error(`getLensRows failed: ${r.status}`);
+  return r.json();
+}
+
+export async function getLensPosts(projectId: number, ids: number[]): Promise<import("@/lib/lens/types").LensPost[]> {
+  const r = await apiFetch(`/projects/${projectId}/lens/posts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids }),
+  });
+  if (!r.ok) throw new Error(`getLensPosts failed: ${r.status}`);
+  return r.json();
+}

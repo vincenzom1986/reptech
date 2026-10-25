@@ -1,0 +1,60 @@
+import { useCallback, useMemo, useReducer, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { applyFilters, defaultFilters, previousWindow } from "@/lib/lens";
+import type { LensFilters, LensPayload, LensRow } from "@/lib/lens";
+import type { LensSection, SectionCtx } from "./ctx";
+import { LensFiltersBar } from "./LensFiltersBar";
+import { DrawerState, PostDrawer } from "./PostDrawer";
+import { SECTION_COMPONENTS } from "./sections";
+import { filtersReducer } from "./filtersState";
+import { useLensData } from "./useLensData";
+
+function Ready({ projectId, payload, section, onGo }: { projectId: number; payload: LensPayload; section: LensSection; onGo: SectionCtx["go"] }) {
+  const [filters, dispatch] = useReducer(filtersReducer, payload.days, (d): LensFilters => defaultFilters(d));
+  const [drawer, setDrawer] = useState<DrawerState | null>(null);
+  const rows = useMemo(() => applyFilters(payload.rows, filters), [payload.rows, filters]);
+  const prev = useMemo(() => previousWindow(payload.rows, filters, payload.days), [payload.rows, filters, payload.days]);
+  const drill = useCallback((title: string, r: LensRow[]) => setDrawer({ title, rows: r }), []);
+  const ctx: SectionCtx = { projectId, payload, rows, prev, filters, drill, go: onGo };
+  const Section = SECTION_COMPONENTS[section];
+  return (
+    <div>
+      <LensFiltersBar payload={payload} allRows={payload.rows} filters={filters} shown={rows.length} dispatch={dispatch} />
+      <Section {...ctx} />
+      <PostDrawer projectId={projectId} state={drawer} onClose={() => setDrawer(null)} />
+    </div>
+  );
+}
+
+/** The VeraLab-style workspace. Keep it mounted while the user switches `section` so the filters are kept. */
+export function LensWorkspace({ projectId, section, onGo }: { projectId: number; section: LensSection; onGo: SectionCtx["go"] }) {
+  const { state, retry } = useLensData(projectId);
+  if (state.status === "loading") {
+    return (
+      <div className="space-y-4" aria-busy="true">
+        <Skeleton className="h-16 rounded-xl" />
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-24 rounded-xl" />)}</div>
+        <Skeleton className="h-64 rounded-xl" />
+        {state.slow && <p className="text-xs text-muted-foreground">Sto ancora caricando… i dataset grandi richiedono qualche secondo.</p>}
+      </div>
+    );
+  }
+  if (state.status === "error") {
+    return (
+      <div className="rounded-2xl border border-border bg-card p-6" role="alert">
+        <p className="mb-3 text-sm text-destructive">{state.message}</p>
+        <Button size="sm" onClick={retry}>Riprova</Button>
+      </div>
+    );
+  }
+  if (state.payload.total === 0 || state.payload.rows.length === 0) {
+    return (
+      <div className="rounded-2xl border border-border bg-card p-8 text-center">
+        <p className="mb-3 text-sm text-muted-foreground">Questo progetto non contiene ancora mention.</p>
+        <Button size="sm" onClick={() => onGo("dati")}>Vai a Dati</Button>
+      </div>
+    );
+  }
+  return <Ready key={projectId} projectId={projectId} payload={state.payload} section={section} onGo={onGo} />;
+}

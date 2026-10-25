@@ -1,0 +1,41 @@
+import type { AnalyticsFilters } from "@/api";
+import { ExportPanel } from "@/components/report/ExportPanel";
+import { InsightPanel } from "@/components/report/InsightPanel";
+import { autoInsights } from "@/lib/lens/insights";
+import type { InsightSection } from "@/lib/lens/insights";
+import { LensCard } from "../LensCard";
+import type { SectionCtx } from "../ctx";
+import { InsightList } from "./convCommon";
+
+const BLOCKS: [InsightSection, string][] = [
+  ["sintesi", "Sintesi"], ["positivo", "Positivo"], ["neutro", "Neutro"], ["negativo", "Negativo"],
+  ["conversazioni", "Conversazioni rilevanti"], ["community", "Community"], ["trend", "Trend"], ["impatto", "Impatto business"],
+];
+
+export function ReportSection(ctx: SectionCtx) {
+  const { rows, prev, filters, payload, drill, projectId } = ctx;
+  const ins = autoInsights(rows, prev, filters, payload.days, payload.parents);
+  const af: AnalyticsFilters = {
+    from: filters.from || undefined,
+    to: filters.to || undefined,
+    channel: filters.channel || undefined,
+    brand: filters.brand || undefined,
+  };
+  return (
+    <div className="space-y-4">
+      <LensCard title={`Insight automatici · ${filters.from} → ${filters.to}`}
+        note="Ricalcolati sui filtri attivi. Clicca «vedi post» per aprire le mention di riferimento.">
+        <div className="space-y-5">
+          {BLOCKS.map(([k, label]) => (
+            <div key={k}>
+              <h2 className="mb-1.5 text-sm font-bold">{label}</h2>
+              <InsightList insights={ins[k]} drill={drill} />
+            </div>
+          ))}
+        </div>
+      </LensCard>
+      <LensCard title="Analisi dell'analista"><InsightPanel projectId={projectId} filters={af} /></LensCard>
+      <LensCard title="Esportazioni"><ExportPanel projectId={projectId} filters={af} /></LensCard>
+    </div>
+  );
+}

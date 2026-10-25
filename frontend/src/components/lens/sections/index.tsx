@@ -1,9 +1,24 @@
 import type { ComponentType } from "react";
 import type { LensSection, SectionCtx } from "../ctx";
+import { SintesiSection } from "./SintesiSection";
+import { PositivoSection } from "./PositivoSection";
+import { NeutroSection } from "./NeutroSection";
+import { NegativoSection } from "./NegativoSection";
+import { ConversazioniSection } from "./ConversazioniSection";
+import { CommunitySection } from "./CommunitySection";
+import { TrendSection } from "./TrendSection";
+import { ImpattoSection } from "./ImpattoSection";
+import { ReportSection } from "./ReportSection";
 
-// PLACEHOLDER: each section is implemented by the sections agent and registered here.
-const Soon: ComponentType<SectionCtx> = () => <p className="text-sm text-muted-foreground">Sezione in costruzione.</p>;
-
+// The 9 sections of the VeraLab structure, in menu order.
 export const SECTION_COMPONENTS: Record<LensSection, ComponentType<SectionCtx>> = {
-  sintesi: Soon, positivo: Soon, neutro: Soon, negativo: Soon, conversazioni: Soon, community: Soon, trend: Soon, impatto: Soon, report: Soon,
+  sintesi: SintesiSection,
+  positivo: PositivoSection,
+  neutro: NeutroSection,
+  negativo: NegativoSection,
+  conversazioni: ConversazioniSection,
+  community: CommunitySection,
+  trend: TrendSection,
+  impatto: ImpattoSection,
+  report: ReportSection,
 };
