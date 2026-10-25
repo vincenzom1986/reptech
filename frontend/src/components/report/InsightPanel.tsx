@@ -3,6 +3,7 @@ import { AnalyticsFilters, Insight, InsightItem, generateInsight, getInsight } f
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ModelCustomInput, ModelHelp, ModelSelect, useModelSelect } from "@/components/ai/ModelSelect";
+import { TimeoutError, withTimeout } from "@/lib/withTimeout";
 
 function Section({ title, items }: { title: string; items: InsightItem[] }) {
   if (items.length === 0) return null;
@@ -34,8 +35,10 @@ export function InsightPanel({ projectId, filters }: { projectId: number; filter
   async function run() {
     setError(null);
     setLoading(true);
-    try { setInsight(await generateInsight(projectId, filters, chosenModel || undefined)); }
-    catch { setError("Generazione non riuscita (LLM non disponibile o nessuna chiave provider)."); }
+    try { setInsight(await withTimeout(generateInsight(projectId, filters, chosenModel || undefined), 180_000)); }
+    catch (e) { setError(e instanceof TimeoutError
+      ? "La generazione sta impiegando troppo: riprova tra poco, oppure scegli un modello più veloce."
+      : "Generazione non riuscita (LLM non disponibile o nessuna chiave provider)."); }
     finally { setLoading(false); }
   }
 
@@ -43,7 +46,7 @@ export function InsightPanel({ projectId, filters }: { projectId: number; filter
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
-        <CardTitle className="text-base">Insight AI</CardTitle>
+        <CardTitle className="text-lg">Insight AI</CardTitle>
         <div className="flex items-center gap-2">
           <ModelSelect models={models} model={model} onModel={setModel} />
           <Button onClick={run} disabled={loading} size="sm">{loading ? "Genero…" : insight ? "Rigenera" : "Genera"}</Button>

@@ -137,7 +137,13 @@ function DashboardBody({ projectId, filters, onFilters }: DashboardProps) {
     return (
       <div className="space-y-4">
         {stickyFilters}
-        <Card><CardContent className="grid place-items-center p-12 text-center text-sm text-muted-foreground">Nessun dato per i filtri selezionati.</CardContent></Card>
+        <Card><CardContent className="grid place-items-center gap-3 p-12 text-center text-sm text-muted-foreground">
+          <span>Nessun dato per i filtri selezionati.</span>
+          <button type="button" className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
+            onClick={() => onFilters({ ...filters, from: undefined, to: undefined, channel: undefined, brand: undefined })}>
+            Rimuovi periodo, canale e brand
+          </button>
+        </CardContent></Card>
       </div>
     );
   }

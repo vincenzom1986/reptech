@@ -3,6 +3,7 @@ import { Me, Member, Invitation, listMembers, invite, listInvitations, revokeInv
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { inviteErrorMessage } from "@/lib/errorText";
 
 export function MembersSection({ me }: { me: Me }) {
   const [members, setMembers] = useState<Member[]>([]);
@@ -34,8 +35,8 @@ export function MembersSection({ me }: { me: Me }) {
       setInviteDevLink(res.dev_link ?? null);
       setInviteEmail("");
       setReload((n) => n + 1);
-    } catch {
-      setInviteError("Invito fallito. Riprova.");
+    } catch (err: unknown) {
+      setInviteError(inviteErrorMessage(err));
     } finally {
       setInviteLoading(false);
     }

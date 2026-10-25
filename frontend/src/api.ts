@@ -781,7 +781,11 @@ export async function invite(email: string, role: "admin" | "member"): Promise<{
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, role }),
   });
-  if (!r.ok) throw Object.assign(new Error(`invite failed: ${r.status}`), { status: r.status });
+  if (!r.ok) {
+    const body = await r.json().catch(() => ({}));
+    throw Object.assign(new Error(`invite failed: ${r.status}`),
+      { status: r.status, detail: typeof body.detail === "string" ? body.detail : undefined });
+  }
   return r.json();
 }
 

@@ -12,6 +12,7 @@ import { ThemeCard } from "./ThemeCard";
 import { ThemeSummaryBar } from "./ThemeSummaryBar";
 import { ThemeNetwork } from "./ThemeNetwork";
 import { WeakSignals } from "./WeakSignals";
+import { TimeoutError, withTimeout } from "@/lib/withTimeout";
 
 export function ThemesPanel({ projectId, filters, onFilters }: {
   projectId: number; filters: AnalyticsFilters; onFilters?: (f: AnalyticsFilters) => void;
@@ -20,6 +21,9 @@ export function ThemesPanel({ projectId, filters, onFilters }: {
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
+  const [reload, setReload] = useState(0);
   const { models, model, setModel, custom, setCustom, chosenModel } = useModelSelect();
   const [open, setOpen] = useState<{ id: string; source: "grid" | "weak" } | null>(null);
   const toggle = (id: string, source: "grid" | "weak") =>
@@ -27,7 +31,19 @@ export function ThemesPanel({ projectId, filters, onFilters }: {
 
   const [examples, setExamples] = useState<Record<string, ThemeExample[]> | null>(null);
 
-  useEffect(() => { setData(null); setOpen(null); getThemes(projectId, filters).then(setData).catch(() => setData(null)); }, [projectId, filters]);
+  // Loading never lasts forever: after 15 s say it is slow, after 2 minutes stop and offer "Riprova".
+  useEffect(() => {
+    let alive = true;
+    setData(null); setOpen(null); setLoadError(null); setSlow(false);
+    const slowTimer = setTimeout(() => { if (alive) setSlow(true); }, 15_000);
+    withTimeout(getThemes(projectId, filters), 120_000)
+      .then((d) => { if (alive) setData(d); })
+      .catch((e) => { if (alive) setLoadError(e instanceof TimeoutError
+        ? "I temi stanno impiegando troppo: il progetto è molto grande o il server è occupato."
+        : "Non riesco a caricare i temi."); })
+      .finally(() => clearTimeout(slowTimer));
+    return () => { alive = false; clearTimeout(slowTimer); };
+  }, [projectId, filters, reload]);
 
   // Esempi caricati DOPO i temi (query più pesante, cache lato server): non rallentano la pagina.
   const ready = !!data && !data.needs_generation;
@@ -79,7 +95,26 @@ export function ThemesPanel({ projectId, filters, onFilters }: {
       note="I filtri valgono su temi, conversazioni e rete. La generazione dei temi usa sempre l'intero progetto." />
   );
 
-  if (!data) return <div className="space-y-4">{bar}<div className="grid gap-4 md:grid-cols-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div></div>;
+  if (!data && loadError) {
+    return (
+      <div className="space-y-4">
+        {bar}
+        <Card><CardContent className="grid place-items-center gap-3 p-12 text-center" role="alert">
+          <p className="text-sm text-destructive">{loadError}</p>
+          <Button size="sm" onClick={() => setReload((n) => n + 1)}>Riprova</Button>
+        </CardContent></Card>
+      </div>
+    );
+  }
+  if (!data) {
+    return (
+      <div className="space-y-4" aria-busy="true">
+        {bar}
+        {slow && <p role="status" className="text-sm text-muted-foreground">Sto ancora caricando i temi: con molti dati può richiedere fino a un minuto.</p>}
+        <div className="grid gap-4 md:grid-cols-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>
+      </div>
+    );
+  }
 
   if (data.needs_generation) {
     return (
