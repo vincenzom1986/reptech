@@ -72,6 +72,7 @@ OUTPUT_TOKENS_MAX: dict[str, int] = {
     "ask": 800,                 # risposta in prosa (la 1ª chiamata, il filtro, è molto più corta)
     "peak_summary": 120,        # 1-2 frasi, ~45 parole
     "sentiment": 200,           # array di 20 numeri
+    "sentiment_student": 200,   # idem: il maestro vota il campione in lotti da 20
     "age_refine": 300,          # array di 10 oggetti {band, confidence}
     "brand_suggest": 600,       # ≤12 brand con ≤5 varianti
     "reptech_model_run": 1500,  # 20 oggetti con motivazione, topic e tono
@@ -485,6 +486,19 @@ def _est_reptech_monitor(db: Session, project: Project, ctx: AuthCtx, params: di
                     approx=True, model=clf.model)
 
 
+def _est_sentiment_student(db: Session, project: Project, ctx: AuthCtx, params: dict) -> CallPlan:
+    """Il maestro vota SOLO il campione (≤ STUDENT_SAMPLE testi, stessa selezione del job): chiamate e
+    messaggi esatti; il resto lo vota l'allievo locale, senza AI."""
+    from app.ai.sentiment import build_messages
+    from app.api.sentiment import _BATCH, student_sample
+
+    def compute() -> CallPlan:
+        texts = [t for _, t in student_sample(db, project.id)]
+        return _plan("sentiment_student",
+                     (build_messages(texts[i:i + _BATCH]) for i in range(0, len(texts), _BATCH)))
+    return _cached(db, "sentiment_student", project.id, None, (), compute)
+
+
 ESTIMATORS: dict[str, Callable[[Session, Project, AuthCtx, dict], CallPlan]] = {
     "mapping": _est_mapping,
     "themes": _est_themes,
@@ -492,6 +506,7 @@ ESTIMATORS: dict[str, Callable[[Session, Project, AuthCtx, dict], CallPlan]] = {
     "ask": _est_ask,
     "peak_summary": _est_peak_summary,
     "sentiment": _est_sentiment,
+    "sentiment_student": _est_sentiment_student,
     "age_refine": _est_age_refine,
     "brand_suggest": _est_brand_suggest,
     "reptech_model_run": _est_reptech_model_run,

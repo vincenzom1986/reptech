@@ -61,6 +61,10 @@ class Mention(Base):
     reach: Mapped[int | None] = mapped_column(Integer, default=None)
     engagement: Mapped[float | None] = mapped_column(Float, default=None)
     sentiment: Mapped[float | None] = mapped_column(Float, default=None)
+    # Chi ha dato il voto calcolato dal tool: 'rules' (dizionario gratuito) | 'llm' (AI) |
+    # 'student' (modello addestrato dai voti dell'AI) | None (voto del file importato o assente).
+    # Derivata, NON in FIELD_TYPES, mai in export.
+    sentiment_source: Mapped[str | None] = mapped_column(Text, default=None)
 
     country: Mapped[str | None] = mapped_column(Text, default=None)
     spam: Mapped[bool | None] = mapped_column(Boolean, default=None)

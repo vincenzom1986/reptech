@@ -1069,6 +1069,13 @@ export interface SentimentEnrichStatus {
   failed: number;
   remaining: number;
   stop_reason?: string | null;   // con status "stopped": codice dell'AI (es. "ai_disabled")
+  rules_count?: number;          // mention con il solo voto di base gratuito (dizionario)
+  mode?: "rules" | "student";    // quale lavoro è in corso / ha girato per ultimo
+  phase?: "teacher" | "training" | "applying";   // solo mode "student"
+  report?: {                     // esito della prova dell'allievo
+    ok: boolean; reason: "pochi_esempi" | "non_migliora" | null;
+    accuracy: number | null; baseline: number | null; taught: number;
+  };
 }
 
 export async function getSentimentEnrichStatus(projectId: number): Promise<SentimentEnrichStatus> {
@@ -1080,6 +1087,18 @@ export async function getSentimentEnrichStatus(projectId: number): Promise<Senti
 export async function startSentimentEnrich(projectId: number): Promise<{ total: number }> {
   const r = await apiFetch(`/projects/${projectId}/sentiment/enrich`, { method: "POST" });
   if (!r.ok) return aiFail(r, "startSentimentEnrich");
+  return r.json();
+}
+
+export async function startSentimentRules(projectId: number): Promise<{ total: number }> {
+  const r = await apiFetch(`/projects/${projectId}/sentiment/rules`, { method: "POST" });
+  if (!r.ok) throw new Error(`startSentimentRules failed: ${r.status}`);
+  return r.json();
+}
+
+export async function startSentimentStudent(projectId: number): Promise<{ total: number }> {
+  const r = await apiFetch(`/projects/${projectId}/sentiment/student`, { method: "POST" });
+  if (!r.ok) return aiFail(r, "startSentimentStudent");
   return r.json();
 }
 

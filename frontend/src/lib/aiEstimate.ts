@@ -9,6 +9,7 @@ export const AI_FEATURE_LABELS: Record<string, string> = {
   ask: "Chiedi ai dati",
   peak_summary: "Cosa si dice",
   sentiment: "Sentiment",
+  sentiment_student: "Sentiment (maestro e allievo)",
   age_refine: "Età (AI)",
   brand_suggest: "Suggerimento brand",
   reptech_model_run: "RepTech: esegui modello",
@@ -18,7 +19,7 @@ export const AI_FEATURE_LABELS: Record<string, string> = {
 
 /** The features POST /projects/{id}/ai/estimate knows (all of them but the key test, which has no project). */
 export const ESTIMABLE_FEATURES = [
-  "mapping", "themes", "insight", "ask", "peak_summary", "sentiment", "age_refine", "brand_suggest",
+  "mapping", "themes", "insight", "ask", "peak_summary", "sentiment", "sentiment_student", "age_refine", "brand_suggest",
   "reptech_model_run", "reptech_monitor",
 ] as const;
 export type AiFeature = (typeof ESTIMABLE_FEATURES)[number];

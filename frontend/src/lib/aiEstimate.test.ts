@@ -56,7 +56,7 @@ describe("capWarningText", () => {
 
 describe("feature labels", () => {
   // every key the backend records in the usage ledger (ai_context(...) + key_test) must have an Italian label
-  const BACKEND_KEYS = ["mapping", "themes", "insight", "ask", "peak_summary", "sentiment", "age_refine", "brand_suggest",
+  const BACKEND_KEYS = ["mapping", "themes", "insight", "ask", "peak_summary", "sentiment", "sentiment_student", "age_refine", "brand_suggest",
     "reptech_model_run", "reptech_monitor", "key_test"];
   it("covers every backend feature key", () => {
     for (const k of BACKEND_KEYS) expect(AI_FEATURE_LABELS[k], k).toBeTruthy();
@@ -77,7 +77,7 @@ describe("feature labels", () => {
   it("every estimable feature is one of the labelled keys and key_test is not estimable", () => {
     for (const k of ESTIMABLE_FEATURES) expect(AI_FEATURE_LABELS[k]).toBeTruthy();
     expect(ESTIMABLE_FEATURES).not.toContain("key_test");
-    expect(ESTIMABLE_FEATURES.length).toBe(10);
+    expect(ESTIMABLE_FEATURES.length).toBe(11);
   });
 });
 
