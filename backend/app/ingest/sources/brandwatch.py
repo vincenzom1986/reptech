@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+import re
+from datetime import UTC, date, datetime, timedelta
 from typing import Iterator
 
 import logging
@@ -92,6 +93,25 @@ def _first_positive(raw: dict, keys: tuple[str, ...]) -> int | None:
     return found
 
 
+_TWITTER_EPOCH_MS = 1288834974657  # 2010-11-04T01:42:54.657Z: the "snowflake" id embeds the time since this instant
+
+
+def published_from_twitter_guid(guid) -> datetime | None:
+    """Publication time (naive UTC) of a tweet, decoded from its id (Brandwatch `guid` on twitter pages).
+
+    A tweet id is a snowflake: the bits above the lowest 22 are the milliseconds since the Twitter epoch.
+    Returns None for anything that is not a plausible tweet id (never invents a date)."""
+    if isinstance(guid, bool) or not isinstance(guid, (str, int)):
+        return None
+    text = str(guid).strip()
+    if not re.fullmatch(r"\d{17,19}", text):
+        return None
+    published = datetime(1970, 1, 1) + timedelta(milliseconds=(int(text) >> 22) + _TWITTER_EPOCH_MS)
+    if published > datetime.now(UTC).replace(tzinfo=None) + timedelta(days=1):
+        return None
+    return published
+
+
 def normalize_bw_mention(raw: dict) -> dict:
     """Convert a raw Brandwatch mention dict into canonical FIELD_TYPES fields.
 
@@ -114,6 +134,10 @@ def normalize_bw_mention(raw: dict) -> dict:
                 published_at = published_at.replace(tzinfo=None)
         except Exception:  # noqa: BLE001
             published_at = None
+    if published_at is None and raw.get("pageType") == "twitter":
+        # X mentions from some Brandwatch sources come without `date` (`added` is the capture time, days later):
+        # the tweet id carries the exact publication time.
+        published_at = published_from_twitter_guid(raw.get("guid"))
 
     return {
         "external_id": str(raw["resourceId"]) if raw.get("resourceId") is not None else None,

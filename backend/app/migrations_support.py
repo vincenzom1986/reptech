@@ -85,6 +85,47 @@ def backfill_bw_metrics_from_raw(conn) -> int:
             updated += 1
 
 
+def backfill_bw_published_from_guid(conn) -> int:
+    """Date the Brandwatch tweets that have no `published_at`, decoding the tweet id (`raw.guid`).
+
+    Only rows with `published_at IS NULL` on twitter pages of API-pulled datasets are touched, so it is
+    idempotent. The day-level store (`metrics_daily`) was built before those dates existed, so its marker
+    is cleared for the affected projects (it rebuilds itself)."""
+    import json
+    from app.ingest.sources.brandwatch import published_from_twitter_guid
+
+    select_batch = text(
+        "SELECT m.id, m.project_id, m.raw FROM mentions m JOIN datasets d ON d.id = m.dataset_id "
+        "WHERE d.filename LIKE 'brandwatch:%' AND m.published_at IS NULL AND m.raw IS NOT NULL AND m.id > :last "
+        "ORDER BY m.id LIMIT :size"
+    )
+    update_row = text("UPDATE mentions SET published_at=:published_at WHERE id=:id AND published_at IS NULL")
+    updated = 0
+    last_id = 0
+    projects: set[int] = set()
+    while True:
+        rows = conn.execute(select_batch, {"last": last_id, "size": 1000}).fetchall()
+        if not rows:
+            break
+        for mid, project_id, raw in rows:
+            last_id = mid
+            try:
+                data = raw if isinstance(raw, dict) else json.loads(raw)
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(data, dict) or data.get("pageType") != "twitter":
+                continue
+            published_at = published_from_twitter_guid(data.get("guid"))
+            if published_at is None:
+                continue
+            conn.execute(update_row, {"published_at": published_at, "id": mid})
+            projects.add(project_id)
+            updated += 1
+    for project_id in projects:
+        conn.execute(text("UPDATE index_config SET metrics_daily_ver = NULL WHERE project_id = :p"), {"p": project_id})
+    return updated
+
+
 def backfill_dataset_source_tool(conn) -> dict[str, int]:
     """Valorizza `datasets.source_tool` dove e' NULL: pull API Brandwatch dal filename,
     altrimenti dedotto dalle chiavi del raw della prima mention. Un dataset alla volta."""
