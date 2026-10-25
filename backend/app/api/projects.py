@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.analytics import _require_project
@@ -98,9 +98,23 @@ def delete_dataset_cascade(db: Session, dataset_id: int) -> None:
 
 @router.get("/{project_id}/datasets", response_model=list[DatasetOut])
 def list_datasets(project_id: int, db: Session = Depends(get_db),
-                  ctx: AuthCtx = Depends(get_current_user)) -> list[Dataset]:
+                  ctx: AuthCtx = Depends(get_current_user)) -> list[DatasetOut]:
     _require_project(db, project_id, ctx)
-    return list(db.query(Dataset).filter(Dataset.project_id == project_id).order_by(Dataset.id.desc()))
+    datasets = list(db.query(Dataset).filter(Dataset.project_id == project_id).order_by(Dataset.id.desc()))
+    # Old API pulls were saved with 0/0 rows: report the real number of stored mentions instead.
+    # The correction is applied on copies of the response only; nothing is written to the database.
+    empty = [d.id for d in datasets if not d.rows_total and not d.rows_ok]
+    counts = {}
+    if empty:
+        counts = dict(db.query(Mention.dataset_id, func.count(Mention.id))
+                      .filter(Mention.dataset_id.in_(empty)).group_by(Mention.dataset_id).all())
+    out = []
+    for d in datasets:
+        item = DatasetOut.model_validate(d)
+        if d.id in counts:
+            item = item.model_copy(update={"rows_total": counts[d.id], "rows_ok": counts[d.id]})
+        out.append(item)
+    return out
 
 
 @router.delete("/{project_id}/datasets/{dataset_id}", status_code=status.HTTP_204_NO_CONTENT)

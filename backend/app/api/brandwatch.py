@@ -147,6 +147,7 @@ def _do_pull(
         db.bulk_insert_mappings(Mention, batch)
         inserted += len(batch)
 
+    ds.rows_total, ds.rows_ok, ds.rows_skipped = total, inserted, skipped
     t_fetched = time.perf_counter()
     db.commit()
     t_committed = time.perf_counter()

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Dataset, deleteDataset, listDatasets } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { datasetLabel, datasetRowsLabel } from "@/lib/datasetLabel";
 import { sourceLabel } from "@/lib/sourceLabel";
 
 export function DatasetList({ projectId, reloadKey, onChanged }: { projectId: number; reloadKey: number; onChanged: () => void }) {
@@ -20,19 +21,24 @@ export function DatasetList({ projectId, reloadKey, onChanged }: { projectId: nu
   if (!datasets) return null;
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Dataset caricati</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="text-base font-medium">Dataset caricati</CardTitle></CardHeader>
       <CardContent>
         {datasets.length === 0 && <p className="text-sm text-muted-foreground">nessun dataset caricato</p>}
         <ul className="space-y-1.5 text-sm">
           {datasets.map((d) => (
             <li key={d.id} className="flex items-center gap-2">
-              <span className="truncate">{d.filename}</span>
+              <span className="truncate" title={d.filename}>{datasetLabel(d.filename, d.source_tool)}</span>
               <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                 {sourceLabel(d.source_tool)}
               </span>
               <span className="shrink-0 text-xs text-muted-foreground">
-                {d.rows_ok}/{d.rows_total} righe · {new Date(d.created_at).toLocaleDateString("it-IT")}
+                {datasetRowsLabel(d.rows_ok, d.rows_total)} · caricato il {new Date(d.created_at).toLocaleDateString("it-IT")}
               </span>
+              {d.rows_ok === 0 && d.rows_total === 0 && (
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  — vuoto: nel periodo non c'erano menzioni o l'importazione non è riuscita. Se ne aspettavi, eliminalo e ripeti l'importazione.
+                </span>
+              )}
               <span className="ml-auto flex shrink-0 items-center gap-1">
                 {confirming === d.id ? (
                   <>

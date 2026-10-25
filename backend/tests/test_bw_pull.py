@@ -145,3 +145,35 @@ def test_pull_logs_phase_timings(client, db, project, monkeypatch, caplog):
     for phase in ("fetch_insert", "commit", "duplicates", "themes", "brands", "daily", "total"):
         assert f"{phase}=" in line
     assert "inserted=1" in line
+
+
+def test_pull_records_row_counts_on_the_dataset(client, db, project, monkeypatch):
+    monkeypatch.setattr("app.api.brandwatch.login_with_password", lambda e, p: "tok")
+    client.put("/me/brandwatch-token", json={"email": "u@example.com", "password": "pw"})
+    from app.ingest.sources.brandwatch import FakeBrandwatchClient
+    fake_mentions = [{"resourceId": "c1", "snippet": "uno", "pageTypeName": "Twitter", "author": "a",
+                      "sentiment": "neutral", "date": "2026-01-15T10:00:00.000+0000"},
+                     {"resourceId": "c2", "snippet": "due", "pageTypeName": "Twitter", "author": "b",
+                      "sentiment": "neutral", "date": "2026-01-16T10:00:00.000+0000"}]
+    monkeypatch.setattr("app.api.brandwatch.BrandwatchClient", lambda token: FakeBrandwatchClient(fake_mentions))
+    r = client.post(f"/projects/{project.id}/sources/brandwatch/pull", json={
+        "bw_project_id": 1, "bw_query_id": 2, "start_date": "2026-01-01", "end_date": "2026-01-31"})
+    assert r.status_code == 202
+    ds = client.get(f"/projects/{project.id}/datasets").json()[0]
+    assert (ds["rows_total"], ds["rows_ok"], ds["rows_skipped"]) == (2, 2, 0)
+
+
+def test_dataset_list_counts_rows_when_stored_counts_are_zero(client, db, project):
+    """Old Brandwatch datasets were saved with 0/0: the list must show the real number of rows."""
+    from app.models.dataset import Dataset
+    from app.models.mention import Mention
+    ds = Dataset(project_id=project.id, filename="brandwatch:1:2026-01-01:2026-01-31", source_tool="brandwatch",
+                 file_format="api", status="done")
+    db.add(ds)
+    db.flush()
+    db.add_all([Mention(project_id=project.id, dataset_id=ds.id, text="a"),
+                Mention(project_id=project.id, dataset_id=ds.id, text="b"),
+                Mention(project_id=project.id, dataset_id=ds.id, text="c")])
+    db.commit()
+    out = next(d for d in client.get(f"/projects/{project.id}/datasets").json() if d["id"] == ds.id)
+    assert (out["rows_total"], out["rows_ok"]) == (3, 3)
