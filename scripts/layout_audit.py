@@ -21,7 +21,8 @@ import os
 import sys
 from pathlib import Path
 
-SECTIONS = ["Dati", "Dashboard", "Temi", "Chiedi ai dati", "Report", "Impostazioni"]
+SECTIONS = ["Sintesi", "Positivo", "Neutro", "Negativo", "Conversazioni rilevanti", "Community", "Trend", "Impatto business",
+            "Report completo", "Dati", "Temi", "Impostazioni"]
 
 DETECTOR = """
 () => {
@@ -46,10 +47,13 @@ DETECTOR = """
     }
     return {left: l, right: r, top: t, bottom: bt, width: r - l, height: bt - t};
   };
-  const rects = els.slice(0, 900).map(e => {
+  // one rectangle per LINE of text (getClientRects), not the box around the whole node: a sentence that wraps over
+  // two lines would otherwise "overlap" the words that sit beside its second line.
+  const rects = els.slice(0, 900).flatMap(e => {
     const tn = [...e.childNodes].find(n => n.nodeType === 3 && n.textContent.trim().length > 1);
     const r = document.createRange(); r.selectNodeContents(tn);
-    return {e, b: clip(e, r.getBoundingClientRect()), t: tn.textContent.trim().slice(0, 30)};
+    const t = tn.textContent.trim().slice(0, 30);
+    return [...r.getClientRects()].map(b => ({e, b: clip(e, b), t}));
   }).filter(x => x.b.width > 2 && x.b.height > 2);
   const overlaps = [];
   for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {

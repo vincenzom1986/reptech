@@ -1,18 +1,31 @@
-import { ArrowLeftRight, SlidersHorizontal, BarChart3, Building2, CalendarRange, Database, FileText, FlaskConical, GitCompare, Home, MessageCircleQuestion, MessagesSquare, Newspaper, Settings, Tags } from "lucide-react";
+import { ArrowLeftRight, SlidersHorizontal, Building2, CalendarRange, Database, FileText, FlaskConical, GitCompare, Home, MessagesSquare, Newspaper, Settings, Tags } from "lucide-react";
 import { Project } from "@/api";
 import { cn } from "@/lib/utils";
 import { Brand } from "./Brand";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { useAuthContext } from "@/auth";
 
-export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings" | "rt-home" | "rt-social" | "rt-news" | "rt-comp" | "rt-enti" | "rt-annual" | "rt-report" | "rt-monitor" | "rt-inter" | "rt-config";
+export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings" | "sintesi" | "positivo" | "neutro" | "negativo" | "conversazioni" | "community" | "trend" | "impatto" | "rt-home" | "rt-social" | "rt-news" | "rt-comp" | "rt-enti" | "rt-annual" | "rt-report" | "rt-monitor" | "rt-inter" | "rt-config";
 
-const NAV: { id: Section; label: string; icon: typeof Database }[] = [
+type NavItem = { id: Section; label: string; icon?: typeof Database };
+
+// The 9 numbered sections of the VeraLab structure (no icons, like VeraLab).
+const LENS_NAV: NavItem[] = [
+  { id: "sintesi", label: "Sintesi" },
+  { id: "positivo", label: "Positivo" },
+  { id: "neutro", label: "Neutro" },
+  { id: "negativo", label: "Negativo" },
+  { id: "conversazioni", label: "Conversazioni rilevanti" },
+  { id: "community", label: "Community" },
+  { id: "trend", label: "Trend" },
+  { id: "impatto", label: "Impatto business" },
+  { id: "report", label: "Report completo" },
+];
+// Service pages the dashboard needs to work: import the data and generate the themes.
+// (The old Dashboard, "Chiedi ai dati" and the other panels are out of the menu for now but still in the code.)
+const TOOLS_NAV: NavItem[] = [
   { id: "dati", label: "Dati", icon: Database },
-  { id: "dashboard", label: "Dashboard", icon: BarChart3 },
   { id: "temi", label: "Temi", icon: Tags },
-  { id: "ask", label: "Chiedi ai dati", icon: MessageCircleQuestion },
-  { id: "report", label: "Report", icon: FileText },
 ];
 
 // RepTech (RF-WEB-DASH): homepage di sintesi, social e interazioni digitali, news, comparativa, enti vigilati
@@ -58,7 +71,10 @@ export function Sidebar({
   const kind = projects.find((p) => p.id === projectId)?.kind ?? "listening";
   const { me } = useAuthContext();
   const supervisor = me?.user.role === "admin" || me?.user.role === "owner";
-  const nav = kind === "reptech" ? [...NAV_REPTECH, ...(supervisor ? NAV_REPTECH_SUPERVISOR : [])] : NAV;
+  const groups: { label?: string; numbered: boolean; items: NavItem[] }[] =
+    kind === "reptech"
+      ? [{ numbered: true, items: [...NAV_REPTECH, ...(supervisor ? NAV_REPTECH_SUPERVISOR : [])] }]
+      : [{ numbered: true, items: LENS_NAV }, { label: "Strumenti", numbered: false, items: TOOLS_NAV }];
   return (
     <aside className="sidebar-dark flex w-64 shrink-0 flex-col gap-4 border-r border-white/10 p-3 text-white">
       <div className="pt-1">
@@ -66,25 +82,33 @@ export function Sidebar({
       </div>
       <ProjectSwitcher projectId={projectId} projects={projects} onSelect={onSelectProject} onCreated={onCreated} onChanged={onChanged} />
       <nav className="flex flex-col gap-0.5">
-        {nav.map(({ id, label, icon: Icon }, i) => (
-          <button
-            key={id}
-            disabled={projectId === null}
-            onClick={() => onSection(id)}
-            className={cn(
-              "flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13.5px] transition-colors",
-              "disabled:opacity-40 disabled:cursor-not-allowed",
-              section === id
-                ? "bg-gradient-to-r from-primary/30 to-[hsl(var(--primary-2))]/10 font-medium text-white shadow-[inset_3px_0_0_hsl(var(--primary))]"
-                : "text-white/60 hover:bg-white/5 hover:text-white",
-            )}
-          >
-            <span className={cn("w-5 shrink-0 text-[11px] tabular-nums", section === id ? "text-[#ff7cc4]" : "opacity-50")}>
-              {String(i + 1).padStart(2, "0")}
-            </span>
-            <Icon className="h-4 w-4 shrink-0" />
-            <span className="truncate">{label}</span>
-          </button>
+        {groups.map((g, gi) => (
+          <div key={gi} className="flex flex-col gap-0.5">
+            {g.label && <div className="mt-3 px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-white/35">{g.label}</div>}
+            {g.items.map(({ id, label, icon: Icon }, i) => (
+              <button
+                key={id}
+                disabled={projectId === null}
+                onClick={() => onSection(id)}
+                aria-current={section === id ? "page" : undefined}
+                className={cn(
+                  "flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13.5px] transition-colors",
+                  "disabled:opacity-40 disabled:cursor-not-allowed",
+                  section === id
+                    ? "bg-gradient-to-r from-primary/30 to-[hsl(var(--primary-2))]/10 font-medium text-white shadow-[inset_3px_0_0_hsl(var(--primary))]"
+                    : "text-white/60 hover:bg-white/5 hover:text-white",
+                )}
+              >
+                {g.numbered && (
+                  <span className={cn("w-5 shrink-0 text-[11px] tabular-nums", section === id ? "text-[#ff7cc4]" : "opacity-50")}>
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                )}
+                {Icon && <Icon className="h-4 w-4 shrink-0" />}
+                <span className="truncate">{label}</span>
+              </button>
+            ))}
+          </div>
         ))}
       </nav>
       <button

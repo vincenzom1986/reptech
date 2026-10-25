@@ -1,9 +1,10 @@
 import { useBranding } from "@/lib/branding";
-import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { CircleHelp } from "lucide-react";
 import { AnalyticsFilters, IngestPreview, Project, ReptechFilters, listProjects } from "@/api";
 import { AppShell } from "@/components/layout/AppShell";
 import { Sidebar, Section } from "@/components/layout/Sidebar";
+import type { LensSection } from "@/components/lens/ctx";
 import { Topbar } from "@/components/layout/Topbar";
 import { DatasetList } from "@/components/DatasetList";
 import { EnrichDataPanel } from "@/components/EnrichDataPanel";
@@ -19,7 +20,7 @@ import { nextProjectIdAfterRefresh } from "@/appState";
 const Dashboard = lazy(() => import("@/components/dashboard/Dashboard").then((m) => ({ default: m.Dashboard })));
 const ThemesPanel = lazy(() => import("@/components/themes/ThemesPanel").then((m) => ({ default: m.ThemesPanel })));
 const AskPanel = lazy(() => import("@/components/ask/AskPanel").then((m) => ({ default: m.AskPanel })));
-const Report = lazy(() => import("@/components/report/Report").then((m) => ({ default: m.Report })));
+const LensWorkspace = lazy(() => import("@/components/lens").then((m) => ({ default: m.LensWorkspace })));
 const ReptechHome = lazy(() => import("@/components/reptech/ReptechHome").then((m) => ({ default: m.ReptechHome })));
 const ReptechSocial = lazy(() => import("@/components/reptech/ReptechSocial").then((m) => ({ default: m.ReptechSocial })));
 const ReptechNews = lazy(() => import("@/components/reptech/ReptechNews").then((m) => ({ default: m.ReptechNews })));
@@ -40,18 +41,34 @@ const SettingsPanel = lazy(() => import("@/components/settings/SettingsPanel").t
 const SUBTITLES: Partial<Record<Section, string>> = {
   dati: "Importa i dati e controlla cosa c'è nel progetto",
   dashboard: "Il quadro del periodo: volumi, sentiment e temi principali",
+  sintesi: "Il quadro del periodo: volumi, sentiment e temi principali",
+  positivo: "Cosa genera apprezzamento e chi lo esprime",
+  neutro: "Cosa c'è dietro il sentiment neutro: canali, temi e contenuti",
+  negativo: "Aree critiche, cause e momenti in cui emergono",
+  conversazioni: "Post, contenuti e media che hanno guidato la conversazione",
+  community: "Promoter e detractor: chi parla bene e chi parla male",
+  trend: "Evoluzione nel tempo di volumi, temi e prodotti",
+  impatto: "Social e sito a confronto: traffico, picchi e ruolo dei canali social",
   temi: "Di cosa si parla e come i temi si collegano tra loro",
   ask: "Fai una domanda in italiano sui dati filtrati",
-  report: "Sintesi per il management ed esportazioni",
+  report: "Insight automatici del periodo selezionato e analisi dell'analista",
   settings: "Chiavi dei modelli, membri e preferenze",
 };
 
 const TITLES: Record<Section, string> = {
   dati: "Dati",
   dashboard: "Dashboard",
+  sintesi: "Sintesi",
+  positivo: "Positivo",
+  neutro: "Neutro",
+  negativo: "Negativo",
+  conversazioni: "Conversazioni rilevanti",
+  community: "Community",
+  trend: "Trend",
+  impatto: "Impatto business",
   temi: "Temi",
   ask: "Chiedi ai dati",
-  report: "Report",
+  report: "Report completo",
   settings: "Impostazioni",
   "rt-home": "Home",
   "rt-social": "Social media e altre interazioni digitali",
@@ -64,6 +81,8 @@ const TITLES: Record<Section, string> = {
   "rt-inter": "Interscambio flussi",
   "rt-config": "Configurazione",
 };
+
+const LENS_SECTIONS: Section[] = ["sintesi", "positivo", "neutro", "negativo", "conversazioni", "community", "trend", "impatto", "report"];
 
 function SectionFallback() {
   return <div className="rounded-lg border border-border p-6 text-sm text-muted-foreground">Caricamento sezione...</div>;
@@ -93,10 +112,17 @@ function AppInner() {
   useEffect(() => {
     refreshProjects();
   }, []);
+  // First load: listening projects open on the first VeraLab section; RepTech keeps its own entry page.
+  const openedOnce = useRef(false);
+  useEffect(() => {
+    if (openedOnce.current || projectId === null || projects.length === 0) return;
+    openedOnce.current = true;
+    if (projects.find((p) => p.id === projectId)?.kind !== "reptech") setSection("sintesi");
+  }, [projectId, projects]);
 
   function selectProject(id: number) {
     setProjectId(id);
-    setSection("dati");
+    setSection(projects.find((p) => p.id === id)?.kind === "reptech" ? "dati" : "sintesi");
     setPreview(null);
     setFilters({});
     setRtFilters({});
@@ -186,15 +212,16 @@ function AppInner() {
                 : section === "rt-report" ? <ReptechReports projectId={projectId} filters={rtFilters} />
                 : <ReptechEntities projectId={projectId} filters={rtFilters} onFilters={setRtFilters} />}
             </div>
+          ) : LENS_SECTIONS.includes(section) ? (
+            <LensWorkspace key={projectId} projectId={projectId} section={section as LensSection}
+              onGo={(t) => setSection(t)} />
           ) : section === "dashboard" ? (
             <Dashboard projectId={projectId} filters={filters} onFilters={setFilters} />
           ) : section === "temi" ? (
             <ThemesPanel projectId={projectId} filters={filters} onFilters={setFilters} />
           ) : section === "ask" ? (
             <AskPanel projectId={projectId} filters={filters} onFilters={setFilters} />
-          ) : (
-            <Report projectId={projectId} filters={filters} onFilters={setFilters} />
-          )}
+          ) : null}
         </Suspense>
       </div>
       {helpOpen && (
