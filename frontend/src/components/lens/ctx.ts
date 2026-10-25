@@ -1,6 +1,6 @@
 import type { LensFilters, LensPayload, LensRow, PrevWindow } from "@/lib/lens";
 
-export type LensSection = "sintesi" | "positivo" | "neutro" | "negativo" | "conversazioni" | "community" | "trend" | "impatto" | "report";
+export type LensSection = "sintesi" | "positivo" | "neutro" | "negativo" | "conversazioni" | "community" | "trend" | "impatto" | "traffico" | "report";
 
 /** everything a section needs; built by LensWorkspace */
 export interface SectionCtx {

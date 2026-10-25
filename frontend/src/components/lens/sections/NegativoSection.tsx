@@ -30,7 +30,7 @@ export function NegativoSection(ctx: SectionCtx) {
         <LensCard title="Canali nel negativo"><Bars rows={neg} by="p" color={color} title="Canale (negativo)" drill={drill} /></LensCard>
       </div>
       <LensCard className="mb-4" title="Negative per giorno" note="Clicca un giorno per i post">
-        <LineChart rows={neg} filters={filters} days={payload.days} series={["negative"]} title="Negative per giorno" drill={drill} />
+        <LineChart rows={neg} scaleRows={rows} filters={filters} days={payload.days} series={["negative"]} title="Negative per giorno" drill={drill} />
       </LensCard>
       <LensCard title="Tutte le mention negative" note="Prime 200 per interazioni · cerca per autore, canale, tema o prodotto · clicca una riga per leggere il post">
         <div className="mb-3 flex"><SearchBox value={q} onChange={setQ} placeholder="Cerca autore, canale, tema, prodotto…" ariaLabel="Cerca nelle mention negative" /></div>

@@ -5,11 +5,11 @@ import { Brand } from "./Brand";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { useAuthContext } from "@/auth";
 
-export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings" | "sintesi" | "positivo" | "neutro" | "negativo" | "conversazioni" | "community" | "trend" | "impatto" | "rt-home" | "rt-social" | "rt-news" | "rt-comp" | "rt-enti" | "rt-annual" | "rt-report" | "rt-monitor" | "rt-inter" | "rt-config";
+export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings" | "sintesi" | "positivo" | "neutro" | "negativo" | "conversazioni" | "community" | "trend" | "impatto" | "traffico" | "rt-home" | "rt-social" | "rt-news" | "rt-comp" | "rt-enti" | "rt-annual" | "rt-report" | "rt-monitor" | "rt-inter" | "rt-config";
 
 type NavItem = { id: Section; label: string; icon?: typeof Database };
 
-// The 9 numbered sections of the VeraLab structure (no icons, like VeraLab).
+// "Social web listening": the numbered sections of the VeraLab structure (no icons, like VeraLab).
 const LENS_NAV: NavItem[] = [
   { id: "sintesi", label: "Sintesi" },
   { id: "positivo", label: "Positivo" },
@@ -18,8 +18,12 @@ const LENS_NAV: NavItem[] = [
   { id: "conversazioni", label: "Conversazioni rilevanti" },
   { id: "community", label: "Community" },
   { id: "trend", label: "Trend" },
-  { id: "impatto", label: "Impatto business" },
   { id: "report", label: "Report completo" },
+];
+// "Web analytics": traffic data of the site (GA4 / Adobe connection or an imported export, to come).
+const WEB_NAV: NavItem[] = [
+  { id: "traffico", label: "Traffico del sito" },
+  { id: "impatto", label: "Social e sito a confronto" },
 ];
 // Service pages the dashboard needs to work: import the data and generate the themes.
 // (The old Dashboard, "Chiedi ai dati" and the other panels are out of the menu for now but still in the code.)
@@ -74,7 +78,11 @@ export function Sidebar({
   const groups: { label?: string; numbered: boolean; items: NavItem[] }[] =
     kind === "reptech"
       ? [{ numbered: true, items: [...NAV_REPTECH, ...(supervisor ? NAV_REPTECH_SUPERVISOR : [])] }]
-      : [{ numbered: true, items: LENS_NAV }, { label: "Strumenti", numbered: false, items: TOOLS_NAV }];
+      : [
+          { label: "Social web listening", numbered: true, items: LENS_NAV },
+          { label: "Web analytics", numbered: true, items: WEB_NAV },
+          { label: "Strumenti", numbered: false, items: TOOLS_NAV },
+        ];
   return (
     <aside className="sidebar-dark flex w-64 shrink-0 flex-col gap-4 border-r border-white/10 p-3 text-white">
       <div className="pt-1">

@@ -8,6 +8,7 @@ import { ConversazioniSection } from "./ConversazioniSection";
 import { CommunitySection } from "./CommunitySection";
 import { TrendSection } from "./TrendSection";
 import { ImpattoSection } from "./ImpattoSection";
+import { TrafficoSection } from "./TrafficoSection";
 import { ReportSection } from "./ReportSection";
 
 // The 9 sections of the VeraLab structure, in menu order.
@@ -20,5 +21,6 @@ export const SECTION_COMPONENTS: Record<LensSection, ComponentType<SectionCtx>> 
   community: CommunitySection,
   trend: TrendSection,
   impatto: ImpattoSection,
+  traffico: TrafficoSection,
   report: ReportSection,
 };

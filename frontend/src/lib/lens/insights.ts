@@ -22,7 +22,7 @@ const SECTIONS: InsightSection[] = ["sintesi", "positivo", "neutro", "negativo",
 const B = (t: string): InsightPart => ({ b: t });
 const fmt = formatInt;
 const NO_ROWS = "Nessuna mention con i filtri selezionati.";
-const IMPATTO = "Dati GA4 non disponibili: collega l'export delle sessioni del sito per vedere il confronto tra social e traffico.";
+const IMPATTO = "Dati di web analytics non disponibili: collega GA4 o Adobe, oppure importa l'export delle sessioni del sito, per vedere il confronto tra social e traffico.";
 const OTHER = ["altro", "Altro"];
 
 type Pairs = [string, LensRow[]][];

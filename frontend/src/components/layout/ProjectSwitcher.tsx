@@ -1,4 +1,4 @@
-import { Check, ChevronsUpDown, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronsUpDown, Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Project, createProject, deleteProject, renameProject } from "@/api";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { nameMatches } from "@/lib/confirmName";
+import { useHiddenProjects } from "@/lib/hiddenProjects";
 
 export function ProjectSwitcher({
   projectId, projects, onSelect, onCreated, onChanged,
@@ -28,6 +29,9 @@ export function ProjectSwitcher({
   const [deleting, setDeleting] = useState<number | null>(null);
   const [confirmVal, setConfirmVal] = useState("");
   const current = projects.find((p) => p.id === projectId);
+  const { hidden, toggle, showHidden, setShowHidden } = useHiddenProjects(projects);
+  const visible = projects.filter((p) => showHidden || !hidden.has(p.id) || p.id === projectId);
+  const hiddenCount = projects.filter((p) => hidden.has(p.id)).length;
 
   function closeDialog() {
     setDialogOpen(false);
@@ -71,7 +75,7 @@ export function ProjectSwitcher({
           nameInput.current?.focus();
         }}
       >
-        {projects.map((p) => {
+        {visible.map((p) => {
           if (editing === p.id) {
             return (
               <div key={p.id} className="flex gap-1 p-1" onKeyDown={(e) => { if (e.key === "Enter") rename(p.id); }}>
@@ -99,6 +103,8 @@ export function ProjectSwitcher({
               <span className="truncate">{p.name}</span>
               {p.kind === "reptech" && <span className="ml-1 rounded bg-primary/15 px-1 text-[10px] font-medium text-primary">RepTech</span>}
               <span className="ml-auto flex items-center gap-1 opacity-0 group-hover:opacity-100">
+                <button aria-label={hidden.has(p.id) ? "Mostra nel menu" : "Nascondi dal menu"} onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggle(p.id); }}
+                  className="text-muted-foreground hover:text-foreground">{hidden.has(p.id) ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}</button>
                 <button aria-label="Rinomina" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setEditing(p.id); setEditVal(p.name); }}
                   className="text-muted-foreground hover:text-foreground"><Pencil className="h-3.5 w-3.5" /></button>
                 <button aria-label="Elimina" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setDeleting(p.id); setConfirmVal(""); }}
@@ -108,6 +114,12 @@ export function ProjectSwitcher({
           );
         })}
         {projects.length > 0 && <DropdownMenuSeparator />}
+        {hiddenCount > 0 && (
+          <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setShowHidden(!showHidden); }}>
+            {showHidden ? <EyeOff className="mr-2 h-4 w-4" /> : <Eye className="mr-2 h-4 w-4" />}
+            {showHidden ? "Nascondi di nuovo" : `Mostra nascosti (${hiddenCount})`}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => { openingDialog.current = true; setDialogOpen(true); }}>
           <Plus className="mr-2 h-4 w-4" /> Nuovo progetto
         </DropdownMenuItem>

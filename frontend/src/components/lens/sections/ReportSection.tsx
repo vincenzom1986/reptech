@@ -9,7 +9,7 @@ import { InsightList } from "./convCommon";
 
 const BLOCKS: [InsightSection, string][] = [
   ["sintesi", "Sintesi"], ["positivo", "Positivo"], ["neutro", "Neutro"], ["negativo", "Negativo"],
-  ["conversazioni", "Conversazioni rilevanti"], ["community", "Community"], ["trend", "Trend"], ["impatto", "Impatto business"],
+  ["conversazioni", "Conversazioni rilevanti"], ["community", "Community"], ["trend", "Trend"], ["impatto", "Social e sito a confronto"],
 ];
 
 export function ReportSection(ctx: SectionCtx) {

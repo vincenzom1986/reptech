@@ -8,7 +8,7 @@ export function ImpattoSection(ctx: SectionCtx) {
   return (
     <div className="space-y-4">
       <InsightBox insights={ins} filters={ctx.filters} drill={ctx.drill} />
-      <LensCard title="Social e sito a confronto">
+      <LensCard title="Conversazioni social e traffico del sito">
         <p className="text-sm font-semibold">I dati di traffico del sito (sessioni GA4) non sono ancora collegati.</p>
         <p className="mt-2 text-sm text-muted-foreground">
           Per confrontare l'andamento delle conversazioni social con il traffico del sito serve un export giornaliero delle sessioni del sito (data e numero di sessioni, idealmente anche per canale di acquisizione).

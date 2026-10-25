@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useReducer, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { applyFilters, defaultFilters, previousWindow } from "@/lib/lens";
+import { applyFilters, defaultFilters, previousWindow, untaggedThemes } from "@/lib/lens";
 import type { LensFilters, LensPayload, LensRow } from "@/lib/lens";
 import type { LensSection, SectionCtx } from "./ctx";
 import { LensFiltersBar } from "./LensFiltersBar";
+import { UntaggedNotice } from "./UntaggedNotice";
 import { DrawerState, PostDrawer } from "./PostDrawer";
 import { SECTION_COMPONENTS } from "./sections";
 import { filtersReducer } from "./filtersState";
@@ -13,6 +14,8 @@ import { useLensData } from "./useLensData";
 function Ready({ projectId, payload, section, onGo }: { projectId: number; payload: LensPayload; section: LensSection; onGo: SectionCtx["go"] }) {
   const [filters, dispatch] = useReducer(filtersReducer, payload.days, (d): LensFilters => defaultFilters(d));
   const [drawer, setDrawer] = useState<DrawerState | null>(null);
+  const [noticeClosed, setNoticeClosed] = useState(false);
+  const untagged = useMemo(() => untaggedThemes(payload.rows, payload.themes.length), [payload.rows, payload.themes]);
   const rows = useMemo(() => applyFilters(payload.rows, filters), [payload.rows, filters]);
   const prev = useMemo(() => previousWindow(payload.rows, filters, payload.days), [payload.rows, filters, payload.days]);
   const drill = useCallback((title: string, r: LensRow[]) => setDrawer({ title, rows: r }), []);
@@ -21,6 +24,7 @@ function Ready({ projectId, payload, section, onGo }: { projectId: number; paylo
   return (
     <div>
       <LensFiltersBar payload={payload} allRows={payload.rows} filters={filters} shown={rows.length} dispatch={dispatch} />
+      {untagged && !noticeClosed && <UntaggedNotice {...untagged} onUpdate={() => onGo("temi")} onDismiss={() => setNoticeClosed(true)} />}
       <Section {...ctx} />
       <PostDrawer projectId={projectId} state={drawer} onClose={() => setDrawer(null)} />
     </div>

@@ -8,17 +8,21 @@ import { SENT_COLOR } from "./colors";
 import { SentimentLegend } from "./SentimentLegend";
 
 const W = 700, H = 220, P = 30;
+const ALL: Sentiment[] = ["positive", "neutral", "negative"];
 
-/** Usage: <LineChart rows={rows} filters={ctx.filters} days={ctx.payload.days} series={["negative"]} title="Trend negativo" drill={ctx.drill} />
+/** Usage: <LineChart rows={rows} scaleRows={allRows} filters={ctx.filters} days={ctx.payload.days} series={["negative"]} title="Trend negativo" drill={ctx.drill} />
  *  Daily lines per sentiment over [filters.from, filters.to]; each day with data is clickable (mouse; the "Picchi" links
  *  and the sr-only table are the keyboard path). SVG scales with the container width. */
-export function LineChart({ rows, filters, days, series, title, drill }: {
-  rows: LensRow[]; filters: LensFilters; days: Days; series: Sentiment[]; title: string;
+export function LineChart({ rows, scaleRows, filters, days, series, title, drill }: {
+  rows: LensRow[]; scaleRows?: LensRow[]; filters: LensFilters; days: Days; series: Sentiment[]; title: string;
   drill: (title: string, rows: LensRow[]) => void;
 }) {
   const daily = dailySeries(rows, filters, days, series);
   const peaks = topDays(rows, series, 3);
-  const max = Math.max(1, ...daily.flatMap((d) => series.map((s) => d.counts[s])));
+  // same vertical scale in every section: the busiest day of ANY sentiment (scaleRows = all the filtered rows),
+  // so a negative line looks small next to the total instead of being zoomed to fill the box
+  const scaleDaily = scaleRows ? dailySeries(scaleRows, filters, days, ALL) : daily;
+  const max = Math.max(1, ...scaleDaily.flatMap((d) => (scaleRows ? ALL : series).map((s) => d.counts[s])));
   const n = daily.length;
   const x = (i: number) => P + (i * (W - 2 * P)) / Math.max(1, n - 1);
   const y = (v: number) => H - P - (v * (H - 2 * P)) / max;

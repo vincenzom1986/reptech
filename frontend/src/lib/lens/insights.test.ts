@@ -26,9 +26,9 @@ describe("autoInsights", () => {
     const e = autoInsights([], prev, f, days, {});
     for (const k of Object.keys(e) as (keyof typeof e)[]) expect(e[k]).toEqual([{ parts: ["Nessuna mention con i filtri selezionati."] }]);
   });
-  it("impatto is the single GA4 line", () => {
+  it("impatto is the single web-analytics line", () => {
     expect(out.impatto).toHaveLength(1);
-    expect(out.impatto[0].parts).toEqual(["Dati GA4 non disponibili: collega l'export delle sessioni del sito per vedere il confronto tra social e traffico."]);
+    expect(out.impatto[0].parts).toEqual(["Dati di web analytics non disponibili: collega GA4 o Adobe, oppure importa l'export delle sessioni del sito, per vedere il confronto tra social e traffico."]);
   });
   it("sintesi has volumes, reach, sentiment net, peaks, themes, negatives", () => {
     const t = text(out.sintesi);

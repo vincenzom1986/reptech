@@ -48,7 +48,8 @@ const SUBTITLES: Partial<Record<Section, string>> = {
   conversazioni: "Post, contenuti e media che hanno guidato la conversazione",
   community: "Promoter e detractor: chi parla bene e chi parla male",
   trend: "Evoluzione nel tempo di volumi, temi e prodotti",
-  impatto: "Social e sito a confronto: traffico, picchi e ruolo dei canali social",
+  impatto: "Picchi di conversazione social e traffico del sito, a confronto",
+  traffico: "Sessioni, utenti, canali di acquisizione e pagine del sito",
   temi: "Di cosa si parla e come i temi si collegano tra loro",
   ask: "Fai una domanda in italiano sui dati filtrati",
   report: "Insight automatici del periodo selezionato e analisi dell'analista",
@@ -65,7 +66,8 @@ const TITLES: Record<Section, string> = {
   conversazioni: "Conversazioni rilevanti",
   community: "Community",
   trend: "Trend",
-  impatto: "Impatto business",
+  impatto: "Social e sito a confronto",
+  traffico: "Traffico del sito",
   temi: "Temi",
   ask: "Chiedi ai dati",
   report: "Report completo",
@@ -82,7 +84,7 @@ const TITLES: Record<Section, string> = {
   "rt-config": "Configurazione",
 };
 
-const LENS_SECTIONS: Section[] = ["sintesi", "positivo", "neutro", "negativo", "conversazioni", "community", "trend", "impatto", "report"];
+const LENS_SECTIONS: Section[] = ["sintesi", "positivo", "neutro", "negativo", "conversazioni", "community", "trend", "impatto", "traffico", "report"];
 
 function SectionFallback() {
   return <div className="rounded-lg border border-border p-6 text-sm text-muted-foreground">Caricamento sezione...</div>;
