@@ -35,7 +35,7 @@ export function WhatsChanging({ projectId, filters, autoLoad = false }: { projec
   return (
     <Card>
       <CardHeader className="pb-2 flex flex-row items-center justify-between">
-        <CardTitle className="text-sm font-medium">Cosa sta cambiando</CardTitle>
+        <CardTitle className="text-base font-medium">Cosa sta cambiando</CardTitle>
         {!data && !autoLoad && (
           <button onClick={load} disabled={loading}
             className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted transition-colors duration-150 disabled:opacity-50">
@@ -59,6 +59,11 @@ export function WhatsChanging({ projectId, filters, autoLoad = false }: { projec
                 </div>
               ))}
             </div>
+            {data.kpis.every((k) => k.delta === null) && (
+              <p className="text-xs text-muted-foreground">
+                I trattini ci sono perché non c'è un periodo precedente da confrontare: scegli un periodo nei filtri (campi «Da» e «A»), o clicca una settimana nel grafico del volume.
+              </p>
+            )}
             {data.needs_generation ? (
               <p className="text-xs text-muted-foreground">Genera la tassonomia (tab Temi) per vedere i temi in crescita/calo.</p>
             ) : (

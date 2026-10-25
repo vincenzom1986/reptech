@@ -95,6 +95,7 @@ function useFilterOptions(projectId: number, channels?: string[], brands?: strin
 }
 
 // The same sticky, opaque bar in every section where the global filters apply.
+// The scroll container has p-6: -top-6/-mt-6/pt-8 make the bar stick flush to the top, with no gap for content to show through.
 export function FiltersBar({
   projectId, value, onChange, channels, brands, note,
 }: {
@@ -103,7 +104,7 @@ export function FiltersBar({
 }) {
   const opts = useFilterOptions(projectId, channels, brands);
   return (
-    <div className="sticky top-0 z-10 -mx-6 border-b border-border bg-background px-6 py-2">
+    <div className="sticky -top-6 z-10 -mx-6 -mt-6 border-b border-border bg-background px-6 pb-2 pt-8">
       <Filters value={value} channels={opts.channels} brands={opts.brands} onChange={onChange} />
       {note && <p className="mt-1 text-[11px] text-muted-foreground">{note}</p>}
     </div>

@@ -41,14 +41,19 @@ export function UploadPanel({
     <Card>
       <CardHeader>
         <div className="flex items-center justify-between">
-          <CardTitle className="text-sm">Importa dati</CardTitle>
+          <div>
+            <CardTitle className="text-base">Importa dati</CardTitle>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Carica un export di social listening e ottieni indici di reputazione, temi e un report pronto per il management.
+            </p>
+          </div>
           <div className="flex gap-1 text-xs">
             <button onClick={() => setTab("file")}
-              className={`rounded-md px-3 py-1 transition-colors ${tab === "file" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+              className={`rounded-md px-3 py-1 transition-colors ${tab === "file" ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
               Da file
             </button>
             <button onClick={() => setTab("bw")}
-              className={`rounded-md px-3 py-1 transition-colors ${tab === "bw" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+              className={`rounded-md px-3 py-1 transition-colors ${tab === "bw" ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
               Da Brandwatch
             </button>
           </div>
