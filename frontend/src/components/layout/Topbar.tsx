@@ -7,7 +7,7 @@ export function Topbar({ title, subtitle, children }: { title: string; subtitle?
         <h1 className="text-[26px] font-bold leading-tight tracking-tight">{title}</h1>
         {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
       </div>
-      <div className="ml-auto flex items-center gap-2">{children}</div>
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{children}</div>
     </header>
   );
 }

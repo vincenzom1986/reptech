@@ -1,16 +1,26 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { rememberFocus } from "@/lib/focusRestore";
 
 interface DialogProps {
   open: boolean;
   onClose: () => void;
   title?: string;
+  /** "alertdialog" for a confirmation that interrupts the user (default "dialog") */
+  role?: "dialog" | "alertdialog";
   children: React.ReactNode;
 }
 
-export function Dialog({ open, onClose, title, children }: DialogProps) {
+export function Dialog({ open, onClose, title, role = "dialog", children }: DialogProps) {
+  // the element focused before the dialog opened is read DURING render (before the autoFocus of its content)
+  const restoreRef = useRef<(() => void) | null>(null);
+  if (open && !restoreRef.current) restoreRef.current = rememberFocus();
+  useEffect(() => {
+    if (!open) return;
+    return () => { restoreRef.current?.(); restoreRef.current = null; };
+  }, [open]);
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape" && open) onClose();
@@ -29,7 +39,7 @@ export function Dialog({ open, onClose, title, children }: DialogProps) {
         className="fixed inset-0 z-40 bg-black/50"
       />
       <div
-        role="dialog"
+        role={role}
         aria-modal="true"
         aria-label={title}
         className={cn(

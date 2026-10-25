@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { Me, getMe, logout as apiLogout } from "@/api";
+import { resetAiStatus } from "@/lib/aiStatus";
 
 export interface AuthState {
   me: Me | null;
@@ -42,6 +43,7 @@ export function useAuth(): AuthState {
 
   const doLogout = useCallback(async () => {
     await apiLogout();
+    resetAiStatus();
     setMe(null);
   }, []);
 

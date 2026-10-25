@@ -1,6 +1,11 @@
-import { useEffect, useState } from "react";
-import { AnalyticsFilters, ThemeExample, ThemesResult, generateThemes, getThemeExamples, getThemes } from "@/api";
+import { useEffect, useRef, useState } from "react";
+import { AnalyticsFilters, ThemeExample, ThemesResult, generateThemes, getThemeExamples, getThemes, getThemesStatus } from "@/api";
 import { Button } from "@/components/ui/button";
+import { AiAction, AiOnly } from "@/components/ai/AiAction";
+import { aiActionState, aiErrorText, useAiStatus } from "@/lib/aiStatus";
+import { createThemeSaveController, type SavePhase } from "@/lib/themeSaveController";
+import { ThemeEditor } from "./ThemeEditor";
+import { ThemesEditButton, ThemesEmptyView, ThemesMetaLine, ThemesRebuildingView } from "./ThemesParts";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ModelCustomInput, ModelHelp, ModelSelect, useModelSelect } from "@/components/ai/ModelSelect";
@@ -15,14 +20,19 @@ import { ThemeNetwork } from "./ThemeNetwork";
 import { WeakSignals } from "./WeakSignals";
 import { TimeoutError, withTimeout } from "@/lib/withTimeout";
 
-export function ThemesPanel({ projectId, filters, onFilters, coverage: shared }: {
+export function ThemesPanel({ projectId, filters, onFilters, coverage: shared, onThemesChanged }: {
   projectId: number; filters: AnalyticsFilters; onFilters?: (f: AnalyticsFilters) => void;
   /** the single coverage figure shared with the workspace banner (dated mentions with no theme); replaces the panel's own line */
   coverage?: { untagged: number; total: number };
+  /** called after the themes were saved by hand and applied (the workspace reloads its rows so the «senza tema» banner updates) */
+  onThemesChanged?: () => void;
 }) {
+  const { status: aiStatus } = useAiStatus();
+  const [editing, setEditing] = useState(false);
+  const [waitPhase, setWaitPhase] = useState<SavePhase>({ kind: "idle" });
+  const waitCtl = useRef<ReturnType<typeof createThemeSaveController> | null>(null);
   const [data, setData] = useState<ThemesResult | null>(null);
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
@@ -66,15 +76,37 @@ export function ThemesPanel({ projectId, filters, onFilters, coverage: shared }:
     return () => { cancelled = true; };
   }, [projectId, filters, ready, data?.meta?.generated_at]);
 
+  // The server answered with the quick "rebuilding" reply: wait (poll every 2 s, 10 min at most) for the store, then reload.
+  const rebuilding = !!data?.rebuilding;
+  useEffect(() => {
+    if (!rebuilding) { waitCtl.current = null; return; }
+    const c = createThemeSaveController({
+      save: () => Promise.resolve(),
+      status: () => getThemesStatus(projectId),
+      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+      onChange: setWaitPhase,
+      onSaved: () => setReload((n) => n + 1),
+    });
+    waitCtl.current = c;
+    void c.save();
+    return () => c.cancel();
+  }, [rebuilding, projectId]);
+
+  function afterManualSave() {
+    setEditing(false);
+    setData(null);   // never show the stale map: the reload brings the rebuilding status or the new map
+    setReload((n) => n + 1);
+    onThemesChanged?.();
+  }
+
   async function run() {
-    setConfirming(false);
     setError(null);
     setBusy(true);
     try {
       await generateThemes(projectId, chosenModel || undefined);
       setData(await getThemes(projectId, filters));
-    } catch {
-      setError("Generazione non riuscita (LLM non disponibile o nessuna chiave provider).");
+    } catch (e) {
+      setError(aiErrorText(e, "Generazione non riuscita (AI non disponibile o nessuna chiave)."));
     } finally {
       setBusy(false);
     }
@@ -84,20 +116,11 @@ export function ThemesPanel({ projectId, filters, onFilters, coverage: shared }:
   const selector = (
     <div className="flex flex-col items-end gap-2">
       <div className="flex items-center gap-2">
-        <ModelSelect models={models} model={model} onModel={setModel} />
-        <Button onClick={() => setConfirming(true)} disabled={busy || confirming} size="sm"
-          variant={isUpdate ? "outline" : "default"} aria-expanded={confirming}>
-          {busy ? "Genero…" : isUpdate ? "Aggiorna temi" : "Genera temi"}
-        </Button>
+        <AiOnly><ModelSelect models={models} model={model} onModel={setModel} /></AiOnly>
+        <AiAction feature="themes" projectId={projectId} params={{}} model={chosenModel || undefined} onRun={run} disabled={busy} size="sm"
+          note={`Ha un costo e richiede circa 1 minuto.${isUpdate ? " I temi attuali verranno sostituiti." : ""}`}
+          variant={isUpdate ? "outline" : "default"} label={busy ? "Genero…" : isUpdate ? "Aggiorna temi" : "Genera temi"} />
       </div>
-      {confirming && (
-        <div role="alertdialog" aria-label="Conferma generazione temi"
-          className="flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
-          <span>Usa il modello AI: ha un costo e richiede circa 1 minuto.{isUpdate ? " I temi attuali verranno sostituiti." : ""}</span>
-          <Button size="sm" onClick={run} autoFocus>Conferma</Button>
-          <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>Annulla</Button>
-        </div>
-      )}
     </div>
   );
 
@@ -127,16 +150,38 @@ export function ThemesPanel({ projectId, filters, onFilters, coverage: shared }:
     );
   }
 
+  if (editing) {
+    return (
+      <div className="space-y-3">
+        {bar}
+        <ThemeEditor projectId={projectId} initial={data.needs_generation ? null : data.themes}
+          onSaved={afterManualSave} onCancel={() => { setEditing(false); setReload((n) => n + 1); }} />
+      </div>
+    );
+  }
+
+  if (data.rebuilding) {
+    return (
+      <div className="space-y-3">
+        {bar}
+        <Card><CardContent className="p-0">
+          <ThemesRebuildingView phase={waitPhase.kind === "timeout" ? "timeout" : "applying"}
+            onRetry={() => { void waitCtl.current?.retry(); }} />
+        </CardContent></Card>
+      </div>
+    );
+  }
+
   if (data.needs_generation) {
     return (
       <div className="space-y-3">
         {bar}
-        <ModelCustomInput model={model} custom={custom} onCustom={setCustom} />
-        <ModelHelp />
+        <AiOnly><ModelCustomInput model={model} custom={custom} onCustom={setCustom} /><ModelHelp /></AiOnly>
         {error && <p className="text-sm text-destructive">{error}</p>}
-        <Card><CardContent className="grid place-items-center gap-3 p-12 text-center">
-          <p className="text-sm text-muted-foreground">Nessun tema ancora. Genera la mappa dei temi del progetto.</p>
-          {selector}
+        <Card><CardContent className="p-0">
+          <ThemesEmptyView aiState={aiActionState(aiStatus)} onManual={() => setEditing(true)}
+            aiSlot={<AiAction feature="themes" projectId={projectId} params={{}} model={chosenModel || undefined} onRun={run} disabled={busy} size="sm" hint={false}
+              note="Ha un costo e richiede circa 1 minuto." variant="outline" label={busy ? "Genero…" : "Genera con l'AI"} />} />
         </CardContent></Card>
       </div>
     );
@@ -148,15 +193,17 @@ export function ThemesPanel({ projectId, filters, onFilters, coverage: shared }:
       {bar}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="text-xs text-muted-foreground">
-          {data.meta?.generated_at && <>Temi generati il {new Date(data.meta.generated_at).toLocaleDateString("it-IT")}{data.meta.model ? ` · ${data.meta.model}` : ""} · </>}
+          {data.meta && <ThemesMetaLine meta={data.meta} />}
           {shared
             ? untaggedSentence(shared.untagged, shared.total)
             : <>{formatInt(data.classified)} di {formatInt(data.total)} mention classificate · {coverage}% non classificate</>}
         </div>
-        {selector}
+        <div className="flex flex-wrap items-start gap-2">
+          <ThemesEditButton onClick={() => setEditing(true)} />
+          {selector}
+        </div>
       </div>
-      <ModelCustomInput model={model} custom={custom} onCustom={setCustom} />
-      <ModelHelp />
+      <AiOnly><ModelCustomInput model={model} custom={custom} onCustom={setCustom} /><ModelHelp /></AiOnly>
       {error && <p className="text-sm text-destructive">{error}</p>}
       {data.summary && <ThemeSummaryBar summary={data.summary} />}
       {data.meta && <ThemeBuildInfo meta={data.meta} themes={data.themes} />}

@@ -532,3 +532,137 @@ test("createProject sends the kind", async () => {
   await createProject("RT", undefined, "reptech");
   expect(JSON.parse((spy.mock.calls[0][1] as RequestInit).body as string)).toEqual({ name: "RT", description: null, kind: "reptech" });
 });
+
+import { setAiEnabled } from "./api";
+
+test("setAiEnabled sends the field the server expects (ai_enabled) to PUT /ai/settings", async () => {
+  const status = { enabled: true, has_provider: true, providers: ["openrouter"], can_manage: true };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(status), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  const out = await setAiEnabled(true);
+  expect(out.enabled).toBe(true);
+  const [url, init] = spy.mock.calls[0] as [string, RequestInit];
+  expect(url).toBe("/api/ai/settings");
+  expect(init.method).toBe("PUT");
+  expect(JSON.parse(String(init.body))).toEqual({ ai_enabled: true });
+});
+
+import { estimateAi, setAiCap, setAiPrice, deleteAiPrice, listAiPrices, getAiUsageSummary } from "./api";
+
+function mockJson(body: unknown, status = 200) {
+  // a fresh Response per call: a body can be read only once
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
+}
+
+test("setAiCap sends exactly monthly_cap_eur and cap_mode to PUT /ai/settings (null = no cap)", async () => {
+  const spy = mockJson({ enabled: true, has_provider: true, providers: [], can_manage: true });
+  await setAiCap(12.5, "block");
+  const [url, init] = spy.mock.calls[0] as [string, RequestInit];
+  expect(url).toBe("/api/ai/settings");
+  expect(init.method).toBe("PUT");
+  expect(JSON.parse(String(init.body))).toEqual({ monthly_cap_eur: 12.5, cap_mode: "block" });
+  await setAiCap(null, "warn");
+  expect(JSON.parse(String((spy.mock.calls[1] as [string, RequestInit])[1].body))).toEqual({ monthly_cap_eur: null, cap_mode: "warn" });
+});
+
+test("estimateAi posts feature, model and params to the project estimate route", async () => {
+  const spy = mockJson({ feature: "themes", calls: 1 });
+  await estimateAi(7, "themes", { exclude_spam: false }, "openai/gpt-4o-mini");
+  const [url, init] = spy.mock.calls[0] as [string, RequestInit];
+  expect(url).toBe("/api/projects/7/ai/estimate");
+  expect(init.method).toBe("POST");
+  expect(JSON.parse(String(init.body))).toEqual({ feature: "themes", model: "openai/gpt-4o-mini", params: { exclude_spam: false } });
+});
+
+test("estimateAi without a model sends model null; a 409 becomes an AiError with the server sentence", async () => {
+  const spy = mockJson({ detail: "L'AI è spenta per la tua organizzazione.", code: "ai_disabled" }, 409);
+  await expect(estimateAi(7, "sentiment", {})).rejects.toMatchObject({ name: "AiError", code: "ai_disabled", message: "L'AI è spenta per la tua organizzazione." });
+  expect(JSON.parse(String((spy.mock.calls[0] as [string, RequestInit])[1].body))).toEqual({ feature: "sentiment", model: null, params: {} });
+});
+
+test("price and usage calls hit the right routes", async () => {
+  const spy = mockJson([]);
+  await listAiPrices();
+  expect(spy.mock.calls[0][0]).toBe("/api/ai/prices");
+  await getAiUsageSummary("2026-10");
+  expect(spy.mock.calls[1][0]).toBe("/api/ai/usage/summary?month=2026-10");
+  await getAiUsageSummary();
+  expect(spy.mock.calls[2][0]).toBe("/api/ai/usage/summary");
+  await setAiPrice("openrouter/deepseek/deepseek-chat", 0.3, 1.1);
+  const [url, init] = spy.mock.calls[3] as [string, RequestInit];
+  expect(url).toBe("/api/ai/prices/openrouter/deepseek/deepseek-chat");
+  expect(init.method).toBe("PUT");
+  expect(JSON.parse(String(init.body))).toEqual({ input_eur_per_mtok: 0.3, output_eur_per_mtok: 1.1 });
+  await deleteAiPrice("openai/gpt-4o-mini");
+  const [durl, dinit] = spy.mock.calls[4] as [string, RequestInit];
+  expect(durl).toBe("/api/ai/prices/openai/gpt-4o-mini");
+  expect(dinit.method).toBe("DELETE");
+});
+
+test("price routes URL-encode each segment of the model id (slashes kept)", async () => {
+  const spy = mockJson({});
+  await setAiPrice("acme/my model?x", 1, 2);
+  expect(spy.mock.calls[0][0]).toBe("/api/ai/prices/acme/my%20model%3Fx");
+  await deleteAiPrice("acme/my model?x");
+  expect(spy.mock.calls[1][0]).toBe("/api/ai/prices/acme/my%20model%3Fx");
+});
+
+// --- Temi manuali (F3) ---
+import { saveManualThemes, previewManualThemes, suggestThemeKeywords, getThemesStatus, ThemeValidationError } from "./api";
+
+const jsonRes = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+test("saveManualThemes PUTs {themes} as JSON", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonRes({ tax_id: 5, themes: [], warnings: [], rebuilding: true }));
+  const res = await saveManualThemes(3, [{ id: "a", name: "A", keywords: ["alfa"] }]);
+  expect(res.rebuilding).toBe(true);
+  const [url, init] = spy.mock.calls[0] as [string, RequestInit];
+  expect(url).toBe("/api/projects/3/themes/manual");
+  expect(init.method).toBe("PUT");
+  expect(init.credentials).toBe("include");
+  expect(JSON.parse(init.body as string)).toEqual({ themes: [{ id: "a", name: "A", keywords: ["alfa"] }] });
+});
+
+test("previewManualThemes POSTs to /manual/preview", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonRes({ total: 10, classified: 4, pct: 40, themes: [], warnings: [], sample_size: 10, exact: true }));
+  const res = await previewManualThemes(3, [{ name: "B", keywords: ["beta"] }]);
+  expect(res.pct).toBe(40);
+  const [url, init] = spy.mock.calls[0] as [string, RequestInit];
+  expect(url).toBe("/api/projects/3/themes/manual/preview");
+  expect(init.method).toBe("POST");
+  expect(JSON.parse(init.body as string)).toEqual({ themes: [{ name: "B", keywords: ["beta"] }] });
+});
+
+test("suggestThemeKeywords encodes seed, theme_id and limit", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonRes({ terms: [], sample_size: 0, exact: true }));
+  await suggestThemeKeywords(3, { seed: ["c++", "città & co"], themeId: "a b", limit: 12 });
+  expect(spy.mock.calls[0][0]).toBe(
+    "/api/projects/3/themes/suggest-keywords?seed=c%2B%2B%2Ccitt%C3%A0%20%26%20co&theme_id=a%20b&limit=12");
+  await suggestThemeKeywords(3);
+  expect(spy.mock.calls[1][0]).toBe("/api/projects/3/themes/suggest-keywords");
+});
+
+test("getThemesStatus GETs the status endpoint", async () => {
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonRes({ has_taxonomy: true, source: "manual", store_valid: false, rebuilding: true }));
+  const res = await getThemesStatus(3);
+  expect(res.rebuilding).toBe(true);
+  expect(spy.mock.calls[0][0]).toBe("/api/projects/3/themes/status");
+});
+
+test("a 422 exposes the structured errors", async () => {
+  const errors = [{ theme: 1, keyword: "ab", code: "keyword_too_short", text: "«ab» è troppo corta" }];
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonRes({ detail: { message: "Temi non validi", errors } }, 422));
+  const err = await saveManualThemes(3, []).catch((e) => e);
+  expect(err).toBeInstanceOf(ThemeValidationError);
+  expect(err.errors).toEqual(errors);
+  expect(err.message).toBe("Temi non validi");
+});
+
+test("other failures fall back to a generic message or a string detail", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonRes({}, 500));
+  await expect(previewManualThemes(3, [])).rejects.toThrow("previewManualThemes failed: 500");
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonRes({ detail: "Progetto non trovato" }, 404));
+  await expect(suggestThemeKeywords(3)).rejects.toThrow("Progetto non trovato");
+});

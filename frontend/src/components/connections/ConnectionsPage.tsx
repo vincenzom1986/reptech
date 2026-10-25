@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { bwTokenStatus, getAiModels, getIndexConfig, listLlmKeys, listSources } from "@/api";
+import { bwTokenStatus, getAiModels, getAiStatus, getIndexConfig, listLlmKeys, listSources } from "@/api";
 import { Button } from "@/components/ui/button";
 import { LensCard } from "@/components/lens/LensCard";
 import { useAuthContext } from "@/auth";
@@ -10,7 +10,7 @@ import { BrandwatchManager } from "./BrandwatchManager";
 import { BrandsManager } from "./BrandsManager";
 import { toggleOpen } from "./connectionsState";
 
-const LOADING: ConnectionInputs = { bwToken: null, bwSync: null, sources: null, llmKeys: null, defaultModel: null, trackedBrands: null };
+const LOADING: ConnectionInputs = { aiEnabled: null, bwToken: null, bwSync: null, sources: null, llmKeys: null, defaultModel: null, trackedBrands: null };
 
 const STATUS: Record<ConnectionStatus, { label: string; cls: string }> = {
   connected: { label: "Collegato", cls: "bg-pos/15 text-pos" },
@@ -44,7 +44,7 @@ function Card({ item, open, onGo, onManage }: { item: ConnectionItem; open: bool
   );
 }
 
-const PANEL_TITLE: Record<ConnectionManage, string> = { brandwatch: "Brandwatch API", feeds: "Feed e fonti automatiche", "ai-keys": "Chiavi AI", brands: "Brand tracciati" };
+const PANEL_TITLE: Record<ConnectionManage, string> = { brandwatch: "Brandwatch API", feeds: "Feed e fonti automatiche", "ai-keys": "Chiavi dei modelli AI", brands: "Brand tracciati" };
 
 /** Tools > Collegamenti: where the data and the AI come from, with the real state of each connection. */
 export function ConnectionsPage({ projectId, onGo, focus = null, onCollected }: { projectId: number; onGo: (t: ConnectionTarget) => void; focus?: ConnectionManage | null; onCollected?: () => void }) {
@@ -57,10 +57,12 @@ export function ConnectionsPage({ projectId, onGo, focus = null, onCollected }: 
     // one failed call must not break the page: that card just says "stato non disponibile"
     // listSources and listLlmKeys are admin-only: a non-admin call would be a 403 (and an access.denied audit event)
     const skip = <T,>() => Promise.reject<T>(new Error("restricted"));
-    Promise.allSettled([bwTokenStatus(), getIndexConfig(projectId), isAdmin ? listSources(projectId) : skip<Awaited<ReturnType<typeof listSources>>>(), isAdmin ? listLlmKeys() : skip<Awaited<ReturnType<typeof listLlmKeys>>>(), getAiModels()]).then(([tok, cfg, src, keys, models]) => {
+    Promise.allSettled([bwTokenStatus(), getIndexConfig(projectId), isAdmin ? listSources(projectId) : skip<Awaited<ReturnType<typeof listSources>>>(), isAdmin ? listLlmKeys() : skip<Awaited<ReturnType<typeof listLlmKeys>>>(), getAiModels(), getAiStatus()]).then(([tok, cfg, src, keys, models, ai]) => {
       if (!alive.current) return;
       const sync = cfg.status === "fulfilled" ? cfg.value.bw_sync : undefined;
       setInputs({
+        aiEnabled: ai.status === "fulfilled" ? ai.value.enabled : null,
+        aiStatus: ai.status === "fulfilled" ? { spent_month_eur: ai.value.spent_month_eur, cap_eur: ai.value.cap_eur } : null,
         bwToken: tok.status === "fulfilled" ? tok.value.has_token : null,
         bwSync: sync ? { enabled: sync.enabled, schedule: sync.schedule, last_synced_at: sync.last_synced_at, next_sync_at: sync.next_sync_at } : null,
         sources: src.status === "fulfilled" ? src.value : null,

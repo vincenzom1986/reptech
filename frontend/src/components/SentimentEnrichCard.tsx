@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getSentimentEnrichStatus, startSentimentEnrich, SentimentEnrichStatus } from "@/api";
+import { AiAction } from "@/components/ai/AiAction";
 import { Button } from "@/components/ui/button";
+import { aiErrorText, stoppedText } from "@/lib/aiStatus";
 import { EnrichShell } from "@/components/EnrichShell";
 import { formatInt } from "@/lib/formatNumber";
 
@@ -30,7 +32,7 @@ export function SentimentEnrichCard({ projectId, reloadKey = 0, bare = false }: 
   const start = async () => {
     setErr(null);
     try { await startSentimentEnrich(projectId); refresh(); }
-    catch { setErr("Avvio non riuscito (job già in corso o chiave LLM mancante)"); }
+    catch (e) { setErr(aiErrorText(e, "Avvio non riuscito (attività già in corso o chiave AI mancante)")); }
   };
 
   if (!st) {
@@ -54,6 +56,7 @@ export function SentimentEnrichCard({ projectId, reloadKey = 0, bare = false }: 
         </>
       ) : (
         <>
+          {st.status === "stopped" && <div className="text-amber-800">{stoppedText(st.stop_reason)} · {st.done} calcolati, il resto resta da fare</div>}
           {st.status === "error" && (
             <div className="text-neg">Ultimo tentativo non riuscito — puoi riprovare.</div>
           )}
@@ -64,9 +67,7 @@ export function SentimentEnrichCard({ projectId, reloadKey = 0, bare = false }: 
             {st.status === "done" && ` · ultimo giro: ${st.done} calcolati${st.failed ? `, ${st.failed} falliti` : ""}`}
           </div>
           {st.remaining > 0 && (
-            <Button size="sm" onClick={start}>
-              Calcola sentiment mancante ({formatInt(st.remaining)})
-            </Button>
+            <AiAction feature="sentiment" projectId={projectId} params={{}} onRun={start} label={`Calcola sentiment mancante (${formatInt(st.remaining)})`} />
           )}
         </>
       )}

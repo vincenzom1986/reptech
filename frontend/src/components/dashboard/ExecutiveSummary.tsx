@@ -1,26 +1,29 @@
 import { useEffect, useState } from "react";
 import { AnalyticsFilters, Insight, generateInsight, getInsight } from "@/api";
+import { AiAction } from "@/components/ai/AiAction";
+import { rangeParams } from "@/lib/aiEstimate";
+import { aiErrorText } from "@/lib/aiStatus";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { describeScope, sameScope } from "@/lib/insightScope";
 
 export function ExecutiveSummary({ projectId, filters }: { projectId: number; filters: AnalyticsFilters }) {
   const [insight, setInsight] = useState<Insight | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setInsight(null);
-    setError(false);
+    setError(null);
     getInsight(projectId).then(setInsight).catch(() => setInsight(null));
   }, [projectId]);
 
   async function generate() {
     setLoading(true);
-    setError(false);
+    setError(null);
     try {
       setInsight(await generateInsight(projectId, filters));
-    } catch {
-      setError(true);
+    } catch (e) {
+      setError(aiErrorText(e, "Riepilogo non disponibile."));
     } finally {
       setLoading(false);
     }
@@ -37,13 +40,10 @@ export function ExecutiveSummary({ projectId, filters }: { projectId: number; fi
           <span className="rounded-full bg-gradient-to-br from-primary to-[hsl(var(--primary-2))] px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-[0.07em] text-white">Insight</span>
           <CardTitle>Sintesi per il management</CardTitle>
         </div>
-        <button onClick={generate} disabled={loading}
-          className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted transition-colors duration-150 disabled:opacity-50">
-          {loading ? "Genero…" : insight ? "Rigenera" : "Genera riepilogo"}
-        </button>
+        <AiAction feature="insight" projectId={projectId} params={rangeParams(filters)} variant="outline" onRun={generate} disabled={loading} label={loading ? "Genero…" : insight ? "Rigenera" : "Genera riepilogo"} />
       </CardHeader>
       <CardContent>
-        {error && <p className="text-sm text-muted-foreground">Riepilogo non disponibile.</p>}
+        {error && <p className="text-sm text-muted-foreground">{error}</p>}
         {!content && !error && (
           <p className="text-xs text-muted-foreground">
             Sintesi AI del progetto: è la stessa usata nel tab Report e nelle slide.

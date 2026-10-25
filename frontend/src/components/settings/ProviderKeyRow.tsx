@@ -32,7 +32,7 @@ export function ProviderKeyRow({ status, onChanged }: { status: LlmKeyStatus; on
         <div className="text-xs">
           {status.configured ? (
             <span className="text-emerald-600">
-              ✓ configurato{status.source === "env" ? " · da .env" : " · in-app"}{status.hint ? ` (${status.hint})` : ""}
+              ✓ configurato · in-app{status.hint ? ` (${status.hint})` : ""}
             </span>
           ) : (
             <span className="text-muted-foreground">non configurato</span>

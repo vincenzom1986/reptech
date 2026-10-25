@@ -160,7 +160,7 @@ export function saveBlob(blob: Blob, name: string): void {
 }
 
 export const BACKEND_LABEL: Record<string, string> = {
-  llm: "LLM", lexicon: "Lessicale (ripiego)", trained: "Addestrato", fake: "Test", other: "Storico",
+  llm: "AI", lexicon: "Lessicale (ripiego)", trained: "Addestrato", fake: "Test", other: "Storico",
 };
 
 /** Importi (finanziamenti, raccolta): "31 mld €", "450 mln €". */

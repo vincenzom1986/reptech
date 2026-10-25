@@ -3,6 +3,7 @@ import { RefreshCw } from "lucide-react";
 import { EnrichStatus, getReptechEnrichStatus, startReptechEnrich } from "@/api";
 import { useAuthContext } from "@/auth";
 import { Button } from "@/components/ui/button";
+import { stoppedText } from "@/lib/aiStatus";
 import { exclusionSummary } from "@/lib/reptechFormat";
 import { Panel } from "./widgets";
 
@@ -39,6 +40,7 @@ export function EnrichCard({ projectId, reloadKey = 0, onDone }: { projectId: nu
         {!st || st.status === "idle" ? <span className="text-muted-foreground">Nessuna elaborazione ancora eseguita.</span>
           : st.status === "running" ? <span>In corso: {STAGE[st.stage ?? ""] ?? st.stage} {st.total ? `(${st.done ?? 0}/${st.total})` : ""}</span>
           : st.status === "error" ? <span className="text-destructive">Errore: {st.error}</span>
+          : st.status === "stopped" ? <span className="text-amber-800">{stoppedText(st.stop_reason)}</span>
           : <span className="text-pos">Completato · {st.classified ? `${st.classified} contenuti classificati` : "nessun contenuto nuovo da classificare"}{st.failed ? ` · ${st.failed} da ritentare` : ""}</span>}
         {supervisor && (
           <Button size="sm" variant="outline" className="h-8 gap-1" disabled={st?.status === "running"}

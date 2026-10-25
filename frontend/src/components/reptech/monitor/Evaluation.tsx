@@ -1,11 +1,22 @@
 import { useState } from "react";
 import { Download, Scale, ShieldCheck } from "lucide-react";
 import { BiasSummary, EvalSummary, RegistryModel, monitorBias, monitorEvaluate } from "@/api";
+import { AiAction } from "@/components/ai/AiAction";
 import { Button } from "@/components/ui/button";
 import { base64ToBlob, formatPct, saveBlob } from "@/lib/reptechFormat";
 import { Panel } from "../widgets";
 import { ModelPicker } from "./ModelPicker";
+import { pickedUsesLlm } from "./llmModel";
 import { FileInput } from "@/components/ui/file-input";
+
+/** Run button: behind the AI switch only when the model is an LLM (the lexicon works with the AI off). */
+function RunButton({ llm, projectId, params, onRun, disabled, label }: {
+  llm: boolean; projectId: number; params: Record<string, unknown>; onRun: () => void; disabled: boolean; label: React.ReactNode;
+}) {
+  return llm
+    ? <AiAction feature="reptech_monitor" projectId={projectId} params={params} className="h-8 gap-1" onRun={onRun} disabled={disabled} label={label} />
+    : <Button size="sm" className="h-8 gap-1" disabled={disabled} onClick={onRun}>{label}</Button>;
+}
 
 const POINT_LABEL: Record<string, string> = {
   neg_precision: "Precision negativi", neg_recall: "Recall negativi", macro_f1: "Macro-F1",
@@ -40,7 +51,8 @@ export function Evaluation({ projectId, models }: { projectId: number; models: R
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <FileInput accept=".xlsx" label="Dataset di test" file={file} onFile={setFile} />
         <ModelPicker models={models} value={modelId} onChange={setModelId} />
-        <Button size="sm" className="h-8 gap-1" disabled={busy || !file} onClick={run}><ShieldCheck className="h-3.5 w-3.5" /> Valuta</Button>
+        <RunButton llm={pickedUsesLlm(models, modelId)} projectId={projectId} params={{ action: "evaluate", model_id: modelId }} onRun={run} disabled={busy || !file}
+          label={<><ShieldCheck className="h-3.5 w-3.5" /> Valuta</>} />
       </div>
       {busy && <p className="mt-2 text-sm text-muted-foreground">Valutazione in corso…</p>}
       {err && <p className="mt-2 text-sm text-destructive">Errore: {err}</p>}
@@ -113,7 +125,8 @@ export function Bias({ projectId, models }: { projectId: number; models: Registr
         <input aria-label="Enti sostituti" className="h-8 w-64 rounded-md border bg-background px-2" placeholder="Enti sostituti (facoltativo, separati da virgola)"
           value={subs} onChange={(e) => setSubs(e.target.value)} />
         <ModelPicker models={models} value={modelId} onChange={setModelId} />
-        <Button size="sm" className="h-8 gap-1" disabled={busy || !file} onClick={run}><Scale className="h-3.5 w-3.5" /> Misura</Button>
+        <RunButton llm={pickedUsesLlm(models, modelId)} projectId={projectId} params={{ action: "bias", model_id: modelId, substitutes: subs }} onRun={run} disabled={busy || !file}
+          label={<><Scale className="h-3.5 w-3.5" /> Misura</>} />
       </div>
       {busy && <p className="mt-2 text-sm text-muted-foreground">Misura in corso…</p>}
       {err && <p className="mt-2 text-sm text-destructive">Errore: {err}</p>}

@@ -54,6 +54,8 @@ export interface LensPayload {
   undated: number;
   /** all theme names of the project (for the Tema filter); [] when the themes were not generated */
   themes: string[];
+  /** the server is still assigning the themes to the mentions: `t` is empty on every row until it finishes */
+  themes_rebuilding?: boolean;
   /** tracked-brand names (for the Prodotto filter); [] when none configured */
   brands: string[];
   /** distinct channels (for the Canale filter) */

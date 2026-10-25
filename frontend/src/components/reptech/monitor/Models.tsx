@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Play } from "lucide-react";
 import { RegistryModel, TopicRunRow, activateModel, getReptechEnrichStatus, listTopicRuns, runModel } from "@/api";
+import { AiAction } from "@/components/ai/AiAction";
 import { Button } from "@/components/ui/button";
+import { stoppedText } from "@/lib/aiStatus";
 import { BACKEND_LABEL, formatPct, RUN_STATUS_LABEL } from "@/lib/reptechFormat";
 import { n, Panel } from "../widgets";
 
@@ -20,7 +22,7 @@ export function Models({ projectId, models, available, onChanged }: {
   const poll = () => {
     const t = setInterval(() => {
       getReptechEnrichStatus(projectId).then((s) => {
-        setStatus(s.status === "running" ? `In corso: ${s.stage} ${s.total ? `(${s.done}/${s.total})` : ""}` : s.status === "error" ? `Errore: ${s.error}` : "Completato");
+        setStatus(s.status === "running" ? `In corso: ${s.stage} ${s.total ? `(${s.done}/${s.total})` : ""}` : s.status === "error" ? `Errore: ${s.error}` : s.status === "stopped" ? stoppedText(s.stop_reason) : "Completato");
         if (s.status !== "running") { clearInterval(t); onChanged(); }
       }).catch(() => clearInterval(t));
     }, 1500);
@@ -53,14 +55,19 @@ export function Models({ projectId, models, available, onChanged }: {
         </table>
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-3 text-sm">
           <select aria-label="Nuovo modello" className="h-8 max-w-80 rounded-md border bg-background px-2" value={llm} onChange={(e) => setLlm(e.target.value)}>
-            <option value="">LLM predefinito dell'organizzazione</option>
+            <option value="">Modello AI predefinito dell'organizzazione</option>
             {available.map((a) => <option key={a.id} value={a.id}>{a.label ?? a.id}</option>)}
-            <option value="__lexicon__">Classificatore lessicale (senza LLM)</option>
+            <option value="__lexicon__">Classificatore lessicale (senza AI)</option>
           </select>
           <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={activate} onChange={(e) => setActivate(e.target.checked)} /> attiva al termine</label>
-          <Button size="sm" className="h-8 gap-1" onClick={() => start(runModel(projectId, llm === "__lexicon__" ? { backend: "lexicon", activate } : { backend: "llm", llm_model: llm || undefined, activate }))}>
-            <Play className="h-3.5 w-3.5" /> Classifica tutti i contenuti
-          </Button>
+          {(() => {
+            const go = () => start(runModel(projectId, llm === "__lexicon__" ? { backend: "lexicon", activate } : { backend: "llm", llm_model: llm || undefined, activate }));
+            const label = <><Play className="h-3.5 w-3.5" /> Classifica tutti i contenuti</>;
+            // the lexical classifier needs no AI: only the LLM runs depend on the AI switch
+            return llm === "__lexicon__"
+              ? <Button size="sm" className="h-8 gap-1" onClick={go}>{label}</Button>
+              : <AiAction feature="reptech_model_run" projectId={projectId} params={{ backend: "llm", llm_model: llm || undefined }} className="h-8 gap-1" onRun={go} label={label} />;
+          })()}
         </div>
         {status && <p className="mt-2 text-sm">{status}</p>}
         {err && <p className="mt-2 text-sm text-destructive">Errore: {err}</p>}

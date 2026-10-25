@@ -12,7 +12,7 @@ export function useModelSelect() {
   useEffect(() => {
     getAiModels().then((r) => {
       setModels(r.models);
-      setModel(r.models.some((m) => m.id === r.default) ? r.default : (r.models[0]?.id ?? OTHER));
+      setModel(r.default && r.models.some((m) => m.id === r.default) ? r.default : (r.models[0]?.id ?? OTHER));
     }).catch(() => { setModels([]); setModel(OTHER); });
   }, []);
   const chosenModel = model === OTHER ? custom.trim() : model;
@@ -40,14 +40,14 @@ export function ModelCustomInput({ model, custom, onCustom }: { model: string; c
   if (model !== OTHER) return null;
   return (
     <input className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm"
-      placeholder="id modello LiteLLM (es. openrouter/...:free)" value={custom} onChange={(e) => onCustom(e.target.value)} />
+      placeholder="id del modello (es. openrouter/...:free)" value={custom} onChange={(e) => onCustom(e.target.value)} />
   );
 }
 
 export function ModelHelp() {
   return (
     <p className="text-xs text-muted-foreground">
-      Più in alto = qualità migliore, più in basso = più economico. La chiave del provider si imposta in Collegamenti.
+      Più in alto = qualità migliore, più in basso = più economico. La chiave di accesso si imposta in Collegamenti.
     </p>
   );
 }

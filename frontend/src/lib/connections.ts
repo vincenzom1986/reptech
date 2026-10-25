@@ -1,3 +1,6 @@
+import type { AiStatus } from "@/api";
+import { formatEur } from "@/lib/aiEstimate";
+
 export type ConnectionStatus = "connected" | "todo" | "manual" | "soon" | "unknown" | "restricted";
 export type ConnectionTarget = "dati" | "report";
 export type ConnectionManage = "brandwatch" | "feeds" | "ai-keys" | "brands";
@@ -24,8 +27,12 @@ export interface ConnectionInputs {
   sources: { enabled: boolean }[] | null;
   llmKeys: { provider: string; label: string; configured: boolean }[] | null;
   defaultModel: string | null;
+  /** AI switch of the organization; absent = unknown */
+  aiEnabled?: boolean | null;
   /** absent or null = unknown */
   trackedBrands?: { name: string }[] | null;
+  /** month spend and cap, when the AI status is known */
+  aiStatus?: Pick<AiStatus, "spent_month_eur" | "cap_eur"> | null;
 }
 
 function day(iso: string | null | undefined): string {
@@ -67,7 +74,15 @@ function aiKeys(i: ConnectionInputs, isAdmin: boolean): ConnectionItem {
   if (!isAdmin) return { ...base, status: "restricted", detail: RESTRICTED_DETAIL };
   if (i.llmKeys === null) return { ...base, status: "unknown", detail: "Stato non disponibile" };
   const on = i.llmKeys.filter((k) => k.configured).map((k) => k.label);
-  return on.length > 0 ? { ...base, status: "connected", detail: `Attivi: ${on.join(", ")}` } : { ...base, status: "todo", detail: "Nessuna chiave: le funzioni AI non partono" };
+  if (i.aiEnabled === false) {
+    return on.length > 0
+      ? { ...base, status: "todo", detail: `AI spenta · chiavi: ${on.join(", ")}` }
+      : { ...base, status: "todo", detail: "AI spenta · nessuna chiave salvata" };
+  }
+  const prefix = i.aiEnabled === true ? "AI accesa · " : "";
+  const spent = i.aiEnabled === true && typeof i.aiStatus?.spent_month_eur === "number" ? i.aiStatus.spent_month_eur : null;
+  const spend = spent === null ? "" : ` · speso questo mese: ${formatEur(spent)}${typeof i.aiStatus?.cap_eur === "number" ? ` su ${formatEur(i.aiStatus.cap_eur)}` : ""}`;
+  return on.length > 0 ? { ...base, status: "connected", detail: `${prefix}Attivi: ${on.join(", ")}${spend}` } : { ...base, status: "todo", detail: "Nessuna chiave: le funzioni AI non partono" };
 }
 
 export function buildConnections(i: ConnectionInputs, isAdmin = false): ConnectionGroup[] {

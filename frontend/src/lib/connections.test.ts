@@ -103,4 +103,31 @@ describe("buildConnections", () => {
       expect(c.go).toBeUndefined();
     }
   });
+  it("AI card states whether the AI is on", () => {
+    const keys = [{ provider: "openrouter", label: "OpenRouter", configured: true }];
+    const off = find(buildConnections({ ...base, llmKeys: keys, aiEnabled: false }, true), "ai-keys");
+    expect(off.detail).toBe("AI spenta · chiavi: OpenRouter");
+    const on = find(buildConnections({ ...base, llmKeys: keys, aiEnabled: true }, true), "ai-keys");
+    expect(on.detail).toBe("AI accesa · Attivi: OpenRouter");
+    expect(find(buildConnections({ ...base, llmKeys: [], aiEnabled: false }, true), "ai-keys").detail).toContain("AI spenta");
+  });
+});
+
+describe("AI card spend", () => {
+  const keys = [{ provider: "openrouter", label: "OpenRouter", configured: true }];
+  const on = (aiStatus?: object) => find(buildConnections({ ...base, llmKeys: keys, aiEnabled: true, aiStatus: aiStatus as never }, true), "ai-keys").detail;
+  it("shows the month spend when on and known", () => {
+    expect(on({ spent_month_eur: 1.2 })).toBe("AI accesa · Attivi: OpenRouter · speso questo mese: 1,20 €");
+  });
+  it("with a cap: «su 20,00 €»", () => {
+    expect(on({ spent_month_eur: 1.2, cap_eur: 20 })).toBe("AI accesa · Attivi: OpenRouter · speso questo mese: 1,20 € su 20,00 €");
+  });
+  it("unknown spend or no aiStatus: unchanged", () => {
+    expect(on()).toBe("AI accesa · Attivi: OpenRouter");
+    expect(on({ cap_eur: 20 })).toBe("AI accesa · Attivi: OpenRouter");
+  });
+  it("off: no spend appended", () => {
+    const off = find(buildConnections({ ...base, llmKeys: keys, aiEnabled: false, aiStatus: { spent_month_eur: 1.2 } as never }, true), "ai-keys").detail;
+    expect(off).toBe("AI spenta · chiavi: OpenRouter");
+  });
 });

@@ -14,5 +14,7 @@ export interface SectionCtx {
   /** open the right-hand drawer with these rows */
   drill: (title: string, rows: LensRow[]) => void;
   /** jump to another page (e.g. "temi" to generate the themes, "dati" to import) */
+  /** reload the compact rows without leaving the page (e.g. after the themes changed) */
+  reload?: () => void;
   go: (target: LensSection | "dati" | "settings" | "brands" | "collegamenti") => void;
 }

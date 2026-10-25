@@ -1,4 +1,7 @@
-import { FilePreview, SchemaField } from "@/api";
+import { useState } from "react";
+import { ColumnProposal, FilePreview, SchemaField, suggestMappingAi } from "@/api";
+import { AiAction } from "@/components/ai/AiAction";
+import { aiErrorText } from "@/lib/aiStatus";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { fieldCoverage, reviewHintText } from "@/lib/coverage";
@@ -13,13 +16,29 @@ function sampleFor(samples: Record<string, unknown>[], column: string): string {
 }
 
 export function FileMappingCard({
-  file, fields, mapping, onField,
+  file, fields, mapping, onField, projectId, onAiProposals,
 }: {
   file: FilePreview;
   fields: SchemaField[];
   mapping: Record<string, string>;
   onField: (column: string, field: string) => void;
+  projectId: number;
+  /** the AI's proposals for this file: the parent applies them only to columns that are still empty */
+  onAiProposals: (proposals: ColumnProposal[]) => void;
 }) {
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiMsg, setAiMsg] = useState<string | null>(null);
+  async function askAi() {
+    setAiBusy(true); setAiMsg(null);
+    try {
+      const proposals = await suggestMappingAi(projectId, file.dataset_id, mapping);
+      const n = proposals.filter((p) => p.canonical_field && !mapping[p.column]).length;
+      onAiProposals(proposals);
+      setAiMsg(n > 0 ? `L'AI ha proposto ${n} ${n === 1 ? "colonna" : "colonne"}: puoi cambiarle dal menu.` : "L'AI non ha trovato altre colonne da assegnare.");
+    } catch (e) {
+      setAiMsg(aiErrorText(e, "Suggerimento AI non disponibile"));
+    } finally { setAiBusy(false); }
+  }
   const coverage = fieldCoverage(mapping);
   const missing = coverage.filter((c) => !c.covered).length;
   const status: "ready" | "review" | "skip" = file.will_skip ? "skip" : missing === 0 ? "ready" : "review";
@@ -57,6 +76,12 @@ export function FileMappingCard({
               )}
             </span>
           </p>
+        )}
+        {status === "review" && (
+          <div className="mb-2 space-y-1">
+            <AiAction feature="mapping" projectId={projectId} params={{ mapping, dataset_id: file.dataset_id }} variant="outline" label={aiBusy ? "Sto chiedendo all'AI…" : "Suggerisci con AI"} onRun={askAi} disabled={aiBusy} />
+            {aiMsg && <p role="status" className="text-xs text-muted-foreground">{aiMsg}</p>}
+          </div>
         )}
         {demotedByField.size > 0 && (
           <div className="mb-2 rounded-md border border-border bg-muted/40 p-2 text-xs text-muted-foreground">

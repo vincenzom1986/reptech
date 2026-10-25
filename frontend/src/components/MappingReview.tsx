@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
-  ConfirmFileItem, IngestPreview, IngestResultItem, SchemaField,
+  ColumnProposal, ConfirmFileItem, IngestPreview, IngestResultItem, SchemaField,
   confirmIngest, getSchemaFields,
 } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { FileMappingCard } from "@/components/ingest/FileMappingCard";
 import { formatInt } from "@/lib/formatNumber";
+import { mergeAiProposals } from "@/lib/aiMapping";
 
 function Stepper({ step }: { step: 1 | 2 }) {
   return (
@@ -47,6 +48,10 @@ export function MappingReview({
       if (field) next[datasetId][column] = field; else delete next[datasetId][column];
       return next;
     });
+  }
+
+  function applyAi(datasetId: number, proposals: ColumnProposal[]) {
+    setMaps((prev) => ({ ...prev, [datasetId]: mergeAiProposals(prev[datasetId] ?? {}, proposals) }));
   }
 
   async function handleConfirm() {
@@ -100,7 +105,8 @@ export function MappingReview({
       {error && <p className="text-sm text-destructive">{error}</p>}
       {preview.files.map((f) => (
         <FileMappingCard key={f.dataset_id} file={f} fields={fields}
-          mapping={maps[f.dataset_id] ?? {}} onField={(col, fl) => setField(f.dataset_id, col, fl)} />
+          mapping={maps[f.dataset_id] ?? {}} onField={(col, fl) => setField(f.dataset_id, col, fl)}
+          projectId={projectId} onAiProposals={(ps) => applyAi(f.dataset_id, ps)} />
       ))}
     </div>
   );

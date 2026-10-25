@@ -65,11 +65,11 @@ export function SettingsPanel({ kind, onGo }: { kind?: "listening" | "reptech"; 
       {me && <MembersSection me={me} />}
       {!listening && <Card>
         <CardHeader>
-          <CardTitle>Chiavi LLM</CardTitle>
+          <CardTitle>Chiavi dei modelli AI</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            Le chiavi sono cifrate e valgono per la tua organizzazione; hanno precedenza su quelle in <code>.env</code>. Possono gestirle solo admin/owner. Il modello si sceglie per funzione (Report/Temi/Ask).
+            Le chiavi sono cifrate e valgono solo per la tua organizzazione. Possono gestirle solo admin/owner. Il modello si sceglie per funzione (Report/Temi/Ask).
           </p>
           {error && <p className="text-sm text-red-600">Impossibile caricare lo stato delle chiavi. Riprova.</p>}
           {keys.map((k) => (

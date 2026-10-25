@@ -6,6 +6,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Sidebar, Section } from "@/components/layout/Sidebar";
 import type { LensSection } from "@/components/lens/ctx";
 import { Topbar } from "@/components/layout/Topbar";
+import { AiStatusChip } from "@/components/ai/AiStatusChip";
 import { DatasetList } from "@/components/DatasetList";
 import { EnrichDataPanel } from "@/components/EnrichDataPanel";
 import { ConnectBanner } from "@/components/connections/ConnectBanner";
@@ -54,7 +55,7 @@ const SUBTITLES: Partial<Record<Section, string>> = {
   traffico: "Sessioni, utenti, canali di acquisizione e pagine del sito",
   temi: "Di cosa si parla e come i temi si collegano tra loro",
   ask: "Fai una domanda in italiano sui dati filtrati",
-  report: "Insight automatici del periodo selezionato e analisi dell'analista",
+  report: "Insight automatici del periodo, analisi dell'analista e domande ai dati",
   settings: "Chiavi dei modelli, membri e preferenze",
 };
 
@@ -161,6 +162,7 @@ function AppInner() {
         {section === "sintesi" && projectId !== null && !isReptech && (
           <Button size="sm" onClick={() => setSection("report")}>Report completo →</Button>
         )}
+        {projectId !== null && !isReptech && <AiStatusChip onOpen={() => goConnections("ai-keys")} />}
         <Button variant="outline" size="sm" onClick={() => setHelpOpen(true)} aria-haspopup="dialog">
           <CircleHelp className="mr-1 h-4 w-4" /> Aiuto
         </Button>

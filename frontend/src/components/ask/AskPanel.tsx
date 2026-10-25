@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { AnalyticsFilters, AskResult, askData } from "@/api";
-import { Button } from "@/components/ui/button";
+import { AiAction, AiOnly } from "@/components/ai/AiAction";
+import { aiErrorText } from "@/lib/aiStatus";
 import { Card, CardContent } from "@/components/ui/card";
 import { ModelCustomInput, ModelHelp, ModelSelect, useModelSelect } from "@/components/ai/ModelSelect";
 import { BrandComparisonTable } from "@/components/BrandComparisonTable";
 import { FiltersBar } from "@/components/dashboard/Filters";
+import { filterParams } from "@/lib/aiEstimate";
 import { splitBold } from "@/lib/inlineBold";
 
 const EXAMPLES = [
@@ -29,8 +31,8 @@ export function AskPanel({ projectId, filters, onFilters }: { projectId: number;
     setResult(null);
     try {
       setResult(await askData(projectId, text, chosenModel || undefined, filters));
-    } catch {
-      setError("Risposta non riuscita (LLM non disponibile o nessuna chiave provider).");
+    } catch (e) {
+      setError(aiErrorText(e, "Risposta non riuscita (AI non disponibile o nessuna chiave)."));
     } finally {
       setLoading(false);
     }
@@ -53,25 +55,24 @@ export function AskPanel({ projectId, filters, onFilters }: { projectId: number;
           placeholder="Fai una domanda sui dati… (es. 'quali temi sono cresciuti nel periodo?')"
           value={question} onChange={(e) => setQuestion(e.target.value)} />
         <div className="flex items-center justify-between gap-2">
-          <ModelSelect models={models} model={model} onModel={setModel} />
-          <Button onClick={() => run()} disabled={loading || !question.trim()} size="sm">{loading ? "Penso…" : "Chiedi"}</Button>
+          <AiOnly><ModelSelect models={models} model={model} onModel={setModel} /></AiOnly>
+          <AiAction feature="ask" projectId={projectId} params={{ question: question.trim(), ...filterParams(filters) }} model={chosenModel || undefined} variant="outline" onRun={() => run()} disabled={loading || !question.trim()} label={loading ? "Penso…" : "Chiedi"} />
         </div>
-        <ModelCustomInput model={model} custom={custom} onCustom={setCustom} />
-        <ModelHelp />
+        <AiOnly><ModelCustomInput model={model} custom={custom} onCustom={setCustom} /><ModelHelp /></AiOnly>
       </CardContent></Card>
 
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       {!result && !loading && !error && (
-        <Card><CardContent className="space-y-2 p-4">
+        <AiOnly><Card><CardContent className="space-y-2 p-4">
           <p className="text-sm text-muted-foreground">Prova una domanda:</p>
           <div className="flex flex-wrap gap-2">
             {EXAMPLES.map((ex) => (
-              <button key={ex} onClick={() => run(ex)}
+              <button key={ex} onClick={() => setQuestion(ex)}
                 className="rounded-full border border-border px-3 py-1 text-xs hover:bg-muted">{ex}</button>
             ))}
           </div>
-        </CardContent></Card>
+        </CardContent></Card></AiOnly>
       )}
 
       {result && (

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getIndexConfig, suggestBrands, updateIndexConfig, type BrandSuggestion, type IndexConfigData } from "@/api";
 import { Button } from "@/components/ui/button";
+import { AiAction } from "@/components/ai/AiAction";
 import { Input } from "@/components/ui/input";
 import { MAX_BRANDS, buildSavePayload, dropBlankRows, mergeBrands, newRowId, toBrands, toRows, validateBrands, type BrandRow } from "@/lib/brands";
 
@@ -12,7 +13,6 @@ export function BrandsManager({ projectId, onChanged }: { projectId: number; onC
   const [config, setConfig] = useState<IndexConfigData | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
   const [suggestions, setSuggestions] = useState<BrandSuggestion[] | null>(null);
   const [checked, setChecked] = useState(0);
@@ -36,7 +36,7 @@ export function BrandsManager({ projectId, onChanged }: { projectId: number; onC
   const runSuggest = async () => {
     if (busy.current) return;
     busy.current = true;
-    setConfirming(false); setSuggesting(true); setError(null); setNotice(null); setSuggestions(null);
+    setSuggesting(true); setError(null); setNotice(null); setSuggestions(null);
     try {
       const res = await suggestBrands(projectId);
       setSuggestions(res.suggestions); setChecked(res.checked); setPicked(new Set());
@@ -92,18 +92,9 @@ export function BrandsManager({ projectId, onChanged }: { projectId: number; onC
       </div>
 
       <section aria-label="Suggerimenti AI" className="space-y-2 rounded-lg border border-border p-3">
-        <Button type="button" size="sm" variant="outline" disabled={suggesting || confirming} onClick={() => { setConfirming(true); setError(null); }}>
-          {suggesting ? "Analisi in corso…" : "Suggerisci con AI"}
-        </Button>
-        {confirming && (
-          <div role="group" aria-label="Conferma della chiamata AI" className="space-y-2 rounded-md bg-muted p-3 text-sm">
-            <p>Verrà fatta una chiamata a un modello AI a pagamento su circa 300 post. Continuare?</p>
-            <div className="flex gap-2">
-              <Button type="button" size="sm" onClick={runSuggest}>Continua</Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => setConfirming(false)}>Annulla</Button>
-            </div>
-          </div>
-        )}
+        <AiAction feature="brand_suggest" projectId={projectId} params={{}} variant="outline" disabled={suggesting} onRun={runSuggest}
+          note="Verrà fatta una chiamata a un modello AI a pagamento su circa 300 post."
+          label={suggesting ? "Analisi in corso…" : "Suggerisci con AI"} />
         {suggestions && suggestions.length === 0 && <p className="text-sm text-muted-foreground">Nessun brand proposto.</p>}
         {suggestions && suggestions.length > 0 && (
           <div className="space-y-2">

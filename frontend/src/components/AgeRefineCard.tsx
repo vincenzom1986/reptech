@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getAgeRefineStatus, startAgeRefine, AgeRefineStatus } from "@/api";
+import { AiAction } from "@/components/ai/AiAction";
 import { Button } from "@/components/ui/button";
+import { aiErrorText, stoppedText } from "@/lib/aiStatus";
 import { EnrichShell } from "@/components/EnrichShell";
 import { formatInt } from "@/lib/formatNumber";
 
@@ -20,7 +22,7 @@ export function AgeRefineCard({ projectId, reloadKey = 0, bare = false }: { proj
   const start = async () => {
     setErr(null);
     try { await startAgeRefine(projectId); refresh(); }
-    catch { setErr("Avvio non riuscito (job già in corso o chiave LLM mancante)"); }
+    catch (e) { setErr(aiErrorText(e, "Avvio non riuscito (attività già in corso o chiave AI mancante)")); }
   };
   if (!st) return err ? (
     <EnrichShell title="Affina età (AI)" bare={bare}>
@@ -39,6 +41,7 @@ export function AgeRefineCard({ projectId, reloadKey = 0, bare = false }: { proj
         </>
       ) : (
         <>
+          {st.status === "stopped" && <div className="text-amber-800">{stoppedText(st.stop_reason)} · {st.done} autori affinati</div>}
           {st.status === "error" && <div className="text-neg">Ultimo tentativo non riuscito — puoi riprovare.</div>}
           <div className="text-muted-foreground">
             {st.remaining > 0
@@ -46,9 +49,9 @@ export function AgeRefineCard({ projectId, reloadKey = 0, bare = false }: { proj
               : "Nessun autore da affinare"}
           </div>
           {st.remaining > 0 && (
-            <Button size="sm" onClick={start}>Affina età con AI (top 200)</Button>
+            <AiAction feature="age_refine" projectId={projectId} params={{}} onRun={start} label="Affina età con AI (top 200)" />
           )}
-          <div className="text-xs text-muted-foreground">Affina i più influenti con un LLM (costo). Il resto resta stima euristica.</div>
+          <div className="text-xs text-muted-foreground">Affina i più influenti con l'AI (ha un costo). Il resto resta stima euristica.</div>
         </>
       )}
       {err && <div className="text-neg">{err}</div>}

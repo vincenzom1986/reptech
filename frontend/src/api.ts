@@ -11,6 +11,132 @@ async function apiFetch(path: string, init: RequestInit = {}): Promise<Response>
   return r;
 }
 
+/** 409 dell'AI (spenta, nessun provider, tetto): porta il testo del server in `message` e il codice in `code`. */
+export class AiError extends Error {
+  code: string;
+  constructor(message: string, code: string) { super(message); this.name = "AiError"; this.code = code; }
+}
+
+/** Errore di una chiamata AI: 409 con `code` -> AiError; 502/422 con `detail` -> Error col testo del server. */
+async function aiFail(r: Response, label: string): Promise<never> {
+  const body = await r.json().catch(() => ({}));
+  const detail = typeof body?.detail === "string" ? body.detail : null;
+  if (r.status === 409 && detail && typeof body?.code === "string") throw new AiError(detail, body.code);
+  throw new Error(detail && (r.status === 502 || r.status === 422) ? detail : `${label} failed: ${r.status}`);
+}
+
+export interface AiStatus {
+  enabled: boolean;
+  has_provider: boolean;
+  providers: string[];
+  can_manage: boolean;
+  cap_eur?: number | null;
+  cap_mode?: "warn" | "block";
+  spent_month_eur?: number;
+  unpriced_calls_month?: number;
+  cap_exceeded?: boolean;
+}
+
+export async function getAiStatus(): Promise<AiStatus> {
+  const r = await apiFetch("/ai/status");
+  if (!r.ok) throw new Error(`getAiStatus failed: ${r.status}`);
+  return r.json();
+}
+
+export async function setAiEnabled(enabled: boolean): Promise<AiStatus> {
+  const r = await apiFetch("/ai/settings", {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ai_enabled: enabled }),
+  });
+  if (!r.ok) {
+    const body = await r.json().catch(() => ({}));
+    throw new Error(typeof body?.detail === "string" ? body.detail : `setAiEnabled failed: ${r.status}`);
+  }
+  return r.json();
+}
+
+/** Tetto mensile: solo il proprietario lo cambia; `null` = nessun tetto. Il corpo porta SOLO i campi che il server conosce. */
+export async function setAiCap(capEur: number | null, mode: "warn" | "block"): Promise<AiStatus> {
+  const r = await apiFetch("/ai/settings", {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ monthly_cap_eur: capEur, cap_mode: mode }),
+  });
+  if (!r.ok) {
+    const body = await r.json().catch(() => ({}));
+    throw new Error(typeof body?.detail === "string" ? body.detail : `setAiCap failed: ${r.status}`);
+  }
+  return r.json();
+}
+
+/** Stima di un'azione AI PRIMA di eseguirla (il server non chiama nessun modello). */
+export interface AiEstimate {
+  feature: string;
+  model: string | null;
+  calls: number;
+  tokens_in: number;
+  tokens_out_max: number;
+  cost_eur: number | null;
+  priced: boolean;
+  /** true = stima prudente (non un massimo garantito) */
+  approx: boolean;
+  cap_warning: boolean;
+  spent_month_eur: number;
+  cap_eur: number | null;
+}
+
+export async function estimateAi(projectId: number, feature: string, params: Record<string, unknown>, model?: string): Promise<AiEstimate> {
+  const r = await apiFetch(`/projects/${projectId}/ai/estimate`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ feature, model: model ?? null, params }),
+  });
+  if (!r.ok) return aiFail(r, "estimateAi");
+  return r.json();
+}
+
+export interface AiUsageGroup { feature?: string; model?: string; calls: number; tokens_in: number; tokens_out: number; cost_eur: number | null }
+export interface AiUsageRecent {
+  created_at: string; feature: string; model: string; project_id: number | null;
+  tokens_in: number; tokens_out: number; cost_eur: number | null; status: string;
+}
+export interface AiUsageSummary {
+  month: string; total_eur: number; tokens_in: number; tokens_out: number; calls: number; unpriced_calls: number;
+  by_feature: AiUsageGroup[]; by_model: AiUsageGroup[]; recent: AiUsageRecent[];
+  cap_eur: number | null; cap_mode: "warn" | "block";
+}
+
+export async function getAiUsageSummary(month?: string): Promise<AiUsageSummary> {
+  const r = await apiFetch(`/ai/usage/summary${month ? `?month=${encodeURIComponent(month)}` : ""}`);
+  if (!r.ok) throw new Error(`getAiUsageSummary failed: ${r.status}`);
+  return r.json();
+}
+
+export interface AiPrice { model: string; input_eur_per_mtok: number | null; output_eur_per_mtok: number | null; updated_at: string | null }
+
+export async function listAiPrices(): Promise<AiPrice[]> {
+  const r = await apiFetch("/ai/prices");
+  if (!r.ok) throw new Error(`listAiPrices failed: ${r.status}`);
+  return r.json();
+}
+
+const modelPath = (model: string) => model.split("/").map(encodeURIComponent).join("/");
+
+async function priceFail(r: Response, label: string): Promise<never> {
+  const body = await r.json().catch(() => ({}));
+  throw new Error(typeof body?.detail === "string" ? body.detail : `${label} failed: ${r.status}`);
+}
+
+/** Prezzo in euro per milione di token, inserito dal proprietario (mai scritto nel codice). */
+export async function setAiPrice(model: string, inEur: number, outEur: number): Promise<AiPrice> {
+  const r = await apiFetch(`/ai/prices/${modelPath(model)}`, {
+    method: "PUT", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ input_eur_per_mtok: inEur, output_eur_per_mtok: outEur }),
+  });
+  if (!r.ok) return priceFail(r, "setAiPrice");
+  return r.json();
+}
+
+export async function deleteAiPrice(model: string): Promise<void> {
+  const r = await apiFetch(`/ai/prices/${modelPath(model)}`, { method: "DELETE" });
+  if (!r.ok) return priceFail(r, "deleteAiPrice");
+}
+
 export type ProjectKind = "listening" | "reptech";
 
 export interface Project {
@@ -103,6 +229,14 @@ export interface ColumnProposal {
   confidence: number;
   source: string;
   demoted_for?: string | null;
+}
+
+export async function suggestMappingAi(projectId: number, datasetId: number, mapping: Record<string, string>): Promise<ColumnProposal[]> {
+  const r = await apiFetch(`/projects/${projectId}/ingest/datasets/${datasetId}/ai-mapping`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mapping }),
+  });
+  if (!r.ok) return aiFail(r, "suggestMappingAi");
+  return r.json();
 }
 
 export interface FilePreview {
@@ -401,7 +535,7 @@ export async function fetchPeakSummary(
     + (model ? `&model=${encodeURIComponent(model)}` : "")
     + (polarity ? `&polarity=${polarity}` : "");
   const r = await apiFetch(`/projects/${projectId}/analytics/peak-summary${base}${sep}${extra}`);
-  if (!r.ok) throw new Error(`fetchPeakSummary failed: ${r.status}`);
+  if (!r.ok) return aiFail(r, "fetchPeakSummary");
   return r.json();
 }
 
@@ -432,7 +566,7 @@ export async function updateIndexConfig(projectId: number, config: IndexConfigDa
 }
 
 export interface AiModel { id: string; label: string; tier: string; provider: string }
-export interface AiModelsResponse { default: string; models: AiModel[] }
+export interface AiModelsResponse { default: string | null; models: AiModel[] }
 
 export async function getAiModels(): Promise<AiModelsResponse> {
   const r = await apiFetch("/ai/models");
@@ -468,7 +602,7 @@ export async function generateInsight(projectId: number, filters: AnalyticsFilte
   if (model) p.set("model", model);
   const s = p.toString();
   const r = await apiFetch(`/projects/${projectId}/insight${s ? `?${s}` : ""}`, { method: "POST" });
-  if (!r.ok) throw new Error(`generateInsight failed: ${r.status}`);
+  if (!r.ok) return aiFail(r, "generateInsight");
   return r.json();
 }
 
@@ -543,6 +677,9 @@ export interface DroppedKeyword { theme: string; keyword: string; reason: "gener
 export interface ThemesMeta {
   generated_at: string | null; model: string | null; count: number; focus: string;
   sample_size?: number | null; generic_keywords_dropped?: DroppedKeyword[];
+  source?: "ai" | "manual"; edited_from?: number | null;
+  /** avvertenze salvate col salvataggio a mano (non bloccanti) */
+  warnings?: ThemeWarning[];
 }
 
 export interface ThemesResult {
@@ -553,6 +690,8 @@ export interface ThemesResult {
   total: number;
   meta: ThemesMeta | null;
   summary?: ThemesSummary;
+  /** Risposta ridotta mentre lo store dei temi si ricalcola (nessun conteggio). */
+  rebuilding?: boolean;
 }
 
 export interface ThemeExample {
@@ -577,7 +716,74 @@ export interface GenerateThemesResult { themes: Theme[]; generated_at: string | 
 export async function generateThemes(projectId: number, model?: string): Promise<GenerateThemesResult> {
   const s = model ? `?model=${encodeURIComponent(model)}` : "";
   const r = await apiFetch(`/projects/${projectId}/themes/generate${s}`, { method: "POST" });
-  if (!r.ok) throw new Error(`generateThemes failed: ${r.status}`);
+  if (!r.ok) return aiFail(r, "generateThemes");
+  return r.json();
+}
+
+// --- Temi manuali (AI opzionale F3): nessuna chiamata AI ---
+export interface ManualThemeInput { id?: string; name: string; keywords: string[] }
+export interface ThemeServerError { theme: number; keyword: string | null; code: string; text: string }
+export interface ThemeWarning { theme_id: string; keyword: string; code: string; share?: number; variant?: string }
+export interface ManualThemesResult {
+  tax_id: number; themes: { id: string; name: string; description: string; keywords: string[] }[];
+  warnings: ThemeWarning[]; rebuilding: boolean;
+}
+export interface ThemePreview {
+  total: number; classified: number; pct: number;
+  themes: { id: string; name: string; count: number; pct: number }[];
+  warnings: ThemeWarning[]; sample_size: number; exact: boolean;
+}
+export interface SuggestedKeyword { term: string; count: number; share: number; lift: number | null }
+export interface SuggestedKeywords { terms: SuggestedKeyword[]; sample_size: number; exact: boolean }
+export interface ThemesStatus { has_taxonomy: boolean; source: "ai" | "manual" | null; store_valid: boolean; rebuilding: boolean }
+
+/** 422 della validazione dei temi a mano: porta l'elenco strutturato `errors` (indice del tema, parola, codice, testo). */
+export class ThemeValidationError extends Error {
+  errors: ThemeServerError[];
+  constructor(message: string, errors: ThemeServerError[]) {
+    super(message); this.name = "ThemeValidationError"; this.errors = errors;
+  }
+}
+
+async function themeFail(r: Response, label: string): Promise<never> {
+  const body = await r.json().catch(() => ({}));
+  const d = body?.detail;
+  if (r.status === 422 && d && typeof d === "object" && Array.isArray(d.errors)) {
+    throw new ThemeValidationError(typeof d.message === "string" ? d.message : "Temi non validi", d.errors);
+  }
+  throw new Error(typeof d === "string" ? d : `${label} failed: ${r.status}`);
+}
+
+const jsonInit = (method: string, body: unknown): RequestInit =>
+  ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+export async function saveManualThemes(projectId: number, themes: ManualThemeInput[]): Promise<ManualThemesResult> {
+  const r = await apiFetch(`/projects/${projectId}/themes/manual`, jsonInit("PUT", { themes }));
+  if (!r.ok) return themeFail(r, "saveManualThemes");
+  return r.json();
+}
+
+export async function previewManualThemes(projectId: number, themes: ManualThemeInput[]): Promise<ThemePreview> {
+  const r = await apiFetch(`/projects/${projectId}/themes/manual/preview`, jsonInit("POST", { themes }));
+  if (!r.ok) return themeFail(r, "previewManualThemes");
+  return r.json();
+}
+
+export async function suggestThemeKeywords(
+  projectId: number, opts: { seed?: string[]; themeId?: string; limit?: number } = {},
+): Promise<SuggestedKeywords> {
+  const q: string[] = [];
+  if (opts.seed && opts.seed.length) q.push(`seed=${encodeURIComponent(opts.seed.join(","))}`);
+  if (opts.themeId) q.push(`theme_id=${encodeURIComponent(opts.themeId)}`);
+  if (opts.limit != null) q.push(`limit=${encodeURIComponent(String(opts.limit))}`);
+  const r = await apiFetch(`/projects/${projectId}/themes/suggest-keywords${q.length ? `?${q.join("&")}` : ""}`);
+  if (!r.ok) return themeFail(r, "suggestThemeKeywords");
+  return r.json();
+}
+
+export async function getThemesStatus(projectId: number): Promise<ThemesStatus> {
+  const r = await apiFetch(`/projects/${projectId}/themes/status`);
+  if (!r.ok) throw new Error(`getThemesStatus failed: ${r.status}`);
   return r.json();
 }
 
@@ -603,7 +809,7 @@ export async function askData(projectId: number, question: string, model?: strin
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, model: model ?? null }),
   });
-  if (!r.ok) throw new Error(`askData failed: ${r.status}`);
+  if (!r.ok) return aiFail(r, "askData");
   return r.json();
 }
 
@@ -611,7 +817,7 @@ export interface LlmKeyStatus {
   provider: string;
   label: string;
   configured: boolean;
-  source: "db" | "env" | null;
+  source: "db" | null;
   hint: string | null;
   updated_at: string | null;
 }
@@ -857,11 +1063,12 @@ export async function fetchEntities(projectId: number, filters: AnalyticsFilters
 }
 
 export interface SentimentEnrichStatus {
-  status: "idle" | "running" | "done" | "error";
+  status: "idle" | "running" | "done" | "error" | "stopped";
   total: number;
   done: number;
   failed: number;
   remaining: number;
+  stop_reason?: string | null;   // con status "stopped": codice dell'AI (es. "ai_disabled")
 }
 
 export async function getSentimentEnrichStatus(projectId: number): Promise<SentimentEnrichStatus> {
@@ -872,7 +1079,7 @@ export async function getSentimentEnrichStatus(projectId: number): Promise<Senti
 
 export async function startSentimentEnrich(projectId: number): Promise<{ total: number }> {
   const r = await apiFetch(`/projects/${projectId}/sentiment/enrich`, { method: "POST" });
-  if (!r.ok) throw new Error(`startSentimentEnrich failed: ${r.status}`);
+  if (!r.ok) return aiFail(r, "startSentimentEnrich");
   return r.json();
 }
 
@@ -890,7 +1097,7 @@ export async function startAgeEstimate(projectId: number): Promise<{ total: numb
   return r.json();
 }
 
-export interface AgeRefineStatus { status: "idle" | "running" | "done" | "error"; total: number; done: number; failed: number; remaining: number; }
+export interface AgeRefineStatus { status: "idle" | "running" | "done" | "error" | "stopped"; total: number; done: number; failed: number; remaining: number; stop_reason?: string | null; }
 
 export async function getAgeRefineStatus(projectId: number): Promise<AgeRefineStatus> {
   const r = await apiFetch(`/projects/${projectId}/age/refine/status`);
@@ -901,7 +1108,7 @@ export async function getAgeRefineStatus(projectId: number): Promise<AgeRefineSt
 export async function startAgeRefine(projectId: number, topN?: number): Promise<{ total: number }> {
   const q = topN != null ? `?top_n=${topN}` : "";
   const r = await apiFetch(`/projects/${projectId}/age/refine${q}`, { method: "POST" });
-  if (!r.ok) throw new Error(`startAgeRefine failed: ${r.status}`);
+  if (!r.ok) return aiFail(r, "startAgeRefine");
   return r.json();
 }
 
@@ -1082,9 +1289,9 @@ export interface DictionaryUpload {
 }
 
 export interface EnrichStatus {
-  status: "idle" | "running" | "done" | "error"; stage?: string; total?: number; done?: number;
+  status: "idle" | "running" | "done" | "error" | "stopped"; stage?: string; total?: number; done?: number;
   failed?: number; classified?: number; excluded?: Record<string, number> | null; kind?: string; model_id?: number | null;
-  warning?: string | null; error?: string | null;
+  warning?: string | null; error?: string | null; stop_reason?: string | null;
 }
 
 async function rtGet<T>(projectId: number, path: string, f: ReptechFilters = {}, extra = {}): Promise<T> {
@@ -1206,8 +1413,9 @@ export interface TopicRunRow extends TopicModelRun {
 async function rtJson<T>(pid: number, path: string, init: RequestInit): Promise<T> {
   const r = await apiFetch(`/projects/${pid}/reptech/${path}`, init);
   if (!r.ok) {
-    const detail = await r.json().catch(() => ({}));
-    throw new Error(typeof detail.detail === "string" ? detail.detail : `${path} failed: ${r.status}`);
+    const body = await r.json().catch(() => ({}));
+    if (r.status === 409 && typeof body.detail === "string" && typeof body.code === "string") throw new AiError(body.detail, body.code);
+    throw new Error(typeof body.detail === "string" ? body.detail : `${path} failed: ${r.status}`);
   }
   return r.json();
 }
@@ -1306,10 +1514,7 @@ export async function suggestBrands(projectId: number, model?: string): Promise<
   const r = await apiFetch(`/projects/${projectId}/brands/suggest`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(model ? { model } : {}),
   });
-  if (!r.ok) {
-    const detail = await r.json().catch(() => ({}));
-    throw new Error(typeof detail.detail === "string" ? detail.detail : `brands suggest failed: ${r.status}`);
-  }
+  if (!r.ok) return aiFail(r, "brands suggest");
   return r.json();
 }
 

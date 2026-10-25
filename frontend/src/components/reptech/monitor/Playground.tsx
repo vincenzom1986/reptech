@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Download, FlaskConical } from "lucide-react";
 import { AnalysisKind, AnalyzeResult, RegistryModel, playgroundAnalyze, playgroundBatch } from "@/api";
+import { AiAction } from "@/components/ai/AiAction";
 import { Button } from "@/components/ui/button";
 import { chipStyle, confidenceText, formatScore, saveBlob, SENTIMENT_COLORS, SENTIMENT_SHORT, TONE_COLOR, TONE_TEXT } from "@/lib/reptechFormat";
 import { Panel } from "../widgets";
 import { ModelPicker } from "./ModelPicker";
+import { pickedUsesLlm } from "./llmModel";
 import { FileInput } from "@/components/ui/file-input";
 import { FieldMessage } from "../FieldMessage";
 import { useFieldRules } from "../useFieldRules";
@@ -32,6 +34,11 @@ export function Playground({ projectId, models, entities }: {
 
   const check = useFieldRules(projectId);
   const [textErr, setTextErr] = useState<string | null>(null);
+  // only an LLM model needs the AI switch: the lexical one, and the topic analysis, work without it
+  const usesLlm = analysis !== "topic" && pickedUsesLlm(models, modelId);
+  const trigger = (params: Record<string, unknown>, onRun: () => void, disabled: boolean, label: React.ReactNode) => usesLlm
+    ? <AiAction feature="reptech_monitor" projectId={projectId} params={params} className="h-8 gap-1" onRun={onRun} disabled={disabled} label={label} />
+    : <Button size="sm" className="h-8 gap-1" disabled={disabled} onClick={onRun}>{label}</Button>;
   const run = () => {
     const bad = check("playground.testo", text);
     if (bad) { setTextErr(bad); return; }
@@ -72,7 +79,7 @@ export function Playground({ projectId, models, entities }: {
               <select aria-label="Tipo di fonte" className={SELECT} value={source} onChange={(e) => setSource(e.target.value)}>
                 <option value="post">Post / interazione</option><option value="news">Articolo</option>
               </select>
-              <Button size="sm" className="h-8 gap-1" disabled={busy} onClick={run}><FlaskConical className="h-3.5 w-3.5" /> Analizza</Button>
+              {trigger({ action: "analyze", text, analysis, target: target || undefined, source, model_id: modelId }, run, busy, <><FlaskConical className="h-3.5 w-3.5" /> Analizza</>)}
             </div>
           </div>
           {res && <ResultCard r={res} />}
@@ -80,7 +87,7 @@ export function Playground({ projectId, models, entities }: {
         <Panel title="Istanze multiple (Excel)" hint="Prima colonna: testi da analizzare; colonne facoltative 'ente' (chiave, nome o @account) e 'fonte'. Si scarica lo stesso file con le colonne dei risultati accodate. Massimo 1.000 righe.">
           <div className="space-y-2 text-sm">
             <FileInput accept=".xlsx" label="File Excel" file={file} onFile={setFile} />
-            <Button size="sm" className="h-8 gap-1" disabled={busy || !file} onClick={runBatch}><Download className="h-3.5 w-3.5" /> Analizza e scarica</Button>
+            {trigger({ action: "batch", analysis, model_id: modelId }, runBatch, busy || !file, <><Download className="h-3.5 w-3.5" /> Analizza e scarica</>)}
             {batchMsg && <p className="text-pos">{batchMsg}</p>}
           </div>
         </Panel>
