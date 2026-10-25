@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getAgeRefineStatus, startAgeRefine, AgeRefineStatus } from "@/api";
 import { Button } from "@/components/ui/button";
 import { EnrichShell } from "@/components/EnrichShell";
+import { formatInt } from "@/lib/formatNumber";
 
 export function AgeRefineCard({ projectId, reloadKey = 0, bare = false }: { projectId: number; reloadKey?: number; bare?: boolean }) {
   const [st, setSt] = useState<AgeRefineStatus | null>(null);
@@ -41,7 +42,7 @@ export function AgeRefineCard({ projectId, reloadKey = 0, bare = false }: { proj
           {st.status === "error" && <div className="text-neg">Ultimo tentativo non riuscito — puoi riprovare.</div>}
           <div className="text-muted-foreground">
             {st.remaining > 0
-              ? `${st.remaining.toLocaleString("it-IT")} autori affinabili con AI`
+              ? `${formatInt(st.remaining)} autori affinabili con AI`
               : "Nessun autore da affinare"}
           </div>
           {st.remaining > 0 && (

@@ -3,6 +3,7 @@ import { AnalyticsOverview } from "@/api";
 import { sentimentChartData } from "@/dashboardData";
 import type { PostsSentiment } from "@/lib/postsQuery";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatInt } from "@/lib/formatNumber";
 
 const COLORS: Record<string, string> = {
   Positivo: "hsl(var(--pos))", Neutro: "hsl(var(--neu))", Negativo: "hsl(var(--neg))", "N/D": "hsl(var(--muted))",
@@ -16,11 +17,11 @@ export function SentimentChart({ summary, onSelect }: {
   const data = sentimentChartData(summary);
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Sentiment</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="text-base font-medium">Sentiment</CardTitle></CardHeader>
       <CardContent>
         <ResponsiveContainer width="100%" height={200}>
           <PieChart>
-            <Pie data={data} dataKey="value" nameKey="name" innerRadius={42} outerRadius={70} paddingAngle={2} label
+            <Pie data={data} dataKey="value" nameKey="name" innerRadius={42} outerRadius={70} paddingAngle={2} label={(e: { value?: number }) => formatInt(Number(e.value ?? 0))}
               onClick={(slice) => { const s = SLICE_SENTIMENT[String(slice?.name ?? "")]; if (s && onSelect) onSelect(s); }}>
               {data.map((d) => (
                 <Cell key={d.name} fill={COLORS[d.name] ?? "hsl(var(--muted))"}

@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoHint } from "@/components/dashboard/InfoHint";
 import { FieldMessage } from "@/components/reptech/FieldMessage";
 import { useFieldRules } from "@/components/reptech/useFieldRules";
+import { formatInt } from "@/lib/formatNumber";
 
 const INPUT = "h-8 rounded-md border bg-background px-2 text-sm";
 
@@ -88,7 +89,7 @@ export function SourcesPanel({ projectId, onCollected, collapsible = false }: { 
                   <td className="text-xs">{s.last_run_at ? new Date(s.last_run_at).toLocaleString("it-IT") : "mai"}
                     {s.last_status === "error" && <div className="text-destructive" title={s.last_error ?? ""}>errore: {s.last_error}</div>}
                     {s.last_status === "ok" && <div className="text-muted-foreground">{s.last_fetched} letti · {s.last_new} nuovi</div>}</td>
-                  <td className="tabular-nums">{s.total_new.toLocaleString("it-IT")}</td>
+                  <td className="tabular-nums">{formatInt(s.total_new)}</td>
                   <td className="whitespace-nowrap text-right">
                     <Button size="sm" variant="ghost" className="h-7" disabled={busy !== null} title="Raccogli ora" onClick={() => act(s.id, runSource(projectId, s.id))}>
                       <RefreshCw className={`h-3.5 w-3.5 ${busy === s.id ? "animate-spin" : ""}`} /></Button>

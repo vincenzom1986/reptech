@@ -3,6 +3,7 @@ import { AnalyticsAudience } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoHint } from "./InfoHint";
 import { RankedBarList } from "./RankedBarList";
+import { formatInt } from "@/lib/formatNumber";
 
 const TITLE = "Fascia d'età · stima di cluster";
 
@@ -16,7 +17,7 @@ const TITLE = "Fascia d'età · stima di cluster";
 export function AgeCoveragePanel({ data }: { data: AnalyticsAudience["age_breakdown"] }) {
   const { items, known, eligible, total, avg_confidence, llm_count } = data;
   const confNote = avg_confidence != null ? ` · confidenza media ${Math.round(avg_confidence * 100)}%` : "";
-  const aiNote = llm_count > 0 ? ` · ${llm_count.toLocaleString("it-IT")} stimati con AI` : "";
+  const aiNote = llm_count > 0 ? ` · ${formatInt(llm_count)} stimati con AI` : "";
   const hint =
     `Fascia d'età stimata degli AUTORI social (persone), da canale e linguaggio — non un dato ` +
     `certo del singolo. Le fonti web/news non sono persone e non hanno un'età${confNote}${aiNote}.`;
@@ -41,17 +42,17 @@ export function AgeCoveragePanel({ data }: { data: AnalyticsAudience["age_breakd
 
   const pct = Math.round((known / eligible) * 100);
   const web = total - eligible;
-  const webNote = web > 0 ? ` · ${web.toLocaleString("it-IT")} post sono fonti web/news (non persone)` : "";
+  const webNote = web > 0 ? ` · ${formatInt(web)} post sono fonti web/news (non persone)` : "";
 
   if (pct < 15) {
     return shell(
       <p className="text-sm text-muted-foreground">
-        Dato insufficiente: solo {pct}% dei {eligible.toLocaleString("it-IT")} post di autori
-        social ha una stima d'età.{web > 0 ? ` Il resto del dataset (${web.toLocaleString("it-IT")} post) sono fonti web/news, non persone.` : ""}
+        Dato insufficiente: solo {pct}% dei {formatInt(eligible)} post di autori
+        social ha una stima d'età.{web > 0 ? ` Il resto del dataset (${formatInt(web)} post) sono fonti web/news, non persone.` : ""}
       </p>,
     );
   }
 
-  const caption = `Copertura: ${pct}% dei ${eligible.toLocaleString("it-IT")} post di autori social${webNote}${confNote}${aiNote}`;
+  const caption = `Copertura: ${pct}% dei ${formatInt(eligible)} post di autori social${webNote}${confNote}${aiNote}`;
   return <RankedBarList title={TITLE} hint={hint} items={items} caption={caption} />;
 }

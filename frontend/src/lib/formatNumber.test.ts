@@ -19,8 +19,13 @@ test("formatIndex always shows one decimal", () => {
 });
 
 test("formatKpi is compact only above ten thousand", () => {
-  expect(formatKpi(9999)).toBe("9999"); // it-IT non raggruppa i numeri a 4 cifre
+  expect(formatKpi(9999)).toBe("9.999"); // il separatore c'è anche a 4 cifre (useGrouping "always")
   expect(formatKpi(12345)).toBe("12,3 K");
   expect(formatKpi(75322)).toBe("75,3 K");
   expect(formatKpi(2_450_000)).toBe("2,5 M");
+});
+
+test("formatInt groups four-digit numbers too, so 3.703 and 13.724 look alike", () => {
+  expect(formatInt(3703)).toBe("3.703");
+  expect(formatInt(13724)).toBe("13.724");
 });

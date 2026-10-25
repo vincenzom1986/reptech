@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getAgeStatus, startAgeEstimate, AgeStatus } from "@/api";
 import { Button } from "@/components/ui/button";
 import { EnrichShell } from "@/components/EnrichShell";
+import { formatInt } from "@/lib/formatNumber";
 
 export function AgeEstimateCard({ projectId, reloadKey = 0, bare = false }: { projectId: number; reloadKey?: number; bare?: boolean }) {
   const [st, setSt] = useState<AgeStatus | null>(null);
@@ -46,11 +47,11 @@ export function AgeEstimateCard({ projectId, reloadKey = 0, bare = false }: { pr
           {st.status === "error" && <div className="text-neg">Ultimo tentativo non riuscito — puoi riprovare.</div>}
           <div className="text-muted-foreground">
             {st.remaining > 0
-              ? `${st.remaining.toLocaleString("it-IT")} autori social senza stima età`
+              ? `${formatInt(st.remaining)} autori social senza stima età`
               : "Stima età calcolata per gli autori social"}
           </div>
           {st.remaining > 0 && (
-            <Button size="sm" onClick={start}>Stima età autori ({st.remaining.toLocaleString("it-IT")})</Button>
+            <Button size="sm" onClick={start}>Stima età autori ({formatInt(st.remaining)})</Button>
           )}
           <div className="text-xs text-muted-foreground">Stima statistica di cluster (canale + linguaggio), non un dato certo del singolo.</div>
         </>

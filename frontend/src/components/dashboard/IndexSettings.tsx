@@ -29,7 +29,7 @@ export function IndexSettings({ projectId, onSaved }: { projectId: number; onSav
     return (
       <Card>
         <CardHeader className="flex flex-row items-center justify-between gap-3 pb-2">
-          <CardTitle className="text-sm font-medium">Impostazioni indici</CardTitle>
+          <CardTitle className="text-base font-medium">Impostazioni indici</CardTitle>
           <Button variant="outline" size="sm" onClick={() => setOpen(true)}>Modifica impostazioni</Button>
         </CardHeader>
         <CardContent className="text-xs text-muted-foreground">
@@ -71,7 +71,7 @@ export function IndexSettings({ projectId, onSaved }: { projectId: number; onSav
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-3 pb-2">
-        <CardTitle className="text-sm font-medium">Impostazioni indici</CardTitle>
+        <CardTitle className="text-base font-medium">Impostazioni indici</CardTitle>
         <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>Chiudi</Button>
       </CardHeader>
       <CardContent className="space-y-3">

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SlideDrawer } from "@/components/ui/slide-drawer";
 import { sentimentTone } from "@/lib/sentimentTone";
+import { formatInt } from "@/lib/formatNumber";
 
 const TONE: Record<string, string> = {
   pos: "bg-pos/15 text-pos",
@@ -51,10 +52,10 @@ export function MentionsTable({ projectId, reloadKey }: { projectId: number; rel
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-3">
-        <CardTitle className="text-sm">Contenuti ({total})</CardTitle>
+        <CardTitle className="text-base">Contenuti ({formatInt(total)})</CardTitle>
         {total > 0 && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span>{pageStart}-{pageEnd} di {total}</span>
+            <span>{formatInt(pageStart)}-{formatInt(pageEnd)} di {formatInt(total)}</span>
             <Button variant="outline" size="sm" disabled={!canPrev || loading} onClick={() => setOffset((v) => Math.max(0, v - PAGE_SIZE))}>
               Precedente
             </Button>
@@ -139,7 +140,7 @@ export function MentionsTable({ projectId, reloadKey }: { projectId: number; rel
               {selected.likes != null && (
                 <div className="space-y-1">
                   <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Like</p>
-                  <p>❤️ {selected.likes.toLocaleString("it-IT")}</p>
+                  <p>❤️ {formatInt(selected.likes)}</p>
                 </div>
               )}
               {selected.text && (

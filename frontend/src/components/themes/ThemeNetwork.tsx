@@ -7,6 +7,7 @@ import { sentimentColor } from "@/lib/sentimentColor";
 import { postTypeLabel } from "@/lib/postTypeLabel";
 import { zoomAt, ZoomView } from "@/lib/graphZoom";
 import { wrapLabel } from "@/lib/wrapLabel";
+import { formatInt } from "@/lib/formatNumber";
 
 const W = 1000, H = 540;
 const radius = (v: number, vmax: number) => 10 + Math.sqrt(v) / Math.sqrt(Math.max(1, vmax)) * 44;
@@ -200,7 +201,7 @@ export function ThemeNetwork({ projectId, filters }: { projectId: number; filter
                     <div className="pointer-events-none absolute left-2 top-2 max-w-[18rem] rounded-md border border-border bg-background px-2 py-1 text-xs shadow-sm">
                       <div className="font-medium">{n.label}</div>
                       <div className="text-muted-foreground">Sottotema di {layout.themeName[n.theme_id]}</div>
-                      <div className="text-muted-foreground">Volume: {n.volume.toLocaleString("it-IT")}</div>
+                      <div className="text-muted-foreground">Volume: {formatInt(n.volume)}</div>
                     </div>
                   );
                 }
@@ -208,7 +209,7 @@ export function ThemeNetwork({ projectId, filters }: { projectId: number; filter
                 return (
                   <div className="pointer-events-none absolute left-2 top-2 max-w-[20rem] rounded-md border border-border bg-background px-2 py-1 text-xs shadow-sm">
                     <div className="font-medium">{n.name}</div>
-                    <div className="text-muted-foreground">Volume: {n.volume.toLocaleString("it-IT")} · Reach: {n.reach.toLocaleString("it-IT")}</div>
+                    <div className="text-muted-foreground">Volume: {formatInt(n.volume)} · Reach: {formatInt(n.reach)}</div>
                     <div className="text-muted-foreground">Temi connessi: {layout.degree[n.id] || 0}</div>
                     {subs?.length > 0 && (
                       <div className="text-muted-foreground">Sottotemi: <span className="text-foreground">{subs.slice(0, 5).join(", ")}</span></div>

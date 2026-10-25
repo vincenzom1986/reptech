@@ -30,7 +30,7 @@ export function TrackedBrands({ projectId, filters, autoLoad = false }: { projec
   return (
     <Card>
       <CardHeader className="pb-2 flex flex-row items-center justify-between">
-        <CardTitle className="text-sm font-medium">Confronto brand tracciati</CardTitle>
+        <CardTitle className="text-base font-medium">Confronto brand tracciati</CardTitle>
         {!data && !autoLoad && (
           <button onClick={load} disabled={loading}
             className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted transition-colors duration-150 disabled:opacity-50">

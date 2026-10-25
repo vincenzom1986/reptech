@@ -4,6 +4,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { UNKNOWN_LABEL, type PostsSentiment } from "@/lib/postsQuery";
 import { cn } from "@/lib/utils";
 import { usePostsDrawer } from "./PostsDrawer";
+import { formatInt } from "@/lib/formatNumber";
 
 interface ChannelListProps {
   data: ChannelPoint[];
@@ -40,7 +41,7 @@ export function ChannelList({ data, activeChannel, onFilter }: ChannelListProps)
 
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Mention per canale</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="text-base font-medium">Mention per canale</CardTitle></CardHeader>
       <CardContent>
         {data.length === 0 ? (
           <EmptyState title="Nessun canale" description="Importa dei dati per vedere la distribuzione per canale." />
@@ -71,14 +72,14 @@ export function ChannelList({ data, activeChannel, onFilter }: ChannelListProps)
                   {SEGMENTS.map((seg) => (
                     <button key={seg.key} type="button" disabled={!posts || d.sentiment[seg.key] === 0}
                       onClick={(e) => { e.stopPropagation(); openChannel(d, seg.key); }}
-                      aria-label={`${d.sentiment[seg.key].toLocaleString("it-IT")} post ${seg.label} su ${name}`}
-                      title={`${d.sentiment[seg.key].toLocaleString("it-IT")} ${seg.label}`}
+                      aria-label={`${formatInt(d.sentiment[seg.key])} post ${seg.label} su ${name}`}
+                      title={`${formatInt(d.sentiment[seg.key])} ${seg.label}`}
                       className={cn(seg.cls, "h-full p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         posts && d.sentiment[seg.key] > 0 && "cursor-pointer hover:opacity-80")}
                       style={{ width: pct(d.sentiment[seg.key]) }} />
                   ))}
                 </span>
-                <span className="ml-auto shrink-0 text-xs text-muted-foreground">{d.volume.toLocaleString("it-IT")}</span>
+                <span className="ml-auto shrink-0 text-xs text-muted-foreground">{formatInt(d.volume)}</span>
               </li>
             );
           })}

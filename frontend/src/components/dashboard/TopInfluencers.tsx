@@ -5,6 +5,7 @@ import { InfoHint } from "./InfoHint";
 import { EmptyState } from "@/components/ui/empty-state";
 import { UNKNOWN_LABEL } from "@/lib/postsQuery";
 import { usePostsDrawer } from "./PostsDrawer";
+import { formatInt } from "@/lib/formatNumber";
 
 export function TopInfluencers({ data }: { data: InfluencerRow[] }) {
   const posts = usePostsDrawer();
@@ -47,9 +48,9 @@ export function TopInfluencers({ data }: { data: InfluencerRow[] }) {
                       <span className="shrink-0 text-xs">{row.impact.toFixed(1)}</span>
                     </div>
                   </td>
-                  <td className="py-1.5 pr-2 text-right">{row.followers.toLocaleString("it-IT")}</td>
+                  <td className="py-1.5 pr-2 text-right">{formatInt(row.followers)}</td>
                   <td className="py-1.5 pr-2 text-right">{row.posts}</td>
-                  <td className="py-1.5 pr-2 text-right">{row.interactions.toLocaleString("it-IT")}</td>
+                  <td className="py-1.5 pr-2 text-right">{formatInt(row.interactions)}</td>
                   <td className="py-1.5 pr-2 text-right">
                     {row.engagement_rate == null ? "—" : (row.engagement_rate * 100).toFixed(1) + "%"}
                   </td>

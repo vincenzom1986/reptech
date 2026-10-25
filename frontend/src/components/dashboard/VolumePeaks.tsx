@@ -6,6 +6,7 @@ import { minMax } from "@/lib/extrema";
 import { PeakSays } from "./PeakSays";
 import { weekRange } from "@/lib/weekRange";
 import { cn } from "@/lib/utils";
+import { formatInt } from "@/lib/formatNumber";
 
 export function VolumePeaks({ data, peaks, extremes, projectId, filters, onFilter }: { data: WeeklyPoint[]; peaks: Peak[]; extremes: WeeklyExtremes | null; projectId: number; filters: AnalyticsFilters; onFilter?: (patch: Partial<AnalyticsFilters>) => void }) {
   const peakByWeek = new Map(peaks.map((p) => [p.week_start, p]));
@@ -15,7 +16,7 @@ export function VolumePeaks({ data, peaks, extremes, projectId, filters, onFilte
     extremeLabelPosition(data.findIndex((d) => d.week_start === weekStart), lastIdx, base);
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Volume nel tempo · picchi rilevati</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="text-base font-medium">Volume nel tempo · picchi rilevati</CardTitle></CardHeader>
       <CardContent>
         <div className="grid gap-4 md:grid-cols-[1.6fr_1fr]">
           <ResponsiveContainer width="100%" height={220}>
@@ -32,7 +33,7 @@ export function VolumePeaks({ data, peaks, extremes, projectId, filters, onFilte
               style={onFilter ? { cursor: "pointer" } : undefined}
             >
               <XAxis dataKey="week_start" fontSize={11} tickLine={false} axisLine={false} stroke="hsl(var(--muted-foreground))" />
-              <YAxis fontSize={11} allowDecimals={false} tickLine={false} axisLine={false} stroke="hsl(var(--muted-foreground))" />
+              <YAxis fontSize={11} width={52} tickFormatter={(v: number) => formatInt(v)} allowDecimals={false} tickLine={false} axisLine={false} stroke="hsl(var(--muted-foreground))" />
               <Tooltip content={({ active, label, payload }: TooltipProps<number, string>) => {
                 if (!active || !payload?.length) return null;
                 const ws = String(label);
@@ -56,11 +57,11 @@ export function VolumePeaks({ data, peaks, extremes, projectId, filters, onFilte
               })}
               {ext.max && (
                 <ReferenceDot x={ext.max.label} y={ext.max.value} r={5} fill="hsl(var(--pos))" stroke="white" strokeWidth={1.5}
-                  label={{ value: `max ${ext.max.value}`, position: labelPos(ext.max.label, "top"), fill: "hsl(var(--pos))", fontSize: 10 }} />
+                  label={{ value: `max ${formatInt(ext.max.value)}`, position: labelPos(ext.max.label, "top"), fill: "hsl(var(--pos))", fontSize: 10 }} />
               )}
               {ext.min && (
                 <ReferenceDot x={ext.min.label} y={ext.min.value} r={5} fill="hsl(var(--neg))" stroke="white" strokeWidth={1.5}
-                  label={{ value: `min ${ext.min.value}`, position: labelPos(ext.min.label, "bottom"), fill: "hsl(var(--neg))", fontSize: 10 }} />
+                  label={{ value: `min ${formatInt(ext.min.value)}`, position: labelPos(ext.min.label, "bottom"), fill: "hsl(var(--neg))", fontSize: 10 }} />
               )}
             </AreaChart>
           </ResponsiveContainer>
@@ -71,7 +72,7 @@ export function VolumePeaks({ data, peaks, extremes, projectId, filters, onFilte
                   className={cn("rounded-lg border border-border p-3 transition-colors duration-150", onFilter && "cursor-pointer hover:bg-muted/50")}
                   onClick={() => { if (!onFilter) return; const { from, to } = weekRange(extremes.max.week_start); const isActive = filters.from === from && filters.to === to; onFilter(isActive ? { from: undefined, to: undefined } : { from, to }); }}
                 >
-                  <div className="text-xs font-medium text-pos">▲ Max {extremes.max.week_start} · {extremes.max.volume.toLocaleString("it-IT")}</div>
+                  <div className="text-xs font-medium text-pos">▲ Max {extremes.max.week_start} · {formatInt(extremes.max.volume)}</div>
                   {extremes.max.theme && <div className="mt-1 text-xs text-muted-foreground">Tema: <span className="font-medium text-foreground">{extremes.max.theme}</span></div>}
                   <PeakSays projectId={projectId} weekStart={extremes.max.week_start} filters={filters} />
                 </div>
@@ -79,7 +80,7 @@ export function VolumePeaks({ data, peaks, extremes, projectId, filters, onFilte
                   className={cn("rounded-lg border border-border p-3 transition-colors duration-150", onFilter && "cursor-pointer hover:bg-muted/50")}
                   onClick={() => { if (!onFilter) return; const { from, to } = weekRange(extremes.min.week_start); const isActive = filters.from === from && filters.to === to; onFilter(isActive ? { from: undefined, to: undefined } : { from, to }); }}
                 >
-                  <div className="text-xs font-medium text-neg">▼ Min {extremes.min.week_start} · {extremes.min.volume.toLocaleString("it-IT")}</div>
+                  <div className="text-xs font-medium text-neg">▼ Min {extremes.min.week_start} · {formatInt(extremes.min.volume)}</div>
                   {extremes.min.theme && <div className="mt-1 text-xs text-muted-foreground">Tema: <span className="font-medium text-foreground">{extremes.min.theme}</span></div>}
                   <PeakSays projectId={projectId} weekStart={extremes.min.week_start} filters={filters} />
                 </div>

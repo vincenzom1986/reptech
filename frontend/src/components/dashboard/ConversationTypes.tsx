@@ -1,11 +1,12 @@
 import { ConversationType } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { postTypeLabel } from "@/lib/postTypeLabel";
+import { formatInt } from "@/lib/formatNumber";
 
 export function ConversationTypes({ data }: { data: ConversationType[] }) {
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Tipo di conversazione</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="text-base font-medium">Tipo di conversazione</CardTitle></CardHeader>
       <CardContent>
         <ul className="space-y-2.5 text-sm">
           {data.length === 0 && <li className="text-muted-foreground">nessun dato</li>}
@@ -17,7 +18,7 @@ export function ConversationTypes({ data }: { data: ConversationType[] }) {
                 <div className="flex items-center gap-2">
                   <span className="w-32 shrink-0 truncate">{postTypeLabel(d.post_type)}</span>
                   <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                    {d.volume.toLocaleString("it-IT")} · {Math.round(d.share * 100)}%
+                    {formatInt(d.volume)} · {Math.round(d.share * 100)}%
                   </span>
                 </div>
                 <div className="ml-32 flex h-1.5 max-w-[220px] overflow-hidden rounded-full bg-muted">
@@ -31,7 +32,7 @@ export function ConversationTypes({ data }: { data: ConversationType[] }) {
                   <span className="font-medium text-neg">{Math.round((d.sentiment.neg / tot) * 100)}% neg</span>
                 </div>
                 <div className="ml-32 text-[11px] text-muted-foreground">
-                  ⌀ {d.interactions_avg} interazioni · {d.interactions_total.toLocaleString("it-IT")} tot
+                  ⌀ {d.interactions_avg} interazioni · {formatInt(d.interactions_total)} tot
                 </div>
               </li>
             );

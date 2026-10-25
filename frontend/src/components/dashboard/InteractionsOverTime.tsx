@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { minMax } from "@/lib/extrema";
 import { PeakTopPost } from "./PeakTopPost";
 import { weekRange } from "@/lib/weekRange";
+import { formatInt } from "@/lib/formatNumber";
 
 export function InteractionsOverTime({ data, projectId, filters, onFilter }: { data: InteractionWeekPoint[]; projectId: number; filters: AnalyticsFilters; onFilter?: (patch: Partial<AnalyticsFilters>) => void }) {
   const ext = minMax(data, "interactions", "week_start");
@@ -35,7 +36,7 @@ export function InteractionsOverTime({ data, projectId, filters, onFilter }: { d
 
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Interazioni nel tempo</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="text-base font-medium">Interazioni nel tempo</CardTitle></CardHeader>
       <CardContent>
         {data.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nessun dato nel periodo.</p>
@@ -61,20 +62,20 @@ export function InteractionsOverTime({ data, projectId, filters, onFilter }: { d
                   </linearGradient>
                 </defs>
                 <XAxis dataKey="week_start" fontSize={11} tickLine={false} axisLine={false} stroke="hsl(var(--muted-foreground))" />
-                <YAxis fontSize={11} allowDecimals={false} tickLine={false} axisLine={false} stroke="hsl(var(--muted-foreground))" />
+                <YAxis fontSize={11} width={52} tickFormatter={(v: number) => formatInt(v)} allowDecimals={false} tickLine={false} axisLine={false} stroke="hsl(var(--muted-foreground))" />
                 <Tooltip content={({ active, label, payload }: TooltipProps<number, string>) => {
                   if (!active || !payload?.length) return null;
                   return (
                     <div className="rounded-md border border-border bg-background px-2 py-1 text-xs shadow-sm">
                       <div className="font-medium">{String(label)}</div>
-                      <div className="text-muted-foreground">{Number(payload[0].value).toLocaleString("it-IT")} interazioni</div>
+                      <div className="text-muted-foreground">{formatInt(Number(payload[0].value))} interazioni</div>
                     </div>
                   );
                 }} />
                 <Area type="monotone" dataKey="interactions" stroke="hsl(var(--chart))" strokeWidth={2.5} fill="url(#gradInter)" dot={false} />
                 {ext.max && (
                   <ReferenceDot x={ext.max.label} y={ext.max.value} r={5} fill="hsl(var(--pos))" stroke="white" strokeWidth={1.5}
-                    label={{ value: `max ${ext.max.value.toLocaleString("it-IT")}`, position: "top", fill: "hsl(var(--pos))", fontSize: 10 }} />
+                    label={{ value: `max ${formatInt(ext.max.value)}`, position: "top", fill: "hsl(var(--pos))", fontSize: 10 }} />
                 )}
               </AreaChart>
             </ResponsiveContainer>
@@ -93,9 +94,9 @@ export function InteractionsOverTime({ data, projectId, filters, onFilter }: { d
             )}
             {visiblePeak && peakWeek && (
               <div className="mt-3 rounded-lg border border-border p-3 text-xs">
-                <div className="font-medium">Picco: {peakWeek} · {visiblePeak.total.toLocaleString("it-IT")} interazioni</div>
+                <div className="font-medium">Picco: {peakWeek} · {formatInt(visiblePeak.total)} interazioni</div>
                 <div className="mt-1 text-muted-foreground">
-                  Like {visiblePeak.likes.toLocaleString("it-IT")} · Commenti {visiblePeak.comments.toLocaleString("it-IT")} · Condivisioni {visiblePeak.shares.toLocaleString("it-IT")}
+                  Like {formatInt(visiblePeak.likes)} · Commenti {formatInt(visiblePeak.comments)} · Condivisioni {formatInt(visiblePeak.shares)}
                 </div>
                 <PeakTopPost post={visiblePeak.top_post} nPosts={visiblePeak.n_posts} />
                 {visiblePeak.theme && (

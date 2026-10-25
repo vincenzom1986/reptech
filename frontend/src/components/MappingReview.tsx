@@ -7,6 +7,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { FileMappingCard } from "@/components/ingest/FileMappingCard";
+import { formatInt } from "@/lib/formatNumber";
 
 function Stepper({ step }: { step: 1 | 2 }) {
   return (
@@ -57,7 +58,7 @@ export function MappingReview({
       const r = await confirmIngest(projectId, preview.upload_id, items);
       setResults(r.results);
       const total = r.results.reduce((s, x) => s + x.rows_ok, 0);
-      toast.success(`Import completato: ${total.toLocaleString("it-IT")} mention importate`);
+      toast.success(`Import completato: ${formatInt(total)} mention importate`);
     } catch (e) {
       setError(String(e));
     } finally {

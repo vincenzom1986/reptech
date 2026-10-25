@@ -5,6 +5,7 @@ import { weekRange } from "@/lib/weekRange";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PeakSays } from "./PeakSays";
 import { PeakTopPost } from "./PeakTopPost";
+import { formatInt } from "@/lib/formatNumber";
 
 function SentimentPeakCard({ polarity, weekStart, fallbackTheme, projectId, filters }: {
   polarity: "positive" | "negative"; weekStart: string;
@@ -65,7 +66,7 @@ function SentimentPeakCard({ polarity, weekStart, fallbackTheme, projectId, filt
 export function SentimentOverTime({ data, extremes, projectId, filters, onFilter }: { data: SentimentWeekPoint[]; extremes: SentimentExtremes | null; projectId: number; filters: AnalyticsFilters; onFilter?: (patch: Partial<AnalyticsFilters>) => void }) {
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Sentiment nel tempo</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="text-base font-medium">Sentiment nel tempo</CardTitle></CardHeader>
       <CardContent>
         <ResponsiveContainer width="100%" height={200}>
           <AreaChart
@@ -91,7 +92,7 @@ export function SentimentOverTime({ data, extremes, projectId, filters, onFilter
               </linearGradient>
             </defs>
             <XAxis dataKey="week_start" fontSize={11} tickLine={false} axisLine={false} stroke="hsl(var(--muted-foreground))" />
-            <YAxis fontSize={11} allowDecimals={false} tickLine={false} axisLine={false} stroke="hsl(var(--muted-foreground))" />
+            <YAxis fontSize={11} width={52} tickFormatter={(v: number) => formatInt(v)} allowDecimals={false} tickLine={false} axisLine={false} stroke="hsl(var(--muted-foreground))" />
             <Tooltip content={({ active, label, payload }: { active?: boolean; label?: string; payload?: { value?: number; name?: string; color?: string }[] }) => {
               if (!active || !payload?.length) return null;
               const ws = String(label);

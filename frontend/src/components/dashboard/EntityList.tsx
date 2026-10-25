@@ -2,6 +2,7 @@ import { useState } from "react";
 import { EntityItem } from "@/api";
 import { EmptyState } from "@/components/ui/empty-state";
 import { usePostsDrawer } from "./PostsDrawer";
+import { formatInt } from "@/lib/formatNumber";
 
 export function EntityList({ title, items }: { title: string; items: EntityItem[] }) {
   const posts = usePostsDrawer();
@@ -31,7 +32,7 @@ export function EntityList({ title, items }: { title: string; items: EntityItem[
                 <span className="bg-neu" style={{ width: pct(it.sentiment.neu) }} />
                 <span className="bg-neg" style={{ width: pct(it.sentiment.neg) }} />
               </span>
-              <span className="ml-auto shrink-0 text-xs text-muted-foreground">{it.volume.toLocaleString("it-IT")}</span>
+              <span className="ml-auto shrink-0 text-xs text-muted-foreground">{formatInt(it.volume)}</span>
             </li>
           );
         })}

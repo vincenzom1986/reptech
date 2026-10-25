@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoHint } from "./InfoHint";
+import { formatInt } from "@/lib/formatNumber";
 
 export function RankedBarList({ title, hint, items, caption, onSelect }: {
   title: string; hint: string; items: { label: string; volume: number }[]; caption?: string;
@@ -31,7 +32,7 @@ export function RankedBarList({ title, hint, items, caption, onSelect }: {
                 </button>
               ) : <span className="w-36 shrink-0 truncate">{it.label}</span>}
               <span className="h-2 rounded-full bg-chart" style={{ width: `${(it.volume / max) * 100}%`, minWidth: 4 }} />
-              <span className="ml-auto shrink-0 text-xs text-muted-foreground">{it.volume.toLocaleString("it-IT")}</span>
+              <span className="ml-auto shrink-0 text-xs text-muted-foreground">{formatInt(it.volume)}</span>
             </li>
           ))}
         </ul>

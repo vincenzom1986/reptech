@@ -3,6 +3,7 @@ import { AnalyticsAudience } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoHint } from "./InfoHint";
 import { RankedBarList } from "./RankedBarList";
+import { formatInt } from "@/lib/formatNumber";
 
 const TITLE = "Demografia · Genere";
 const HINT =
@@ -32,17 +33,17 @@ export function GenderCoveragePanel({ data }: { data: AnalyticsAudience["gender_
 
   const pct = Math.round((known / eligible) * 100);
   const web = total - eligible;
-  const webNote = web > 0 ? ` · ${web.toLocaleString("it-IT")} post sono fonti web/news (non persone)` : "";
+  const webNote = web > 0 ? ` · ${formatInt(web)} post sono fonti web/news (non persone)` : "";
 
   if (pct < 15) {
     return shell(
       <p className="text-sm text-muted-foreground">
-        Dato insufficiente: solo {pct}% dei {eligible.toLocaleString("it-IT")} post di autori
-        social dichiara il genere.{web > 0 ? ` Il resto del dataset (${web.toLocaleString("it-IT")} post) sono fonti web/news, non persone.` : ""}
+        Dato insufficiente: solo {pct}% dei {formatInt(eligible)} post di autori
+        social dichiara il genere.{web > 0 ? ` Il resto del dataset (${formatInt(web)} post) sono fonti web/news, non persone.` : ""}
       </p>,
     );
   }
 
-  const caption = `Copertura: ${pct}% dei ${eligible.toLocaleString("it-IT")} post di autori social${webNote} · "(sconosciuto)" escluso`;
+  const caption = `Copertura: ${pct}% dei ${formatInt(eligible)} post di autori social${webNote} · "(sconosciuto)" escluso`;
   return <RankedBarList title={TITLE} hint={HINT} items={items} caption={caption} />;
 }

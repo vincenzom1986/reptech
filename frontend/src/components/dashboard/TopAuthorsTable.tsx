@@ -2,12 +2,13 @@ import { EnrichedAuthorRow } from "@/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { UNKNOWN_LABEL } from "@/lib/postsQuery";
 import { usePostsDrawer } from "./PostsDrawer";
+import { formatInt } from "@/lib/formatNumber";
 
 export function TopAuthorsTable({ rows }: { rows: EnrichedAuthorRow[] }) {
   const posts = usePostsDrawer();
   return (
     <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Top autori</CardTitle></CardHeader>
+      <CardHeader className="pb-2"><CardTitle className="text-base font-medium">Top autori</CardTitle></CardHeader>
       <CardContent>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -39,7 +40,7 @@ export function TopAuthorsTable({ rows }: { rows: EnrichedAuthorRow[] }) {
                   <td className="py-1.5 pr-2 text-right">
                     <span className="text-pos">{a.pos}</span> / <span className="text-neg">{a.neg}</span> / <span className="text-muted-foreground">{a.neu}</span>
                   </td>
-                  <td className="py-1.5 pr-2 text-right">{a.reach_avg.toLocaleString("it-IT")}</td>
+                  <td className="py-1.5 pr-2 text-right">{formatInt(a.reach_avg)}</td>
                   <td className="py-1.5 text-right">{a.interactions_avg}</td>
                 </tr>
               ))}

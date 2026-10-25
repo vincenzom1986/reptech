@@ -43,7 +43,7 @@ export function InsightPanel({ projectId, filters }: { projectId: number; filter
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
-        <CardTitle className="text-sm">Insight AI</CardTitle>
+        <CardTitle className="text-base">Insight AI</CardTitle>
         <div className="flex items-center gap-2">
           <ModelSelect models={models} model={model} onModel={setModel} />
           <Button onClick={run} disabled={loading} size="sm">{loading ? "Genero…" : insight ? "Rigenera" : "Genera"}</Button>

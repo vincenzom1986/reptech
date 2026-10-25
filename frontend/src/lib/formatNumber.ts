@@ -1,7 +1,9 @@
 const LOCALE = "it-IT";
 
+// "always": the Italian locale skips the separator on four-digit numbers (3703), which made 3703 and 13.724 look
+// inconsistent side by side.
 export function formatInt(n: number): string {
-  return Math.round(n).toLocaleString(LOCALE);
+  return Math.round(n).toLocaleString(LOCALE, { useGrouping: "always" } as unknown as Intl.NumberFormatOptions);
 }
 
 export function formatDecimal(n: number, digits = 1): string {

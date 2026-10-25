@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ModelCustomInput, ModelHelp, ModelSelect, useModelSelect } from "@/components/ai/ModelSelect";
 import { BrandComparisonTable } from "@/components/BrandComparisonTable";
 import { FiltersBar } from "@/components/dashboard/Filters";
+import { splitBold } from "@/lib/inlineBold";
 
 const EXAMPLES = [
   "Qual è il sentiment per canale?",
@@ -82,7 +83,9 @@ export function AskPanel({ projectId, filters, onFilters }: { projectId: number;
               <BrandComparisonTable rows={result.comparison} />
             </div>
           )}
-          <p className="whitespace-pre-wrap text-sm">{result.answer}</p>
+          <p className="whitespace-pre-wrap text-sm">
+            {splitBold(result.answer).map((part, i) => (part.bold ? <strong key={i}>{part.text}</strong> : <span key={i}>{part.text}</span>))}
+          </p>
           {result.caveats.length > 0 && <p className="text-xs text-amber-700">Note: {result.caveats.join(" · ")}</p>}
         </CardContent></Card>
       )}

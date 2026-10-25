@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getSentimentEnrichStatus, startSentimentEnrich, SentimentEnrichStatus } from "@/api";
 import { Button } from "@/components/ui/button";
 import { EnrichShell } from "@/components/EnrichShell";
+import { formatInt } from "@/lib/formatNumber";
 
 export function SentimentEnrichCard({ projectId, reloadKey = 0, bare = false }: { projectId: number; reloadKey?: number; bare?: boolean }) {
   const [st, setSt] = useState<SentimentEnrichStatus | null>(null);
@@ -58,13 +59,13 @@ export function SentimentEnrichCard({ projectId, reloadKey = 0, bare = false }: 
           )}
           <div className="text-muted-foreground">
             {st.remaining > 0
-              ? `${st.remaining.toLocaleString("it-IT")} post senza sentiment`
+              ? `${formatInt(st.remaining)} post senza sentiment`
               : "Tutti i post hanno un sentiment"}
             {st.status === "done" && ` · ultimo giro: ${st.done} calcolati${st.failed ? `, ${st.failed} falliti` : ""}`}
           </div>
           {st.remaining > 0 && (
             <Button size="sm" onClick={start}>
-              Calcola sentiment mancante ({st.remaining.toLocaleString("it-IT")})
+              Calcola sentiment mancante ({formatInt(st.remaining)})
             </Button>
           )}
         </>
