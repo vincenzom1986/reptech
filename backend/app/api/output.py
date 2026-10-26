@@ -1,12 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.ai.digest import build_digest
 from app.ai.insight import InsightGenerator, LiteLLMInsightGenerator
 from app.ai.models import available_models, resolve_default_model
 from app.ai.errors import AiUnavailableError
-from app.api.analytics import (_EXPORT_COLUMNS, _fetch_rows, _get_or_seed_config, _iter_rows,
+from app.api.analytics import (_EXPORT_COLUMNS, _fetch_rows, _get_or_seed_config, _iter_rows, _rows_stmt,
                                _require_project, _resolve_brand_ids)
 from app.ai.policy import require_ai_enabled
 from app.ai.usage import ai_context
@@ -49,13 +50,24 @@ def _indices_block(rows: list[dict], config: dict) -> dict:
             "reputational_impact": {"value": rep["value"], "coverage": rep["coverage"]}}
 
 
-def _insight_out(row: AiInsight) -> InsightOut:
+def _mentions_now(db: Session, project_id: int, filters: dict | None) -> int:
+    """Mention (non spam, non duplicate) che oggi rispondono ai filtri con cui e' stata fatta la sintesi:
+    stessa selezione di `select_insight_input`, ma conta in SQL invece di caricare le righe."""
+    f = filters or {}
+    stmt = _rows_stmt(project_id, f.get("from"), f.get("to"), f.get("channel"), True, True, ("id",), None)
+    return int(db.execute(select(func.count()).select_from(stmt.subquery())).scalar() or 0)
+
+
+def _insight_out(row: AiInsight, db: Session) -> InsightOut:
     dt = row.created_at
     if dt is not None and dt.tzinfo is not None:
         dt = dt.replace(tzinfo=None)
+    saved = (row.filters or {}).get("n_mentions")
     return InsightOut(
         content=row.content, filters=row.filters,
         created_at=dt.isoformat() if dt is not None else None,
+        mentions_saved=saved if isinstance(saved, int) else None,
+        mentions_now=_mentions_now(db, row.project_id, row.filters),
     )
 
 
@@ -82,7 +94,7 @@ def generate_insight(
 ) -> InsightOut:
     _require_project(db, project_id, ctx)
     rows, config = select_insight_input(db, project_id, frm, to, channel)
-    filters = {"from": frm, "to": to, "channel": channel}
+    filters = {"from": frm, "to": to, "channel": channel, "n_mentions": len(rows)}
     if not rows:
         content = {"summary": "", "themes": [], "anomalies": [], "recommendations": [],
                    "caveats": ["Nessun dato per i filtri selezionati."]}
@@ -104,7 +116,7 @@ def generate_insight(
         existing.content = content
     db.commit()
     db.refresh(existing)
-    return _insight_out(existing)
+    return _insight_out(existing, db)
 
 
 @router.get("/projects/{project_id}/insight", response_model=InsightOut | None)
@@ -112,7 +124,7 @@ def get_insight(project_id: int, db: Session = Depends(get_db),
                 ctx: AuthCtx = Depends(get_current_user)) -> InsightOut | None:
     _require_project(db, project_id, ctx)
     row = db.query(AiInsight).filter(AiInsight.project_id == project_id).first()
-    return _insight_out(row) if row else None
+    return _insight_out(row, db) if row else None
 
 
 @router.get("/projects/{project_id}/export.csv")

@@ -1,6 +1,7 @@
 import { AnalyticsFilters } from "@/api";
 
 import { formatDay } from "@/lib/dateIt";
+import { formatInt } from "@/lib/formatNumber";
 
 const itDate = formatDay;
 
@@ -41,7 +42,19 @@ export function staleNotice(
 }
 
 // Header line of the saved summary: when it was generated and for which scope.
-export function generatedLabel(createdAt: string | null | undefined, saved: AnalyticsFilters | null | undefined): string {
+export function generatedLabel(createdAt: string | null | undefined, saved: AnalyticsFilters | null | undefined, mentions?: number | null): string {
   const day = createdAt ? formatDay(createdAt) : "";
-  return day ? `Generata il ${day} · ${describeScope(saved)}` : `Generata per: ${describeScope(saved)}`;
+  const on = typeof mentions === "number" ? ` · su ${formatInt(mentions)} mention` : "";
+  return day ? `Generata il ${day} · ${describeScope(saved)}${on}` : `Generata per: ${describeScope(saved)}${on}`;
+}
+
+// Warning when the data changed after the summary was generated (new import, recomputed dates...); null when
+// it is still up to date. `saved` is null for summaries saved before the count was recorded: say so honestly.
+export function dataChangedNotice(saved: number | null | undefined, now: number | null | undefined): string | null {
+  if (now === null || now === undefined) return null;
+  if (saved === null || saved === undefined) {
+    return "Generata prima che registrassimo su quante mention: non posso dirti se è aggiornata. Premi Rigenera per essere sicuro.";
+  }
+  if (saved === now) return null;
+  return `Generata su ${formatInt(saved)} mention, oggi sono ${formatInt(now)}: premi Rigenera per aggiornarla.`;
 }

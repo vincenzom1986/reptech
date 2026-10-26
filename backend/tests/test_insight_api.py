@@ -85,3 +85,33 @@ def test_insight_passes_model_to_generator(client, db_engine, db_org_id):
     r = client.post(f"/projects/{pid}/insight?model=anthropic/claude-haiku-4-5-20251001")
     assert r.status_code == 200
     assert captured["model"] == "anthropic/claude-haiku-4-5-20251001"
+
+
+def test_insight_remembers_how_many_mentions_it_was_made_on(client, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
+    body = client.post(f"/projects/{pid}/insight").json()
+    assert body["mentions_saved"] == 1 and body["mentions_now"] == 1
+
+
+def test_insight_reports_when_data_grew_after_generation(client, db_engine, db_org_id):
+    pid = _seed(db_engine, db_org_id)
+    client.post(f"/projects/{pid}/insight")
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        s.add(Mention(project_id=pid, text="new", channel="x", published_at=datetime(2026, 5, 2, tzinfo=timezone.utc)))
+        s.add(Mention(project_id=pid, text="spam", channel="x", spam=True, published_at=datetime(2026, 5, 2, tzinfo=timezone.utc)))
+        s.commit()
+    got = client.get(f"/projects/{pid}/insight").json()
+    assert got["mentions_saved"] == 1 and got["mentions_now"] == 2      # lo spam non conta
+
+
+def test_legacy_insight_without_saved_count(client, db_engine, db_org_id):
+    from app.models import AiInsight
+    pid = _seed(db_engine, db_org_id)
+    Session = sessionmaker(bind=db_engine)
+    with Session() as s:
+        s.add(AiInsight(project_id=pid, filters={"from": None, "to": None, "channel": None},
+                        content={"summary": "old", "themes": [], "anomalies": [], "recommendations": [], "caveats": []}))
+        s.commit()
+    got = client.get(f"/projects/{pid}/insight").json()
+    assert got["mentions_saved"] is None and got["mentions_now"] == 1

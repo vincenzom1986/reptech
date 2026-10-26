@@ -586,6 +586,8 @@ export interface Insight {
   content: InsightContent;
   filters: AnalyticsFilters | null;
   created_at: string | null;
+  mentions_saved?: number | null;   // mention su cui è stata generata (null = sintesi salvata prima che lo registrassimo)
+  mentions_now?: number | null;     // mention che oggi rispondono agli stessi filtri
 }
 
 export async function getInsight(projectId: number): Promise<Insight | null> {

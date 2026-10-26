@@ -48,3 +48,23 @@ test("staleNotice: «Tutto» over the same data is the same scope as a summary s
   // without a known range the behaviour is unchanged
   expect(staleNotice({}, { from: "2026-10-01", to: "2026-10-23" })).not.toBeNull();
 });
+
+import { dataChangedNotice } from "./insightScope";
+test("dataChangedNotice says how many mentions the summary was made on when the data changed", () => {
+  expect(dataChangedNotice(18050, 18624))
+    .toBe("Generata su 18.050 mention, oggi sono 18.624: premi Rigenera per aggiornarla.");
+  expect(dataChangedNotice(18624, 18050))
+    .toBe("Generata su 18.624 mention, oggi sono 18.050: premi Rigenera per aggiornarla.");
+});
+test("dataChangedNotice is null when the count did not change", () => {
+  expect(dataChangedNotice(10, 10)).toBeNull();
+});
+test("dataChangedNotice is honest about summaries saved before the count was recorded", () => {
+  expect(dataChangedNotice(null, 18624))
+    .toBe("Generata prima che registrassimo su quante mention: non posso dirti se è aggiornata. Premi Rigenera per essere sicuro.");
+  expect(dataChangedNotice(undefined, undefined)).toBeNull();
+});
+test("generatedLabel adds the mention count when known", () => {
+  expect(generatedLabel("2026-10-24T09:30:00", null, 18050))
+    .toBe("Generata il 24/10/2026 · tutto il periodo dei dati · su 18.050 mention");
+});

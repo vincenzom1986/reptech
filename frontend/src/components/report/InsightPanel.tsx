@@ -5,7 +5,7 @@ import { rangeParams } from "@/lib/aiEstimate";
 import { aiErrorText } from "@/lib/aiStatus";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ModelCustomInput, ModelHelp, ModelSelect, useModelSelect } from "@/components/ai/ModelSelect";
-import { generatedLabel, staleNotice } from "@/lib/insightScope";
+import { dataChangedNotice, generatedLabel, staleNotice } from "@/lib/insightScope";
 import { TimeoutError, withTimeout } from "@/lib/withTimeout";
 
 function Section({ title, items }: { title: string; items: InsightItem[] }) {
@@ -60,10 +60,15 @@ export function InsightPanel({ projectId, filters, dataRange }: { projectId: num
         {error && <p className="text-sm text-destructive">{error}</p>}
         {insight && (
           <div className="space-y-1">
-            <p className="text-xs text-muted-foreground">{generatedLabel(insight.created_at, insight.filters)}</p>
+            <p className="text-xs text-muted-foreground">{generatedLabel(insight.created_at, insight.filters, insight.mentions_saved)}</p>
             {staleNotice(insight.filters, filters, dataRange) && (
               <p role="status" className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900">
                 ⚠ {staleNotice(insight.filters, filters, dataRange)}
+              </p>
+            )}
+            {dataChangedNotice(insight.mentions_saved, insight.mentions_now) && (
+              <p role="status" className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900">
+                ⚠ {dataChangedNotice(insight.mentions_saved, insight.mentions_now)}
               </p>
             )}
           </div>
