@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { EnrichShell } from "@/components/EnrichShell";
 import { formatInt } from "@/lib/formatNumber";
 
+export const AGE_RESULT_WHERE = "Dove vedo il risultato? Conversazioni → Promoter e detractor → Chi parla";
+
 export function AgeEstimateCard({ projectId, reloadKey = 0, bare = false }: { projectId: number; reloadKey?: number; bare?: boolean }) {
   const [st, setSt] = useState<AgeStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -54,6 +56,7 @@ export function AgeEstimateCard({ projectId, reloadKey = 0, bare = false }: { pr
             <Button size="sm" onClick={start}>Stima età autori ({formatInt(st.remaining)})</Button>
           )}
           <div className="text-xs text-muted-foreground">Stima statistica di cluster (canale + linguaggio), non un dato certo del singolo.</div>
+          <div className="text-xs text-muted-foreground">{AGE_RESULT_WHERE}</div>
         </>
       )}
       {err && <div className="text-neg">{err}</div>}

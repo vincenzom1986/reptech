@@ -56,6 +56,9 @@ describe("Conversazioni", () => {
     expect(h).toContain("Promoter");
     expect(h).toContain("Detractor");
     expect(h).toContain("@bea");
+    // "Chi parla" (age and gender) loads on its own: the first render is the loading state
+    expect(h).toContain(">Chi parla</h2>");
+    expect(h).toContain("Carico età e genere degli autori…");
     expect(h).not.toContain("Contenuti con più reach");
   });
 });

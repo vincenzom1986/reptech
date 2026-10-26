@@ -17,6 +17,7 @@ import type { SectionCtx } from "../ctx";
 import { MENTION_HEAD, MENTION_NUM, mentionCells, mentionDrill } from "./common";
 import { authorText, linkCell, postOwnerText, sentimentText, themesText } from "./convCommon";
 import { neutralQuestions, topByImpact } from "./kpis";
+import { WhoSpeaksCard } from "./WhoSpeaksCard";
 
 /** Post rilevanti: contents with the most reach + the products scorecard */
 function RilevantiTab({ rows, payload, drill }: SectionCtx) {
@@ -141,12 +142,15 @@ function PeopleCard({ ctx, s, title }: { ctx: SectionCtx; s: Sentiment; title: s
   );
 }
 
-/** Promoter e detractor (the old Community page) */
+/** Promoter e detractor (the old Community page) + "Chi parla" (age and gender of the authors, from the server) */
 function PromoterTab(ctx: SectionCtx) {
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <PeopleCard ctx={ctx} s="positive" title="Promoter" />
-      <PeopleCard ctx={ctx} s="negative" title="Detractor" />
+    <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-2">
+        <PeopleCard ctx={ctx} s="positive" title="Promoter" />
+        <PeopleCard ctx={ctx} s="negative" title="Detractor" />
+      </div>
+      <WhoSpeaksCard projectId={ctx.projectId} filters={ctx.filters} days={ctx.payload.days} />
     </div>
   );
 }
