@@ -46,7 +46,7 @@ export function KpiGrid({ items, drill, cols = 6 }: { items: KpiItem[]; drill: (
           <div key={`${idx}-${k.label}`} {...(click ?? {})}
             className={`relative min-w-0 overflow-hidden rounded-2xl border border-border bg-card px-5 pb-4 pt-5 ${click ? `${CLICK_CLS} transition hover:border-primary/40` : ""}`}>
             <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1" style={{ background: k.color ?? ACCENT_GRADIENT }} />
-            <div className="text-[28px] font-bold tabular-nums tracking-tight" style={{ containerType: "inline-size" }}>
+            <div className="font-display text-[28px] font-semibold tabular-nums tracking-tight" style={{ containerType: "inline-size" }}>
               <KpiValue value={k.value} count={k.count} fontSize={fontSize} />
               {k.delta && <span className={`ml-1.5 text-[11.5px] font-bold ${TONE[k.delta.tone]}`}>{k.delta.text}</span>}
             </div>

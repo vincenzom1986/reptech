@@ -73,7 +73,7 @@ export function ThemeCard({ theme, projectId, filters, open, onToggle, examples,
         </div>
         {overlap && <p className="mt-1 text-[11px] text-muted-foreground">{overlap}</p>}
         <ThemeExamples examples={examples} loading={examplesLoading} />
-        <button type="button" onClick={onToggle} aria-expanded={open} className="mt-3 flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+        <button type="button" onClick={onToggle} aria-expanded={open} className="mt-3 flex items-center gap-1 text-xs font-medium text-[hsl(var(--primary-2))] hover:underline">
           <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
           {open ? "Nascondi conversazioni" : "Mostra conversazioni"}
         </button>

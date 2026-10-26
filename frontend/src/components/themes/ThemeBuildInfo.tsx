@@ -58,7 +58,7 @@ export function ThemeBuildInfo({ meta, themes }: { meta: ThemesMeta; themes: The
   return (
     <section aria-label="Come sono stati costruiti i temi" className="rounded-lg border border-border bg-card px-4 py-3 text-sm">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
-        className="flex items-center gap-1.5 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        className="flex items-center gap-1.5 text-xs font-medium text-[hsl(var(--primary-2))] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
         Come sono stati costruiti i temi
       </button>

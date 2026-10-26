@@ -5,7 +5,7 @@ import { sortByFocus, weakSignalLabel, weakSignals } from "@/lib/themesView";
 import { ThemeMentions } from "./ThemeMentions";
 
 const REASON_TONE: Record<string, string> = {
-  emerging: "bg-primary/15 text-primary",
+  emerging: "bg-muted text-foreground",
   very_negative: "bg-neg/15 text-neg",
   high_engagement: "bg-amber-500/15 text-amber-700",
 };
@@ -18,7 +18,7 @@ export function WeakSignals({ themes, focus, projectId, filters, openId, onToggl
   return (
     <Card>
       <CardContent className="p-4">
-        <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Segnali deboli</div>
+        <h2 className="font-display text-base font-semibold leading-tight text-foreground">Segnali deboli</h2>
         <div className="mt-3 grid gap-2 md:grid-cols-2">
           {flagged.map((t) => (
             <div key={t.id} className={`rounded-lg border p-3 ${openId === t.id ? "border-primary/50 ring-2 ring-primary/30" : "border-border"}`}>
@@ -33,7 +33,7 @@ export function WeakSignals({ themes, focus, projectId, filters, openId, onToggl
                   </span>
                 ))}
               </div>
-              <button type="button" onClick={() => onToggle(t.id)} aria-expanded={openId === t.id} className="mt-2 flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+              <button type="button" onClick={() => onToggle(t.id)} aria-expanded={openId === t.id} className="mt-2 flex items-center gap-1 text-xs font-medium text-[hsl(var(--primary-2))] hover:underline">
                 <ChevronDown className={`h-3.5 w-3.5 transition-transform ${openId === t.id ? "rotate-180" : ""}`} />
                 {openId === t.id ? "Nascondi conversazioni" : "Mostra conversazioni"}
               </button>

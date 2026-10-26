@@ -12,7 +12,7 @@ export function InsightBox({ insights, filters, drill }: {
   return (
     <section className="mb-4 rounded-2xl border border-primary/20 bg-gradient-to-br from-card via-primary/5 to-[hsl(var(--primary-2))]/10 p-5" aria-label="Insight">
       <div className="mb-2.5 flex flex-wrap items-center gap-2.5">
-        <span className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Insight</span>
+        <span className="font-display text-base font-semibold text-foreground">Insight</span>
         <small className="text-xs text-muted-foreground">Calcolati sui filtri attivi · {formatRangeIt(filters.from, filters.to)}</small>
       </div>
       <ul className="m-0 list-disc space-y-1.5 pl-5 text-sm leading-relaxed">

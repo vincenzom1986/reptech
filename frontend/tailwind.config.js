@@ -4,6 +4,7 @@ export default {
   theme: {
     extend: {
       fontFamily: {
+        display: ["\"Newsreader Variable\"", "Georgia", "serif"],
         sans: ['"Segoe UI Variable Text"', '"Segoe UI"', "system-ui", "Arial", "sans-serif"],
       },
       colors: {

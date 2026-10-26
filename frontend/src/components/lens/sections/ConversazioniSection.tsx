@@ -20,7 +20,7 @@ export function ConversazioniSection(ctx: SectionCtx) {
   return (
     <div className="space-y-4">
       <InsightBox insights={ins} filters={filters} drill={drill} />
-      <LensCard title="Post che generano più conversazione" note="Risposte raggruppate per post di origine. Clicca una cella per leggere le risposte.">
+      <LensCard title="Post che generano più conversazione" note={th.length === 0 ? undefined : "Risposte raggruppate per post di origine. Clicca una cella per leggere le risposte."}>
         {th.length === 0 ? (
           <p className="text-xs text-muted-foreground">
             Questa tabella richiede il collegamento al post di origine (link al post padre) nei dati importati: nei file attuali non è presente, quindi non è possibile raggruppare le risposte per post.
