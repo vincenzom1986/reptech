@@ -1,4 +1,4 @@
-"""Controllo dei clic: ogni scheda delle sezioni di sentiment deve offrire almeno un elemento cliccabile.
+"""Controllo dei clic: ogni scheda delle sezioni (e di ogni loro scheda a tab) deve offrire almeno un elemento cliccabile.
 
 Apre l'app con Playwright, seleziona il progetto, visita le sezioni e, per ogni scheda (<section> con titolo h2 o h3),
 stampa OK se contiene un pulsante/link/ruolo button, NO altrimenti. Segnala anche i riquadri KPI non cliccabili.
@@ -15,7 +15,18 @@ from __future__ import annotations
 import os
 import sys
 
-SECTIONS = ["Sintesi", "Positivo", "Neutro", "Negativo", "Conversazioni rilevanti", "Community", "Trend e brand", "Report completo"]
+SECTIONS = ["Sintesi", "Sentiment", "Conversazioni", "Temi e brand", "Report completo"]
+# Positivo/Neutro/Negativo are tabs of Sentiment: each one is opened with its segment of the balance bar
+SENTIMENT_TABS = ["Negativo", "Neutro", "Positivo"]
+BALANCE = 'main [role=group][aria-label="Scegli il sentiment"] button[aria-label^="{tab}:"]'
+# pages with real tabs (role=tab): each tab is clicked and checked (Community and Trend are now tabs)
+PAGE_TABS = {
+    "Conversazioni": ["Post rilevanti", "Risposte", "Media", "Promoter e detractor"],
+    "Temi e brand": ["Temi", "Nel tempo e brand"],
+}
+# the themes panel was never part of this check (it has its own cards): clicked, not checked
+CHECK_SKIP = {"Temi e brand · Temi"}
+SELECTED_TAB = "(name) => [...document.querySelectorAll('main [role=tab]')].some(t => t.textContent.trim() === name && t.getAttribute('aria-selected') === 'true')"
 KNOWN_NO = {"Post che generano più conversazione"}  # limitato dai dati, non da un difetto della scheda
 
 JS = """() => {
@@ -61,18 +72,38 @@ def main() -> int:
                 item.wait_for(timeout=10000)
                 item.click()
                 pg.wait_for_timeout(1500)
-        for s in SECTIONS:
-            pg.locator("aside").get_by_text(s, exact=True).first.click()
-            pg.wait_for_timeout(2500)
+        def check(name: str) -> None:
             r = pg.evaluate(JS)
-            print("##", s)
+            print("##", name)
             for k in r["kpi"]:
                 if not k["clickable"]:
                     print("   KPI non cliccabile:", k["label"].replace("\n", " | "))
             for c in r["cards"]:
                 print("   ", "OK " if c["clickable"] else "NO ", c["title"], f"({c['n']})")
                 if not c["clickable"] and c["title"] not in KNOWN_NO:
-                    bad.append(f"{s}: {c['title']}")
+                    bad.append(f"{name}: {c['title']}")
+
+        for s in SECTIONS:
+            pg.locator("aside").get_by_text(s, exact=True).first.click()
+            pg.wait_for_timeout(2500)
+            if s in PAGE_TABS:
+                for tab in PAGE_TABS[s]:
+                    pg.locator("main").get_by_role("tab", name=tab, exact=True).click()
+                    pg.wait_for_function(SELECTED_TAB, arg=tab, timeout=10000)
+                    pg.wait_for_timeout(1500)
+                    name = f"{s} · {tab}"
+                    if name in CHECK_SKIP:
+                        print("##", name, "(non controllata)")
+                    else:
+                        check(name)
+                continue
+            if s != "Sentiment":
+                check(s)
+                continue
+            for tab in SENTIMENT_TABS:
+                pg.locator(BALANCE.format(tab=tab)).first.click()
+                pg.wait_for_timeout(1500)
+                check(f"Sentiment · {tab}")
         b.close()
     if bad:
         print("\nSchede non cliccabili inattese:", *bad, sep="\n  ", file=sys.stderr)

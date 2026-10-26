@@ -21,8 +21,18 @@ import os
 import sys
 from pathlib import Path
 
-SECTIONS = ["Sintesi", "Positivo", "Neutro", "Negativo", "Conversazioni rilevanti", "Community", "Trend e brand", "Temi", "Report completo",
+SECTIONS = ["Sintesi", "Sentiment", "Conversazioni", "Temi e brand", "Report completo",
             "Traffico del sito", "Social e sito a confronto", "Dati", "Collegamenti", "Impostazioni"]
+
+# Positivo/Neutro/Negativo are tabs of Sentiment: each one is measured after a click on its segment of the balance bar
+SENTIMENT_TABS = ["Negativo", "Neutro", "Positivo"]
+BALANCE = 'main [role=group][aria-label="Scegli il sentiment"] button[aria-label^="{tab}:"]'
+# pages with real tabs (role=tab): each tab is clicked and measured (Community and Trend are now tabs)
+PAGE_TABS = {
+    "Conversazioni": ["Post rilevanti", "Risposte", "Media", "Promoter e detractor"],
+    "Temi e brand": ["Temi", "Nel tempo e brand"],
+}
+SELECTED_TAB = "(name) => [...document.querySelectorAll('main [role=tab]')].some(t => t.textContent.trim() === name && t.getAttribute('aria-selected') === 'true')"
 
 DETECTOR = """
 () => {
@@ -114,18 +124,41 @@ def audit(url: str, email: str, password: str, project: str | None, widths: list
                     item.wait_for(timeout=10000)
                     item.click()
                     page.wait_for_timeout(1500)
+            def measure(name: str) -> None:
+                _settle(page)
+                result = page.evaluate(DETECTOR)
+                shot = out_dir / f"{name.replace(' · ', '-').replace(' ', '_')}-{width}.png"
+                page.screenshot(path=str(shot))
+                result["screenshot"] = str(shot)
+                report[f"{name}@{width}"] = result
+
             for section in sections:
                 page.locator("aside").get_by_text(section, exact=True).first.click()
                 try:
                     page.wait_for_load_state("networkidle", timeout=25000)
                 except Exception:
                     pass
-                _settle(page)
-                result = page.evaluate(DETECTOR)
-                shot = out_dir / f"{section.replace(' ', '_')}-{width}.png"
-                page.screenshot(path=str(shot))
-                result["screenshot"] = str(shot)
-                report[f"{section}@{width}"] = result
+                if section in PAGE_TABS:
+                    for tab in PAGE_TABS[section]:
+                        t = page.locator("main").get_by_role("tab", name=tab, exact=True)
+                        t.wait_for(timeout=30000)
+                        t.click()
+                        # the panel swaps in place: wait until the clicked tab reads as selected
+                        page.wait_for_function(SELECTED_TAB, arg=tab, timeout=10000)
+                        measure(f"{section} · {tab}")
+                    continue
+                if section != "Sentiment":
+                    measure(section)
+                    continue
+                for tab in SENTIMENT_TABS:
+                    segment = page.locator(BALANCE.format(tab=tab)).first
+                    segment.wait_for(timeout=30000)
+                    segment.click()
+                    # the content swaps in place: wait until the clicked segment reads as selected
+                    page.wait_for_function(
+                        "(sel) => document.querySelector(sel)?.getAttribute('aria-pressed') === 'true'",
+                        arg=BALANCE.format(tab=tab), timeout=10000)
+                    measure(f"Sentiment · {tab}")
             page.close()
         browser.close()
     return report
@@ -148,10 +181,10 @@ def main() -> int:
                    env.get("LAYOUT_PROJECT"), widths, Path(args.out),
                    [x.strip() for x in args.sections.split(",") if x.strip()])
     total_overlaps = 0
-    print(f"{'pagina':<24}{'testi':>7}{'sovrapp.':>10}{'tagliati':>10}{'scroll-x':>10}")
+    print(f"{'pagina':<32}{'testi':>7}{'sovrapp.':>10}{'tagliati':>10}{'scroll-x':>10}")
     for key, r in report.items():
         total_overlaps += len(r["overlaps"])
-        print(f"{key:<24}{r['textEls']:>7}{len(r['overlaps']):>10}{len(r['clipped']):>10}{('sì' if r['hscroll'] else 'no'):>10}")
+        print(f"{key:<32}{r['textEls']:>7}{len(r['overlaps']):>10}{len(r['clipped']):>10}{('sì' if r['hscroll'] else 'no'):>10}")
     Path(args.out, "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
     print(f"\nTotale sovrapposizioni: {total_overlaps} (soglia {args.max_overlaps}). Dettagli: {args.out}/report.json")
     return 1 if total_overlaps > args.max_overlaps else 0
