@@ -63,6 +63,9 @@ FIELD_ALIASES: dict[str, set[str]] = {
     "thread_id": {"thread id", "conversation id", "conversationid", "thread entry id", "id thread",
                   "id conversazione"},
     "title": {"title", "titolo", "headline", "article title", "titolo articolo"},
+    # Brandwatch "Thread URL"/"Thread Author": link e account del post del thread (risposte)
+    "thread_url": {"thread url", "thread link", "conversation url", "link thread", "url thread"},
+    "thread_author": {"thread author", "thread owner", "autore thread", "conversation author"},
     # NB: "type" (LinkedIn Apify: post/comment) NON diventa un campo "post_type" nuovo in
     # FIELD_ALIASES: post_type non e' in FIELD_TYPES (e' calcolato a parte da
     # classify_post_type, mapparlo qui sarebbe un no-op in normalize_dataframe) e

@@ -20,6 +20,7 @@ from app.metrics.brands import brand_comparison
 from app.ai.peak_summary import PeakSummaryGenerator, get_peak_summary_generator
 from app.ai.errors import AiUnavailableError
 from app.metrics.indices import DEFAULT_INDEX_CONFIG
+from app.ingest.threads import norm_account
 from app.metrics import graph_cache
 from app.models import IndexConfig, Mention, Project, ProjectThemes
 from app.schemas.analytics import IndexConfigOut, IndexConfigUpdate
@@ -33,7 +34,8 @@ _MENTION_COLUMNS = (
 
 # Export: tutte le colonne canoniche (FIELD_TYPES) — prima external_id/source_tool uscivano
 # sempre vuote perché assenti da _MENTION_COLUMNS; i consumer analitici restano invariati.
-_EXPORT_COLUMNS = _MENTION_COLUMNS + ("external_id", "source_tool", "parent_external_id", "thread_id", "title")
+_EXPORT_COLUMNS = _MENTION_COLUMNS + ("external_id", "source_tool", "parent_external_id", "thread_id", "title",
+                                     "thread_url", "thread_author")
 
 # theme_network usa solo queste colonne → fetch snello (evita di caricare le altre 18);
 # "id" serve al fast-path dal materializzato (guardia _match: righe senza id → oracolo live)
@@ -78,6 +80,17 @@ def _norm_brand(brand: str | None) -> str | None:
     return b or None
 
 
+# panel caches whose payload depends on own_accounts (the rest ignores it in the key)
+_OWN_ACCOUNTS_ENDPOINTS = frozenset({"lens-rows"})
+
+
+def _only_own_accounts_changed(old: dict, new: dict) -> bool:
+    def rest(c: dict) -> dict:
+        return {k: v for k, v in (c or {}).items() if k != "own_accounts"}
+    return (rest(old) == rest(new)
+            and ((old or {}).get("own_accounts") or []) != ((new or {}).get("own_accounts") or []))
+
+
 def _panel_cache_key(db: Session, endpoint: str, project_id: int, config: dict | None, *extra) -> tuple:
     """Chiave cache pannello: filtri espliciti + versioni implicite.
 
@@ -86,6 +99,9 @@ def _panel_cache_key(db: Session, endpoint: str, project_id: int, config: dict |
     (pesi, soglie, brand tracciati). Stesso schema del theme-network."""
     data_ver = db.query(func.count(Mention.id)).filter(Mention.project_id == project_id).scalar()
     tax_ver = db.query(func.max(ProjectThemes.id)).filter(ProjectThemes.project_id == project_id).scalar() or 0
+    if endpoint not in _OWN_ACCOUNTS_ENDPOINTS:
+        # own_accounts only feeds the lens rows: changing it must not invalidate the other panels
+        config = {k: v for k, v in (config or {}).items() if k != "own_accounts"}
     config_hash = hashlib.sha1(
         json.dumps(config or {}, sort_keys=True, default=str).encode()
     ).hexdigest()[:12]
@@ -165,6 +181,18 @@ def _validate_config(config: dict) -> None:
             if (not isinstance(kws, list) or not kws or len(kws) > 20
                     or any(not isinstance(k, str) or not k.strip() for k in kws)):
                 raise HTTPException(status_code=422, detail=f"brand {name}: keywords deve essere una lista di 1-20 stringhe non vuote")
+    oa = config.get("own_accounts")
+    if oa is not None:
+        if not isinstance(oa, list) or len(oa) > 20:
+            raise HTTPException(status_code=422, detail="own_accounts deve essere una lista di massimo 20 account")
+        seen_acc: set[str] = set()
+        for a in oa:
+            key = norm_account(a) if isinstance(a, str) else ""
+            if not key or len(key) > 60:
+                raise HTTPException(status_code=422, detail="ogni account deve essere un testo di 1-60 caratteri")
+            if key in seen_acc:
+                raise HTTPException(status_code=422, detail=f"account duplicato: {a.strip()}")
+            seen_acc.add(key)
     bws = config.get("bw_sync")
     if bws is not None:
         if not isinstance(bws, dict):
@@ -191,6 +219,7 @@ def put_index_config(project_id: int, payload: IndexConfigUpdate, db: Session = 
     _validate_config(payload.config)
     cfg = _get_or_seed_config(db, project_id)
     old_tb = (cfg.config or {}).get("tracked_brands") or []
+    old_config = dict(cfg.config or {})
     # Security: bw_sync contains user_id (whose token the daemon uses).
     # Never let the client overwrite it via this endpoint — only the dedicated
     # sync-config endpoints may set it.
@@ -200,12 +229,17 @@ def put_index_config(project_id: int, payload: IndexConfigUpdate, db: Session = 
         new_config["bw_sync"] = existing_bw_sync
     else:
         new_config.pop("bw_sync", None)
+    if isinstance(new_config.get("own_accounts"), list):
+        new_config["own_accounts"] = [norm_account(a) for a in new_config["own_accounts"]]
     cfg.config = new_config
     db.add(cfg)
     db.commit()
     db.refresh(cfg)
     from app.security import audit
     audit.record(db, "config.index", user=ctx.user, detail={"project_id": project_id})
+    if _only_own_accounts_changed(old_config, new_config):
+        # only the lens rows depend on it (own_accounts is in their cache key): no panel warm-up
+        return IndexConfigOut(project_id=project_id, config=cfg.config)
     from app.metrics import warmer
     from app.metrics.brand_store import brands_sig
     new_tb = (payload.config or {}).get("tracked_brands") or []

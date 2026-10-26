@@ -11,6 +11,8 @@ import math
 import httpx
 from dateutil import parser as dateparser
 
+from app.ingest.threads import thread_fields_from_raw
+
 BASE_URL = "https://api.brandwatch.com"
 _KEYCLOAK_TOKEN_URL = "https://signin.brandwatch.com/auth/realms/bwone/protocol/openid-connect/token"
 logger = logging.getLogger(__name__)
@@ -158,6 +160,8 @@ def normalize_bw_mention(raw: dict) -> dict:
         "views": _first_positive(raw, _VIEW_KEYS),
         "url": raw.get("url"),
         "language": raw.get("language"),
+        # post vs reply and the thread it belongs to (threadEntryType/threadId/threadURL/threadAuthor)
+        **thread_fields_from_raw(raw),
         "raw": raw,
     }
 

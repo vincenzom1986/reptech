@@ -158,7 +158,9 @@ def test_posts_limit(client, db_engine, db_org_id):
     assert r.status_code == 422 and "300" in r.json()["detail"]
 
 
-def test_parents_top_50(client, db_engine, db_org_id):
+def test_parents_top_50(client, db_engine, db_org_id, monkeypatch):
+    import app.api.lens as lens_mod
+    monkeypatch.setattr(lens_mod, "_TOP_PARENTS", 50)  # the cap still applies (default is now 300)
     extra = []
     for k in range(60):  # parent pk{k} has k+1 replies... plus the parent itself
         extra.append(dict(text=f"parent {k}", channel="Twitter", published_at=_dt(8), external_id=f"pk{k}"))
@@ -169,6 +171,9 @@ def test_parents_top_50(client, db_engine, db_org_id):
     d = client.get(f"/projects/{pid}/lens/rows").json()
     assert len(d["parents"]) == 50
     assert all(v["x"].startswith("parent") for k, v in d["parents"].items() if k.startswith("pk"))
+    monkeypatch.setattr(lens_mod, "_TOP_PARENTS", 300)
+    graph_cache.panels.clear()
+    assert len(client.get(f"/projects/{pid}/lens/rows").json()["parents"]) == 61
 
 
 def test_undated_counts_rows_without_date(client, db_engine, db_org_id):
@@ -193,3 +198,12 @@ def test_undated_zero_without_undated_rows(client, db_engine, db_org_id):
         s.commit()
         pid = p.id
     assert client.get(f"/projects/{pid}/lens/rows").json()["undated"] == 0
+
+
+def test_cross_org_404_owners(raw_client, auth_org, db_engine):
+    S = sessionmaker(bind=db_engine)
+    with S() as s:
+        o = Organization(name="Other2"); s.add(o); s.flush()
+        p = Project(name="secret2", org_id=o.id); s.add(p); s.commit(); pid = p.id
+    raw_client.cookies.set("ri_session", auth_org["cookie"])
+    assert raw_client.get(f"/projects/{pid}/lens/owners").status_code == 404

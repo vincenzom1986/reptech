@@ -253,3 +253,61 @@ def backfill_internal_org(conn, hash_password) -> int:
             {"o": org_id},
         )
     return org_id
+
+
+def backfill_thread_fields_from_raw(conn) -> int:
+    """Post vs reply and thread fields (post_type/thread_id/thread_url/thread_author) of the Brandwatch
+    mentions, from the raw payload (`threadEntryType`, `threadId`, `threadURL`, `threadAuthor`).
+
+    Keyset batches of 1000 (raw payloads are large). Only empty columns are filled (post_type also
+    when 'unknown'), so a second run updates nothing; an article (media pageType) becomes "news",
+    never "post". A thread id "0" (Brandwatch: "no thread") is cleared. RepTech projects
+    (`projects.kind = 'reptech'`) are never touched: they rebuild their own threads.
+    Panel caches live in the app process and start empty after the restart that runs the
+    migration; `metrics_daily` does not depend on these columns."""
+    import json
+    from app.ingest.threads import thread_fields_from_raw
+
+    conn.execute(text(
+        "UPDATE mentions SET thread_id = NULL WHERE thread_id IN ('0', '') AND project_id IN "
+        "(SELECT id FROM projects WHERE COALESCE(kind, 'listening') <> 'reptech')"
+    ))
+    select_batch = text(
+        "SELECT m.id, m.raw, m.post_type, m.thread_id, m.thread_url, m.thread_author "
+        "FROM mentions m JOIN projects p ON p.id = m.project_id "
+        "LEFT JOIN datasets d ON d.id = m.dataset_id "
+        "WHERE m.raw IS NOT NULL AND m.id > :last AND COALESCE(p.kind, 'listening') <> 'reptech' "
+        "AND (m.source_tool = 'brandwatch' OR d.filename LIKE 'brandwatch:%') "
+        "ORDER BY m.id LIMIT :size"
+    )
+    update_row = text(
+        "UPDATE mentions SET post_type=:post_type, thread_id=:thread_id, thread_url=:thread_url, "
+        "thread_author=:thread_author WHERE id=:id"
+    )
+    updated = 0
+    last_id = 0
+    while True:
+        rows = conn.execute(select_batch, {"last": last_id, "size": 1000}).fetchall()
+        if not rows:
+            return updated
+        for mid, raw, post_type, thread_id, thread_url, thread_author in rows:
+            last_id = mid
+            try:
+                data = raw if isinstance(raw, dict) else json.loads(raw)
+            except (TypeError, ValueError):
+                continue
+            try:
+                found = thread_fields_from_raw(data)
+            except Exception:  # noqa: BLE001 - one malformed payload must not abort the upgrade
+                continue
+            new = {
+                "post_type": found["post_type"] if post_type in (None, "", "unknown") and found["post_type"] else post_type,
+                "thread_id": thread_id or found["thread_id"],
+                "thread_url": thread_url or found["thread_url"],
+                "thread_author": thread_author or found["thread_author"],
+            }
+            if new == {"post_type": post_type, "thread_id": thread_id,
+                       "thread_url": thread_url, "thread_author": thread_author}:
+                continue
+            conn.execute(update_row, {**new, "id": mid})
+            updated += 1

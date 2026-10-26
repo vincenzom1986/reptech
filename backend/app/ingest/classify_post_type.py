@@ -4,8 +4,12 @@ import re
 
 from rapidfuzz import fuzz
 
+from app.ingest.threads import is_media_channel
+
 # Nomi-colonna che indicano il "tipo" del contenuto, in ordine di priorità (più
 # specifici prima). Tool-agnostic: i nomi variano tra tool ma cadono qui via alias/fuzzy.
+# Brandwatch "Thread Entry Type" (post | reply): read apart, see classify_post_type.
+_THREAD_ENTRY_ALIASES = ["thread entry type", "threadentrytype"]
 _TYPE_COLUMN_ALIASES = [
     "message type", "post type", "content type", "page type",
     "entry type", "status type", "media type", "type",
@@ -48,7 +52,7 @@ def _find_value(row: dict, aliases: list[str]) -> str | None:
     return None
 
 
-def classify_post_type(row: dict, channel: str | None = None) -> str:
+def _classify_generic(row: dict, channel: str | None) -> str:
     type_value = _find_value(row, _TYPE_COLUMN_ALIASES)
     if type_value is not None:
         v = type_value.lower()
@@ -62,3 +66,21 @@ def classify_post_type(row: dict, channel: str | None = None) -> str:
     if channel and channel.strip().lower() in _NEWS_CHANNELS:
         return "news"
     return "unknown"
+
+
+def classify_post_type(row: dict, channel: str | None = None, *, thread_entry: bool = True) -> str:
+    """thread_entry=False ignores the Brandwatch "Thread Entry Type" column (RepTech projects keep
+    the classification they had before it was read)."""
+    base = _classify_generic(row, channel)
+    if not thread_entry:
+        return base
+    entry = _find_value(row, _THREAD_ENTRY_ALIASES)
+    if entry is None:
+        return base
+    e = entry.strip().lower()
+    if e in ("reply", "comment", "replies", "comments"):
+        return "reply"
+    if e in ("post", "posts") and base in ("post", "unknown"):
+        # an article stays "news", never "post" (reposts/replies found elsewhere are kept)
+        return "news" if is_media_channel(channel) else "post"
+    return base

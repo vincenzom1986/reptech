@@ -8,6 +8,7 @@ import polars as pl
 from dateutil import parser as dateparser
 
 from app.ingest.classify_post_type import classify_post_type
+from app.ingest.threads import clean_thread_id, safe_http_url
 
 # Canonical field -> coercion type tag.
 FIELD_TYPES: dict[str, str] = {
@@ -38,6 +39,9 @@ FIELD_TYPES: dict[str, str] = {
     "parent_external_id": "str",
     "thread_id": "str",
     "title": "str",
+    # Social: link e proprietario del post a cui appartiene il thread (Brandwatch threadURL/threadAuthor)
+    "thread_url": "str",
+    "thread_author": "str",
 }
 
 FIELD_DESCRIPTIONS: dict[str, str] = {
@@ -67,6 +71,8 @@ FIELD_DESCRIPTIONS: dict[str, str] = {
     "parent_external_id": "ID esterno del post a cui questo risponde (thread)",
     "thread_id": "ID della conversazione/thread",
     "title": "Titolo (articoli di stampa)",
+    "thread_url": "Link del post a cui appartiene la conversazione",
+    "thread_author": "Account proprietario del post della conversazione",
 }
 
 _SENTIMENT_LABELS: dict[str, float] = {
@@ -181,11 +187,13 @@ def coerce_value(field: str, value: object) -> object | None:
     return _coerce_str(value)
 
 
-def normalize_dataframe(df: pl.DataFrame, mapping: dict[str, str]) -> list[dict]:
+def normalize_dataframe(df: pl.DataFrame, mapping: dict[str, str], *, thread_fields: bool = True) -> list[dict]:
     """Map source columns to canonical mention fields, preserving the raw row.
 
     `mapping` is {source_column: canonical_field}. Output is one dict per row
     with mapped canonical fields plus a `raw` key holding the original row.
+    thread_fields=False (RepTech projects): the Brandwatch thread entry type is not read and a
+    thread id "0" is kept as it is, as before these fields existed.
     """
     rows = df.to_dicts()
     result: list[dict] = []
@@ -200,6 +208,11 @@ def normalize_dataframe(df: pl.DataFrame, mapping: dict[str, str]) -> list[dict]
             record[canonical_field] = value
         if not record.get("channel") and record.get("url"):
             record["channel"] = channel_from_url(record.get("url"))
-        record["post_type"] = classify_post_type(row, channel=record.get("channel"))
+        record["post_type"] = classify_post_type(row, channel=record.get("channel"), thread_entry=thread_fields)
+        # Brandwatch writes thread id "0" on the posts; thread links must be http(s)
+        if thread_fields and "thread_id" in record:
+            record["thread_id"] = clean_thread_id(record["thread_id"])
+        if "thread_url" in record:
+            record["thread_url"] = safe_http_url(record["thread_url"])
         result.append(record)
     return result

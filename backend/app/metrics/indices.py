@@ -13,6 +13,7 @@ DEFAULT_INDEX_CONFIG: dict = {
     "weak_signal": {"max_share": 0.05, "growth_threshold": 50, "neg_threshold": -0.4, "focus": "emergent"},
     "influencer_weights": {"followers": 0.6, "interactions": 0.4},
     "tracked_brands": [],
+    "own_accounts": [],   # account del cliente (normalizzati): distinguono le risposte del brand
 }
 
 _VIS_COMPONENTS = ("reach", "volume", "audience", "amplification")

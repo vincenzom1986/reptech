@@ -20,7 +20,7 @@ from app.ingest.normalize import FIELD_TYPES
 from app.ingest.sources.brandwatch import BrandwatchClient, normalize_bw_mention, login_with_password
 from app.metrics.dedup import dup_cluster_key as _dup_cluster_key
 from app.metrics.themes import text_signature
-from app.models import Dataset, Mention
+from app.models import Dataset, Mention, Project
 from app.models.user_brandwatch_token import UserBrandwatchToken
 from app.security.crypto import decrypt, encrypt
 
@@ -95,6 +95,9 @@ def _do_pull(
     """
     t_start = time.perf_counter()
     existing_keys = _load_existing_keys(db, project_id)
+    # RepTech rebuilds its own threads: its rows keep the pre-thread-fields shape
+    project = db.get(Project, project_id)
+    reptech = project is not None and project.kind == "reptech"
 
     # Create a Dataset row so post-insert hooks can reference this import
     ds = Dataset(
@@ -117,6 +120,8 @@ def _do_pull(
         for raw in bw.fetch_mentions(bw_project_id, bw_query_id, start_date, end_date):
             total += 1
             record = normalize_bw_mention(raw)
+            if reptech:
+                record.update(post_type=None, thread_id=None, thread_url=None, thread_author=None)
             kept_batch, skipped_batch = dedup([record], existing_keys)
             skipped += skipped_batch
             for rec in kept_batch:
@@ -128,7 +133,7 @@ def _do_pull(
                     "project_id": project_id,
                     "dataset_id": ds.id,
                     "raw": rec.get("raw", {}),
-                    "post_type": None,
+                    "post_type": rec.get("post_type"),
                     "dup_cluster_key": _dup_cluster_key(rec.get("author_handle"), rec.get("text")),
                 "text_sig": text_signature(rec.get("text")),
                     **fields,

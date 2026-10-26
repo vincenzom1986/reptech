@@ -41,6 +41,9 @@ class Mention(Base):
     parent_external_id: Mapped[str | None] = mapped_column(Text, default=None)
     thread_id: Mapped[str | None] = mapped_column(Text, default=None)
     title: Mapped[str | None] = mapped_column(Text, default=None)
+    # Social: link e account proprietario del post del thread (le risposte ne portano il riferimento)
+    thread_url: Mapped[str | None] = mapped_column(Text, default=None)
+    thread_author: Mapped[str | None] = mapped_column(Text, default=None)
     url: Mapped[str | None] = mapped_column(Text, default=None)
 
     text: Mapped[str | None] = mapped_column(Text, default=None)
