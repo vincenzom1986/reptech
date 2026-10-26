@@ -8,6 +8,8 @@ const FILES = [
   "components/AgeRefineCard.tsx", "components/SentimentEnrichCard.tsx", "components/settings/SettingsPanel.tsx",
   "components/ask/AskPanel.tsx", "components/report/InsightPanel.tsx", "components/themes/ThemesPanel.tsx",
   "components/ai/ModelSelect.tsx", "components/reptech/monitor/Models.tsx",
+  "components/settings/ProviderKeyRow.tsx", "components/connections/AiKeysManager.tsx", "components/connections/AiPricesEditor.tsx",
+  "components/connections/AiUsagePanel.tsx", "components/connections/ConnectionsPage.tsx", "lib/keyStatus.ts", "lib/connections.ts",
 ];
 // string literals and JSX text only (identifiers such as listLlmKeys / provider props are internal and stay)
 function visibleStrings(src: string): string[] {

@@ -12,11 +12,9 @@ import { ModelCustomInput, ModelHelp, ModelSelect, useModelSelect } from "@/comp
 import { FiltersBar } from "@/components/dashboard/Filters";
 import { formatInt } from "@/lib/formatNumber";
 import { untaggedSentence } from "@/lib/lens/untagged";
-import { ThemeBubble } from "./ThemeBubble";
 import { ThemeBuildInfo } from "./ThemeBuildInfo";
 import { ThemeCard } from "./ThemeCard";
 import { ThemeSummaryBar } from "./ThemeSummaryBar";
-import { ThemeNetwork } from "./ThemeNetwork";
 import { WeakSignals } from "./WeakSignals";
 import { TimeoutError, withTimeout } from "@/lib/withTimeout";
 
@@ -29,6 +27,7 @@ export function ThemesPanel({ projectId, filters, onFilters, coverage: shared, o
 }) {
   const { status: aiStatus } = useAiStatus();
   const [editing, setEditing] = useState(false);
+  const [discoverOnOpen, setDiscoverOnOpen] = useState(false);
   const [waitPhase, setWaitPhase] = useState<SavePhase>({ kind: "idle" });
   const waitCtl = useRef<ReturnType<typeof createThemeSaveController> | null>(null);
   const [data, setData] = useState<ThemesResult | null>(null);
@@ -41,14 +40,6 @@ export function ThemesPanel({ projectId, filters, onFilters, coverage: shared, o
   const [open, setOpen] = useState<{ id: string; source: "grid" | "weak" } | null>(null);
   const toggle = (id: string, source: "grid" | "weak") =>
     setOpen((o) => (o && o.id === id && o.source === source ? null : { id, source }));
-  // a bubble of the chart opens that theme's card and brings it into view
-  const selectTheme = (id: string) => {
-    setOpen({ id, source: "grid" });
-    requestAnimationFrame(() => {
-      const el = document.getElementById(`theme-card-${id}`);
-      if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-  };
 
   const [examples, setExamples] = useState<Record<string, ThemeExample[]> | null>(null);
 
@@ -93,7 +84,7 @@ export function ThemesPanel({ projectId, filters, onFilters, coverage: shared, o
   }, [rebuilding, projectId]);
 
   function afterManualSave() {
-    setEditing(false);
+    setEditing(false); setDiscoverOnOpen(false);
     setData(null);   // never show the stale map: the reload brings the rebuilding status or the new map
     setReload((n) => n + 1);
     onThemesChanged?.();
@@ -126,7 +117,7 @@ export function ThemesPanel({ projectId, filters, onFilters, coverage: shared, o
 
   const bar = onFilters && (
     <FiltersBar projectId={projectId} value={filters} onChange={onFilters}
-      note="I filtri valgono su temi, conversazioni e rete. La generazione dei temi usa sempre l'intero progetto." />
+      note="I filtri valgono su temi e conversazioni. La generazione dei temi usa sempre l'intero progetto." />
   );
 
   if (!data && loadError) {
@@ -144,7 +135,7 @@ export function ThemesPanel({ projectId, filters, onFilters, coverage: shared, o
     return (
       <div className="space-y-4" aria-busy="true">
         {bar}
-        {slow && <p role="status" className="text-sm text-muted-foreground">Sto ancora caricando i temi: con molti dati può richiedere fino a un minuto.</p>}
+        {slow && <p role="status" className="text-sm text-muted-foreground">Sto ancora caricando i temi: con molti dati serve fino a un minuto.</p>}
         <div className="grid gap-4 md:grid-cols-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>
       </div>
     );
@@ -155,7 +146,8 @@ export function ThemesPanel({ projectId, filters, onFilters, coverage: shared, o
       <div className="space-y-3">
         {bar}
         <ThemeEditor projectId={projectId} initial={data.needs_generation ? null : data.themes}
-          onSaved={afterManualSave} onCancel={() => { setEditing(false); setReload((n) => n + 1); }} />
+          autoDiscover={discoverOnOpen}
+          onSaved={afterManualSave} onCancel={() => { setEditing(false); setDiscoverOnOpen(false); setReload((n) => n + 1); }} />
       </div>
     );
   }
@@ -179,7 +171,8 @@ export function ThemesPanel({ projectId, filters, onFilters, coverage: shared, o
         <AiOnly><ModelCustomInput model={model} custom={custom} onCustom={setCustom} /><ModelHelp /></AiOnly>
         {error && <p className="text-sm text-destructive">{error}</p>}
         <Card><CardContent className="p-0">
-          <ThemesEmptyView aiState={aiActionState(aiStatus)} onManual={() => setEditing(true)}
+          <ThemesEmptyView aiState={aiActionState(aiStatus)} onManual={() => { setDiscoverOnOpen(false); setEditing(true); }}
+            onDiscover={() => { setDiscoverOnOpen(true); setEditing(true); }}
             aiSlot={<AiAction feature="themes" projectId={projectId} params={{}} model={chosenModel || undefined} onRun={run} disabled={busy} size="sm" hint={false}
               note="Ha un costo e richiede circa 1 minuto." variant="outline" label={busy ? "Genero…" : "Genera con l'AI"} />} />
         </CardContent></Card>
@@ -199,7 +192,7 @@ export function ThemesPanel({ projectId, filters, onFilters, coverage: shared, o
             : <>{formatInt(data.classified)} di {formatInt(data.total)} mention classificate · {coverage}% non classificate</>}
         </div>
         <div className="flex flex-wrap items-start gap-2">
-          <ThemesEditButton onClick={() => setEditing(true)} />
+          <ThemesEditButton onClick={() => { setDiscoverOnOpen(false); setEditing(true); }} />
           {selector}
         </div>
       </div>
@@ -210,8 +203,6 @@ export function ThemesPanel({ projectId, filters, onFilters, coverage: shared, o
       <WeakSignals themes={data.themes} focus={data.meta?.focus ?? "emergent"}
         projectId={projectId} filters={filters}
         openId={open?.source === "weak" ? open.id : null} onToggle={(id) => toggle(id, "weak")} />
-      <ThemeBubble themes={data.themes} onSelect={selectTheme} />
-      <ThemeNetwork projectId={projectId} filters={filters} />
       <div className="grid gap-4 md:grid-cols-2">
         {[...data.themes].sort((a, b) => Number(a.low_diversity ?? false) - Number(b.low_diversity ?? false)).map((t) => (
           <div key={t.id} id={`theme-card-${t.id}`} className="min-w-0">

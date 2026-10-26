@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDay, formatDayShort, formatRangeIt, parseDayIt } from "./dateIt";
+import { formatDateTimeIt, formatDay, formatDayShort, formatRangeIt, parseDayIt } from "./dateIt";
 
 describe("dateIt", () => {
   it("formatDay", () => {
@@ -42,5 +42,25 @@ describe("dateIt months and input", () => {
     expect(resolveDateInput("14/10/2026", "2026-01-01")).toEqual({ iso: "2026-10-14", invalid: false });
     for (const bad of ["1/1", "31/02/2026", "abc", ""]) expect(resolveDateInput(bad, "2026-01-01")).toEqual({ iso: "2026-01-01", invalid: true });
     expect(resolveDateInput("", "")).toEqual({ iso: "", invalid: false });
+  });
+});
+
+describe("formatDateTimeIt", () => {
+  it("reads a naive server timestamp as UTC and shows it in the given zone", () => {
+    expect(formatDateTimeIt("2026-10-26T09:12:03.123456", "UTC")).toBe("26/10/2026 09:12");
+    expect(formatDateTimeIt("2026-10-26T09:12:03.123456", "Europe/Rome")).toBe("26/10/2026 10:12");
+    // summer time: +2
+    expect(formatDateTimeIt("2026-07-01T22:30:00", "Europe/Rome")).toBe("02/07/2026 00:30");
+  });
+  it("keeps an explicit offset", () => {
+    expect(formatDateTimeIt("2026-10-25T19:45:39+00:00", "Europe/Rome")).toBe("25/10/2026 20:45");
+    expect(formatDateTimeIt("2026-10-25T19:45:39Z", "UTC")).toBe("25/10/2026 19:45");
+  });
+  it("browser zone by default; invalid input -> empty", () => {
+    expect(formatDateTimeIt("2026-10-26T09:12:00")).toMatch(/^\d{2}\/\d{2}\/2026 \d{2}:\d{2}$/);
+    expect(formatDateTimeIt("")).toBe("");
+    expect(formatDateTimeIt(null)).toBe("");
+    expect(formatDateTimeIt("2026-10-26")).toBe("");
+    expect(formatDateTimeIt("ieri")).toBe("");
   });
 });

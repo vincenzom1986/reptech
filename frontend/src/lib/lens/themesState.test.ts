@@ -18,6 +18,6 @@ describe("lensRebuildDecision", () => {
 });
 
 describe("untaggedNoticeText", () => {
-  it("rebuilding: no percentage", () => expect(untaggedNoticeText(true, 100, 5)).toBe("Sto applicando i temi alle mention…"));
-  it("normal: percentage", () => expect(untaggedNoticeText(false, 40, 5)).toContain("40%"));
+  it("rebuilding: no percentage", () => expect(untaggedNoticeText(true, 100, 5)).toBe("Aggiorno i temi…"));
+  it("normal: percentage", () => expect(untaggedNoticeText(false, 40, 5)).toBe("40% senza tema"));
 });

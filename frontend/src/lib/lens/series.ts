@@ -1,7 +1,8 @@
-import type { LensParent, LensRow, Sentiment } from "./types";
+import type { LensOwner, LensParent, LensRow, Sentiment } from "./types";
+import { safeHttpUrl } from "../safeUrl";
 import type { Days, LensFilters } from "./filters";
 import { shiftDay, spanDays } from "./filters";
-import { ranked, sc } from "./core";
+import { ranked, sc, sumReach } from "./core";
 
 // Data shaping for the widgets (VeraLab lineChart/people/threads/crossTab inputs).
 
@@ -28,6 +29,9 @@ export function dailySeries(rows: LensRow[], f: LensFilters, days: Days, series:
   return [...out.values()];
 }
 
+/** neutral mentions flagged as questions: the questions tile, the «Domande degli utenti» table and the Neutro Insight */
+export const neutralQuestions = (rows: LensRow[]): LensRow[] => rows.filter((r) => r.s === "neutral" && r.q === true);
+
 /** the busiest days (default 3) with their rows (for "Picchi: …"); ties keep chronological order */
 export function topDays(rows: LensRow[], series: Sentiment[], n = 3): [string, LensRow[]][] {
   const by = new Map<string, LensRow[]>();
@@ -51,12 +55,58 @@ export function people(rows: LensRow[], s: Sentiment): PersonRow[] {
     });
 }
 
-export interface ThreadRow { key: string; parent: LensParent | null; rows: LensRow[]; counts: Record<Sentiment, number> }
-/** replies grouped by parent (tu), top 25 by number of replies */
-export function threads(rows: LensRow[], parents: Record<string, LensParent>): ThreadRow[] {
-  return ranked(rows.filter((r) => r.reply && r.tu), "tu")
-    .slice(0, 25)
-    .map(([key, rs]) => ({ key, parent: parents[key] ?? null, rows: rs, counts: sc(rs) }));
+export interface ThreadRow {
+  key: string; parent: LensParent | null; rows: LensRow[]; counts: Record<Sentiment, number>;
+  /** account that owns the post: parents[key].a, else the most frequent `ow` of its replies shown as owners[].n; "" when unknown */
+  owner: string;
+  /** link of the post: parents[key].u, else the url of a reply without its "#…" fragment (http/https only); "" when none */
+  url: string;
+  reach: number;
+}
+
+/** "https://www.instagram.com/p/ABC/#18012345" -> "https://www.instagram.com/p/ABC/" (http/https only, else "") */
+export function postUrlOf(u: string): string {
+  const i = u.indexOf("#");
+  return safeHttpUrl(i >= 0 ? u.slice(0, i) : u) ?? "";
+}
+
+function replyUrl(rs: LensRow[]): string {
+  for (const r of rs) {
+    const u = r.u ? postUrlOf(r.u) : "";
+    if (u) return u;
+  }
+  return "";
+}
+
+function topOwner(rs: LensRow[]): string {
+  const n = new Map<string, number>();
+  for (const r of rs) if (r.ow) n.set(r.ow, (n.get(r.ow) ?? 0) + 1);
+  let best = "";
+  let bc = 0;
+  for (const [k, c] of n) if (c > bc || (c === bc && k < best)) { best = k; bc = c; }
+  return best;
+}
+
+/** replies grouped by parent (tu), top `limit` (default 25) by number of replies */
+export function threads(rows: LensRow[], parents: Record<string, LensParent>, limit = 25, owners: LensOwner[] = []): ThreadRow[] {
+  return threadGroups(rows, parents, limit, owners).list;
+}
+
+/** replies grouped by parent (tu): the top `limit` threads and how many threads there are in all.
+ *  `owners` (payload.owners) gives the spelling to show for an owner key, so the same account reads the same in every row. */
+export function threadGroups(rows: LensRow[], parents: Record<string, LensParent>, limit = 50, owners: LensOwner[] = []): { list: ThreadRow[]; total: number } {
+  const names = new Map(owners.map((o) => [o.k, o.n]));
+  const all = ranked(rows.filter((r) => r.reply && r.tu), "tu");
+  const list = all.slice(0, limit).map(([key, rs]) => {
+    const parent = parents[key] ?? null;
+    const ow = topOwner(rs);
+    return {
+      key, parent, rows: rs, counts: sc(rs), reach: sumReach(rs),
+      owner: parent?.a || (ow ? names.get(ow) ?? ow : ""),
+      url: safeHttpUrl(parent?.u ?? "") ?? replyUrl(rs),
+    };
+  });
+  return { list, total: all.length };
 }
 
 /** months present in the rows, ascending ("2026-09") */

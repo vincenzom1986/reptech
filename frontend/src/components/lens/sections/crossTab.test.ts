@@ -3,7 +3,7 @@ import type { LensRow } from "@/lib/lens/types";
 import { crossTab } from "./crossTab";
 
 const row = (id: number, d: string, t: string[]): LensRow => ({
-  id, d, p: "x", s: "neutral", t, pr: [], a: "", r: 0, i: 0, dom: "", reply: false, tu: "", media: false, u: "",
+  id, d, p: "x", s: "neutral", t, pr: [], a: "", ak: "", r: 0, i: 0, dom: "", reply: false, tu: "", ow: "", media: false, u: "",
 });
 
 describe("crossTab", () => {

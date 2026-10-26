@@ -26,6 +26,6 @@ describe("AskCardView", () => {
   });
   it("Report subtitle is pinned", () => {
     const app = readFileSync("src/App.tsx", "utf8");
-    expect(app).toContain('report: "Insight automatici del periodo, analisi dell\'analista e domande ai dati"');
+    expect(app).toContain('report: "Insight del periodo, analisi dell\'analista e domande"');
   });
 });

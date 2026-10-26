@@ -35,6 +35,10 @@ export interface AiStatus {
   spent_month_eur?: number;
   unpriced_calls_month?: number;
   cap_exceeded?: boolean;
+  /** a key whose latest check says it is refused (invalid/forbidden) */
+  keys_problem?: boolean;
+  /** keys accepted by the free check */
+  keys_verified?: number;
 }
 
 export async function getAiStatus(): Promise<AiStatus> {
@@ -107,7 +111,11 @@ export async function getAiUsageSummary(month?: string): Promise<AiUsageSummary>
   return r.json();
 }
 
-export interface AiPrice { model: string; input_eur_per_mtok: number | null; output_eur_per_mtok: number | null; updated_at: string | null }
+export interface AiPrice {
+  model: string; input_eur_per_mtok: number | null; output_eur_per_mtok: number | null; updated_at: string | null;
+  /** indicative list price (USD per million tokens) from the catalog bundled with the server; null = unknown model */
+  list_input_usd_per_mtok?: number | null; list_output_usd_per_mtok?: number | null; list_source?: string | null; list_pending?: boolean;   // listino ancora in caricamento sul server
+}
 
 export async function listAiPrices(): Promise<AiPrice[]> {
   const r = await apiFetch("/ai/prices");
@@ -419,6 +427,8 @@ export interface IndexConfigData {
   influencer_weights?: { followers: number; interactions: number };
   weak_signal?: { max_share: number; growth_threshold: number; neg_threshold: number; focus: "emergent" | "brand" };
   tracked_brands?: { name: string; keywords: string[] }[];
+  /** the brand's own accounts (normalized by the server: no "@", lower case) */
+  own_accounts?: string[];
   bw_sync?: {
     bw_project_id: number;
     bw_query_id: number;
@@ -783,6 +793,41 @@ export async function suggestThemeKeywords(
   return r.json();
 }
 
+// --- Scoperta senza AI (statistica sui testi): proposte, nulla viene salvato ---
+export interface DiscoverOptions { exclude_spam?: boolean; exclude_duplicates?: boolean }
+export interface DiscoveredSubtheme { name: string; keywords: string[]; coverage: number }
+export interface DiscoveredTheme extends DiscoveredSubtheme { subthemes: DiscoveredSubtheme[] }
+export interface DiscoveredThemes {
+  sample: number; exact: boolean; themes: DiscoveredTheme[]; coverage_total: number; method: "statistical";
+}
+export interface DiscoveredBrand { name: string; keywords: string[]; mentions: number; channels: number }
+export interface DiscoveredBrands { sample: number; exact: boolean; brands: DiscoveredBrand[]; method: "statistical" }
+
+function discoverQuery(opts: DiscoverOptions): string {
+  const q: string[] = [];
+  if (opts.exclude_spam === false) q.push("exclude_spam=false");
+  if (opts.exclude_duplicates === false) q.push("exclude_duplicates=false");
+  return q.length ? `?${q.join("&")}` : "";
+}
+
+/** Temi e sottotemi proposti dai dati (ogni membro, gratis, funziona con AI spenta). */
+export async function discoverThemes(projectId: number, opts: DiscoverOptions = {}): Promise<DiscoveredThemes> {
+  const r = await apiFetch(`/projects/${projectId}/themes/discover${discoverQuery(opts)}`, { method: "POST" });
+  if (!r.ok) return themeFail(r, "discoverThemes");
+  return r.json();
+}
+
+/** Brand proposti dai dati (solo admin/owner, gratis, funziona con AI spenta). */
+export async function discoverBrands(projectId: number, opts: DiscoverOptions = {}): Promise<DiscoveredBrands> {
+  const r = await apiFetch(`/projects/${projectId}/brands/discover${discoverQuery(opts)}`, { method: "POST" });
+  if (!r.ok) {
+    const body = await r.json().catch(() => ({}));
+    if (r.status === 403) throw new Error("Solo un amministratore può cercare i brand nei dati.");
+    throw new Error(typeof body?.detail === "string" ? body.detail : `discoverBrands failed: ${r.status}`);
+  }
+  return r.json();
+}
+
 export async function getThemesStatus(projectId: number): Promise<ThemesStatus> {
   const r = await apiFetch(`/projects/${projectId}/themes/status`);
   if (!r.ok) throw new Error(`getThemesStatus failed: ${r.status}`);
@@ -815,6 +860,16 @@ export async function askData(projectId: number, question: string, model?: strin
   return r.json();
 }
 
+/** Outcome of a key check (free verification = `auth`, real request = `request`). `message` is the only text to show. */
+export interface LlmKeyCheck {
+  ok: boolean;
+  code: string;
+  message: string;
+  at: string | null;
+  /** OpenRouter only: credit left on the key (null = no limit or unknown) */
+  credit_usd?: number | null;
+}
+
 export interface LlmKeyStatus {
   provider: string;
   label: string;
@@ -822,6 +877,17 @@ export interface LlmKeyStatus {
   source: "db" | null;
   hint: string | null;
   updated_at: string | null;
+  /** false = the key does not look like this service's (null = no key) */
+  format_ok?: boolean | null;
+  /** labels of the other services that have the very same key saved */
+  same_as?: string[];
+  auth?: LlmKeyCheck | null;
+  request?: LlmKeyCheck | null;
+}
+
+async function keyFail(r: Response, label: string): Promise<never> {
+  const body = await r.json().catch(() => ({}));
+  throw new Error(typeof body?.detail === "string" ? body.detail : `${label} failed: ${r.status}`);
 }
 
 export async function listLlmKeys(): Promise<LlmKeyStatus[]> {
@@ -830,24 +896,33 @@ export async function listLlmKeys(): Promise<LlmKeyStatus[]> {
   return r.json();
 }
 
+/** Saves the key; the server also runs the free verification and returns the new state. */
 export async function setLlmKey(provider: string, key: string): Promise<LlmKeyStatus> {
   const r = await apiFetch(`/settings/llm-keys/${provider}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ key }),
   });
-  if (!r.ok) throw new Error(`setLlmKey failed: ${r.status}`);
+  if (!r.ok) return keyFail(r, "setLlmKey");
   return r.json();
 }
 
 export async function deleteLlmKey(provider: string): Promise<void> {
   const r = await apiFetch(`/settings/llm-keys/${provider}`, { method: "DELETE" });
-  if (!r.ok) throw new Error(`deleteLlmKey failed: ${r.status}`);
+  if (!r.ok) return keyFail(r, "deleteLlmKey");
 }
 
-export async function testLlmKey(provider: string): Promise<{ ok: boolean; error?: string }> {
+/** Free check (no generation, no cost): 200 with the state even when the key is refused. */
+export async function verifyLlmKey(provider: string): Promise<LlmKeyStatus> {
+  const r = await apiFetch(`/settings/llm-keys/${provider}/verify`, { method: "POST" });
+  if (!r.ok) return keyFail(r, "verifyLlmKey");
+  return r.json();
+}
+
+/** Real request to the test model (costs a little). */
+export async function testLlmKey(provider: string): Promise<LlmKeyCheck> {
   const r = await apiFetch(`/settings/llm-keys/${provider}/test`, { method: "POST" });
-  if (!r.ok) throw new Error(`testLlmKey failed: ${r.status}`);
+  if (!r.ok) return keyFail(r, "testLlmKey");
   return r.json();
 }
 
@@ -1699,7 +1774,16 @@ export async function bwSyncDelete(projectId: number): Promise<void> {
 export async function getLensRows(projectId: number): Promise<import("@/lib/lens/types").LensPayload> {
   const r = await apiFetch(`/projects/${projectId}/lens/rows`);
   if (!r.ok) throw new Error(`getLensRows failed: ${r.status}`);
-  return r.json();
+  const { normalizeLensPayload } = await import("@/lib/lens/compat");
+  return normalizeLensPayload(await r.json());
+}
+
+/** account owners of the threads (max 40, most mentions first); [] when the data has no thread owners. Light: no rows. */
+export async function getLensOwners(projectId: number): Promise<import("@/lib/lens/types").LensOwner[]> {
+  const r = await apiFetch(`/projects/${projectId}/lens/owners`);
+  if (!r.ok) throw new Error(`getLensOwners failed: ${r.status}`);
+  const body = await r.json();
+  return Array.isArray(body?.owners) ? body.owners : [];
 }
 
 export async function getLensPosts(projectId: number, ids: number[]): Promise<import("@/lib/lens/types").LensPost[]> {
@@ -1709,5 +1793,6 @@ export async function getLensPosts(projectId: number, ids: number[]): Promise<im
     body: JSON.stringify({ ids }),
   });
   if (!r.ok) throw new Error(`getLensPosts failed: ${r.status}`);
-  return r.json();
+  const { normalizeLensPosts } = await import("@/lib/lens/compat");
+  return normalizeLensPosts(await r.json());
 }

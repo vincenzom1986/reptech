@@ -23,7 +23,7 @@ export function ThemeMentions({ projectId, themeId, filters }: { projectId: numb
       {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-12 w-full rounded-md" />)}
     </div>
   );
-  if (data.mentions.length === 0) return <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground">Nessuna conversazione per questo tema.</p>;
+  if (data.mentions.length === 0) return <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground">Nessuna mention per questo tema.</p>;
   return (
     <div className="mt-3 space-y-2 border-t border-border pt-3">
       <div className="text-[11px] font-medium text-muted-foreground">{data.mentions.length} di {data.total} conversazioni</div>

@@ -8,13 +8,18 @@ import { SourcesPanel } from "@/components/sources/SourcesPanel";
 import { AiKeysManager } from "./AiKeysManager";
 import { BrandwatchManager } from "./BrandwatchManager";
 import { BrandsManager } from "./BrandsManager";
+import { OwnAccountsManager } from "./OwnAccountsManager";
 import { toggleOpen } from "./connectionsState";
+import { withTimeout } from "@/lib/withTimeout";
 
-const LOADING: ConnectionInputs = { aiEnabled: null, bwToken: null, bwSync: null, sources: null, llmKeys: null, defaultModel: null, trackedBrands: null };
+const LOADING: ConnectionInputs = { aiEnabled: null, bwToken: null, bwSync: null, sources: null, llmKeys: null, defaultModel: null, trackedBrands: null, ownAccounts: null };
 
 const STATUS: Record<ConnectionStatus, { label: string; cls: string }> = {
   connected: { label: "Collegato", cls: "bg-pos/15 text-pos" },
   todo: { label: "Da collegare", cls: "bg-neg/10 text-neg" },
+  verify: { label: "Da verificare", cls: "bg-amber-100 text-amber-900" },
+  problem: { label: "Problema", cls: "bg-neg/10 text-neg" },
+  off: { label: "Non attivo", cls: "bg-muted text-muted-foreground" },
   manual: { label: "Import da file", cls: "bg-muted text-muted-foreground" },
   soon: { label: "In arrivo", cls: "bg-muted text-muted-foreground" },
   restricted: { label: "Gestito da admin", cls: "bg-muted text-muted-foreground" },
@@ -44,7 +49,7 @@ function Card({ item, open, onGo, onManage }: { item: ConnectionItem; open: bool
   );
 }
 
-const PANEL_TITLE: Record<ConnectionManage, string> = { brandwatch: "Brandwatch API", feeds: "Feed e fonti automatiche", "ai-keys": "Chiavi dei modelli AI", brands: "Brand tracciati" };
+const PANEL_TITLE: Record<ConnectionManage, string> = { brandwatch: "Brandwatch API", feeds: "Feed e fonti automatiche", "ai-keys": "Chiavi dei modelli AI", brands: "Brand tracciati", "own-accounts": "Account del brand" };
 
 /** Tools > Collegamenti: where the data and the AI come from, with the real state of each connection. */
 export function ConnectionsPage({ projectId, onGo, focus = null, onCollected }: { projectId: number; onGo: (t: ConnectionTarget) => void; focus?: ConnectionManage | null; onCollected?: () => void }) {
@@ -54,23 +59,30 @@ export function ConnectionsPage({ projectId, onGo, focus = null, onCollected }: 
   const [open, setOpen] = useState<ConnectionManage | null>(focus);
   const alive = useRef(true);
   const load = useCallback(() => {
-    // one failed call must not break the page: that card just says "stato non disponibile"
-    // listSources and listLlmKeys are admin-only: a non-admin call would be a 403 (and an access.denied audit event)
-    const skip = <T,>() => Promise.reject<T>(new Error("restricted"));
-    Promise.allSettled([bwTokenStatus(), getIndexConfig(projectId), isAdmin ? listSources(projectId) : skip<Awaited<ReturnType<typeof listSources>>>(), isAdmin ? listLlmKeys() : skip<Awaited<ReturnType<typeof listLlmKeys>>>(), getAiModels(), getAiStatus()]).then(([tok, cfg, src, keys, models, ai]) => {
-      if (!alive.current) return;
-      const sync = cfg.status === "fulfilled" ? cfg.value.bw_sync : undefined;
-      setInputs({
-        aiEnabled: ai.status === "fulfilled" ? ai.value.enabled : null,
-        aiStatus: ai.status === "fulfilled" ? { spent_month_eur: ai.value.spent_month_eur, cap_eur: ai.value.cap_eur } : null,
-        bwToken: tok.status === "fulfilled" ? tok.value.has_token : null,
+    // each call fills its own cards as soon as it answers: a slow call must not keep every card on "stato non disponibile";
+    // a failed or timed-out call leaves its card on "stato non disponibile" (null). listSources and listLlmKeys are admin-only:
+    // a non-admin call would be a 403 (and an access.denied audit event).
+    const put = (patch: Partial<ConnectionInputs>) => { if (alive.current) setInputs((i) => ({ ...i, ...patch })); };
+    const settle = <T,>(p: Promise<T>, ok: (v: T) => Partial<ConnectionInputs>, ko: Partial<ConnectionInputs>) =>
+      withTimeout(p, 20_000).then((v) => put(ok(v)), () => put(ko));
+    settle(bwTokenStatus(), (t) => ({ bwToken: t.has_token }), { bwToken: null });
+    settle(getIndexConfig(projectId), (c) => {
+      const sync = c.bw_sync;
+      return {
         bwSync: sync ? { enabled: sync.enabled, schedule: sync.schedule, last_synced_at: sync.last_synced_at, next_sync_at: sync.next_sync_at } : null,
-        sources: src.status === "fulfilled" ? src.value : null,
-        llmKeys: keys.status === "fulfilled" ? keys.value : null,
-        defaultModel: models.status === "fulfilled" ? models.value.default : null,
-        trackedBrands: cfg.status === "fulfilled" ? (cfg.value.tracked_brands ?? []).map((b) => ({ name: b.name })) : null,
-      });
-    });
+        trackedBrands: (c.tracked_brands ?? []).map((b) => ({ name: b.name })),
+        ownAccounts: c.own_accounts ?? [],
+      };
+    }, { bwSync: null, trackedBrands: null, ownAccounts: null });
+    if (isAdmin) {
+      settle(listSources(projectId), (v) => ({ sources: v }), { sources: null });
+      settle(listLlmKeys(), (v) => ({ llmKeys: v }), { llmKeys: null });
+    }
+    settle(getAiModels(), (m) => ({ defaultModel: m.default }), { defaultModel: null });
+    settle(getAiStatus(), (ai) => ({
+      aiEnabled: ai.enabled,
+      aiStatus: { spent_month_eur: ai.spent_month_eur, cap_eur: ai.cap_eur, keys_problem: ai.keys_problem, keys_verified: ai.keys_verified },
+    }), { aiEnabled: null, aiStatus: null });
   }, [projectId, isAdmin]);
   useEffect(() => { alive.current = true; load(); return () => { alive.current = false; }; }, [load]);
 
@@ -103,8 +115,9 @@ export function ConnectionsPage({ projectId, onGo, focus = null, onCollected }: 
                 <h4 className="text-sm font-semibold">{PANEL_TITLE[panel]}</h4>
                 {panel === "brandwatch" && <BrandwatchManager projectId={projectId} />}
                 {panel === "feeds" && <SourcesPanel projectId={projectId} collapsible={false} onCollected={onCollected} />}
-                {panel === "ai-keys" && <AiKeysManager />}
+                {panel === "ai-keys" && <AiKeysManager onChanged={load} />}
                 {panel === "brands" && <BrandsManager projectId={projectId} onChanged={load} />}
+                {panel === "own-accounts" && <OwnAccountsManager projectId={projectId} onChanged={load} />}
               </div>
             )}
           </LensCard>

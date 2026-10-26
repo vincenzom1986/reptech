@@ -14,7 +14,7 @@ export function StackBars({ rows, by, title, drill, top = 15, skip }: {
   rows: LensRow[]; by: RowKey; title: string; drill: Drill; top?: number; skip?: string[];
 }) {
   const list = ranked(rows, by, skip).slice(0, top);
-  if (!list.length) return <p className="text-xs text-muted-foreground">Nessun dato con questi filtri.</p>;
+  if (!list.length) return <p className="text-xs text-muted-foreground">Nessun dato con questi filtri: allarga il periodo o azzerali.</p>;
   const max = Math.max(1, ...list.map(([, rs]) => rs.length));
   return (
     <div>

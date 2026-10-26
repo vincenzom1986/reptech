@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { counterRows, filtersReducer } from "./filtersState";
+import { counterRows, counterText, filtersReducer } from "./filtersState";
 import type { LensFilters, LensRow } from "@/lib/lens";
 
 const base: LensFilters = { period: "", from: "2026-01-01", to: "2026-03-31", channel: "", theme: "", brand: "" };
@@ -76,5 +76,68 @@ describe("counterRows", () => {
     const f = { ...base, theme: "A" };
     expect(counterRows(all, f, false)).toHaveLength(1);
     expect(counterRows(all, f, true)).toHaveLength(3);
+  });
+});
+
+describe("counterText", () => {
+  it("hidden when every dated mention is shown", () => expect(counterText(10, 10)).toBeNull());
+  it("«N su T mention» when filtered, with grouped numbers", () => {
+    expect(counterText(3, 10)).toBe("3 su 10 mention");
+    expect(counterText(1234, 18624)).toBe("1.234 su 18.624 mention");
+  });
+});
+
+import { onThemesTab } from "./filtersState";
+import { FIRST_TABS } from "@/lib/nav";
+
+describe("onThemesTab", () => {
+  it("true only on the Temi tab of Temi e brand (Tema filter hidden there, shown on «Nel tempo e brand»)", () => {
+    expect(onThemesTab("temi", FIRST_TABS)).toBe(true);
+    expect(onThemesTab("temi", { ...FIRST_TABS, temi: "tempo" })).toBe(false);
+    expect(onThemesTab("sintesi", FIRST_TABS)).toBe(false);
+    expect(onThemesTab("conversazioni", FIRST_TABS)).toBe(false);
+  });
+});
+
+import { sectionData } from "./filtersState";
+
+describe("sectionData", () => {
+  const mk = (d: string, t: string[]) => ({ d, p: "X", s: "positive", t, pr: [] }) as unknown as LensRow;
+  // current window feb–mar; previous window (same length) falls in nov–gen
+  const all = [mk("2026-02-01", ["A"]), mk("2026-02-02", ["B"]), mk("2026-01-10", ["A"]), mk("2026-01-11", ["B"])];
+  const days = { first: "2025-01-01", last: "2026-03-31" };
+  const f = { ...base, from: "2026-02-01", to: "2026-03-31", theme: "A" };
+  it("Temi tab (Tema hidden): rows, previous window and filters ignore the Tema", () => {
+    const d = sectionData(all, f, days, true);
+    expect(d.filters.theme).toBe("");
+    expect(d.rows).toHaveLength(2);
+    expect(d.prev.rows).toHaveLength(2);
+    expect(d).toEqual(sectionData(all, { ...f, theme: "" }, days, true));
+  });
+  it("other tabs: the Tema applies to rows and previous window", () => {
+    const d = sectionData(all, f, days, false);
+    expect(d.filters.theme).toBe("A");
+    expect(d.rows).toHaveLength(1);
+    expect(d.prev.rows).toHaveLength(1);
+  });
+  it("same rows as the counter", () => {
+    for (const hide of [true, false]) expect(sectionData(all, f, days, hide).rows).toEqual(counterRows(all, f, hide));
+  });
+});
+
+import { staleThreadFilters } from "./filtersState";
+
+describe("thread filters state", () => {
+  it("content / owner / excludeOwn actions and reset", () => {
+    let s = filtersReducer(base, { type: "content", value: "comments" });
+    s = filtersReducer(s, { type: "owner", value: "veralab" });
+    s = filtersReducer(s, { type: "excludeOwn", value: true });
+    expect(s).toMatchObject({ content: "comments", owner: "veralab", excludeOwn: true });
+    expect(filtersReducer(s, { type: "reset", filters: base })).toEqual(base);
+  });
+  it("clears an owner no longer in the data and the switch when the list is empty", () => {
+    const f = { ...base, owner: "gone", excludeOwn: true };
+    expect(staleThreadFilters(f, [{ k: "veralab" }], [])).toEqual({ owner: "", excludeOwn: false });
+    expect(staleThreadFilters({ ...base, owner: "veralab" }, [{ k: "veralab" }], ["veralab"])).toBeNull();
   });
 });

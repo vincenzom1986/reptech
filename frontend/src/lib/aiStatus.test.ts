@@ -30,7 +30,7 @@ describe("AI status cache and logout", () => {
   });
 });
 
-import { aiChipModel } from "./aiStatus";
+import { aiChipModel, compactChip } from "./aiStatus";
 
 describe("aiChipModel", () => {
   const admin = { can_manage: true };
@@ -60,4 +60,20 @@ describe("aiChipModel", () => {
     expect(aiChipModel(st({ enabled: true, cap_exceeded: true }))).toEqual({ label: "AI accesa · tetto del mese raggiunto", tone: "warn", href: false });
   });
   it("off ignores a stale cap flag", () => expect(aiChipModel(st({ cap_exceeded: true }))?.tone).toBe("off"));
+});
+
+describe("compactChip", () => {
+  it("keeps only the short state as label and the full text as detail", () => {
+    const m = aiChipModel(st({ can_manage: true, enabled: true, spent_month_eur: 1.2, unpriced_calls_month: 3 }))!;
+    expect(compactChip(m)).toEqual({ ...m, label: "AI accesa", detail: "AI accesa \u00b7 1,20 \u20ac questo mese \u00b7 3 chiamate senza prezzo" });
+  });
+  it("off and member states are unchanged", () => {
+    expect(compactChip(aiChipModel(st({}))!)).toEqual({ label: "AI spenta", tone: "off", href: false, detail: "AI spenta" });
+  });
+  it("cap reached: visible label differs from the normal state, tone stays warn, detail keeps the reason", () => {
+    const c = compactChip(aiChipModel(st({ enabled: true, cap_exceeded: true }))!);
+    expect(c.label).toBe("AI \u00b7 tetto raggiunto");
+    expect(c.tone).toBe("warn");
+    expect(c.detail).toContain("tetto del mese raggiunto");
+  });
 });

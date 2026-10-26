@@ -14,7 +14,7 @@ function isClickCell(c: Cell): c is ClickCell {
 
 /** Usage: <DataTable title="Top autori" head={["Autore","Mention"]} rows={[[ {v:"@mario", rows, title:"Mario"}, 12 ]]} numCols={[1]} drill={ctx.drill} />
  *  Sticky header, 460px scroll container. numCols are right-aligned. rowDrill[i] = [title, rows] makes row i clickable. */
-export function DataTable({ head, rows, numCols = [], rowDrill, drill, title = "", empty = "Nessun dato con questi filtri." }: {
+export function DataTable({ head, rows, numCols = [], rowDrill, drill, title = "", empty = "Nessun dato con questi filtri: allarga il periodo o azzerali." }: {
   head: string[]; rows: Cell[][]; numCols?: number[]; rowDrill?: ([string, LensRow[]] | null | undefined)[];
   drill: (title: string, rows: LensRow[]) => void; title?: string; empty?: string;
 }) {

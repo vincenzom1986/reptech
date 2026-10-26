@@ -21,4 +21,19 @@ describe("AiStatusChipView", () => {
     const html = renderToStaticMarkup(<AiStatusChipView model={{ label: "AI accesa · tetto del mese raggiunto", tone: "warn", href: false }} onOpen={() => {}} />);
     expect(html).toContain("amber");
   });
+  it("compact: short label, full text in title and for screen readers, admin keeps the button", () => {
+    const m = { label: "AI accesa \u00b7 1,20 \u20ac questo mese", tone: "on" as const, href: true };
+    const html = renderToStaticMarkup(<AiStatusChipView model={m} onOpen={() => {}} compact />);
+    expect(html).toContain("<button");
+    expect(html).toContain('title="AI accesa \u00b7 1,20 \u20ac questo mese"');
+    expect(html).toContain("Apri Chiavi dei modelli AI");
+    expect(html).toMatch(/class="sr-only"> \(AI accesa \u00b7 1,20 \u20ac questo mese\)</);
+    expect(html).toMatch(/AI accesa<span class="sr-only"/);
+  });
+  it("compact member with a plain state: no extra title or screen-reader text", () => {
+    const html = renderToStaticMarkup(<AiStatusChipView model={{ label: "AI spenta", tone: "off", href: false }} onOpen={() => {}} compact />);
+    expect(html).toContain("AI spenta");
+    expect(html).not.toContain("sr-only");
+    expect(html).not.toContain("title=");
+  });
 });

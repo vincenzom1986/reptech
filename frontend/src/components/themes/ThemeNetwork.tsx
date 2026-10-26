@@ -227,7 +227,7 @@ export function ThemeNetwork({ projectId, filters }: { projectId: number; filter
           </>
         )}
         {state.data && !state.data.needs_generation && !layout && (
-          <p className="text-sm text-muted-foreground">Nessun tema nel periodo.</p>
+          <p className="text-sm text-muted-foreground">Nessun tema in questo periodo.</p>
         )}
       </CardContent>
     </Card>

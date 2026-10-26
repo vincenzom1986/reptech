@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { applyFilters, defaultFilters, previousWindow, untaggedThemes } from "@/lib/lens";
+import { defaultFilters, untaggedThemes } from "@/lib/lens";
 import type { LensFilters, LensPayload, LensRow } from "@/lib/lens";
-import type { LensSection, SectionCtx } from "./ctx";
+import type { LensSection, PageTabs, SectionCtx, SetTab } from "./ctx";
 import { LensFiltersBar } from "./LensFiltersBar";
 import { UntaggedNotice } from "./UntaggedNotice";
 import { DrawerState, PostDrawer } from "./PostDrawer";
 import { SECTION_COMPONENTS } from "./sections";
 import { staleThemeFilter } from "@/lib/lens/themesState";
-import { counterRows, filtersReducer } from "./filtersState";
+import { filtersReducer, onThemesTab, sectionData, staleThreadFilters } from "./filtersState";
 import { useLensData } from "./useLensData";
 
-/** pages where the "no theme" banner makes no sense (themes page itself, empty web-analytics pages, report) */
-const NO_NOTICE: ReadonlySet<LensSection> = new Set(["temi", "impatto", "traffico", "report"]);
+/** pages where the "no theme" tag makes no sense (empty web-analytics pages, report; and the Temi tab, see onThemesTab) */
+const NO_NOTICE: ReadonlySet<LensSection> = new Set(["impatto", "traffico", "report"]);
 
-function Ready({ projectId, payload, section, onGo, onRefresh }: { projectId: number; payload: LensPayload; section: LensSection; onGo: SectionCtx["go"]; onRefresh: () => void }) {
+type TabProps = { tabs: PageTabs; onTab: SetTab };
+
+function Ready({ projectId, payload, section, onGo, onRefresh, tabs, onTab }: { projectId: number; payload: LensPayload; section: LensSection; onGo: SectionCtx["go"]; onRefresh: () => void } & TabProps) {
   const [filters, dispatch] = useReducer(filtersReducer, payload.days, (d): LensFilters => defaultFilters(d));
   const [drawer, setDrawer] = useState<DrawerState | null>(null);
   const [noticeClosed, setNoticeClosed] = useState(false);
@@ -24,18 +26,26 @@ function Ready({ projectId, payload, section, onGo, onRefresh }: { projectId: nu
   useEffect(() => {
     if (staleThemeFilter(filters, payload.themes, rebuilding)) dispatch({ type: "theme", value: "" });
   }, [filters, payload.themes, rebuilding]);
+  // same for an «Account del post» no longer in the data and «Escludi i miei account» once the list is emptied
+  useEffect(() => {
+    const fix = staleThreadFilters(filters, payload.owners, payload.own_accounts);
+    if (fix?.owner !== undefined) dispatch({ type: "owner", value: "" });
+    if (fix?.excludeOwn !== undefined) dispatch({ type: "excludeOwn", value: false });
+  }, [filters, payload.owners, payload.own_accounts]);
   const untaggedRaw = useMemo(() => untaggedThemes(payload.rows, payload.themes.length), [payload.rows, payload.themes]);
   const untagged = rebuilding ? (untaggedRaw ?? { count: 0, pct: 0 }) : untaggedRaw;
-  const rows = useMemo(() => applyFilters(payload.rows, filters), [payload.rows, filters]);
-  const shown = useMemo(() => counterRows(payload.rows, filters, section === "temi").length, [payload.rows, filters, section]);
-  const prev = useMemo(() => previousWindow(payload.rows, filters, payload.days), [payload.rows, filters, payload.days]);
+  const themesTab = onThemesTab(section, tabs);
+  // on the Temi tab the Tema select is hidden: the section ignores it too (same rule as the counter)
+  const data = useMemo(() => sectionData(payload.rows, filters, payload.days, themesTab, payload.own_accounts),
+    [payload.rows, filters, payload.days, themesTab, payload.own_accounts]);
   const drill = useCallback((title: string, r: LensRow[]) => setDrawer({ title, rows: r }), []);
-  const ctx: SectionCtx = { projectId, payload, rows, prev, filters, drill, go: onGo, reload: onRefresh };
+  const ctx: SectionCtx = { projectId, payload, rows: data.rows, prev: data.prev, filters: data.filters, drill, go: onGo, reload: onRefresh, tabs, setTab: onTab };
   const Section = SECTION_COMPONENTS[section];
   return (
     <div>
-      <LensFiltersBar payload={payload} hideTheme={section === "temi"} filters={filters} shown={shown} dispatch={dispatch} />
-      {untagged && !noticeClosed && !NO_NOTICE.has(section) && <UntaggedNotice {...untagged} rebuilding={rebuilding} onUpdate={() => onGo("temi")} onDismiss={() => setNoticeClosed(true)} />}
+      <LensFiltersBar payload={payload} hideTheme={themesTab} filters={filters} shown={data.rows.length} dispatch={dispatch}
+        notice={untagged && !noticeClosed && !NO_NOTICE.has(section) && !themesTab
+          ? <UntaggedNotice {...untagged} rebuilding={rebuilding} onUpdate={() => onGo("temi")} onDismiss={() => setNoticeClosed(true)} /> : undefined} />
       <Section {...ctx} />
       <PostDrawer projectId={projectId} state={drawer} onClose={() => setDrawer(null)} />
     </div>
@@ -43,7 +53,7 @@ function Ready({ projectId, payload, section, onGo, onRefresh }: { projectId: nu
 }
 
 /** The VeraLab-style workspace. Keep it mounted while the user switches `section` so the filters are kept. */
-export function LensWorkspace({ projectId, section, onGo }: { projectId: number; section: LensSection; onGo: SectionCtx["go"] }) {
+export function LensWorkspace({ projectId, section, onGo, tabs, onTab }: { projectId: number; section: LensSection; onGo: SectionCtx["go"] } & TabProps) {
   const { state, retry, refresh } = useLensData(projectId);
   if (state.status === "loading") {
     return (
@@ -71,5 +81,5 @@ export function LensWorkspace({ projectId, section, onGo }: { projectId: number;
       </div>
     );
   }
-  return <Ready key={projectId} projectId={projectId} payload={state.payload} section={section} onGo={onGo} onRefresh={refresh} />;
+  return <Ready key={projectId} projectId={projectId} payload={state.payload} section={section} onGo={onGo} onRefresh={refresh} tabs={tabs} onTab={onTab} />;
 }

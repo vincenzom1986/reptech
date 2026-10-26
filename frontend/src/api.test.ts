@@ -233,12 +233,34 @@ test("deleteLlmKey DELETEs", async () => {
 });
 
 test("testLlmKey POSTs to the test endpoint", async () => {
+  const res = { ok: false, code: "invalid", message: "Chiave rifiutata.", at: "2026-10-26T09:13:00" };
   const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-    new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } }),
+    new Response(JSON.stringify(res), { status: 200, headers: { "Content-Type": "application/json" } }),
   );
   const out = await testLlmKey("gemini");
-  expect(out.ok).toBe(true);
+  expect(out).toEqual(res);
   expect(spy).toHaveBeenCalledWith("/api/settings/llm-keys/gemini/test", expect.objectContaining({ method: "POST", credentials: "include" }));
+});
+
+import { verifyLlmKey } from "./api";
+
+test("verifyLlmKey POSTs to the verify endpoint and returns the key state", async () => {
+  const st = { provider: "openrouter", label: "OpenRouter", configured: true, source: "db", hint: "…a1b2", updated_at: null, format_ok: true, same_as: [],
+    auth: { ok: true, code: "ok", message: "Chiave valida.", at: "2026-10-26T09:12:04", credit_usd: 12.5 }, request: null };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(st), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  const out = await verifyLlmKey("openrouter");
+  expect(out.auth?.credit_usd).toBe(12.5);
+  expect(spy).toHaveBeenCalledWith("/api/settings/llm-keys/openrouter/verify", expect.objectContaining({ method: "POST", credentials: "include" }));
+});
+
+test("key calls: a 422 brings the server sentence", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    new Response(JSON.stringify({ detail: "Nessuna chiave configurata per questo provider." }), { status: 422, headers: { "Content-Type": "application/json" } }));
+  await expect(verifyLlmKey("gemini")).rejects.toThrow("Nessuna chiave configurata");
+  await expect(testLlmKey("gemini")).rejects.toThrow("Nessuna chiave configurata");
+  await expect(setLlmKey("gemini", "x")).rejects.toThrow("Nessuna chiave configurata");
 });
 
 import { getThemeMentions } from "./api";
@@ -665,4 +687,54 @@ test("other failures fall back to a generic message or a string detail", async (
   await expect(previewManualThemes(3, [])).rejects.toThrow("previewManualThemes failed: 500");
   vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonRes({ detail: "Progetto non trovato" }, 404));
   await expect(suggestThemeKeywords(3)).rejects.toThrow("Progetto non trovato");
+});
+
+test("getLensOwners reads the light owners endpoint and tolerates a missing list", async () => {
+  const { getLensOwners } = await import("./api");
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ owners: [{ k: "veralab", n: "veralab", c: 2235 }] }), { status: 200, headers: { "Content-Type": "application/json" } }),
+  );
+  expect(await getLensOwners(9)).toEqual([{ k: "veralab", n: "veralab", c: 2235 }]);
+  expect(spy).toHaveBeenCalledWith("/api/projects/9/lens/owners", expect.objectContaining({ credentials: "include" }));
+  spy.mockResolvedValue(new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } }));
+  expect(await getLensOwners(9)).toEqual([]);
+  spy.mockResolvedValue(new Response("x", { status: 500 }));
+  await expect(getLensOwners(9)).rejects.toThrow("getLensOwners failed: 500");
+});
+
+test("discoverThemes POSTs to /themes/discover and passes only the non-default filters", async () => {
+  const { discoverThemes } = await import("./api");
+  const body = { sample: 120, exact: true, themes: [{ name: "Prezzi", keywords: ["costo"], coverage: 30, subthemes: [] }], coverage_total: 30, method: "statistical" };
+  const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonRes(body));
+  const res = await discoverThemes(4);
+  expect(res.themes[0].name).toBe("Prezzi");
+  const [url, init] = spy.mock.calls[0] as [string, RequestInit];
+  expect(url).toBe("/api/projects/4/themes/discover");
+  expect(init.method).toBe("POST");
+  expect(init.credentials).toBe("include");
+  await discoverThemes(4, { exclude_spam: false, exclude_duplicates: true });
+  expect(spy.mock.calls[1][0]).toBe("/api/projects/4/themes/discover?exclude_spam=false");
+  await discoverThemes(4, { exclude_spam: false, exclude_duplicates: false });
+  expect(spy.mock.calls[2][0]).toBe("/api/projects/4/themes/discover?exclude_spam=false&exclude_duplicates=false");
+});
+
+test("discoverThemes surfaces the server message", async () => {
+  const { discoverThemes } = await import("./api");
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonRes({ detail: "Progetto non trovato" }, 404));
+  await expect(discoverThemes(4)).rejects.toThrow("Progetto non trovato");
+});
+
+test("discoverBrands POSTs to /brands/discover; 403 gives an Italian message", async () => {
+  const { discoverBrands } = await import("./api");
+  const body = { sample: 50, exact: true, brands: [{ name: "Eni", keywords: ["Eni"], mentions: 12, channels: 3 }], method: "statistical" };
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonRes(body));
+  const res = await discoverBrands(7, { exclude_duplicates: false });
+  expect(res.brands[0].mentions).toBe(12);
+  const [url, init] = spy.mock.calls[0] as [string, RequestInit];
+  expect(url).toBe("/api/projects/7/brands/discover?exclude_duplicates=false");
+  expect(init.method).toBe("POST");
+  spy.mockResolvedValue(jsonRes({ detail: "Forbidden" }, 403));
+  await expect(discoverBrands(7)).rejects.toThrow("Solo un amministratore");
+  spy.mockResolvedValue(jsonRes({}, 500));
+  await expect(discoverBrands(7)).rejects.toThrow("discoverBrands failed: 500");
 });

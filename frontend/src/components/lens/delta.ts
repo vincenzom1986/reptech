@@ -12,3 +12,6 @@ export function deltaBadge(cur: number | null | undefined, prev: number | null |
   const mag = unit === "%" ? `${Math.abs(d)} pt` : formatInt(Math.abs(d));
   return { text: `${d > 0 ? "▲ " : "▼ "}${mag}`, tone: good ? "up" : "down" };
 }
+
+/** for a quantity that is neither good nor bad when it changes (e.g. neutral mentions): same text, grey tone */
+export const neutralTone = (d: DeltaBadge | null): DeltaBadge | null => (d ? { ...d, tone: "flat" } : null);

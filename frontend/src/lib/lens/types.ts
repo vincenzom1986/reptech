@@ -17,16 +17,20 @@ export interface LensRow {
   pr: string[];
   /** author handle; "" when missing or a placeholder ("instagramuser", "anonymous"...) */
   a: string;
+  /** author normalized (no "@", lower case) to compare with owners / own accounts; "" when unknown */
+  ak: string;
   /** reach (0 when missing) */
   r: number;
   /** interactions: likes+comments+shares, or the aggregate engagement when the parts are missing */
   i: number;
   /** domain ("" when missing) */
   dom: string;
-  /** true when the mention is a reply / comment (post_type "reply" or it has a parent) */
+  /** true when the mention is a reply / comment (post_type "reply", or it has a parent or a thread id) */
   reply: boolean;
-  /** parent post key (parent_external_id) when it is a reply, else "" */
+  /** parent post key (parent_external_id, else thread id) when it is a reply, else "" */
   tu: string;
+  /** owner of the thread, normalized: the post author for a reply, the author itself for a post; "" when unknown */
+  ow: string;
   /** true for news / blogs / forums / reviews channels (VeraLab "Media e news") */
   media: boolean;
   /** original post URL, http(s) only, else "" */
@@ -36,7 +40,7 @@ export interface LensRow {
 }
 
 export interface LensParent {
-  /** author of the parent post */
+  /** owner of the parent post (spelling of owners[].n), else the author of the post found */
   a: string;
   /** first 180 characters of the parent post text */
   x: string;
@@ -62,7 +66,13 @@ export interface LensPayload {
   channels: string[];
   /** top parents (by reply count) keyed by LensRow.tu, for the "posts that generate most conversation" table */
   parents: Record<string, LensParent>;
+  /** thread owners (max 40, by mention count): k = LensRow.ow, n = spelling to show, c = mentions with ow == k */
+  owners: LensOwner[];
+  /** the brand's own accounts (config "own_accounts"), normalized like LensRow.ak */
+  own_accounts: string[];
 }
+
+export interface LensOwner { k: string; n: string; c: number }
 
 /** A hydrated post for the right-hand drawer (POST /projects/{id}/lens/posts). */
 export interface LensPost {
@@ -83,4 +93,8 @@ export interface LensPost {
   reply: boolean;
   /** the post this one replies to, when known */
   parent: { a: string; x: string; u: string } | null;
+  /** owner of the thread as written in the data ("" for a post or when unknown) */
+  owner: string;
+  /** link of the thread's post (http/https) or "" */
+  thread_url: string;
 }

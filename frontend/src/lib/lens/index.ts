@@ -7,3 +7,4 @@ export * from "./untagged";
 export * from "./scale";
 export * from "./themeFilters";
 export * from "./themeInsights";
+export * from "./briefing";

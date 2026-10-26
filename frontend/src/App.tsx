@@ -1,12 +1,11 @@
 import { useBranding } from "@/lib/branding";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
-import { CircleHelp } from "lucide-react";
 import { AnalyticsFilters, IngestPreview, Project, ReptechFilters, listProjects } from "@/api";
 import { AppShell } from "@/components/layout/AppShell";
 import { Sidebar, Section } from "@/components/layout/Sidebar";
+import { FIRST_TABS, resolveSection, withTab, type PageSection, type PageTabs, type TabbedSection } from "@/lib/nav";
 import type { LensSection } from "@/components/lens/ctx";
 import { Topbar } from "@/components/layout/Topbar";
-import { AiStatusChip } from "@/components/ai/AiStatusChip";
 import { DatasetList } from "@/components/DatasetList";
 import { EnrichDataPanel } from "@/components/EnrichDataPanel";
 import { ConnectBanner } from "@/components/connections/ConnectBanner";
@@ -15,7 +14,6 @@ import { UploadPanel } from "@/components/UploadPanel";
 import { MappingReview } from "@/components/MappingReview";
 import { MentionsTable } from "@/components/MentionsTable";
 import { AuthGate } from "@/components/auth/AuthGate";
-import { useAuthContext } from "@/auth";
 import { Button } from "@/components/ui/button";
 import { nextProjectIdAfterRefresh } from "@/appState";
 
@@ -40,39 +38,31 @@ const ConnectionsPage = lazy(() => import("@/components/connections/ConnectionsP
 const SettingsPanel = lazy(() => import("@/components/settings/SettingsPanel").then((m) => ({ default: m.SettingsPanel })));
 
 // One line under each page title, in VeraLab's spirit: what question this page answers.
-const SUBTITLES: Partial<Record<Section, string>> = {
-  dati: "Cosa c'è nel progetto: file importati, mention e arricchimenti",
-  collegamenti: "Da dove arrivano i dati e l'AI, e lo stato di ogni collegamento",
-  dashboard: "Il quadro del periodo: volumi, sentiment e temi principali",
-  sintesi: "Il quadro del periodo: volumi, sentiment e temi principali",
-  positivo: "Cosa genera apprezzamento e chi lo esprime",
-  neutro: "Cosa c'è dietro il sentiment neutro: canali, temi e contenuti",
-  negativo: "Aree critiche, cause e momenti in cui emergono",
-  conversazioni: "Post, contenuti e media che hanno guidato la conversazione",
-  community: "Promoter e detractor: chi parla bene e chi parla male",
-  trend: "Evoluzione nel tempo di volumi, temi e brand: chi si cita di più e come cambia",
-  impatto: "Picchi di conversazione social e traffico del sito, a confronto",
-  traffico: "Sessioni, utenti, canali di acquisizione e pagine del sito",
-  temi: "Di cosa si parla e come i temi si collegano tra loro",
+const SUBTITLES: Partial<Record<PageSection, string>> = {
+  dati: "Cosa c'è nel progetto: file, mention e arricchimenti",
+  collegamenti: "Da dove arrivano dati e AI, e lo stato di ogni collegamento",
+  dashboard: "Volumi, sentiment e temi principali del periodo",
+  sintesi: "Volumi, sentiment e temi principali del periodo",
+  sentiment: "Cosa si dice in negativo, neutro e positivo, e perché",
+  conversazioni: "Post, risposte, media e chi parla bene o male",
+  impatto: "Picchi dei social e del traffico del sito, a confronto",
+  traffico: "Sessioni, utenti, canali e pagine del sito",
+  temi: "Di cosa si parla e come cambiano temi e brand nel tempo",
   ask: "Fai una domanda in italiano sui dati filtrati",
-  report: "Insight automatici del periodo, analisi dell'analista e domande ai dati",
+  report: "Insight del periodo, analisi dell'analista e domande",
   settings: "Chiavi dei modelli, membri e preferenze",
 };
 
-const TITLES: Record<Section, string> = {
+const TITLES: Record<PageSection, string> = {
   dati: "Dati",
   collegamenti: "Collegamenti",
   dashboard: "Dashboard",
   sintesi: "Sintesi",
-  positivo: "Positivo",
-  neutro: "Neutro",
-  negativo: "Negativo",
-  conversazioni: "Conversazioni rilevanti",
-  community: "Community",
-  trend: "Trend e brand",
+  sentiment: "Sentiment",
+  conversazioni: "Conversazioni",
   impatto: "Social e sito a confronto",
   traffico: "Traffico del sito",
-  temi: "Temi",
+  temi: "Temi e brand",
   ask: "Chiedi ai dati",
   report: "Report completo",
   settings: "Impostazioni",
@@ -88,22 +78,31 @@ const TITLES: Record<Section, string> = {
   "rt-config": "Configurazione",
 };
 
-const LENS_SECTIONS: Section[] = ["sintesi", "positivo", "neutro", "negativo", "conversazioni", "community", "trend", "temi", "impatto", "traffico", "report"];
+// positivo/neutro/negativo/community/trend never reach the state: resolveSection turns them into a page + tab
+const LENS_SECTIONS: PageSection[] = ["sintesi", "sentiment", "conversazioni", "temi", "impatto", "traffico", "report"];
 
 function SectionFallback() {
   return <div className="rounded-lg border border-border p-6 text-sm text-muted-foreground">Caricamento sezione...</div>;
 }
 
 function AppInner() {
-  const { me, logout } = useAuthContext();
   const brand = useBranding();
   const [, setNamesTick] = useState(0);        // ridisegna le sezioni RepTech quando arrivano i nomi dei topic
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState<number | null>(null);
-  const [section, setSectionRaw] = useState<Section>("dati");
+  const [section, setSectionRaw] = useState<PageSection>("dati");
   const [connectionsFocus, setConnectionsFocus] = useState<ConnectionManage | null>(null);
+  // Tabs of Sentiment, Conversazioni and Temi e brand: a menu entry always opens the first tab; a balance segment,
+  // a tab click or an old id (positivo/neutro/negativo/community/trend) picks another. Filters are kept by LensWorkspace.
+  const [tabs, setTabs] = useState<PageTabs>(FIRST_TABS);
+  const setTab = useCallback(<K extends TabbedSection>(k: K, t: PageTabs[K]) => setTabs((cur) => ({ ...cur, [k]: t })), []);
   // Any ordinary section change clears the Collegamenti focus, so the sidebar never auto-opens a card.
-  const setSection = useCallback((s: Section) => { setConnectionsFocus(null); setSectionRaw(s); }, []);
+  const setSection = useCallback((id: Section) => {
+    const r = resolveSection(id);
+    setConnectionsFocus(null);
+    setSectionRaw(r.section);
+    setTabs((cur) => withTab(cur, r));
+  }, []);
   const goConnections = useCallback((focus: ConnectionManage | null) => { setSectionRaw("collegamenti"); setConnectionsFocus(focus); }, []);
   const [preview, setPreview] = useState<IngestPreview | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -151,6 +150,8 @@ function AppInner() {
         selectProject(p.id);
       }}
       onChanged={refreshProjects}
+      onOpenAi={() => goConnections("ai-keys")}
+      onHelp={() => setHelpOpen(true)}
     />
   );
 
@@ -162,19 +163,6 @@ function AppInner() {
         {section === "sintesi" && projectId !== null && !isReptech && (
           <Button size="sm" onClick={() => setSection("report")}>Report completo →</Button>
         )}
-        {projectId !== null && !isReptech && <AiStatusChip onOpen={() => goConnections("ai-keys")} />}
-        <Button variant="outline" size="sm" onClick={() => setHelpOpen(true)} aria-haspopup="dialog">
-          <CircleHelp className="mr-1 h-4 w-4" /> Aiuto
-        </Button>
-        {me && (
-          <div className="flex items-center gap-3 text-sm">
-            <span className="text-muted-foreground hidden sm:inline">{me.org.name}</span>
-            <span className="font-medium">{me.user.name ?? me.user.email}</span>
-            <Button variant="ghost" size="sm" onClick={logout}>
-              Esci
-            </Button>
-          </div>
-        )}
       </Topbar>
       <div className="flex-1 overflow-y-auto p-6">
         <Suspense fallback={<SectionFallback />}>
@@ -183,8 +171,8 @@ function AppInner() {
           ) : projectId === null ? (
             <div className="grid h-full place-items-center text-center">
               <div>
-                <p className="text-lg font-medium">Nessun progetto selezionato</p>
-                <p className="mt-1 text-sm text-muted-foreground">Crea o scegli un progetto dalla sidebar per iniziare.</p>
+                <p className="text-lg font-medium">Nessun progetto scelto</p>
+                <p className="mt-1 text-sm text-muted-foreground">Crea o scegli un progetto dal menu a sinistra.</p>
               </div>
             </div>
           ) : section === "collegamenti" ? (
@@ -232,6 +220,7 @@ function AppInner() {
             </div>
           ) : LENS_SECTIONS.includes(section) ? (
             <LensWorkspace key={projectId} projectId={projectId} section={section as LensSection}
+              tabs={tabs} onTab={setTab}
               onGo={(t) => (t === "brands" ? goConnections("brands") : t === "collegamenti" ? goConnections(null) : setSection(t as Section))} />
           ) : section === "dashboard" ? (
             <Dashboard projectId={projectId} filters={filters} onFilters={setFilters} />

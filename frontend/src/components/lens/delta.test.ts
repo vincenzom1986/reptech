@@ -14,3 +14,11 @@ describe("deltaBadge", () => {
   });
   it("counts use grouped numbers", () => expect(deltaBadge(2500, 1000, "n")?.text).toBe("▲ 1.500"));
 });
+
+import { neutralTone } from "./delta";
+describe("neutralTone", () => {
+  it("keeps the text, makes the tone grey; null stays null", () => {
+    expect(neutralTone(deltaBadge(5, 8, "n"))).toEqual({ text: "▼ 3", tone: "flat" });
+    expect(neutralTone(null)).toBeNull();
+  });
+});

@@ -27,7 +27,11 @@ function Section({ title, items }: { title: string; items: InsightItem[] }) {
   );
 }
 
-export function InsightPanel({ projectId, filters, dataRange }: { projectId: number; filters: AnalyticsFilters; dataRange?: { first: string; last: string } }) {
+/** Usage: <InsightPanel projectId={id} filters={f} dataRange={…} />, or `embedded` inside a card that already has its
+ *  title (Report completo): same controls, estimate, notices and text, without the own card and «Insight AI» title. */
+export function InsightPanel({ projectId, filters, dataRange, embedded = false }: {
+  projectId: number; filters: AnalyticsFilters; dataRange?: { first: string; last: string }; embedded?: boolean;
+}) {
   const [insight, setInsight] = useState<Insight | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,16 +50,14 @@ export function InsightPanel({ projectId, filters, dataRange }: { projectId: num
   }
 
   const c = insight?.content;
-  return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
-        <CardTitle>Insight AI</CardTitle>
-        <div className="flex items-center gap-2">
-          <AiOnly><ModelSelect models={models} model={model} onModel={setModel} /></AiOnly>
-          <AiAction feature="insight" projectId={projectId} params={rangeParams(filters)} model={chosenModel || undefined} onRun={run} disabled={loading} label={loading ? "Genero…" : insight ? "Rigenera" : "Genera"} />
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-3">
+  const controls = (
+    <div className="flex items-center gap-2">
+      <AiOnly><ModelSelect models={models} model={model} onModel={setModel} /></AiOnly>
+      <AiAction feature="insight" projectId={projectId} params={rangeParams(filters)} model={chosenModel || undefined} onRun={run} disabled={loading} label={loading ? "Genero…" : insight ? "Rigenera" : "Genera"} />
+    </div>
+  );
+  const body = (
+    <div className="space-y-3">
         <AiOnly><ModelCustomInput model={model} custom={custom} onCustom={setCustom} /><ModelHelp /></AiOnly>
         {error && <p className="text-sm text-destructive">{error}</p>}
         {insight && (
@@ -85,7 +87,23 @@ export function InsightPanel({ projectId, filters, dataRange }: { projectId: num
             {c.caveats.length > 0 && <p className="text-xs text-amber-800">Note: {c.caveats.join(" · ")}</p>}
           </>
         )}
-      </CardContent>
+    </div>
+  );
+  if (embedded) {
+    return (
+      <div className="space-y-3">
+        <div className="flex justify-end">{controls}</div>
+        {body}
+      </div>
+    );
+  }
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
+        <CardTitle>Insight AI</CardTitle>
+        {controls}
+      </CardHeader>
+      <CardContent>{body}</CardContent>
     </Card>
   );
 }

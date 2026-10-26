@@ -35,8 +35,8 @@ function KpiValue({ value, count, fontSize }: { value: string; count?: number; f
 const TONE = { up: "text-pos", down: "text-neg", flat: "text-muted-foreground" } as const;
 
 /** Usage: <KpiGrid cols={6} items={[{ label: "Mention", value: "1.234", rows, delta: deltaBadge(cur, prev) }]} drill={ctx.drill} /> */
-export function KpiGrid({ items, drill, cols = 6 }: { items: KpiItem[]; drill: (title: string, rows: LensRow[]) => void; cols?: 3 | 6 }) {
-  const grid = cols === 3 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2 md:grid-cols-3 xl:grid-cols-6";
+export function KpiGrid({ items, drill, cols = 6 }: { items: KpiItem[]; drill: (title: string, rows: LensRow[]) => void; cols?: 3 | 4 | 6 }) {
+  const grid = cols === 3 ? "grid-cols-1 sm:grid-cols-3" : cols === 4 ? "grid-cols-2 xl:grid-cols-4" : "grid-cols-2 md:grid-cols-3 xl:grid-cols-6";
   const fontSize = sharedKpiFontSize(items.map((k) => k.value));
   return (
     <div className={`mb-4 grid gap-4 ${grid}`}>

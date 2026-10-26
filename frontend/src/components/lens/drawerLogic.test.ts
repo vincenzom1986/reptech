@@ -3,7 +3,7 @@ import { countLine, countSentiments, searchNote, searchPosts, selectRows, sortRo
 import type { LensPost, LensRow } from "@/lib/lens/types";
 
 const row = (id: number, o: Partial<LensRow> = {}): LensRow => ({
-  id, d: "2026-01-01", p: "X", s: "neutral", t: [], pr: [], a: "", r: 0, i: 0, dom: "", reply: false, tu: "", media: false, u: "", ...o,
+  id, d: "2026-01-01", p: "X", s: "neutral", t: [], pr: [], a: "", ak: "", r: 0, i: 0, dom: "", reply: false, tu: "", ow: "", media: false, u: "", ...o,
 });
 const rows = [row(1, { i: 5, r: 10, s: "positive", d: "2026-01-03" }), row(2, { i: 9, r: 1, s: "negative", d: "2026-01-01" }), row(3, { i: 5, r: 50, s: "neutral", d: "2026-01-02" })];
 
@@ -35,5 +35,21 @@ describe("drawerLogic", () => {
     expect(searchNote("a", 301)).toBe("La ricerca copre solo le prime 300 mention dell'ordinamento scelto.");
     expect(searchNote("", 301)).toBeNull();
     expect(searchNote("a", 10)).toBeNull();
+  });
+});
+
+import { threadLine } from "./drawerLogic";
+
+describe("threadLine", () => {
+  const post = { a: "VeraLab", reply: false, owner: "", parent: null, thread_url: "" };
+  it("a post says who wrote it", () => {
+    expect(threadLine(post)).toEqual({ text: "post di @VeraLab", postUrl: null });
+  });
+  it("a comment says who wrote it and on whose post, with the post link (http/https only)", () => {
+    expect(threadLine({ a: "anna", reply: true, owner: "veralab", parent: null, thread_url: "https://www.instagram.com/p/ABC/" }))
+      .toEqual({ text: "commento di @anna sul post di @veralab", postUrl: "https://www.instagram.com/p/ABC/" });
+    expect(threadLine({ a: "", reply: true, owner: "", parent: { a: "ente", x: "", u: "javascript:alert(1)" }, thread_url: "" }))
+      .toEqual({ text: "commento di autore n.d. sul post di @ente", postUrl: null });
+    expect(threadLine({ a: "anna", reply: true, owner: "", parent: null, thread_url: "" }).text).toBe("commento di @anna su un post (proprietario non indicato)");
   });
 });

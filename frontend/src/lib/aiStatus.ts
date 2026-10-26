@@ -78,3 +78,11 @@ export function aiChipModel(status: AiStatus | null): AiChipModel | null {
   }
   return { label, tone: "on", href };
 }
+
+export interface AiChipCompact extends AiChipModel { detail: string }
+
+/** Sidebar version: only «AI accesa» / «AI spenta» is visible; amounts, cap and unpriced calls stay in `detail` (title + screen readers). */
+export function compactChip(m: AiChipModel): AiChipCompact {
+  const short = m.tone === "warn" ? "AI \u00b7 tetto raggiunto" : m.label.split(" \u00b7 ")[0];
+  return { ...m, label: short, detail: m.label };
+}

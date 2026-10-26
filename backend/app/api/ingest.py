@@ -296,7 +296,7 @@ def ingest_confirm(
         )
         try:
             df = read_dataframe(ef)
-            records = normalize_dataframe(df, item.mapping)
+            records = normalize_dataframe(df, item.mapping, thread_fields=project.kind != "reptech")
         except Exception as exc:  # noqa: BLE001
             ds.status = "failed"
             ds.warnings = (ds.warnings or []) + [f"Normalizzazione fallita: {exc}"]

@@ -28,7 +28,7 @@ export function useLensData(projectId: number): { state: LensDataState; retry: (
         if (!alive) return;
         setState({
           status: "error",
-          message: e instanceof TimeoutError ? "Il caricamento sta richiedendo troppo tempo." : "Impossibile caricare i dati.",
+          message: e instanceof TimeoutError ? "Il caricamento è troppo lento: riprova tra poco." : "Non riesco a caricare i dati: riprova.",
         });
       })
       .finally(() => clearTimeout(slowTimer));

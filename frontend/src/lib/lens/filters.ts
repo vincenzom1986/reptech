@@ -13,12 +13,19 @@ export interface LensFilters {
   theme: string;
   /** tracked-brand name or "" */
   brand: string;
+  /** "" = everything | "posts" = only posts (!reply) | "comments" = only replies; absent = "" */
+  content?: ContentFilter;
+  /** thread owner key (LensRow.ow, one of payload.owners[].k) or ""; absent = "" */
+  owner?: string;
+  /** hide what the brand's own accounts write (their posts and their replies); customers' comments under them stay */
+  excludeOwn?: boolean;
 }
+export type ContentFilter = "" | "posts" | "comments";
 export type Days = LensPayload["days"];
 export interface PrevWindow { rows: LensRow[]; from: string; to: string; has: boolean }
 
 export function defaultFilters(days: Days): LensFilters {
-  return { period: "", from: days?.first ?? "", to: days?.last ?? "", channel: "", theme: "", brand: "" };
+  return { period: "", from: days?.first ?? "", to: days?.last ?? "", channel: "", theme: "", brand: "", content: "", owner: "", excludeOwn: false };
 }
 
 /** options for the Periodo select: "Tutto il periodo", "Trimestre 2026-Q3"…, "Mese 2026-09"…, "Personalizzato" (newest first) */
@@ -76,22 +83,42 @@ export function quickRange(n: number, days: Days): [string, string] {
   return [from < days.first ? days.first : from, days.last];
 }
 
-function matchesOthers(r: LensRow, f: LensFilters): boolean {
-  return (!f.channel || r.p === f.channel) && (!f.theme || r.t.includes(f.theme)) && (!f.brand || r.pr.includes(f.brand));
+/** true when the row was written by one of the brand's own accounts: a post or a reply by them (customers' comments under their posts are not) */
+export function writtenByOwn(r: LensRow, own: ReadonlySet<string>): boolean {
+  if (own.size === 0) return false;
+  if (r.ak && own.has(r.ak)) return true;
+  // a post's owner is its author: covers a post whose author key is missing but whose owner is known
+  return !r.reply && !!r.ow && own.has(r.ow);
 }
 
-/** rows inside [from,to] that match channel / theme / brand */
-export function applyFilters(rows: LensRow[], f: LensFilters): LensRow[] {
-  return rows.filter((r) => (!f.from || r.d >= f.from) && (!f.to || r.d <= f.to) && matchesOthers(r, f));
+type Matcher = (r: LensRow) => boolean;
+
+function matcher(f: LensFilters, ownAccounts: readonly string[]): Matcher {
+  const own = new Set(f.excludeOwn ? ownAccounts : []);
+  const content = f.content ?? "";
+  const owner = f.owner ?? "";
+  return (r) =>
+    (!f.channel || r.p === f.channel) && (!f.theme || r.t.includes(f.theme)) && (!f.brand || r.pr.includes(f.brand))
+    && (content === "" || (content === "comments" ? r.reply : !r.reply))
+    && (!owner || r.ow === owner)
+    && !writtenByOwn(r, own);
+}
+
+/** rows inside [from,to] that match channel / theme / brand / content / post owner / own accounts.
+ *  `ownAccounts` = payload.own_accounts (used only when f.excludeOwn). */
+export function applyFilters(rows: LensRow[], f: LensFilters, ownAccounts: readonly string[] = []): LensRow[] {
+  const m = matcher(f, ownAccounts);
+  return rows.filter((r) => (!f.from || r.d >= f.from) && (!f.to || r.d <= f.to) && m(r));
 }
 
 /** the window of equal length right before [from,to] with the same non-date filters; has=false when it starts before the first day of the data */
-export function previousWindow(rows: LensRow[], f: LensFilters, days: Days): PrevWindow {
+export function previousWindow(rows: LensRow[], f: LensFilters, days: Days, ownAccounts: readonly string[] = []): PrevWindow {
   const n = spanDays(f.from, f.to);
   const from = shiftDay(f.from, -n);
   const to = shiftDay(f.from, -1);
+  const m = matcher(f, ownAccounts);
   return {
-    rows: rows.filter((r) => r.d >= from && r.d <= to && matchesOthers(r, f)),
+    rows: rows.filter((r) => r.d >= from && r.d <= to && m(r)),
     from,
     to,
     has: !!days && from >= days.first,

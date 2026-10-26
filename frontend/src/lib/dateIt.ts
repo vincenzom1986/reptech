@@ -63,3 +63,21 @@ export function resolveDateInput(text: string, current: string): { iso: string; 
   if ((text ?? "").trim() === "" && current === "") return { iso: current, invalid: false };
   return { iso: current, invalid: true };
 }
+
+/**
+ * Date and time of a server timestamp as "gg/mm/aaaa hh:mm" in the browser's local time.
+ * The server sends naive ISO strings in UTC ("2026-10-26T09:12:03.123"): without a zone they are read as UTC, never as local.
+ * `timeZone` is for tests (default = the browser's zone). Invalid input -> "".
+ */
+export function formatDateTimeIt(iso: string | null | undefined, timeZone?: string): string {
+  const t = (iso ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(t)) return "";
+  const withZone = /(Z|[+-]\d{2}:?\d{2})$/i.test(t) ? t : `${t}Z`;
+  const d = new Date(withZone);
+  if (Number.isNaN(d.getTime())) return "";
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("it-IT", { timeZone, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(d).map((x) => [x.type, x.value]),
+  );
+  return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;
+}

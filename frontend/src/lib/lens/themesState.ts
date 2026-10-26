@@ -1,4 +1,3 @@
-import { formatInt } from "@/lib/formatNumber";
 import type { LensFilters } from "./filters";
 
 export const LENS_REBUILD_POLL_MS = 5000;
@@ -15,8 +14,8 @@ export function lensRebuildDecision(rebuilding: boolean, elapsedMs: number): { p
   return { poll: rebuilding && elapsedMs < LENS_REBUILD_MAX_MS, delayMs: LENS_REBUILD_POLL_MS };
 }
 
-/** Sentence of the «senza tema» banner; while rebuilding the percentage would be misleading (every row looks untagged). */
-export function untaggedNoticeText(rebuilding: boolean, pct: number, count: number): string {
-  if (rebuilding) return "Sto applicando i temi alle mention…";
-  return `Il ${pct}% delle mention (${formatInt(count)}) non ha nessun tema. Se hai importato dati nuovi, aggiorna i temi.`;
+/** Short label of the «senza tema» tag in the filter row; while rebuilding the percentage would be misleading (every row looks untagged). */
+export function untaggedNoticeText(rebuilding: boolean, pct: number, _count?: number): string {
+  if (rebuilding) return "Aggiorno i temi…";
+  return `${pct}% senza tema`;
 }

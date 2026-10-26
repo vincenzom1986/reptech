@@ -6,7 +6,7 @@ import { formatInt } from "@/lib/formatNumber";
 import type { LensPost, LensRow } from "@/lib/lens/types";
 import { safeHttpUrl } from "@/lib/safeUrl";
 import { SENT_CHIP_TEXT, SENT_COLOR } from "./colors";
-import { DRAWER_LIMIT, DrawerSort, SentimentFilter, countLine, searchNote, searchPosts, selectRows } from "./drawerLogic";
+import { DRAWER_LIMIT, DrawerSort, SentimentFilter, countLine, searchNote, searchPosts, selectRows, threadLine } from "./drawerLogic";
 import { SearchBox } from "./SearchBox";
 
 const LABEL = { positive: "Positivo", neutral: "Neutro", negative: "Negativo" } as const;
@@ -17,12 +17,17 @@ export interface DrawerState { title: string; rows: LensRow[] }
 
 function PostCard({ p }: { p: LensPost }) {
   const url = safeHttpUrl(p.url);
+  const line = threadLine(p);
   return (
     <article className="my-2.5 rounded-xl border border-border bg-card p-3">
       <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-muted-foreground">
         <b className="text-foreground">{p.a || "(autore n.d.)"}</b>
         <span>{formatDay(p.d)} · {p.p}</span>
       </div>
+      <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+        {line.text}
+        {line.postUrl && <> · <a href={line.postUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-[hsl(var(--primary-2))] hover:underline">apri il post</a></>}
+      </p>
       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px]">
         {p.s && <span className="inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: SENT_COLOR[p.s], color: SENT_CHIP_TEXT[p.s] }}>{LABEL[p.s]}</span>}
         {p.themes.map((t) => <span key={`t-${t}`} className={PILL}>{t}</span>)}
@@ -31,7 +36,7 @@ function PostCard({ p }: { p: LensPost }) {
       <p className="my-2 whitespace-pre-wrap text-[13.5px] leading-relaxed">{p.text || "(testo non disponibile)"}</p>
       {p.reply && (
         <p className="rounded-lg bg-muted px-2.5 py-2 text-xs text-muted-foreground">
-          In risposta a @{p.parent?.a || "?"}: {p.parent ? p.parent.x.slice(0, 260) : "(post non nel dataset)"}
+          In risposta a: {p.parent?.x ? p.parent.x.slice(0, 260) : "(testo del post non nel dataset)"}
         </p>
       )}
       <div className="mt-1 flex flex-wrap items-center gap-3 text-[11.5px] text-muted-foreground">
@@ -114,7 +119,7 @@ export function PostDrawer({ projectId, state, onClose }: { projectId: number; s
         <div className="flex-1 overflow-auto bg-muted/40 px-5 pb-8 pt-2">
           {posts === null && <div className="space-y-3 pt-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-24 rounded-xl" />)}</div>}
           {error && <p className="pt-3 text-sm text-destructive" role="alert">Impossibile caricare le mention.</p>}
-          {posts !== null && !error && visible.length === 0 && <p className="pt-3 text-sm text-muted-foreground">Nessuna mention da mostrare.</p>}
+          {posts !== null && !error && visible.length === 0 && <p className="pt-3 text-sm text-muted-foreground">Nessuna mention con questi filtri.</p>}
           {visible.map((p) => <PostCard key={p.id} p={p} />)}
         </div>
       </div>
