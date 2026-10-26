@@ -19,7 +19,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    from passlib.hash import bcrypt
+    from app.security.passwords import hash_password
     import os
     from app.migrations_support import backfill_internal_org
 
@@ -67,7 +67,7 @@ def upgrade() -> None:
 
     # 3) backfill: org Internal + assegnazione
     conn = op.get_bind()
-    org_id = backfill_internal_org(conn, bcrypt.hash)
+    org_id = backfill_internal_org(conn, hash_password)
 
     # 4) owner da env (se presente)
     admin_email = os.environ.get("ADMIN_EMAIL")
@@ -76,7 +76,7 @@ def upgrade() -> None:
         conn.execute(sa.text(
             "INSERT INTO users (org_id,email,password_hash,name,role,email_verified) "
             "VALUES (:o,:e,:h,'Admin','owner',true)"),
-            {"o": org_id, "e": admin_email.lower(), "h": bcrypt.hash(admin_password)})
+            {"o": org_id, "e": admin_email.lower(), "h": hash_password(admin_password)})
 
     # 5) NOT NULL + PK/unique compositi
     op.alter_column("projects", "org_id", nullable=False)
