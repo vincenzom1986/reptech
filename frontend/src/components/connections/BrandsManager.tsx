@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { getIndexConfig, suggestBrands, updateIndexConfig, type BrandSuggestion, type IndexConfigData } from "@/api";
+import { discoverBrands, getIndexConfig, suggestBrands, updateIndexConfig, type BrandSuggestion, type DiscoveredBrands, type IndexConfigData } from "@/api";
 import { Button } from "@/components/ui/button";
 import { AiAction } from "@/components/ai/AiAction";
 import { Input } from "@/components/ui/input";
-import { MAX_BRANDS, buildSavePayload, dropBlankRows, mergeBrands, newRowId, toBrands, toRows, validateBrands, type BrandRow } from "@/lib/brands";
+import {
+  MAX_BRANDS, buildSavePayload, discoveredMergeText, dropBlankRows, mergeBrands, mergeDiscovered, newRowId, toBrands, toRows,
+  validateBrands, type BrandRow,
+} from "@/lib/brands";
+import { BrandDiscoveryList } from "./BrandDiscoveryList";
 
 type Row = BrandRow;
 const msg = (e: unknown) => (e instanceof Error ? e.message : "Operazione non riuscita");
@@ -18,6 +22,9 @@ export function BrandsManager({ projectId, onChanged }: { projectId: number; onC
   const [checked, setChecked] = useState(0);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
+  const [discovering, setDiscovering] = useState(false);
+  const [found, setFound] = useState<DiscoveredBrands | null>(null);
+  const [foundPicked, setFoundPicked] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -42,6 +49,33 @@ export function BrandsManager({ projectId, onChanged }: { projectId: number; onC
       setSuggestions(res.suggestions); setChecked(res.checked); setPicked(new Set());
     } catch (e) { setError(msg(e)); }
     finally { busy.current = false; setSuggesting(false); }
+  };
+
+  // free, no AI, no cost confirmation: statistical proposals from the project texts
+  const runDiscover = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    setDiscovering(true); setError(null); setNotice(null); setFound(null);
+    try {
+      const res = await discoverBrands(projectId);
+      setFound(res); setFoundPicked(new Set());
+      setNotice(res.brands.length > 0
+        ? `Trovati ${res.brands.length} brand nei dati: spunta quelli da aggiungere.`
+        : "Nessun brand ricorrente trovato nei dati.");
+    } catch (e) { setError(`Non riesco a cercare i brand nei dati: ${msg(e)}`); }
+    finally { busy.current = false; setDiscovering(false); }
+  };
+
+  const addFound = () => {
+    if (!found) return;
+    const chosen = found.brands.filter((_, i) => foundPicked.has(i)).map((b) => ({ name: b.name, keywords: [...b.keywords] }));
+    const kept = dropBlankRows(rows);
+    const m = mergeDiscovered(toBrands(kept), chosen);
+    // rows already in the editor keep their id (and their exact text); only the new brands get new rows
+    const added = toRows(m.brands.slice(kept.length));
+    setRows([...kept, ...added]); setSaved(false);
+    setNotice(discoveredMergeText(m));
+    setFound(null); setFoundPicked(new Set());
   };
 
   const addPicked = () => {
@@ -80,7 +114,7 @@ export function BrandsManager({ projectId, onChanged }: { projectId: number; onC
       </p>
 
       <div className="space-y-2">
-        {rows.length === 0 && <p className="text-sm text-muted-foreground">Nessun brand: aggiungilo a mano o fatti proporre dall'AI.</p>}
+        {rows.length === 0 && <p className="text-sm text-muted-foreground">Nessun brand: aggiungilo a mano o fatti proporre dai dati o dall'AI.</p>}
         {rows.map((r, i) => (
           <div key={r.id} className="flex flex-wrap items-center gap-2">
             <Input aria-label={`Nome brand ${i + 1}`} className="w-40" placeholder="Nome" value={r.name} onChange={(e) => edit(i, { name: e.target.value })} />
@@ -91,10 +125,21 @@ export function BrandsManager({ projectId, onChanged }: { projectId: number; onC
         <Button type="button" size="sm" variant="outline" disabled={rows.length >= MAX_BRANDS} onClick={() => { setSaved(false); setRows((rs) => [...rs, { id: newRowId(), name: "", kw: "" }]); }}>Aggiungi brand</Button>
       </div>
 
-      <section aria-label="Suggerimenti AI" className="space-y-2 rounded-lg border border-border p-3">
-        <AiAction feature="brand_suggest" projectId={projectId} params={{}} variant="outline" disabled={suggesting} onRun={runSuggest}
-          note="Verrà fatta una chiamata a un modello AI a pagamento su circa 300 post."
-          label={suggesting ? "Analisi in corso…" : "Suggerisci con AI"} />
+      <section aria-label="Suggerimenti" className="space-y-2 rounded-lg border border-border p-3">
+        <div className="flex flex-wrap items-start gap-2">
+          <Button type="button" size="sm" variant="outline" disabled={discovering || suggesting} onClick={runDiscover}>
+            {discovering ? "Cerco nei dati…" : "Suggerisci dai dati"}
+          </Button>
+          <AiAction feature="brand_suggest" projectId={projectId} params={{}} variant="outline" disabled={suggesting || discovering} onRun={runSuggest}
+            note="Verrà fatta una chiamata a un modello AI a pagamento su circa 300 post."
+            label={suggesting ? "Analisi in corso…" : "Suggerisci con AI"} />
+        </div>
+        <p className="text-xs text-muted-foreground">«Suggerisci dai dati» è gratis: cerca i nomi scritti con l&apos;iniziale maiuscola che ricorrono su più canali.</p>
+        {found && (
+          <BrandDiscoveryList result={found} picked={foundPicked}
+            onToggle={(i, on) => setFoundPicked((p) => { const n = new Set(p); if (on) n.add(i); else n.delete(i); return n; })}
+            onAdd={addFound} onClose={() => { setFound(null); setFoundPicked(new Set()); }} />
+        )}
         {suggestions && suggestions.length === 0 && <p className="text-sm text-muted-foreground">Nessun brand proposto.</p>}
         {suggestions && suggestions.length > 0 && (
           <div className="space-y-2">
@@ -112,7 +157,7 @@ export function BrandsManager({ projectId, onChanged }: { projectId: number; onC
         )}
       </section>
 
-      {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
+      <div aria-live="polite">{notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}</div>
       {error && <p role="alert" className="text-sm text-neg">{error}</p>}
       {saved && <p role="status" className="text-sm text-pos">Salvato. I conteggi si aggiornano in pochi minuti.</p>}
       <Button type="button" disabled={saving} onClick={save}>{saving ? "Salvataggio…" : "Salva"}</Button>

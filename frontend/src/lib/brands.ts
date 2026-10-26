@@ -75,3 +75,48 @@ export function buildSavePayload(config: IndexConfigData, rows: { name: string; 
 export function dropBlankRows<T extends { name: string; kw: string }>(rows: T[]): T[] {
   return rows.filter((r) => r.name.trim() !== "" || parseKeywords(r.kw).length > 0);
 }
+
+export type DiscoveredMerge = {
+  brands: TrackedBrand[];
+  added: string[];
+  /** names already in the list (case-insensitive) or ticked twice */
+  duplicates: string[];
+  /** beyond the limit of MAX_BRANDS */
+  overLimit: string[];
+  /** proposals left with no usable keyword */
+  empty: string[];
+  /** brands whose keywords were cut to MAX_KEYWORDS */
+  trimmed: string[];
+};
+
+/** «Suggerisci dai dati»: add the ticked proposals to the editor rows (nothing is saved), respecting the editor limits */
+export function mergeDiscovered(current: TrackedBrand[], picked: TrackedBrand[], limit = MAX_BRANDS): DiscoveredMerge {
+  const out: DiscoveredMerge = { brands: [...current], added: [], duplicates: [], overLimit: [], empty: [], trimmed: [] };
+  const names = new Set(current.map((b) => b.name.trim().toLowerCase()).filter(Boolean));
+  for (const p of picked) {
+    const name = p.name.trim();
+    const kws = parseKeywords(p.keywords.join(","));
+    if (!name || kws.length === 0) { out.empty.push(name || "senza nome"); continue; }
+    if (names.has(name.toLowerCase())) { out.duplicates.push(name); continue; }
+    if (out.brands.length >= limit) { out.overLimit.push(name); continue; }
+    if (kws.length > MAX_KEYWORDS) out.trimmed.push(name);
+    names.add(name.toLowerCase());
+    out.brands.push({ name, keywords: kws.slice(0, MAX_KEYWORDS) });
+    out.added.push(name);
+  }
+  return out;
+}
+
+const quoteList = (xs: string[]) => xs.map((x) => `«${x}»`).join(", ");
+
+/** Italian summary of mergeDiscovered, announced with role=status */
+export function discoveredMergeText(m: DiscoveredMerge): string {
+  const parts = [m.added.length > 0
+    ? `Aggiunt${m.added.length === 1 ? "o 1 brand" : `i ${m.added.length} brand`} all'elenco: premi «Salva» per tenerl${m.added.length === 1 ? "o" : "i"}.`
+    : "Nessun brand aggiunto."];
+  if (m.duplicates.length) parts.push(`Già presenti: ${quoteList(m.duplicates)}.`);
+  if (m.overLimit.length) parts.push(`Oltre il limite di ${MAX_BRANDS} brand, non aggiunti: ${quoteList(m.overLimit)}.`);
+  if (m.empty.length) parts.push(`Senza parole chiave, non aggiunti: ${quoteList(m.empty)}.`);
+  if (m.trimmed.length) parts.push(`Tenute solo le prime ${MAX_KEYWORDS} parole chiave per: ${quoteList(m.trimmed)}.`);
+  return parts.join(" ");
+}

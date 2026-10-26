@@ -16,7 +16,9 @@ export type EditorAction =
   | { type: "remove_theme"; key: string }
   | { type: "rename"; key: string; name: string }
   | { type: "add_keywords"; key: string; text: string }
-  | { type: "remove_keyword"; key: string; keyword: string };
+  | { type: "remove_keyword"; key: string; keyword: string }
+  /** append new themes (from the data discovery); `replaceBlank` first drops the untouched empty starter theme */
+  | { type: "append"; themes: { name: string; keywords: string[] }[]; replaceBlank?: boolean };
 
 const keyNum = (k: string) => { const n = Number(k.slice(1)); return Number.isFinite(n) ? n : -1; };
 const nextKey = (state: EditorTheme[]) => `k${Math.max(-1, ...state.map((t) => keyNum(t.key))) + 1}`;
@@ -26,8 +28,20 @@ function splitKeywords(text: string): string[] {
   return text.split(/[,\n\r]+/).map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
 }
 
+/** the untouched starter theme of an empty editor: no id, no name, no keywords */
+export const isBlankTheme = (t: EditorTheme) => !t.id && !t.name.trim() && t.keywords.length === 0;
+
 export function editorReducer(state: EditorTheme[], action: EditorAction): EditorTheme[] {
   switch (action.type) {
+    case "append": {
+      let out = action.replaceBlank ? state.filter((t) => !isBlankTheme(t)) : [...state];
+      for (const t of action.themes) {
+        const seen = new Set<string>();
+        const keywords = t.keywords.filter((k) => { const l = k.toLowerCase(); if (seen.has(l)) return false; seen.add(l); return true; });
+        out = [...out, { key: nextKey(out), name: t.name, keywords }];
+      }
+      return out;
+    }
     case "load":
       return action.themes.map((t, i) => ({ key: `k${i}`, id: t.id, name: t.name, keywords: [...(t.keywords ?? [])] }));
     case "add_theme":

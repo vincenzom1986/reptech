@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import {
   getThemesStatus, previewManualThemes, saveManualThemes, suggestThemeKeywords,
   type SuggestedKeyword, type Theme, type ThemePreview,
@@ -12,8 +12,10 @@ import {
   type EditorError, type EditorTheme,
 } from "@/lib/themeEditor";
 import { createThemeSaveController, type SavePhase } from "@/lib/themeSaveController";
+import { mergeText, planMerge, type ThemeDraft } from "@/lib/discoverThemes";
+import { ThemeDiscovery } from "./ThemeDiscovery";
 
-const NOTE = "Nessuna AI: i temi assegnano le mention che contengono almeno una parola chiave (parola intera, maiuscole indifferenti).";
+const NOTE = "Senza AI: un tema prende le mention che contengono almeno una sua parola chiave (parola intera, maiuscole indifferenti).";
 const BLANK: EditorTheme[] = [{ key: "k0", name: "", keywords: [] }];
 
 export function initialEditorThemes(initial: Theme[] | null): EditorTheme[] {
@@ -43,6 +45,8 @@ export interface ViewProps {
   confirmingCancel?: boolean;
   /** per-theme errors are announced (role=alert) only after a blur or a save attempt, not while typing; default true */
   showErrors?: boolean;
+  /** «Scopri temi dai dati» block (free, no AI): shown above the themes */
+  discovery?: ReactNode;
   on: {
     rename: (key: string, name: string) => void;
     draft: (key: string, text: string) => void;
@@ -81,6 +85,7 @@ export function ThemeEditorView(p: ViewProps) {
         <p className="text-sm text-muted-foreground">{NOTE}</p>
       </CardHeader>
       <CardContent className="space-y-5">
+        {p.discovery}
         <section aria-label="Parole frequenti nel progetto" className="space-y-2 rounded-lg border border-border p-3">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-medium">Parole frequenti nel progetto</h3>
@@ -88,7 +93,7 @@ export function ThemeEditorView(p: ViewProps) {
               {p.freqLoading ? "Cerco…" : p.freq ? "Aggiorna" : "Mostra le parole più frequenti"}
             </Button>
           </div>
-          {p.freq && p.freq.length === 0 && <p className="text-sm text-muted-foreground">Nessuna parola da suggerire.</p>}
+          {p.freq && p.freq.length === 0 && <p className="text-sm text-muted-foreground">Nessuna parola da suggerire per ora.</p>}
           {p.freq && p.freq.length > 0 && (
             <>
               <p className="text-xs text-muted-foreground">Cliccando una parola la aggiungi al tema «{activeName || "senza nome"}».</p>
@@ -211,7 +216,7 @@ export function ThemeEditorView(p: ViewProps) {
         {phase.kind === "error" && <p role="alert" className="text-sm text-neg">{phase.message}</p>}
         {phase.kind === "timeout" && (
           <div role="status" className="flex flex-wrap items-center gap-2 text-sm">
-            <span>I temi sono salvati, ma l'applicazione alle mention sta richiedendo più del previsto.</span>
+            <span>I temi sono salvati, ma l'assegnazione alle mention sta durando più del previsto.</span>
             <Button type="button" size="sm" variant="outline" onClick={on.retry}>Riprova</Button>
           </div>
         )}
@@ -231,8 +236,10 @@ export function ThemeEditorView(p: ViewProps) {
   );
 }
 
-export function ThemeEditor({ projectId, initial, onSaved, onCancel }: {
+export function ThemeEditor({ projectId, initial, onSaved, onCancel, autoDiscover = false }: {
   projectId: number; initial: Theme[] | null; onSaved: () => void; onCancel: () => void;
+  /** opened from «Scopri temi dai dati»: run the discovery right away */
+  autoDiscover?: boolean;
 }) {
   const [themes, dispatch] = useReducer(editorReducer, initial, initialEditorThemes);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -303,6 +310,23 @@ export function ThemeEditor({ projectId, initial, onSaved, onCancel }: {
     if (phase.kind === "invalid") setServerErrors(serverErrorsToEditor(phase.errors, themesRef.current));
   }, [phase]);
 
+  // proposals from the data go into the editor as drafts: nothing is saved until «Salva temi»
+  const addDiscovered = (list: ThemeDraft[]): string => {
+    const plan = planMerge(themesRef.current, list);
+    if (plan.add.length > 0) {
+      const action = { type: "append" as const, themes: plan.add, replaceBlank: plan.replaceBlank };
+      const next = editorReducer(themesRef.current, action);
+      const before = new Set(plan.replaceBlank ? [] : themesRef.current.map((t) => t.key));
+      const fresh = next.filter((t) => !before.has(t.key)).map((t) => t.key);
+      dispatch(action);
+      setDrafts((d) => { const n = { ...d }; for (const k of fresh) delete n[k]; return n; });
+      setSuggestions((s) => { const n = { ...s }; for (const k of fresh) delete n[k]; return n; });
+      if (fresh[0]) setActiveKey(fresh[0]);
+      touch();
+    }
+    return mergeText(plan);
+  };
+
   const addTo = (key: string, term: string) => { dispatch({ type: "add_keywords", key, text: term }); touch(); };
 
   const on: ViewProps["on"] = {
@@ -364,6 +388,7 @@ export function ThemeEditor({ projectId, initial, onSaved, onCancel }: {
       themes={themes} errors={errors} preview={preview} previewing={previewing} previewError={previewError} phase={phase}
       drafts={drafts} suggestions={suggestions} freq={freq} suggestingKey={suggestingKey} freqLoading={freqLoading}
       suggestError={suggestError} activeKey={activeKey} canSave={check.ok} confirmingCancel={confirmingCancel} showErrors={showErrors} on={on}
+      discovery={<ThemeDiscovery projectId={projectId} autoRun={autoDiscover} onAdd={addDiscovered} />}
     />
   );
 }

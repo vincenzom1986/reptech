@@ -5,14 +5,22 @@ import type { AiActionState } from "@/lib/aiStatus";
 import { formatDay } from "@/lib/dateIt";
 
 /** Empty state of Temi: two paths. Writing the themes by hand is always there; the AI path is a slot (hidden when the AI is off). */
-export function ThemesEmptyView({ aiState, onManual, aiSlot }: { aiState: AiActionState; onManual: () => void; aiSlot: ReactNode }) {
+export function ThemesEmptyView({ aiState, onManual, aiSlot, onDiscover }: {
+  aiState: AiActionState; onManual: () => void; aiSlot: ReactNode;
+  /** «Scopri temi dai dati»: free statistical proposals, available with the AI on or off */
+  onDiscover?: () => void;
+}) {
   return (
     <div className="grid place-items-center gap-4 p-12 text-center">
-      <p className="text-sm text-muted-foreground">Nessun tema ancora. Scegli come creare la mappa dei temi del progetto.</p>
+      <p className="text-sm text-muted-foreground">Nessun tema: scegli come crearli per questo progetto.</p>
       <div className="flex flex-wrap items-center justify-center gap-2">
         <Button type="button" onClick={onManual}>Crea i temi a mano</Button>
+        {onDiscover && <Button type="button" variant="outline" onClick={onDiscover}>Scopri temi dai dati</Button>}
         {aiState === "ready" && aiSlot}
       </div>
+      {onDiscover && (
+        <p className="text-xs text-muted-foreground">«Scopri temi dai dati» è gratis: propone temi dalle parole che compaiono spesso insieme, li controlli e li salvi tu.</p>
+      )}
       {aiState === "hint" && (
         <p className="text-xs text-muted-foreground">L&apos;AI è spenta: puoi creare i temi a mano oppure accenderla in Collegamenti → Chiavi dei modelli AI.</p>
       )}
@@ -47,7 +55,7 @@ export function ThemesRebuildingView({ phase, onRetry }: { phase: "applying" | "
   }
   return (
     <div className="grid place-items-center gap-2 p-12 text-center" aria-busy="true">
-      <p role="status" className="text-sm text-muted-foreground">Sto applicando i temi alle mention… con molti dati può richiedere qualche minuto.</p>
+      <p role="status" className="text-sm text-muted-foreground">Sto assegnando i temi alle mention: con molti dati servono alcuni minuti.</p>
     </div>
   );
 }

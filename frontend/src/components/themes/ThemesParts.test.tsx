@@ -62,7 +62,7 @@ describe("ThemeBuildDetails", () => {
 describe("ThemesRebuildingView", () => {
   it("applying shows the status line", () => {
     const h = renderToStaticMarkup(<ThemesRebuildingView phase="applying" onRetry={noop} />);
-    expect(h).toContain("Sto applicando i temi alle mention");
+    expect(h).toContain("Sto assegnando i temi alle mention");
     expect(h).toContain('role="status"');
   });
   it("timeout offers Riprova", () => {

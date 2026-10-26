@@ -1,21 +1,21 @@
 """«Suggerisci brand»: l'AI propone, il server verifica sui testi del progetto."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.ai.brand_suggest import (BrandSuggester, clean_suggestions, get_brand_suggester,
                                   parse_suggestions)
 from app.ai.errors import AiUnavailableError
-from app.ai.themes import sample_for_taxonomy
+from app.ai.themes import brand_terms, sample_for_taxonomy
 from app.api.analytics import (_get_or_seed_config, _panel_cache_key, _require_project,
                                _row_to_dict, _rows_stmt)
 from app.ai.policy import require_ai_enabled
 from app.ai.usage import ai_context
 from app.api.deps import AuthCtx, require_role
 from app.db import get_db
-from app.metrics import graph_cache
+from app.metrics import discovery, graph_cache
 from app.metrics.brand_store import match_counts
 from app.models import Mention
 
@@ -47,6 +47,33 @@ def select_brand_sample(db: Session, project_id: int) -> tuple[list[dict], list[
     if not rows:
         return rows, []
     return rows, sample_for_taxonomy(rows, cap=_SAMPLE_CAP)
+
+
+@router.post("/discover")
+def discover_project_brands(
+    project_id: int,
+    exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(ADMIN),
+) -> dict:
+    """Brand PROPOSTI dai testi con sola statistica (nessuna AI, nessun costo, nulla salvato).
+    Stesso ruolo del suggeritore AI: le proposte finiscono nell'editor dei brand tracciati."""
+    _require_project(db, project_id, ctx)
+    config = _get_or_seed_config(db, project_id).config or {}
+    key = _panel_cache_key(db, "brand-discover", project_id, config, exclude_spam, exclude_duplicates)
+    cached = graph_cache.panels.get(key)
+    if cached is not None:
+        return {**cached}
+    rows, exact = discovery.discovery_sample(db, project_id, exclude_spam=exclude_spam,
+                                             exclude_duplicates=exclude_duplicates)
+    tracked = config.get("tracked_brands") or []
+    found = discovery.discover_brands([(r["text"], r["channel"]) for r in rows],
+                                      existing=brand_terms(tracked))
+    result = {"sample": found["sample"], "exact": exact, "brands": found["brands"],
+              "method": "statistical"}
+    graph_cache.panels.put(key, result)
+    return {**result}
 
 
 @router.post("/suggest")

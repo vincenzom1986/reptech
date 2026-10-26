@@ -23,7 +23,7 @@ from app.metrics.insights import is_noise_post, previous_window
 from app.metrics.sql_summary import _INTERACTIONS, _summary_where
 from app.metrics.theme_manual import (ManualThemesError, coverage_preview, manual_warnings,
                                       normalize_manual_taxonomy, suggest_keywords, text_sample)
-from app.metrics import theme_store
+from app.metrics import discovery, theme_store
 from app.metrics.theme_store import (load_theme_assignments, rebuild_assignments, rebuild_in_progress,
                                      store_is_valid)
 from app.metrics.themes import mentions_for_theme, theme_breakdown
@@ -369,6 +369,37 @@ def suggest_theme_keywords(
     terms = suggest_keywords([r["text"] for r in sample], list(seed_norm), used, limit=limit,
                              brands=brand_terms((config or {}).get("tracked_brands") or []))
     result = {"terms": terms, "sample_size": len(sample), "exact": exact}
+    graph_cache.panels.put(key, result)
+    return {**result}
+
+
+DISCOVERY_SAMPLE_CAP = discovery.SAMPLE_CAP
+
+
+@router.post("/projects/{project_id}/themes/discover")
+def discover_project_themes(
+    project_id: int,
+    exclude_spam: bool = Query(True),
+    exclude_duplicates: bool = Query(True),
+    db: Session = Depends(get_db),
+    ctx: AuthCtx = Depends(get_current_user),
+) -> dict:
+    """Temi e sottotemi PROPOSTI dai testi con sola statistica (nessuna AI, nulla salvato):
+    l'utente li porta nell'editor manuale e li salva con ``PUT /themes/manual``."""
+    _require_project(db, project_id, ctx)
+    config = _get_or_seed_config(db, project_id).config or {}
+    # config_hash copre i brand tracciati (esclusi dai temi), data_ver gli import
+    key = _panel_cache_key(db, "theme-discover", project_id, config, exclude_spam, exclude_duplicates)
+    cached = graph_cache.panels.get(key)
+    if cached is not None:
+        return {**cached}
+    rows, exact = discovery.discovery_sample(db, project_id, exclude_spam=exclude_spam,
+                                             exclude_duplicates=exclude_duplicates,
+                                             cap=DISCOVERY_SAMPLE_CAP)
+    found = discovery.discover_themes([r["text"] for r in rows],
+                                      brand_terms=brand_terms(config.get("tracked_brands") or []))
+    result = {"sample": found["sample"], "exact": exact, "themes": found["themes"],
+              "coverage_total": found["coverage_total"], "method": "statistical"}
     graph_cache.panels.put(key, result)
     return {**result}
 

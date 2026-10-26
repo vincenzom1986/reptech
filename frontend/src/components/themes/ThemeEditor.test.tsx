@@ -45,7 +45,7 @@ describe("ThemeEditor", () => {
     const themes = initialEditorThemes([theme("a", "Prezzi", ["costo"])]);
     const html = view({ themes, canSave: true });
     const text = html.replace(/<[^>]+>/g, " ");
-    const note = "Nessuna AI: i temi assegnano le mention che contengono almeno una parola chiave (parola intera, maiuscole indifferenti).";
+    const note = "Senza AI: un tema prende le mention che contengono almeno una sua parola chiave (parola intera, maiuscole indifferenti).";
     expect(text).toContain(note);
     expect(text.replace(note, "")).not.toMatch(/\bAI\b/);
     expect(html).not.toMatch(/aria-label="[^"]*\bAI\b/);
