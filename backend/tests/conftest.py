@@ -41,6 +41,19 @@ def _clear_caches():
     yield
 
 
+@pytest.fixture(autouse=True)
+def _no_key_check_network(monkeypatch):
+    """La verifica delle chiavi non esce mai in rete nei test: di default "provider irraggiungibile".
+    I test che la esercitano sostituiscono di nuovo `app.ai.key_check.http_get`."""
+    import httpx
+    from app.ai import key_check
+
+    def _offline(url, headers, timeout=10.0):
+        raise httpx.ConnectError("rete disabilitata nei test")
+    monkeypatch.setattr(key_check, "http_get", _offline)
+    yield
+
+
 def _inline_theme_rebuild(session_factory):
     """Temi manuali: il ricalcolo dello store gira inline sul DB di test (mai un thread
     che apra SessionLocal sul DB reale). Ritorna la funzione che ripristina i seam."""
@@ -248,3 +261,10 @@ def auth_client(client, auth_org):
     """Client with real session cookie (get_current_user override is already in place)."""
     client.cookies.set("ri_session", auth_org["cookie"])
     return client
+
+
+@pytest.fixture(autouse=True)
+def _price_catalog_ready(monkeypatch):
+    """Nei test il catalogo prezzi si considera caricato (senza thread né import lento di litellm)."""
+    from app.ingest.ai import llm
+    monkeypatch.setitem(llm._PRICE_CATALOG, "ready", True)

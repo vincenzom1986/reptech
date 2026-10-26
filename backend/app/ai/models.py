@@ -65,6 +65,12 @@ def resolve_default_model(db: "Session", org_id: int) -> str:
     provs = configured_providers(db, org_id)
     if not provs:
         raise NoProviderConfiguredError()
+    # una chiave rifiutata all'ultima verifica si salta se c'è un'alternativa;
+    # se falliscono tutte si procede come prima (la verifica può essere vecchia)
+    from app.security.keys import failing_providers
+    usable = provs - failing_providers(db, org_id)
+    if usable:
+        provs = usable
     default_provider = settings.llm_model.split("/")[0]
     if default_provider in provs:
         return settings.llm_model

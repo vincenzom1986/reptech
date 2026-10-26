@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.ai.policy import ai_enabled, cap_state, require_ai_enabled
 from app.api.deps import AuthCtx, get_current_user, require_role
 from app.db import get_db
+from app.ai.key_check import DEFINITIVE
 from app.ai.models import CURATED_MODELS
 from app.models import AiModelPrice, AiUsage, OrgAiSettings
 from app.security import audit
@@ -33,8 +34,16 @@ class AiSettingsIn(BaseModel):
 
 
 def ai_status(db: Session, ctx: AuthCtx) -> dict:
+    from app.models import ProviderKey
+    from app.security.keys import last_check
+
     provs = sorted(configured_providers(db, ctx.org_id))
+    keys = db.query(ProviderKey).filter(ProviderKey.org_id == ctx.org_id).all()
+    checks = [last_check(r) for r in keys]
     return {
+        # ultimo esito (verifica o prova) = chiave rifiutata o senza permessi
+        "keys_problem": any(ok is False and code in DEFINITIVE for ok, code in checks),
+        "keys_verified": sum(1 for r in keys if r.auth_ok is True),
         "enabled": ai_enabled(db, ctx.org_id),
         "has_provider": bool(provs),
         "providers": provs,
@@ -232,12 +241,29 @@ def _price_out(model: str, row: AiModelPrice | None) -> dict:
             "updated_at": ts.isoformat() if ts else None}
 
 
+def _with_list_price(row: dict, catalog_ready: bool = True) -> dict:
+    from app.ingest.ai.llm import list_price_usd_per_mtok
+    lp = list_price_usd_per_mtok(row["model"]) if catalog_ready else None
+    return {**row, "list_input_usd_per_mtok": lp[0] if lp else None,
+            "list_output_usd_per_mtok": lp[1] if lp else None, "list_source": "litellm" if lp else None,
+            "list_pending": not catalog_ready}
+
+
 @router.get("/prices")
 def list_prices(db: Session = Depends(get_db), ctx: AuthCtx = Depends(require_role("admin"))) -> list[dict]:
+    """Curati per primi, poi i modelli usati dall'org negli ultimi 90 giorni e quelli con un prezzo salvato.
+    Il listino (`list_*`, USD) è solo indicativo: il costo usa sempre i prezzi in EUR dell'org."""
     rows = {r.model: r for r in db.query(AiModelPrice).filter(AiModelPrice.org_id == ctx.org_id).all()}
-    out = [_price_out(m, rows.pop(m, None)) for m in (c["id"] for c in CURATED_MODELS)]
-    out += [_price_out(m, r) for m, r in sorted(rows.items())]
-    return out
+    since = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=90)
+    used = {m for (m,) in db.query(AiUsage.model).filter(AiUsage.org_id == ctx.org_id,
+                                                        AiUsage.created_at >= since).distinct()}
+    models = [c["id"] for c in CURATED_MODELS]
+    models += sorted((used | set(rows)) - set(models))
+    from app.ingest.ai.llm import preload_price_catalog, price_catalog_ready
+    ready = price_catalog_ready()
+    if not ready:
+        preload_price_catalog()      # il primo caricamento dura ~20 s: non si aspetta qui
+    return [_with_list_price(_price_out(m, rows.get(m)), ready) for m in models]
 
 
 @router.put("/prices/{model:path}")

@@ -131,8 +131,9 @@ def test_prices_crud_owner_only(raw_client, auth_org, db_engine):
     sonnet = next(p for p in lst if p["model"] == "anthropic/claude-sonnet-4-6")
     assert sonnet["input_eur_per_mtok"] == 0.25 and sonnet["updated_at"]
     unpriced = next(p for p in lst if p["model"] == "openai/gpt-4o")
-    assert unpriced == {"model": "openai/gpt-4o", "input_eur_per_mtok": None,
-                        "output_eur_per_mtok": None, "updated_at": None}
+    assert {k: unpriced[k] for k in ("model", "input_eur_per_mtok", "output_eur_per_mtok", "updated_at")} == {
+        "model": "openai/gpt-4o", "input_eur_per_mtok": None, "output_eur_per_mtok": None, "updated_at": None}
+    assert {"list_input_usd_per_mtok", "list_output_usd_per_mtok", "list_source"} <= set(unpriced)
     # admin: legge, non modifica
     c.cookies.set("ri_session", _user(db_engine, auth_org["org_id"], "admin", "a@t.io"))
     assert c.get("/ai/prices").status_code == 200

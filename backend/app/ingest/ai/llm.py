@@ -104,3 +104,62 @@ def _usage_tokens(response, messages: list[dict], content: str) -> tuple[int, in
     if not isinstance(t_out, int) or isinstance(t_out, bool):
         t_out, estimated = _estimate_tokens(len(content)), True
     return t_in, t_out, estimated
+
+
+def _model_cost() -> dict:
+    """Catalogo prezzi incluso in litellm (USD per token). Copia locale: nessuna rete."""
+    import os
+    os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+    import litellm  # import lazy, come in complete()
+    return getattr(litellm, "model_cost", None) or {}
+
+
+# Il catalogo prezzi di litellm si carica in ~15-20 s la prima volta: lo si carica in un thread
+# all'avvio e le richieste NON lo aspettano (rispondono «listino in caricamento»).
+_PRICE_CATALOG = {"ready": False, "started": False}
+
+
+def price_catalog_ready() -> bool:
+    return bool(_PRICE_CATALOG["ready"])
+
+
+def preload_price_catalog() -> None:
+    """Avvia (una volta sola) il caricamento del catalogo in un thread; non blocca chi chiama."""
+    import threading
+    if _PRICE_CATALOG["started"]:
+        return
+    _PRICE_CATALOG["started"] = True
+
+    def _go() -> None:
+        try:
+            _model_cost()
+        except Exception:  # noqa: BLE001 — senza catalogo: nessun listino, ma niente «in caricamento» eterno
+            pass
+        finally:
+            _PRICE_CATALOG["ready"] = True
+
+    threading.Thread(target=_go, name="price-catalog", daemon=True).start()
+
+
+def list_price_usd_per_mtok(model: str) -> tuple[float, float] | None:
+    """Listino indicativo (USD per milione di token, ingresso/uscita) dal catalogo di litellm.
+
+    Prova l'id completo e poi senza il prefisso del provider; None se il modello manca o il prezzo è 0."""
+    try:
+        catalog = _model_cost()
+    except Exception:  # noqa: BLE001 — catalogo non disponibile: nessun listino
+        return None
+    candidates = [model]
+    if "/" in model:
+        candidates.append(model.split("/", 1)[1])
+    for cand in candidates:
+        entry = catalog.get(cand)
+        if not isinstance(entry, dict):
+            continue
+        tin, tout = entry.get("input_cost_per_token"), entry.get("output_cost_per_token")
+        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (tin, tout)):
+            continue
+        if not (math.isfinite(tin) and math.isfinite(tout)) or (tin <= 0 and tout <= 0):
+            continue
+        return round(tin * 1_000_000, 4), round(tout * 1_000_000, 4)
+    return None

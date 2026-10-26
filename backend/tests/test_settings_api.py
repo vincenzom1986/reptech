@@ -54,7 +54,9 @@ def test_test_endpoint_ok_with_mocked_complete(client, monkeypatch):
     client.put("/settings/llm-keys/gemini", json={"key": "g-key-1234"})
     monkeypatch.setattr("app.api.settings.complete", lambda *a, **k: "pong")
     r = client.post("/settings/llm-keys/gemini/test")
-    assert r.status_code == 200 and r.json() == {"ok": True}
+    body = r.json()
+    assert r.status_code == 200 and body["ok"] is True and body["code"] == "ok"
+    assert body["message"] and body["at"]
 
 
 def test_test_endpoint_reports_error(client, monkeypatch):
@@ -64,4 +66,6 @@ def test_test_endpoint_reports_error(client, monkeypatch):
     monkeypatch.setattr("app.api.settings.complete", boom)
     r = client.post("/settings/llm-keys/gemini/test")
     assert r.status_code == 200
-    assert r.json()["ok"] is False and "unauthorized" in r.json()["error"]
+    body = r.json()
+    assert body["ok"] is False and body["code"] == "invalid" and "error" not in body
+    assert "unauthorized" not in body["message"] and "Chiave rifiutata" in body["message"]

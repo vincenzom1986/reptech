@@ -59,6 +59,9 @@ def _startup_warm() -> None:
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     _startup_warm()
+    if settings.warmup_enabled:      # spento nei test: il thread importerebbe litellm mentre i test lo sostituiscono
+        from app.ingest.ai.llm import preload_price_catalog
+        preload_price_catalog()
     if settings.sources_scheduler_enabled:
         from app.ingest.sources.runner import start_scheduler
         start_scheduler()

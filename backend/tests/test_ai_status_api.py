@@ -103,7 +103,7 @@ def test_key_test_works_when_off(raw_client, auth_org, db_engine, monkeypatch):
     monkeypatch.setitem(sys.modules, "litellm", mod)
     assert c.get("/ai/status").json()["enabled"] is False
     r = c.post("/settings/llm-keys/anthropic/test")
-    assert r.status_code == 200 and r.json() == {"ok": True}
+    assert r.status_code == 200 and r.json()["ok"] is True and r.json()["code"] == "ok"
 
 
 def test_settings_audit_event(raw_client, auth_org, db_engine):
