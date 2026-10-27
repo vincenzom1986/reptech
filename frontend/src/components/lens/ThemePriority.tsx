@@ -8,9 +8,9 @@ import { CLICK_CLS, mouseClickProps } from "./clickable";
 // Priority quadrant, hand-drawn SVG like Radar/LineChart. Bubbles inside the svg are mouse-only; the keyboard path is the
 // sr-only table under it (buttons), which becomes visible when it takes the focus.
 
-export const PW = 700, PH = 380;
-export const PAD = { l: 46, r: 16, t: 14, b: 34 };
-const FONT = 11, CHAR_W = 6.2, LABEL_CHARS = 22, MAX_LABELS = 8, TOP_BY_VOLUME = 5;
+export const PW = 920, PH = 300;
+export const PAD = { l: 44, r: 14, t: 12, b: 30 };
+const FONT = 10, CHAR_W = 5.6, LABEL_CHARS = 22, MAX_LABELS = 8, TOP_BY_VOLUME = 5;
 
 export interface Tick { v: number; at: number; label: string }
 /** position in 0..1 along the axis + its ticks */
@@ -43,7 +43,7 @@ export function negAxis(shares: number[]): AxisScale {
 
 /** area ∝ reach (radius ∝ square root); all equal when no theme has reach */
 export function bubbleRadius(reach: number, maxReach: number): number {
-  return maxReach > 0 ? 6 + 16 * Math.sqrt(Math.max(0, reach) / maxReach) : 9;
+  return maxReach > 0 ? 4 + 10 * Math.sqrt(Math.max(0, reach) / maxReach) : 7;
 }
 
 export function truncateName(s: string, n = LABEL_CHARS): string {
@@ -120,7 +120,7 @@ export function ThemePriority({ data, drill }: { data: Priority; drill: (title: 
   const label = prioritySummary(data);
   const tip = (p: ThemePoint) => `${p.theme}: ${formatInt(p.volume)} mention, ${pctTxt(p.negShare)} negative, reach ${formatInt(p.reach)} · ${QUADRANT_LABEL[p.quadrant]} · clicca per leggerle`;
   const open = (p: ThemePoint) => drill(`Tema · ${p.theme}`, p.rows);
-  const corner = { fontSize: FONT, fontWeight: 600, fill: "hsl(var(--muted-foreground))" };
+  const corner = { fontSize: 10, fontWeight: 500, letterSpacing: 0.4, fill: "hsl(var(--muted-foreground))" };
   // big bubbles first: the small ones stay on top and clickable
   const order = [...L.bubbles].sort((a, b) => b.r - a.r);
   return (
@@ -134,12 +134,12 @@ export function ThemePriority({ data, drill }: { data: Priority; drill: (title: 
           return (
             <g key={`y${t.v}`}>
               <line x1={x0} y1={yy} x2={x1} y2={yy} stroke="hsl(var(--border))" strokeDasharray="3 4" />
-              <text x={x0 - 6} y={yy + 3} textAnchor="end" style={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}>{t.label}</text>
+              <text x={x0 - 6} y={yy + 3} textAnchor="end" style={{ fontSize: 9, fill: "hsl(var(--muted-foreground))" }}>{t.label}</text>
             </g>
           );
         })}
         {L.x.ticks.map((t) => (
-          <text key={`x${t.v}`} x={x0 + t.at * (x1 - x0)} y={y1 + 14} textAnchor="middle" style={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}>{t.label}</text>
+          <text key={`x${t.v}`} x={x0 + t.at * (x1 - x0)} y={y1 + 14} textAnchor="middle" style={{ fontSize: 9, fill: "hsl(var(--muted-foreground))" }}>{t.label}</text>
         ))}
         <line x1={x0} y1={y1} x2={x1} y2={y1} stroke="hsl(var(--border))" />
         <line x1={mx} y1={y0} x2={mx} y2={y1} stroke="hsl(var(--muted-foreground))" strokeOpacity={0.5} strokeDasharray="4 3" />
@@ -154,14 +154,14 @@ export function ThemePriority({ data, drill }: { data: Priority; drill: (title: 
         <text x={12} y={y0 + (y1 - y0) / 2} transform={`rotate(-90 12 ${y0 + (y1 - y0) / 2})`} textAnchor="middle"
           style={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}>% mention negative →</text>
         {order.map((b) => (
-          <circle key={b.p.theme} cx={b.cx} cy={b.cy} r={b.r} fill={BUBBLE_FILL[b.p.quadrant]} fillOpacity={0.55}
-            stroke={BUBBLE_FILL[b.p.quadrant]} strokeWidth={1.2} className={`${CLICK_CLS} hover:brightness-110`} {...mouseClickProps(tip(b.p), () => open(b.p))}>
+          <circle key={b.p.theme} cx={b.cx} cy={b.cy} r={b.r} fill={BUBBLE_FILL[b.p.quadrant]} fillOpacity={0.4}
+            stroke={BUBBLE_FILL[b.p.quadrant]} strokeWidth={1} className={`${CLICK_CLS} hover:brightness-110`} {...mouseClickProps(tip(b.p), () => open(b.p))}>
             <title>{tip(b.p)}</title>
           </circle>
         ))}
         {L.bubbles.map((b) => b.label && (
           <text key={`l${b.p.theme}`} x={b.label.x} y={b.label.y} textAnchor="middle" pointerEvents="none"
-            style={{ fontSize: FONT, fontWeight: 600, fill: "hsl(var(--foreground))", stroke: "hsl(var(--card))", strokeWidth: 3, paintOrder: "stroke" }}>
+            style={{ fontSize: FONT, fontWeight: 500, fill: "hsl(var(--foreground))", stroke: "hsl(var(--card))", strokeWidth: 3, paintOrder: "stroke" }}>
             {b.label.text}
           </text>
         ))}

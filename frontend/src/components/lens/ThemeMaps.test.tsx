@@ -37,10 +37,10 @@ describe("priority geometry", () => {
     expect(negAxis([0, 0]).pos(0)).toBe(0);
   });
   it("radius ∝ √reach, equal when no reach", () => {
-    expect(bubbleRadius(0, 100)).toBe(6);
-    expect(bubbleRadius(100, 100)).toBe(22);
-    expect(bubbleRadius(25, 100)).toBe(14);
-    expect(bubbleRadius(5, 0)).toBe(9);
+    expect(bubbleRadius(0, 100)).toBe(4);
+    expect(bubbleRadius(100, 100)).toBe(14);
+    expect(bubbleRadius(25, 100)).toBe(9);
+    expect(bubbleRadius(5, 0)).toBe(7);
   });
   it("bubbles inside the plot, labels inside and never overlapping, no NaN", () => {
     const many = Array.from({ length: 14 }, (_, k) => Array.from({ length: k + 1 }, (_, i) => row({ t: [`Un tema dal nome lungo ${k}`], s: i % 2 ? "negative" : "positive", r: k * 10 }))).flat();
