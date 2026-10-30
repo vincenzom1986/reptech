@@ -1,22 +1,14 @@
 import { useEffect, useState } from "react";
 import { AnalyticsFilters, getAnalyticsOverview, getIndexConfig } from "@/api";
-import { Input } from "@/components/ui/input";
+import { DateFieldIt } from "@/components/lens/DateFieldIt";
 
 export function Filters({
   value, channels, brands = [], onChange,
 }: { value: AnalyticsFilters; channels: string[]; brands?: string[]; onChange: (f: AnalyticsFilters) => void }) {
   return (
     <div className="flex flex-wrap items-end gap-3">
-      <label className="flex flex-col text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-        Da
-        <Input type="date" className="mt-1 h-9 w-40" value={value.from ?? ""}
-          onChange={(e) => onChange({ ...value, from: e.target.value || undefined })} />
-      </label>
-      <label className="flex flex-col text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-        A
-        <Input type="date" className="mt-1 h-9 w-40" value={value.to ?? ""}
-          onChange={(e) => onChange({ ...value, to: e.target.value || undefined })} />
-      </label>
+      <DateFieldIt label="Da" value={value.from ?? ""} allowEmpty onChange={(v) => onChange({ ...value, from: v || undefined })} />
+      <DateFieldIt label="A" value={value.to ?? ""} allowEmpty onChange={(v) => onChange({ ...value, to: v || undefined })} />
       <label className="flex flex-col text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
         Canale
         <select className="mt-1 h-9 w-40 rounded-[9px] border border-input bg-background px-3 text-[13px] font-normal normal-case tracking-normal text-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/15"

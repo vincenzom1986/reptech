@@ -68,3 +68,38 @@ test("generatedLabel adds the mention count when known", () => {
   expect(generatedLabel("2026-10-24T09:30:00", null, 18050))
     .toBe("Generata il 24/10/2026 · tutto il periodo dei dati · su 18.050 mention");
 });
+
+import { isOutdated, latestImport, outdatedNotice } from "./insightScope";
+const OLD_COPY = "Questa analisi è vecchia: è stata generata il 24/10/2026, i dati sono stati aggiornati dopo (fino al 29/10/2026)."
+  + " I numeri nel testo possono non corrispondere a quelli sopra. Rigenera per allinearla.";
+test("outdatedNotice: a summary without a saved count but older than the data gets the strong warning", () => {
+  // the real case: saved on 24/10 before the count was recorded, data now go to 29/10
+  const x = { createdAt: "2026-10-24T09:30:00", mentionsSaved: null, mentionsNow: 11507, dataLast: "2026-10-29" };
+  expect(isOutdated(x)).toBe(true);
+  expect(outdatedNotice(x)).toBe(OLD_COPY);
+});
+test("outdatedNotice: a different count is enough, and the counts are said", () => {
+  expect(outdatedNotice({ createdAt: "2026-10-24T09:30:00", mentionsSaved: 18050, mentionsNow: 11507, dataLast: "2026-10-23" }))
+    .toBe("Questa analisi è vecchia: è stata generata il 24/10/2026, i dati sono stati aggiornati dopo (fino al 23/10/2026)."
+      + " Era su 18.050 mention, oggi sono 11.507. I numeri nel testo possono non corrispondere a quelli sopra. Rigenera per allinearla.");
+});
+test("outdatedNotice: an import after the generation is enough (data days unchanged, no count)", () => {
+  const x = { createdAt: "2026-10-24T09:30:00", mentionsSaved: undefined, mentionsNow: 11507, dataLast: "2026-10-23", lastImport: "2026-10-25T03:00:00" };
+  expect(isOutdated(x)).toBe(true);
+  expect(isOutdated({ ...x, lastImport: "2026-10-24T08:00:00" })).toBe(false);
+  // without the data range the sentence has no «fino al»
+  expect(outdatedNotice({ ...x, dataLast: undefined })).toContain("i dati sono stati aggiornati dopo. I numeri");
+});
+test("outdatedNotice is null for a summary that matches the data, or without a generation date", () => {
+  expect(outdatedNotice({ createdAt: "2026-10-29T18:00:00", mentionsSaved: 11507, mentionsNow: 11507, dataLast: "2026-10-29", lastImport: "2026-10-29T03:00:00" })).toBeNull();
+  // same day as the last data day is not «after»
+  expect(isOutdated({ createdAt: "2026-10-29T08:00:00", dataLast: "2026-10-29" })).toBe(false);
+  expect(isOutdated({ createdAt: null, mentionsSaved: 1, mentionsNow: 2, dataLast: "2026-10-29" })).toBe(false);
+  // bad inputs do not fire
+  expect(isOutdated({ createdAt: "2026-10-24T09:30:00", dataLast: "abc", lastImport: "boh" })).toBe(false);
+});
+test("latestImport picks the newest dataset", () => {
+  expect(latestImport([{ created_at: "2026-10-20T10:00:00" }, { created_at: "2026-10-26T01:00:00" }, { created_at: "x" }])).toBe("2026-10-26T01:00:00");
+  expect(latestImport([])).toBeNull();
+  expect(latestImport(null)).toBeNull();
+});

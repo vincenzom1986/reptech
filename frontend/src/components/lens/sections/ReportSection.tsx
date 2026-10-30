@@ -47,7 +47,7 @@ export function ReportLayout({ title, brief, analyst, exports, ask }: { title: s
 export function ReportSection(ctx: SectionCtx) {
   const { rows, prev, filters, payload, drill, projectId, go, setTab } = ctx;
   const items = useMemo(
-    () => inBrief(autoInsights(rows, prev, filters, payload.days, payload.parents, payload.owners), themeInsights(rows, prev.rows, prev.has)),
+    () => inBrief(autoInsights(rows, prev, filters, payload.days, payload.parents, payload.owners), themeInsights(rows, prev.rows, prev.has), rows),
     [rows, prev, filters, payload.days, payload.parents, payload.owners],
   );
   const af: AnalyticsFilters = toAnalyticsFilters(filters);

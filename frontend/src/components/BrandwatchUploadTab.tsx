@@ -1,6 +1,11 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
+import { DateFieldIt } from "@/components/lens/DateFieldIt";
 import { bwPull, bwSyncConfig, bwTokenStatus, fetchBwProjects, fetchBwQueries } from "@/api";
 import { Button } from "@/components/ui/button";
+
+// date fields of the «Scarica dati» form: gg/mm/aaaa text fields styled like the selects next to them
+const BW_DATE_LABEL = "flex flex-col text-xs text-muted-foreground";
+const BW_DATE_INPUT = "mt-1 h-auto w-full rounded-md px-2 py-1.5 text-sm";
 
 interface BwProject { id: number; name: string; }
 interface BwQuery { id: number; name: string; }
@@ -100,16 +105,10 @@ export function BrandwatchUploadTab({ projectId, noTokenHint = DEFAULT_NO_TOKEN_
             {queries.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}
           </select>
         </div>
-        <div>
-          <label htmlFor={fid("from")} className="text-xs text-muted-foreground">Dal</label>
-          <input id={fid("from")} type="date" className="mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm"
-            value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-        </div>
-        <div>
-          <label htmlFor={fid("to")} className="text-xs text-muted-foreground">Al</label>
-          <input id={fid("to")} type="date" className="mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm"
-            value={endDate} onChange={(e) => setEndDate(e.target.value)} />
-        </div>
+        <DateFieldIt id={fid("from")} label="Dal" value={startDate} onChange={setStartDate}
+          labelClassName={BW_DATE_LABEL} inputClassName={BW_DATE_INPUT} />
+        <DateFieldIt id={fid("to")} label="Al" value={endDate} onChange={setEndDate}
+          labelClassName={BW_DATE_LABEL} inputClassName={BW_DATE_INPUT} />
       </div>
       <Button size="sm" onClick={handlePull} disabled={loading}>
         {loading ? "Import in corso…" : "Importa"}

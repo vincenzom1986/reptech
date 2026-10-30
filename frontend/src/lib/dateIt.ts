@@ -56,11 +56,12 @@ export function formatDayMonth(iso: string): string {
   return parts(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "";
 }
 
-/** Decide what to do with the text typed in a date field: valid -> new ISO day; empty -> unchanged, no error; otherwise invalid. */
-export function resolveDateInput(text: string, current: string): { iso: string; invalid: boolean } {
+/** Decide what to do with the text typed in a date field: valid -> new ISO day; empty -> unchanged, no error
+ *  (with `allowEmpty`, for optional fields: empty clears the date); otherwise invalid. */
+export function resolveDateInput(text: string, current: string, allowEmpty = false): { iso: string; invalid: boolean } {
   const iso = parseDayIt(text);
   if (iso) return { iso, invalid: false };
-  if ((text ?? "").trim() === "" && current === "") return { iso: current, invalid: false };
+  if ((text ?? "").trim() === "" && (current === "" || allowEmpty)) return { iso: "", invalid: false };
   return { iso: current, invalid: true };
 }
 

@@ -12,8 +12,11 @@ import {
 } from "@/lib/retention";
 import { FieldMessage } from "../FieldMessage";
 import { Panel } from "../widgets";
+import { DateFieldIt } from "@/components/lens/DateFieldIt";
 
 const input = "h-8 w-full rounded-md border bg-background px-2 text-sm";
+const DATE_LABEL = "block text-xs text-muted-foreground";
+const DATE_INPUT = "mt-0 h-8 w-full rounded-md px-2 text-sm";
 const itDateTime = (iso: string | null) => (iso ? new Date(`${iso}Z`).toLocaleString("it-IT") : "—");
 
 /** Conservazione dei dati (RNF-PRIV-OBB-004): tempi di conservazione del progetto, anteprima di quanto
@@ -180,12 +183,10 @@ function OnRequestSection({ projectId }: { projectId: number }) {
       hint="Scarica in CSV (UTF-8, separatore punto e virgola) o cancella definitivamente i contenuti del progetto che corrispondono ai filtri. Ente: contenuti che lo citano o pubblicati dal suo account. Ogni estrazione e cancellazione resta nel registro di sicurezza.">
       <form className="flex flex-wrap items-end gap-2 text-sm" aria-label="Filtri per estrazione e cancellazione"
         onSubmit={(e) => { e.preventDefault(); download(); }}>
-        <div><label htmlFor="rq-from" className="block text-xs text-muted-foreground">Dal</label>
-          <input id="rq-from" type="date" className={input} value={f.date_from} aria-invalid={!!fErr}
-            aria-describedby={fErr ? "rq-err" : undefined} onChange={(e) => setF({ ...f, date_from: e.target.value })} /></div>
-        <div><label htmlFor="rq-to" className="block text-xs text-muted-foreground">Al</label>
-          <input id="rq-to" type="date" className={input} value={f.date_to} aria-invalid={!!fErr}
-            aria-describedby={fErr ? "rq-err" : undefined} onChange={(e) => setF({ ...f, date_to: e.target.value })} /></div>
+        <div><DateFieldIt id="rq-from" label="Dal" value={f.date_from} allowEmpty invalid={!!fErr} describedBy="rq-err"
+          labelClassName={DATE_LABEL} inputClassName={DATE_INPUT} onChange={(v) => setF({ ...f, date_from: v })} /></div>
+        <div><DateFieldIt id="rq-to" label="Al" value={f.date_to} allowEmpty invalid={!!fErr} describedBy="rq-err"
+          labelClassName={DATE_LABEL} inputClassName={DATE_INPUT} onChange={(v) => setF({ ...f, date_to: v })} /></div>
         <div><label htmlFor="rq-kind" className="block text-xs text-muted-foreground">Tipo di contenuto</label>
           <select id="rq-kind" className={input} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as ContentFilters["kind"] })}>
             {(Object.keys(KIND_LABEL) as ContentFilters["kind"][]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}

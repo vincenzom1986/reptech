@@ -64,3 +64,12 @@ describe("formatDateTimeIt", () => {
     expect(formatDateTimeIt("ieri")).toBe("");
   });
 });
+
+describe("resolveDateInput allowEmpty (optional date filters)", () => {
+  it("emptying an optional field clears the date; a required one stays invalid", () => {
+    expect(resolveDateInput("", "2026-01-01", true)).toEqual({ iso: "", invalid: false });
+    expect(resolveDateInput("  ", "2026-01-01", true)).toEqual({ iso: "", invalid: false });
+    expect(resolveDateInput("", "2026-01-01")).toEqual({ iso: "2026-01-01", invalid: true });
+    expect(resolveDateInput("abc", "2026-01-01", true)).toEqual({ iso: "2026-01-01", invalid: true });
+  });
+});

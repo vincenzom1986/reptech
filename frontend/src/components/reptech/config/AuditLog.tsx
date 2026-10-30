@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { saveBlob } from "@/lib/reptechFormat";
 import { auditDetailText } from "@/lib/auditFormat";
 import { Panel } from "../widgets";
+import { DateFieldIt } from "@/components/lens/DateFieldIt";
 
 const PAGE = 50;
 const GROUPS = [
@@ -79,10 +80,10 @@ export function AuditLog() {
             </select></div>
           <div><label htmlFor="au-user" className="block text-xs text-muted-foreground">Utente (e-mail)</label>
             <input id="au-user" className={input} value={draft.user ?? ""} onChange={(e) => setDraft({ ...draft, user: e.target.value })} /></div>
-          <div><label htmlFor="au-from" className="block text-xs text-muted-foreground">Dal</label>
-            <input id="au-from" type="date" className={input} value={draft.from ?? ""} onChange={(e) => setDraft({ ...draft, from: e.target.value })} /></div>
-          <div><label htmlFor="au-to" className="block text-xs text-muted-foreground">Al</label>
-            <input id="au-to" type="date" className={input} value={draft.to ?? ""} onChange={(e) => setDraft({ ...draft, to: e.target.value })} /></div>
+          <div><DateFieldIt id="au-from" label="Dal" value={draft.from ?? ""} allowEmpty labelClassName="block text-xs text-muted-foreground"
+            inputClassName="h-8 w-36 rounded-md px-2 text-sm" onChange={(v) => setDraft({ ...draft, from: v })} /></div>
+          <div><DateFieldIt id="au-to" label="Al" value={draft.to ?? ""} allowEmpty labelClassName="block text-xs text-muted-foreground"
+            inputClassName="h-8 w-36 rounded-md px-2 text-sm" onChange={(v) => setDraft({ ...draft, to: v })} /></div>
           <Button type="submit" size="sm" className="h-8">Applica</Button>
         </form>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
