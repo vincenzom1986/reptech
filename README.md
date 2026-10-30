@@ -66,7 +66,7 @@ Entrambi mostrano il **delta rispetto al periodo precedente** e un grafico di tr
 - **Temi a mano, senza AI**: scrivi i temi con le loro parole chiave, vedi l'anteprima su un campione e salvi; oppure usa **«Scopri temi dai dati»**, che propone temi e sottotemi dalle parole che compaiono insieme (statistica su un campione, ~1 s, mai salvati da soli). Con l'AI accesa puoi anche **generare la tassonomia** sul campione. In entrambi i casi la tassonomia è poi applicata in modo deterministico a tutto il dataset.
 - **Breakdown per tema** con volume, sentiment, reach, delta rispetto al periodo precedente, e segnalazione dei temi a bassa diversità (ricorrenza/promo).
 - **Drill-down**: dal tema alle mention che lo compongono.
-- **Priorità dei temi** (volume × % negative × reach, in quattro quadranti: da presidiare, da monitorare, punti di forza, di nicchia) e **«Temi che viaggiano insieme»** (elenco e matrice di co-occorrenza con il sentiment). Il vecchio grafo a forze resta nel codice ma non è più mostrato.
+- **Priorità dei temi** (volume × % negative × reach, in quattro quadranti: da presidiare, da monitorare, punti di forza, di nicchia) e **«Temi che viaggiano insieme»** (elenco e matrice di co-occorrenza con il sentiment). Il vecchio grafo a forze dei temi è stato rimosso il 2026-10-30 (componente, endpoint e dipendenza `d3-force`).
 
 ### 5. Brand tracciati
 
@@ -239,7 +239,7 @@ Tutte le route di progetto sono isolate per organizzazione (un progetto di un'al
 | Dati | `GET /projects/{id}/mentions` (paginato, `X-Total-Count`) |
 | Dashboard | `GET /projects/{id}/analytics/overview` · `summary` · `indices` · `audience` |
 | Spazio di lavoro | `GET /projects/{id}/lens/rows` · `POST /lens/posts` · `GET /lens/owners` |
-| Pannelli lazy | `wordcloud` · `entities` · `momentum` · `theme-network` |
+| Pannelli lazy | `wordcloud` · `entities` · `momentum` |
 | Picchi | `interaction-peak` · `sentiment-peak` · `peak-summary` |
 | Temi | `GET /themes` · `PUT /themes/manual` · `POST /themes/discover` (senza AI) · `POST /themes/generate` (AI) · `GET /themes/{id}/mentions` |
 | Brand | `GET /analytics/brand-comparison` · `POST /brands/discover` (senza AI) · `POST /brands/suggest` (AI) · filtro `?brand=` sui pannelli |

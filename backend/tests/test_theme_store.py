@@ -54,7 +54,7 @@ def test_assign_from_store_mirrors_oracle():
     assert cls_store == cls_live
     assert {k: [r["id"] for r in v] for k, v in by_store.items()} == \
            {k: [r["id"] for r in v] for k, v in by_live.items()}
-    assert by_store["a"][0] is rows[0]  # STESSI oggetti (identita', serve a theme_network)
+    assert by_store["a"][0] is rows[0]  # STESSI oggetti (identita', serve a _explain/overlap)
 
 
 def test_load_returns_none_without_taxonomy(client, db_engine, db_org_id):

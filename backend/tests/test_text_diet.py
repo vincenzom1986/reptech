@@ -1,4 +1,4 @@
-"""Dieta text: momentum e theme-network senza fetch della colonna text (353MB).
+"""Dieta text: momentum senza fetch della colonna text (353MB).
 
 Parita' full-body: colonne snelle == colonne piene, perche' il matching e'
 materializzato (mention_theme) e la diversita' non entra nei movers/nodi."""
@@ -108,30 +108,3 @@ def test_momentum_parity_slim_vs_full_columns(client, db_engine, db_org_id, monk
     assert slim == full
     assert slim["needs_generation"] is False
     assert slim["movers"]["rising"] or slim["movers"]["falling"] or slim["kpis"]
-
-
-def test_network_parity_slim_vs_full_columns(client, db_engine, db_org_id, monkeypatch):
-    """Full-body: theme-network default (subnodes=false) senza text == con text."""
-    from app.api import analytics
-    from app.metrics import graph_cache
-    pid = _seed_project(client, db_engine, db_org_id)
-    url = f"/projects/{pid}/analytics/theme-network"
-    slim = client.get(url).json()
-    graph_cache.clear()
-    graph_cache.panels.clear()
-    graph_cache.brand_ids.clear()
-    monkeypatch.setattr(analytics, "_NETWORK_COLUMNS_NOTEXT", analytics._NETWORK_COLUMNS)
-    full = client.get(url).json()
-    assert slim == full
-    assert slim["needs_generation"] is False
-    assert slim["nodes"]
-    # subnodes=false di default -> nessun sotto-nodo calcolato (dieta non lo tocca).
-    assert slim["subnodes"] == []
-
-
-def test_network_subnodes_still_has_text(client, db_engine, db_org_id):
-    """subnodes=1 continua a fetchare text: i sotto-nodi keyword esistono."""
-    pid = _seed_project(client, db_engine, db_org_id)
-    r = client.get(f"/projects/{pid}/analytics/theme-network?subnodes=1").json()
-    assert "subnodes" in r  # shape attuale del payload con sottotemi
-    assert len(r["subnodes"]) > 0

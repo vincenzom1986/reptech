@@ -15,7 +15,7 @@ from app.metrics.insights import word_cloud, entity_breakdown, momentum_kpis, pr
 from app.metrics.sql_indices import sql_indices
 from app.metrics.sql_summary import sql_summary, sql_overview, sql_audience_breakdowns, peak_context, interaction_peak_context, sentiment_peak_context, _load_taxonomy
 from app.metrics.theme_store import load_theme_assignments, rebuild_in_progress
-from app.metrics.themes import theme_network, theme_breakdown, theme_movers
+from app.metrics.themes import theme_breakdown, theme_movers
 from app.metrics.brands import brand_comparison
 from app.ai.peak_summary import PeakSummaryGenerator, get_peak_summary_generator
 from app.ai.errors import AiUnavailableError
@@ -37,16 +37,12 @@ _MENTION_COLUMNS = (
 _EXPORT_COLUMNS = _MENTION_COLUMNS + ("external_id", "source_tool", "parent_external_id", "thread_id", "title",
                                      "thread_url", "thread_author")
 
-# theme_network usa solo queste colonne → fetch snello (evita di caricare le altre 18);
-# "id" serve al fast-path dal materializzato (guardia _match: righe senza id → oracolo live)
-_NETWORK_COLUMNS = ("id", "text", "sentiment", "reach", "media_type", "post_type")
 _TEXT_SENTIMENT_COLUMNS = ("text", "sentiment")
 
 # Dieta text (C-beta perf task 2): text pesa ~99% del peso riga (353MB su 77k righe) e il
-# matching tema e' materializzato (mention_theme) → momentum e theme-network (default, senza
-# sottotemi) non hanno bisogno del testo grezzo, solo dell'"id" per il fast-path _match.
+# matching tema e' materializzato (mention_theme) → momentum non ha bisogno del testo
+# grezzo, solo dell'"id" per il fast-path _match.
 _MOMENTUM_COLUMNS = tuple(c for c in _MENTION_COLUMNS if c != "text")  # dieta: text solo dove serve
-_NETWORK_COLUMNS_NOTEXT = tuple(c for c in _NETWORK_COLUMNS if c != "text")
 
 router = APIRouter(tags=["analytics"])
 
@@ -96,7 +92,7 @@ def _panel_cache_key(db: Session, endpoint: str, project_id: int, config: dict |
 
     data_ver (count mention) invalida sugli import; tax_ver (max ProjectThemes.id)
     sulla rigenerazione temi; config_hash su ogni modifica di index-config
-    (pesi, soglie, brand tracciati). Stesso schema del theme-network."""
+    (pesi, soglie, brand tracciati)."""
     data_ver = db.query(func.count(Mention.id)).filter(Mention.project_id == project_id).scalar()
     tax_ver = db.query(func.max(ProjectThemes.id)).filter(ProjectThemes.project_id == project_id).scalar() or 0
     if endpoint not in _OWN_ACCOUNTS_ENDPOINTS:
@@ -501,61 +497,6 @@ def analytics_brand_comparison(
     result = {"brands": brand_comparison(rows, tracked)}
     graph_cache.panels.put(key, result)
     return {**result}
-
-
-def _cached_theme_network(db: Session, project_id: int, frm: str | None, to: str | None, channel: str | None,
-                          exclude_spam: bool, exclude_duplicates: bool, min_weight: int,
-                          subnodes: bool, brand: str | None = None) -> dict | None:
-    taxonomy, name_by_id = _load_taxonomy(db, project_id)
-    if not taxonomy:
-        return None
-    tax_ver = db.query(func.max(ProjectThemes.id)).filter(ProjectThemes.project_id == project_id).scalar()
-    data_ver = db.query(func.count(Mention.id)).filter(Mention.project_id == project_id).scalar()
-    key = (project_id, frm, to, channel, exclude_spam, exclude_duplicates, min_weight, subnodes, tax_ver, data_ver)
-    if _norm_brand(brand) is not None:
-        key = (*key, _norm_brand(brand))
-    cached = graph_cache.get(key)
-    if cached is not None:
-        return {**cached}
-    if rebuild_in_progress(db, project_id):  # non attendere il job: grafo vuoto, MAI in cache
-        return {"nodes": [], "edges": [],
-                "stats": {"classified": 0, "multi_theme": 0, "cross_theme_pct": 0.0, "isolated": []},
-                "rebuilding": True}
-    ids = _resolve_brand_ids(db, project_id, brand)
-    assignments = load_theme_assignments(db, project_id)
-    # dieta text: senza sottotemi e col materializzato disponibile, il fetch non serve "text"
-    # (il matching e i sotto-nodi keyword lo richiedono, quindi restano sulle colonne piene)
-    cols = _NETWORK_COLUMNS if (subnodes or assignments is None) else _NETWORK_COLUMNS_NOTEXT
-    rows = _fetch_rows(db, project_id, frm, to, channel, exclude_spam=exclude_spam,
-                       exclude_duplicates=exclude_duplicates, columns=cols, ids=ids)
-    result = theme_network(rows, taxonomy, name_by_id, min_weight, include_subnodes=subnodes,
-                           assignments=assignments)
-    graph_cache.put(key, result)
-    return {**result}
-
-
-@router.get("/projects/{project_id}/analytics/theme-network")
-def analytics_theme_network(
-    project_id: int,
-    frm: str | None = Query(None, alias="from"),
-    to: str | None = Query(None),
-    channel: str | None = Query(None),
-    exclude_spam: bool = Query(True),
-    exclude_duplicates: bool = Query(True),
-    min_weight: int = Query(1, ge=1),
-    subnodes: bool = Query(False),
-    brand: str | None = Query(None),
-    db: Session = Depends(get_db),
-    ctx: AuthCtx = Depends(get_current_user),
-) -> dict:
-    _require_project(db, project_id, ctx)
-    result = _cached_theme_network(db, project_id, frm, to, channel,
-                                   exclude_spam, exclude_duplicates, min_weight, subnodes, brand)
-    if result is None:
-        return {"nodes": [], "edges": [],
-                "stats": {"classified": 0, "multi_theme": 0, "cross_theme_pct": 0.0, "isolated": []},
-                "needs_generation": True}
-    return {**result, "needs_generation": False}
 
 
 def _cached_momentum(db: Session, project_id: int, config: dict | None, frm: str | None, to: str | None,

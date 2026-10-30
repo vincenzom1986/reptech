@@ -95,7 +95,6 @@ Testa delle migrazioni Alembic: `ee5f6a7b8c9d` (indice parziale `ix_mentions_pro
 | GET | `/projects/{id}/analytics/indices` | Indici con delta; `visibility.adjustment` dichiara la ridistribuzione del peso reach |
 | GET | `/projects/{id}/analytics/momentum` | Cosa sta cambiando |
 | GET | `/projects/{id}/analytics/index-peak` | Drill-down di un estremo degli indici (`index`, `date` → settimana ISO; post rappresentativo, tema, formato) |
-| GET | `/projects/{id}/analytics/theme-network` | Grafo dei temi (filtro `brand` applicato) |
 | GET | `/projects/{id}/themes`, `/themes/{id}/mentions` | Temi e conversazioni di un tema (filtro `brand` applicato) |
 | GET / POST | `/projects/{id}/insight` | Ultimo insight AI salvato / generazione (usato da Dashboard, Report e PPTX) |
 | POST | `/projects/{id}/ask` | Chiedi ai dati (filtro `brand` applicato; brand sconosciuto → 422 prima dell'LLM) |

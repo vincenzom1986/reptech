@@ -67,7 +67,7 @@ def warm_project(db, project_id: int, rebuild_brands: bool = False) -> dict:
     Ritorna {pannello: "ok"|"error"|"skip"} per log e test."""
     from app.api.analytics import (_cached_audience, _cached_entities, _cached_indices,
                                    _cached_momentum, _cached_overview, _cached_summary,
-                                   _cached_theme_network, _cached_wordcloud,
+                                   _cached_wordcloud,
                                    _get_or_seed_config)
     out: dict = {}
     config = _get_or_seed_config(db, project_id).config
@@ -94,7 +94,6 @@ def warm_project(db, project_id: int, rebuild_brands: bool = False) -> dict:
         ("indices", lambda: _cached_indices(db, project_id, config, *F, None)),
         ("themes", lambda: _warm_themes(db, project_id, config)),
         ("momentum", lambda: _cached_momentum(db, project_id, config, *F, None)),
-        ("theme_network", lambda: _cached_theme_network(db, project_id, *F, 1, False)),
         ("audience", lambda: _cached_audience(db, project_id, config, *F, None)),
         ("wordcloud", lambda: _cached_wordcloud(db, project_id, config, *F, None)),
         ("entities", lambda: _cached_entities(db, project_id, config, *F, None)),

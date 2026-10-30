@@ -1098,21 +1098,6 @@ export async function removeMember(id: number): Promise<void> {
   if (!r.ok) throw Object.assign(new Error(`removeMember failed: ${r.status}`), { status: r.status });
 }
 
-export interface ThemeNetworkNode { id: string; name: string; volume: number; reach: number; sentiment_score: number | null; media: { label: string; count: number }[]; post_types: { type: string; count: number }[] }
-export interface ThemeNetworkEdge { source: string; target: string; weight: number }
-export interface ThemeNetworkStats { classified: number; multi_theme: number; cross_theme_pct: number; isolated: string[] }
-export interface ThemeNetworkSubNode { id: string; theme_id: string; label: string; volume: number }
-export interface ThemeNetworkSubEdge { source: string; target: string }
-export interface ThemeNetwork { nodes: ThemeNetworkNode[]; edges: ThemeNetworkEdge[]; stats: ThemeNetworkStats; needs_generation: boolean; subnodes: ThemeNetworkSubNode[]; subedges: ThemeNetworkSubEdge[] }
-
-export async function fetchThemeNetwork(projectId: number, filters: AnalyticsFilters = {}, subnodes = false): Promise<ThemeNetwork> {
-  const base = qs(filters);
-  const url = `/projects/${projectId}/analytics/theme-network${base}${subnodes ? `${base ? "&" : "?"}subnodes=1` : ""}`;
-  const r = await apiFetch(url);
-  if (!r.ok) throw new Error(`fetchThemeNetwork failed: ${r.status}`);
-  return r.json();
-}
-
 export interface MomentumKpi { key: string; label: string; kind: "count" | "share"; current: number; previous: number | null; delta: number | null }
 export interface ThemeMover { id: string; name: string; volume: number; delta_volume_pct: number; sentiment_score: number | null }
 export interface Momentum { kpis: MomentumKpi[]; movers: { rising: ThemeMover[]; falling: ThemeMover[] }; needs_generation: boolean }

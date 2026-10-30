@@ -358,8 +358,6 @@ def test_readers_do_not_wait_during_rebuild_and_never_cache_degraded(client, db_
         lens = client.get(f"/projects/{pid}/lens/rows").json()
         assert lens["themes_rebuilding"] is True and all(r["t"] == [] for r in lens["rows"])
         assert set(lens["themes"]) == {"Consegne e corrieri", "Assistenza", "Tecnico"}
-        net = client.get(f"/projects/{pid}/analytics/theme-network").json()
-        assert net["rebuilding"] is True and net["nodes"] == []
         mom = client.get(f"/projects/{pid}/analytics/momentum").json()
         assert mom["rebuilding"] is True and mom["movers"] == {"rising": [], "falling": []}
         ex = client.get(f"/projects/{pid}/themes/examples").json()
@@ -375,15 +373,12 @@ def test_readers_do_not_wait_during_rebuild_and_never_cache_degraded(client, db_
     assert "rebuilding" not in th2 and th2["total"] > 0
     lens2 = client.get(f"/projects/{pid}/lens/rows").json()
     assert "themes_rebuilding" not in lens2 and any(r["t"] for r in lens2["rows"])
-    net2 = client.get(f"/projects/{pid}/analytics/theme-network").json()
-    assert "rebuilding" not in net2 and net2["nodes"]
     mom2 = client.get(f"/projects/{pid}/analytics/momentum").json()
     assert "rebuilding" not in mom2
     ex2 = client.get(f"/projects/{pid}/themes/examples").json()
     assert "rebuilding" not in ex2 and any(ex2["examples"].values())
     # le risposte dopo il ricalcolo sono quelle calcolate da zero (nessuna voce degradata in cache)
     full = {u: client.get(u).content for u in (f"/projects/{pid}/themes", f"/projects/{pid}/lens/rows",
-                                                f"/projects/{pid}/analytics/theme-network",
                                                 f"/projects/{pid}/analytics/momentum",
                                                 f"/projects/{pid}/themes/examples")}
     graph_cache.clear(); graph_cache.panels.clear()

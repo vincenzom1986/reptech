@@ -6,7 +6,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.api import themes as themes_api
 from app.metrics.theme_store import load_theme_assignments
-from app.metrics.themes import theme_breakdown, theme_network
+from app.metrics.themes import theme_breakdown
 from app.models import Mention, Project, ProjectThemes
 
 TAX = [
@@ -46,7 +46,7 @@ def test_keywords_and_share_of_total():
     assert by_id["vuoto"]["share_of_total"] == 0.0
 
 
-def test_overlap_per_theme_and_summary_match_theme_network():
+def test_overlap_per_theme_and_summary():
     rich = theme_breakdown(ROWS, None, TAX, {}, explain=True)
     by_id = {t["id"]: t for t in rich["themes"]}
     g = by_id["gioco"]["overlap"]
@@ -54,10 +54,9 @@ def test_overlap_per_theme_and_summary_match_theme_network():
     assert [w["id"] for w in g["with"]] == ["fiere"] and g["with"][0]["count"] == 2
     assert by_id["fiere"]["overlap"]["multi"] == 2
     assert by_id["vuoto"]["overlap"] == {"multi": 0, "multi_pct": 0.0, "with": []}
-    net = theme_network(ROWS, TAX, {t["id"]: t["name"] for t in TAX})["stats"]
     s = rich["summary"]
-    assert s["multi_theme"] == net["multi_theme"] == 2
-    assert s["multi_pct"] == net["cross_theme_pct"]
+    assert s["multi_theme"] == 2
+    assert s["multi_pct"] == round(2 / 4 * 100, 1)   # 2 mention multi-tema su 4 classificate
     assert s["classified"] == 4 and s["unclassified"] == 1 and s["total"] == 5
     assert s["covered_pct"] == 80.0 and s["unclassified_pct"] == 20.0
     assert s["themes_with_posts"] == 2

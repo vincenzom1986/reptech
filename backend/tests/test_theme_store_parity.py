@@ -62,16 +62,6 @@ def test_parity_momentum(client, db_engine, db_org_id, monkeypatch):
     assert fast == live
 
 
-def test_parity_theme_network(client, db_engine, db_org_id, monkeypatch):
-    from app.metrics import graph_cache
-    pid = _seed_project(client, db_engine, db_org_id)
-    fast = client.get(f"/projects/{pid}/analytics/theme-network?subnodes=1").json()
-    graph_cache.clear()          # la cache del network servirebbe il fast anche al live
-    _force_live(monkeypatch)
-    live = client.get(f"/projects/{pid}/analytics/theme-network?subnodes=1").json()
-    assert fast == live
-
-
 def test_parity_summary_theme_context(client, db_engine, db_org_id, monkeypatch):
     from app.metrics import graph_cache
     pid = _seed_project(client, db_engine, db_org_id)

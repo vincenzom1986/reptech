@@ -80,15 +80,6 @@ def test_theme_mentions_respect_brand(client, db_engine, db_org_id):
     assert client.get(f"/projects/{pid}/themes/porto/mentions?brand=Ignoto").status_code == 422
 
 
-def test_theme_network_respects_brand(client, db_engine, db_org_id):
-    pid = _seed(client, db_engine, db_org_id)
-    full = client.get(f"/projects/{pid}/analytics/theme-network").json()
-    adm = client.get(f"/projects/{pid}/analytics/theme-network?brand=ADM").json()
-    assert {n["id"]: n["volume"] for n in full["nodes"]} == {"porto": 3, "bando": 3}
-    assert {n["id"]: n["volume"] for n in adm["nodes"]} == {"porto": 1, "bando": 1}
-    assert client.get(f"/projects/{pid}/analytics/theme-network?brand=Ignoto").status_code == 422
-
-
 class _CapturingAsk(FakeAskGenerator):
     def __init__(self):
         super().__init__()

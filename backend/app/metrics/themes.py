@@ -3,7 +3,6 @@ from __future__ import annotations
 import re
 import statistics
 from collections import Counter, defaultdict
-from itertools import combinations
 
 from app.metrics.aggregate import _bucket_sentiment, _num, interactions
 from app.metrics.insights import week_start, normalize_media_type, word_cloud, is_noise_post
@@ -160,7 +159,7 @@ def _explain(by_theme: dict[str, list[dict]], taxonomy: list[dict], total: int, 
              themes: list[dict]) -> dict:
     """Campi che spiegano i temi, calcolati da by_theme già in memoria (nessuna query):
     parole chiave, quota sul totale, sovrapposizione con altri temi e riepilogo di pagina.
-    Stessa semantica di theme_network (una riga sta in più by_theme: identità dell'oggetto)."""
+    Una riga sta in più by_theme: il conteggio usa l'identità dell'oggetto riga."""
     row_themes: dict[int, set] = defaultdict(set)
     for tid, rws in by_theme.items():
         for r in rws:
@@ -250,72 +249,6 @@ def theme_movers(breakdown: dict, top_n: int = 5) -> dict:
     falling = sorted([t for t in scored if t["delta_volume_pct"] < 0],
                      key=lambda t: t["delta_volume_pct"])[:top_n]
     return {"rising": [view(t) for t in rising], "falling": [view(t) for t in falling]}
-
-
-def theme_network(rows: list[dict], taxonomy: list[dict], name_by_id: dict, min_weight: int = 1, include_subnodes: bool = True,
-                  assignments: dict[int, list[str]] | None = None) -> dict:
-    by_theme, classified = _match(rows, taxonomy, assignments)
-    # set di temi per mention via identità dell'oggetto riga (una riga sta in più by_theme)
-    row_themes: dict[int, set] = defaultdict(set)
-    for tid, rws in by_theme.items():
-        for r in rws:
-            row_themes[id(r)].add(tid)
-    nodes = []
-    for t in taxonomy:
-        tid = t["id"]
-        trows = by_theme.get(tid, [])
-        if not trows:
-            continue
-        sents = [float(r["sentiment"]) for r in trows if r.get("sentiment") is not None]
-        media_c = Counter(normalize_media_type(r.get("media_type")) for r in trows)
-        pt_c = Counter((r.get("post_type") or "").strip() or "unknown" for r in trows)
-        nodes.append({
-            "id": tid,
-            "name": name_by_id.get(tid, tid),
-            "volume": len(trows),
-            "reach": round(sum(_num(r.get("reach")) for r in trows)),
-            "sentiment_score": round(sum(sents) / len(sents), 3) if sents else None,
-            "media": [{"label": k, "count": v} for k, v in media_c.most_common(3)],
-            "post_types": [{"type": k, "count": v} for k, v in pt_c.most_common(3)],
-        })
-    node_ids = {n["id"] for n in nodes}
-    weights: Counter = Counter()
-    multi = 0
-    for tset in row_themes.values():
-        if len(tset) >= 2:
-            multi += 1
-            for a, b in combinations(sorted(tset), 2):
-                weights[(a, b)] += 1
-    edges = [{"source": a, "target": b, "weight": w}
-             for (a, b), w in weights.items() if w >= min_weight]
-    edges.sort(key=lambda e: (-e["weight"], e["source"], e["target"]))
-    connected = {e["source"] for e in edges} | {e["target"] for e in edges}
-    isolated = sorted(nid for nid in node_ids if nid not in connected)
-    stats = {
-        "classified": classified,
-        "multi_theme": multi,
-        "cross_theme_pct": round(multi / classified * 100, 1) if classified else 0.0,
-        "isolated": isolated,
-    }
-    subnodes = []
-    subedges = []
-    if include_subnodes:
-        for t in taxonomy:
-            tid = t["id"]
-            trows = by_theme.get(tid, [])
-            if not trows:
-                continue
-            for kw in t.get("keywords", []):
-                if not kw:
-                    continue
-                pat = re.compile(r"(?<!\w)(?:%s)(?!\w)" % re.escape(kw), re.IGNORECASE | re.UNICODE)
-                vol = sum(1 for r in trows if pat.search(r.get("text") or ""))
-                if vol > 0:
-                    sid = f"{tid}::{kw}"
-                    subnodes.append({"id": sid, "theme_id": tid, "label": kw, "volume": vol})
-                    subedges.append({"source": tid, "target": sid})
-        subnodes.sort(key=lambda s: (s["theme_id"], -s["volume"], s["label"]))
-    return {"nodes": nodes, "edges": edges, "stats": stats, "subnodes": subnodes, "subedges": subedges}
 
 
 def peak_detail(rows: list[dict], taxonomy, name_by_id,
