@@ -23,7 +23,7 @@ export function AiPricesView({ prices, canEdit, drafts, onDraft, onSave, onRemov
   const nToSave = draftsToSave(prices, drafts).length;
   return (
     <section id={PRICES_SECTION_ID} tabIndex={-1} aria-labelledby="ai-prices-title" className="space-y-3 rounded-lg border border-border p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <h5 id="ai-prices-title" className="text-sm font-semibold">Prezzi dei modelli</h5>
+      <h4 id="ai-prices-title" className="text-sm font-semibold">Prezzi dei modelli</h4>
       <p className="text-xs text-muted-foreground">
         Prezzi in € per milione di token, inseriti dal proprietario: sono gli unici usati per stime e consumi. Senza prezzo le stime mostrano solo i token («costo non stimabile»).
       </p>

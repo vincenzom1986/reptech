@@ -27,8 +27,8 @@ function RilevantiTab({ rows, payload, drill }: SectionCtx) {
     <div className="space-y-4">
       <LensCard title="Contenuti con più reach">
         <DataTable title="Contenuti con più reach" drill={drill} head={["Data", "Canale", "Autore", "Reach", "Sentiment", "Link"]} numCols={[3]}
-          rows={top.map((r) => [formatDay(r.d), r.p, authorText(r.a), formatInt(r.r), sentimentText(r.s), linkCell(r.u)])}
-          rowDrill={top.map((r) => ["Contenuto", [r]])} />
+          rows={top.map((r) => [formatDay(r.d), r.p, authorText(r.a), formatInt(r.r), sentimentText(r.s), linkCell(r.u, "apri", authorText(r.a))])}
+          rowDrill={top.map((r) => [`Contenuto di ${authorText(r.a)} su ${r.p} del ${formatDay(r.d)}`, [r]])} />
       </LensCard>
       {brands.length > 0 && (
         <LensCard title="Scorecard prodotti">
@@ -87,7 +87,7 @@ export function threadCells(t: ThreadRow): Cell[] {
     { v: formatInt(t.counts.neutral), rows: t.rows.filter((r) => r.s === "neutral"), title: `${title} · neutri` },
     { v: formatInt(t.counts.negative), rows: t.rows.filter((r) => r.s === "negative"), title: `${title} · negativi` },
     formatInt(t.reach),
-    linkCell(t.url, "apri il post"),
+    linkCell(t.url, "apri il post", t.owner ? `@${t.owner}` : ""),
   ];
 }
 
@@ -124,8 +124,8 @@ function MediaTab({ rows, drill }: SectionCtx) {
   return (
     <LensCard title="Copertura media (news, blog, forum)">
       <DataTable title="Copertura media" drill={drill} head={["Data", "Fonte", "Autore", "Sentiment", "Temi", "Link"]}
-        rows={media.map((r) => [formatDay(r.d), r.dom || r.p, authorText(r.a), sentimentText(r.s), themesText(r), linkCell(r.u)])}
-        rowDrill={media.map((r) => ["Copertura media", [r]])}
+        rows={media.map((r) => [formatDay(r.d), r.dom || r.p, authorText(r.a), sentimentText(r.s), themesText(r), linkCell(r.u, "apri", r.a ? `@${r.a}` : r.dom || r.p)])}
+        rowDrill={media.map((r) => [`Copertura media · ${r.dom || r.p} · ${formatDay(r.d)}`, [r]])}
         empty="Nessuna mention da news, blog o forum con questi filtri: allarga il periodo." />
     </LensCard>
   );

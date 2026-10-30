@@ -48,7 +48,7 @@ export function OwnAccountsView({ list, draft, onDraft, onAdd, onRemove, suggest
         <Button type="submit" size="sm" variant="outline" disabled={list.length >= MAX_OWN_ACCOUNTS}>Aggiungi</Button>
       </form>
       <section aria-label="Suggeriti dai tuoi dati" className="space-y-2 rounded-lg border border-border p-3">
-        <h5 className="text-[13px] font-semibold">Suggeriti dai tuoi dati</h5>
+        <h4 className="text-[13px] font-semibold">Suggeriti dai tuoi dati</h4>
         {suggestions === null ? <p className="text-xs text-muted-foreground">Cerco gli account dei post nei dati…</p>
           : noOwners ? <p className="text-xs text-muted-foreground">{NO_OWNERS_TEXT}</p>
           : suggestions.length === 0 ? <p className="text-xs text-muted-foreground">Nessun altro account dei post nei dati.</p> : (

@@ -35,7 +35,7 @@ function Entry({ part, path, label, exact, act }: {
         <ul className="flex flex-wrap gap-1.5 pl-6" aria-label={`Parole chiave di ${label} ${part.name || "senza nome"}`}>
           {part.keywords.map((k) => (
             <li key={k}>
-              <button type="button" aria-label={`Togli la parola ${k}`} onClick={() => act({ type: "remove_keyword", keyword: k, ...path })}
+              <button type="button" aria-label={`Togli la parola ${k} da ${label} ${part.name || "senza nome"}`} onClick={() => act({ type: "remove_keyword", keyword: k, ...path })}
                 className="rounded-full border border-border bg-background px-2.5 py-0.5 text-xs hover:bg-accent">{k} ×</button>
             </li>
           ))}
@@ -56,7 +56,9 @@ export function ThemeDiscoveryView(p: DiscoveryViewProps) {
     <section aria-label="Scopri temi dai dati" className="space-y-3 rounded-lg border border-border p-3">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-medium">Proposte dai dati</h3>
-        <Button type="button" size="sm" variant="outline" disabled={p.loading} onClick={on.discover}>
+        {/* aria-disabled, not disabled: a disabled button drops the keyboard focus to the page (the container ignores repeat clicks) */}
+        <Button type="button" size="sm" variant="outline" aria-disabled={p.loading || undefined} onClick={() => { if (!p.loading) on.discover(); }}
+          className={p.loading ? "cursor-wait opacity-60" : undefined} data-discover-btn="">
           {p.loading ? "Analizzo i testi…" : result ? "Scopri di nuovo" : "Scopri temi dai dati"}
         </Button>
         {result && <Button type="button" size="sm" variant="ghost" onClick={on.close}>Chiudi le proposte</Button>}
@@ -139,14 +141,22 @@ export function ThemeDiscovery({ projectId, autoRun = false, onAdd }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoRun]);
 
+  // «Aggiungi all'editor» and «Chiudi le proposte» remove the list (and the focused button): the focus goes back to «Scopri»
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    document.querySelector<HTMLElement>("[data-discover-btn]")?.focus();
+  });
   const add = () => {
     setNotice(onAdd(pickedDrafts(proposals)));
     setResult(null);
     act({ type: "load", list: [] });
+    refocus.current = true;
   };
 
   return (
     <ThemeDiscoveryView loading={loading} error={error} result={result} proposals={proposals} notice={notice}
-      on={{ discover, act, add, close: () => { setResult(null); act({ type: "load", list: [] }); } }} />
+      on={{ discover, act, add, close: () => { setResult(null); act({ type: "load", list: [] }); refocus.current = true; } }} />
   );
 }

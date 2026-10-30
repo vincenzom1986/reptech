@@ -100,13 +100,14 @@ export function MembersSection({ me }: { me: Me }) {
                   <select
                     value={m.role}
                     onChange={(e) => handleRoleChange(m.id, e.target.value as "owner" | "admin" | "member")}
+                    aria-label={`Ruolo di ${m.name || m.email}`}
                     className="rounded border border-border bg-background px-2 py-1 text-xs"
                   >
                     <option value="owner">Titolare</option>
                     <option value="admin">Amministratore</option>
                     <option value="member">Membro</option>
                   </select>
-                  <Button variant="ghost" size="sm" className="text-red-600 hover:text-red-700" onClick={() => handleRemove(m.id)}>
+                  <Button variant="ghost" size="sm" className="text-red-600 hover:text-red-700" onClick={() => handleRemove(m.id)} aria-label={`Rimuovi ${m.name || m.email}`}>
                     Rimuovi
                   </Button>
                 </>
@@ -123,6 +124,7 @@ export function MembersSection({ me }: { me: Me }) {
               <Input
                 type="email"
                 placeholder="email@esempio.com"
+                aria-label="E-mail della persona da invitare"
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
                 required
@@ -131,6 +133,7 @@ export function MembersSection({ me }: { me: Me }) {
               <select
                 value={inviteRole}
                 onChange={(e) => setInviteRole(e.target.value as "admin" | "member")}
+                aria-label="Ruolo della persona invitata"
                 className="rounded border border-border bg-background px-2 py-1 text-sm"
               >
                 <option value="member">Membro</option>

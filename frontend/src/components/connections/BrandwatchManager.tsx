@@ -6,10 +6,10 @@ import { BwSyncCard } from "@/components/BwSyncCard";
 function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
   return (
     <section className="space-y-2" aria-label={`${n} ${title}`}>
-      <h5 className="flex items-center gap-2 text-sm font-semibold">
+      <h4 className="flex items-center gap-2 text-sm font-semibold">
         <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground">{n}</span>
         {title}
-      </h5>
+      </h4>
       {children}
     </section>
   );

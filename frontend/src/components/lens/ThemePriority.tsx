@@ -4,6 +4,7 @@ import { QUADRANT_LABEL } from "@/lib/lens/themeMap";
 import type { Quadrant, ThemePoint, ThemePriority as Priority } from "@/lib/lens/themeMap";
 import type { LensRow } from "@/lib/lens/types";
 import { CLICK_CLS, mouseClickProps } from "./clickable";
+import { ROVING_HINT, useRoving } from "./roving";
 
 // Priority quadrant, hand-drawn SVG like Radar/LineChart. Bubbles inside the svg are mouse-only; the keyboard path is the
 // sr-only table under it (buttons), which becomes visible when it takes the focus.
@@ -114,6 +115,7 @@ export function prioritySummary(pr: Priority): string {
 
 /** Usage: <ThemePriority data={themePriority(rows, themes)} drill={ctx.drill} /> */
 export function ThemePriority({ data, drill }: { data: Priority; drill: (title: string, rows: LensRow[]) => void }) {
+  const roving = useRoving(data.points.length);
   const L = priorityLayout(data);
   const { mx, my } = L;
   const x0 = PAD.l, x1 = PW - PAD.r, y0 = PAD.t, y1 = PH - PAD.b;
@@ -167,12 +169,12 @@ export function ThemePriority({ data, drill }: { data: Priority; drill: (title: 
         ))}
       </svg>
       <table className="sr-only focus-within:not-sr-only focus-within:mt-2 focus-within:text-xs">
-        <caption>Priorità dei temi</caption>
+        <caption>Priorità dei temi<span className="sr-only">. {ROVING_HINT}</span></caption>
         <thead><tr><th scope="col">Tema</th><th scope="col">Mention</th><th scope="col">% negative</th><th scope="col">Reach</th><th scope="col">Quadrante</th></tr></thead>
-        <tbody>{data.points.map((p) => (
+        <tbody>{data.points.map((p, i) => (
           <tr key={p.theme}>
             <th scope="row">
-              <button type="button" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              <button type="button" {...roving.props(i)} className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label={`${p.theme}: ${formatInt(p.volume)} mention, apri`} onClick={() => open(p)}>{p.theme}</button>
             </th>
             <td>{formatInt(p.volume)}</td>

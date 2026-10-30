@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { ROVING_HINT, useRoving } from "../roving";
 import { brandLine, brandRadars, brandSummary } from "@/lib/lens/brandRadar";
 import type { BrandRadar, RadarMode } from "@/lib/lens/brandRadar";
 import type { LensRow, Sentiment } from "@/lib/lens/types";
@@ -44,6 +45,10 @@ function BrandBlock({ radar, rows, mode, max, ticks, drill }: {
   const axes = radar.axes;
   const drawable = axes.length >= 3 && axes.some((a) => a.total > 0);
   const label = `${b}: tutte le mention, positive e negative su ${axes.length} temi. ${brandSummary(radar)}`;
+  // every button of the table, in reading order (theme, positive, negative of each row): one Tab stop, arrows between them
+  const keys = axes.flatMap((a) => [a.total > 0 ? `${a.theme}|t` : null, a.pos > 0 ? `${a.theme}|positive` : null, a.neg > 0 ? `${a.theme}|negative` : null])
+    .filter((k): k is string => k !== null);
+  const roving = useRoving(keys.length);
   return (
     <div className="relative min-w-0 overflow-hidden rounded-xl border border-border p-4">
       <h3 className="text-sm font-semibold text-foreground">
@@ -63,18 +68,18 @@ function BrandBlock({ radar, rows, mode, max, ticks, drill }: {
       )}
       <p className="mt-2 text-sm text-foreground">{brandSummary(radar)}</p>
       <table className="sr-only focus-within:not-sr-only focus-within:mt-2 focus-within:text-xs">
-        <caption>{`${b}: mention per tema`}</caption>
+        <caption>{`${b}: mention per tema`}<span className="sr-only">. {ROVING_HINT}</span></caption>
         <thead><tr><th>Tema</th><th>Positive</th><th>Negative</th><th>Neutre</th><th>Totale</th><th>{mode === "share" ? "% sulle mention del brand" : "Tutte le mention"}</th></tr></thead>
         <tbody>{axes.map((a) => (
           <tr key={a.theme}>
             <td>{a.total > 0
-              ? <button type="button" aria-label={`${b} · ${a.theme}: ${formatInt(a.total)} mention, apri`} onClick={() => openTheme(a.theme)}>{a.theme}</button>
+              ? <button type="button" {...roving.props(keys.indexOf(`${a.theme}|t`))} aria-label={`${b} · ${a.theme}: ${formatInt(a.total)} mention, apri`} onClick={() => openTheme(a.theme)}>{a.theme}</button>
               : a.theme}</td>
             {SERIES.map((x, si) => {
               if (!x.s) return null;
               const n = x.s === "positive" ? a.pos : a.neg;
               return <td key={x.s}>{n > 0
-                ? <button type="button" aria-label={`${b} · ${a.theme} · ${x.word}: ${formatInt(n)}, apri`} onClick={() => openPoint(a.theme, si)}>{formatInt(n)}</button>
+                ? <button type="button" {...roving.props(keys.indexOf(`${a.theme}|${x.s}`))} aria-label={`${b} · ${a.theme} · ${x.word}: ${formatInt(n)}, apri`} onClick={() => openPoint(a.theme, si)}>{formatInt(n)}</button>
                 : 0}</td>;
             })}
             <td>{formatInt(a.neu)}</td>

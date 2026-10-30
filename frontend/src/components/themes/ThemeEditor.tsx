@@ -68,6 +68,13 @@ export interface ViewProps {
   };
 }
 
+/** Usage: keywordRemoveLabel("costo", "Prezzi", 0) → "Togli la parola costo dal tema Prezzi".
+ *  The same word can sit in two themes: the name says which one (unnamed theme → its number). */
+export function keywordRemoveLabel(keyword: string, themeName: string, index: number): string {
+  const name = themeName.trim();
+  return `Togli la parola ${keyword} dal tema ${name || index + 1}`;
+}
+
 /** Presentational part (props only, no hooks): rendered statically in the tests. */
 export function ThemeEditorView(p: ViewProps) {
   const { themes, errors, on } = p;
@@ -81,7 +88,8 @@ export function ThemeEditorView(p: ViewProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
+        {/* tabIndex -1: the editor takes the focus when it opens (the «Modifica a mano» button that opened it is gone) */}
+        <CardTitle tabIndex={-1} data-editor-title="" className="focus:outline-none">{title}</CardTitle>
         <p className="text-sm text-muted-foreground">{NOTE}</p>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -89,7 +97,8 @@ export function ThemeEditorView(p: ViewProps) {
         <section aria-label="Parole frequenti nel progetto" className="space-y-2 rounded-lg border border-border p-3">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-medium">Parole frequenti nel progetto</h3>
-            <Button type="button" size="sm" variant="outline" disabled={p.freqLoading} onClick={on.loadFreq}>
+            <Button type="button" size="sm" variant="outline" aria-disabled={p.freqLoading || undefined} onClick={() => { if (!p.freqLoading) on.loadFreq(); }}
+              className={p.freqLoading ? "cursor-wait opacity-60" : undefined}>
               {p.freqLoading ? "Cerco…" : p.freq ? "Aggiorna" : "Mostra le parole più frequenti"}
             </Button>
           </div>
@@ -139,7 +148,7 @@ export function ThemeEditorView(p: ViewProps) {
                   <ul className="flex flex-wrap gap-1.5" aria-label={`Parole chiave del tema ${i + 1}`}>
                     {t.keywords.map((k) => (
                       <li key={k}>
-                        <button type="button" aria-label={`Togli la parola ${k}`} disabled={busy} onClick={() => on.removeKeyword(t.key, k)}
+                        <button type="button" aria-label={keywordRemoveLabel(k, t.name, i)} disabled={busy} onClick={() => on.removeKeyword(t.key, k)}
                           className={`rounded-full border px-2.5 py-0.5 text-xs hover:bg-accent ${bad.has(k) ? "border-neg text-neg" : "border-border bg-background"}`}>
                           {k} ×
                         </button>
@@ -279,6 +288,9 @@ export function ThemeEditor({ projectId, initial, onSaved, onCancel, autoDiscove
     ctrl.current = c;
     return () => c.cancel();   // unmount: stop polling
   }, [projectId]);
+
+  // opening the editor moves the focus to its title, so keyboard and screen reader users start from the top of it
+  useEffect(() => { document.querySelector<HTMLElement>("[data-editor-title]")?.focus(); }, []);
 
   useEffect(() => {
     if (!focusRef.current) return;

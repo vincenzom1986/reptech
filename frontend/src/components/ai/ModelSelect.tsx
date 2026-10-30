@@ -19,13 +19,14 @@ export function useModelSelect() {
   return { models, model, setModel, custom, setCustom, chosenModel };
 }
 
-export function ModelSelect({ models, model, onModel }: { models: AiModel[]; model: string; onModel: (m: string) => void }) {
+/** `label`: accessible name; pages with two selects (Report: analysis + questions) give each its own */
+export function ModelSelect({ models, model, onModel, label = "Modello" }: { models: AiModel[]; model: string; onModel: (m: string) => void; label?: string }) {
   const grouped = TIER_ORDER
     .map((tier) => ({ tier, items: models.filter((m) => m.tier === tier) }))
     .filter((g) => g.items.length > 0);
   return (
     <select className="h-8 max-w-[200px] rounded-md border border-input bg-background px-2 text-xs"
-      value={model} onChange={(e) => onModel(e.target.value)} aria-label="Modello">
+      value={model} onChange={(e) => onModel(e.target.value)} aria-label={label}>
       {grouped.map((g) => (
         <optgroup key={g.tier} label={TIER_LABEL[g.tier] ?? g.tier}>
           {g.items.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
@@ -40,6 +41,7 @@ export function ModelCustomInput({ model, custom, onCustom }: { model: string; c
   if (model !== OTHER) return null;
   return (
     <input className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm"
+      aria-label="Id del modello personalizzato"
       placeholder="id del modello (es. openrouter/...:free)" value={custom} onChange={(e) => onCustom(e.target.value)} />
   );
 }

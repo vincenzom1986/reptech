@@ -21,7 +21,7 @@ export function VerifyScreen({ token }: { token: string }) {
           {status === "loading" && <p className="text-sm text-muted-foreground">Verifica in corso…</p>}
           {status === "ok" && (
             <>
-              <p className="text-sm text-green-600">Email verificata con successo.</p>
+              <p className="text-sm text-pos">Email verificata con successo.</p>
               <a href="/" className="text-sm text-primary hover:underline block">
                 Accedi all'app
               </a>

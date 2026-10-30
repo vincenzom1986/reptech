@@ -78,7 +78,7 @@ export function AiKeysManager({ onChanged }: { onChanged?: () => void }) {
       <section aria-labelledby="ai-keys-title" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h5 id="ai-keys-title" className="text-sm font-semibold">Chiavi</h5>
+            <h4 id="ai-keys-title" className="text-sm font-semibold">Chiavi</h4>
             {summary && <p className="text-xs text-muted-foreground">{summary}</p>}
           </div>
           {hasKey && (

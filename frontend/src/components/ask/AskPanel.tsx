@@ -15,6 +15,12 @@ const EXAMPLES = [
   "Com'è andato il volume nel periodo?",
 ];
 
+/** text of the hidden live region of «Chiedi ai dati»: announced while the answer is prepared and when it arrives */
+export function askStatusText(loading: boolean, hasResult: boolean): string {
+  if (loading) return "Sto preparando la risposta…";
+  return hasResult ? "Risposta pronta: la trovi sotto la domanda." : "";
+}
+
 export function AskPanel({ projectId, filters, onFilters }: { projectId: number; filters: AnalyticsFilters; onFilters?: (f: AnalyticsFilters) => void }) {
   const { models, model, setModel, custom, setCustom, chosenModel } = useModelSelect();
   const [question, setQuestion] = useState("");
@@ -52,16 +58,19 @@ export function AskPanel({ projectId, filters, onFilters }: { projectId: number;
       <Card><CardContent className="space-y-3 p-4">
         <textarea
           className="min-h-[72px] w-full rounded-md border border-input bg-background p-2 text-sm"
+          aria-label="Domanda sui dati"
           placeholder="Fai una domanda sui dati… (es. 'quali temi sono cresciuti nel periodo?')"
           value={question} onChange={(e) => setQuestion(e.target.value)} />
         <div className="flex items-center justify-between gap-2">
-          <AiOnly><ModelSelect models={models} model={model} onModel={setModel} /></AiOnly>
+          <AiOnly><ModelSelect models={models} model={model} onModel={setModel} label="Modello per le domande" /></AiOnly>
           <AiAction feature="ask" projectId={projectId} params={{ question: question.trim(), ...filterParams(filters) }} model={chosenModel || undefined} variant="outline" onRun={() => run()} disabled={loading || !question.trim()} label={loading ? "Penso…" : "Chiedi"} />
         </div>
         <AiOnly><ModelCustomInput model={model} custom={custom} onCustom={setCustom} /><ModelHelp /></AiOnly>
       </CardContent></Card>
 
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {/* a screen reader hears when the answer is being prepared and when it is ready (the answer itself appears below) */}
+      <p role="status" className="sr-only">{askStatusText(loading, !!result)}</p>
 
       {!result && !loading && !error && (
         <AiOnly><Card><CardContent className="space-y-2 p-4">

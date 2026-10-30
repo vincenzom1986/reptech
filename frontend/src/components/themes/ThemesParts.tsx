@@ -39,8 +39,14 @@ export function ThemesMetaLine({ meta }: { meta: ThemesMeta }) {
   return <>Generati con l&apos;AI{meta.model ? ` · ${meta.model}` : ""} · {day} · </>;
 }
 
-export function ThemesEditButton({ onClick }: { onClick: () => void }) {
-  return <Button type="button" size="sm" variant="outline" onClick={onClick}>Modifica a mano</Button>;
+/** `takeFocus`: set while the editor has just closed (saved or cancelled): the button that opened it takes the focus back
+ *  when it shows up. The owner clears the flag once the reloaded themes are on screen (the button can mount twice: once
+ *  with the old data, then again after the loading skeleton). */
+export function ThemesEditButton({ onClick, takeFocus }: { onClick: () => void; takeFocus?: { current: boolean } }) {
+  const ref = (el: HTMLButtonElement | null) => {
+    if (el && takeFocus?.current) el.focus();
+  };
+  return <Button ref={ref} type="button" size="sm" variant="outline" onClick={onClick}>Modifica a mano</Button>;
 }
 
 /** The themes are saved but the mentions are still being tagged: say so, never an endless spinner. */

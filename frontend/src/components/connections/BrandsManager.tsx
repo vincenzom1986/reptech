@@ -29,6 +29,13 @@ export function BrandsManager({ projectId, onChanged }: { projectId: number; onC
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const busy = useRef(false); // synchronous in-flight guard: state updates land only after re-render
+  // «Aggiungi» / «Chiudi le proposte» remove the proposals (and the focused button): the focus goes back to «Suggerisci dai dati»
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    document.querySelector<HTMLElement>("[data-brand-discover]")?.focus();
+  });
 
   useEffect(() => {
     let alive = true;
@@ -76,6 +83,7 @@ export function BrandsManager({ projectId, onChanged }: { projectId: number; onC
     setRows([...kept, ...added]); setSaved(false);
     setNotice(discoveredMergeText(m));
     setFound(null); setFoundPicked(new Set());
+    refocus.current = true;
   };
 
   const addPicked = () => {
@@ -127,7 +135,9 @@ export function BrandsManager({ projectId, onChanged }: { projectId: number; onC
 
       <section aria-label="Suggerimenti" className="space-y-2 rounded-lg border border-border p-3">
         <div className="flex flex-wrap items-start gap-2">
-          <Button type="button" size="sm" variant="outline" disabled={discovering || suggesting} onClick={runDiscover}>
+          {/* aria-disabled while searching: a disabled button drops the keyboard focus to the page */}
+          <Button type="button" size="sm" variant="outline" aria-disabled={discovering || suggesting || undefined}
+            className={discovering ? "cursor-wait opacity-60" : undefined} data-brand-discover="" onClick={() => { if (!discovering && !suggesting) void runDiscover(); }}>
             {discovering ? "Cerco nei dati…" : "Suggerisci dai dati"}
           </Button>
           <AiAction feature="brand_suggest" projectId={projectId} params={{}} variant="outline" disabled={suggesting || discovering} onRun={runSuggest}
@@ -138,7 +148,7 @@ export function BrandsManager({ projectId, onChanged }: { projectId: number; onC
         {found && (
           <BrandDiscoveryList result={found} picked={foundPicked}
             onToggle={(i, on) => setFoundPicked((p) => { const n = new Set(p); if (on) n.add(i); else n.delete(i); return n; })}
-            onAdd={addFound} onClose={() => { setFound(null); setFoundPicked(new Set()); }} />
+            onAdd={addFound} onClose={() => { setFound(null); setFoundPicked(new Set()); refocus.current = true; }} />
         )}
         {suggestions && suggestions.length === 0 && <p className="text-sm text-muted-foreground">Nessun brand proposto.</p>}
         {suggestions && suggestions.length > 0 && (

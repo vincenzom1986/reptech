@@ -42,7 +42,7 @@ export function AiUsageView({ summary, showAll = false, onToggleAll, onGoToPrice
   const more = summary.recent.length > RECENT_SHOWN;
   return (
     <section aria-label="Consumi" className="space-y-3 rounded-lg border border-border p-4">
-      <h5 className="text-sm font-semibold">Consumi</h5>
+      <h4 className="text-sm font-semibold">Consumi</h4>
       {summary.calls === 0 ? (
         <p className="text-sm text-muted-foreground">Nessuna chiamata AI questo mese ({summary.month}).</p>
       ) : (
@@ -107,7 +107,7 @@ export function AiCapView({ summary, canEdit, capDraft, onCapDraft, modeDraft, o
 }) {
   return (
     <section aria-label="Tetto mensile" className="space-y-3 rounded-lg border border-border p-4">
-      <h5 className="text-sm font-semibold">Tetto mensile</h5>
+      <h4 className="text-sm font-semibold">Tetto mensile</h4>
       {canEdit ? (
         <>
           <div className="flex flex-wrap items-end gap-2">

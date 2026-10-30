@@ -5,8 +5,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatInt } from "@/lib/formatNumber";
 import type { LensPost, LensRow } from "@/lib/lens/types";
 import { safeHttpUrl } from "@/lib/safeUrl";
-import { SENT_CHIP_TEXT, SENT_COLOR } from "./colors";
-import { DRAWER_LIMIT, DrawerSort, SentimentFilter, countLine, searchNote, searchPosts, selectRows, threadLine } from "./drawerLogic";
+import { SENT_CHIP_BG, SENT_CHIP_TEXT } from "./colors";
+import { DRAWER_LIMIT, DrawerSort, SentimentFilter, countLine, parentLinkLabel, postLinkLabel, searchNote, searchPosts, selectRows, threadLine } from "./drawerLogic";
 import { SearchBox } from "./SearchBox";
 
 const LABEL = { positive: "Positivo", neutral: "Neutro", negative: "Negativo" } as const;
@@ -26,10 +26,10 @@ function PostCard({ p }: { p: LensPost }) {
       </div>
       <p className="mt-0.5 text-[11.5px] text-muted-foreground">
         {line.text}
-        {line.postUrl && <> · <a href={line.postUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-[hsl(var(--primary-2))] hover:underline">apri il post</a></>}
+        {line.postUrl && <> · <a href={line.postUrl} target="_blank" rel="noopener noreferrer" aria-label={parentLinkLabel(p)} className="font-semibold text-[hsl(var(--primary-2))] hover:underline">apri il post</a></>}
       </p>
       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px]">
-        {p.s && <span className="inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: SENT_COLOR[p.s], color: SENT_CHIP_TEXT[p.s] }}>{LABEL[p.s]}</span>}
+        {p.s && <span className="inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: SENT_CHIP_BG[p.s], color: SENT_CHIP_TEXT[p.s] }}>{LABEL[p.s]}</span>}
         {p.themes.map((t) => <span key={`t-${t}`} className={PILL}>{t}</span>)}
         {p.brands.map((b) => <span key={`b-${b}`} className={PILL}>{b}</span>)}
       </div>
@@ -42,7 +42,7 @@ function PostCard({ p }: { p: LensPost }) {
       <div className="mt-1 flex flex-wrap items-center gap-3 text-[11.5px] text-muted-foreground">
         <span>Reach {formatInt(p.reach)}</span>
         <span>Impatto {formatInt(p.interactions)}</span>
-        {url && <a href={url} target="_blank" rel="noopener noreferrer" className="font-semibold text-[hsl(var(--primary-2))] hover:underline">Apri il post ↗</a>}
+        {url && <a href={url} target="_blank" rel="noopener noreferrer" aria-label={postLinkLabel(p)} className="font-semibold text-[hsl(var(--primary-2))] hover:underline">Apri il post <span aria-hidden="true">↗</span></a>}
       </div>
     </article>
   );

@@ -12,7 +12,7 @@ function Section({ title, items }: { title: string; items: InsightItem[] }) {
   if (items.length === 0) return null;
   return (
     <div className="rounded-lg border border-border p-3">
-      <h4 className="text-sm font-semibold">{title}</h4>
+      <h3 className="text-sm font-semibold">{title}</h3>
       <ul className="mt-2 space-y-2">
         {items.map((it, i) => (
           <li key={i} className="text-sm">
@@ -52,7 +52,7 @@ export function InsightPanel({ projectId, filters, dataRange, embedded = false }
   const c = insight?.content;
   const controls = (
     <div className="flex items-center gap-2">
-      <AiOnly><ModelSelect models={models} model={model} onModel={setModel} /></AiOnly>
+      <AiOnly><ModelSelect models={models} model={model} onModel={setModel} label="Modello per l'analisi" /></AiOnly>
       <AiAction feature="insight" projectId={projectId} params={rangeParams(filters)} model={chosenModel || undefined} onRun={run} disabled={loading} label={loading ? "Genero…" : insight ? "Rigenera" : "Genera"} />
     </div>
   );

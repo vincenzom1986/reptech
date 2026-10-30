@@ -34,14 +34,27 @@ describe("accessibility structure", () => {
     expect(svgOf(h)).not.toContain('role="button"');
     expect(count(h, /role="button"/g)).toBe(3);
   });
-  it("DataTable: row with cell drills is not a button; row-only drill stays a button; no nesting", () => {
+  it("DataTable: rows and cells keep their table roles; the controls are real buttons inside the cells", () => {
     const rs = [row({}), row({})];
     const h = renderToStaticMarkup(<DataTable head={["A", "B"]} title="t" drill={noop}
       rows={[[{ v: "a", rows: rs }, 1], ["b", 2]]} rowDrill={[["r0", rs], ["r1", rs]]} />);
-    const trs = h.match(/<tr[^>]*>/g)!;
-    expect(trs[1]).not.toContain('role="button"'); // row 0: has a clickable cell
-    expect(trs[2]).toContain('role="button"'); // row 1: only rowDrill
-    expect(count(h, /role="button"/g)).toBe(2);
+    // no row or cell turned into a button (that hid them from table navigation and nested the "apri" links)
+    expect(h).not.toContain('role="button"');
+    expect(h).not.toContain("tabindex");
+    const trs = h.match(/<tr[^>]*>[\s\S]*?<\/tr>/g)!;
+    // row 0 has a clickable cell: one button there, the row itself opens nothing
+    expect(count(trs[1], /<button/g)).toBe(1);
+    expect(trs[1]).toContain('aria-label="t: 2 mention"');
+    // row 1 only has the row drill: a button in its first cell, named after the row
+    expect(count(trs[2], /<button/g)).toBe(1);
+    expect(trs[2]).toMatch(/<td[^>]*><button[^>]*aria-label="r1: 2 mention, apri"/);
+  });
+  it("DataTable: a link in a drilled row is not inside the row's button", () => {
+    const rs = [row({})];
+    const h = renderToStaticMarkup(<DataTable head={["Data", "Link"]} title="t" drill={noop}
+      rows={[["01/01/2026", <a key="l" href="https://x.test/p">apri</a>]]} rowDrill={[["r0", rs]]} />);
+    expect(h).not.toMatch(/<button[^>]*>(?:(?!<\/button>)[\s\S])*<a /);
+    expect(count(h, /<button/g)).toBe(1);
   });
   it("KpiGrid: one role=button per clickable tile", () => {
     const rs = [row({})];

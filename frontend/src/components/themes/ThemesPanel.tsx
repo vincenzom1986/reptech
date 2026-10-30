@@ -27,6 +27,8 @@ export function ThemesPanel({ projectId, filters, onFilters, coverage: shared, o
 }) {
   const { status: aiStatus } = useAiStatus();
   const [editing, setEditing] = useState(false);
+  // set when the editor closes: «Modifica a mano» takes the focus back when it shows up again
+  const refocusEdit = useRef(false);
   const [discoverOnOpen, setDiscoverOnOpen] = useState(false);
   const [waitPhase, setWaitPhase] = useState<SavePhase>({ kind: "idle" });
   const waitCtl = useRef<ReturnType<typeof createThemeSaveController> | null>(null);
@@ -57,6 +59,10 @@ export function ThemesPanel({ projectId, filters, onFilters, coverage: shared, o
     return () => { alive = false; clearTimeout(slowTimer); };
   }, [projectId, filters, reload]);
 
+  // the reloaded themes are on screen (their «Modifica a mano» already took the focus back): stop moving the focus
+  // (only on new data: closing the editor re-renders with the old data first, then the reload clears it and fetches again)
+  useEffect(() => { if (data) refocusEdit.current = false; }, [data]);
+
   // Esempi caricati DOPO i temi (query più pesante, cache lato server): non rallentano la pagina.
   const ready = !!data && !data.needs_generation;
   useEffect(() => {
@@ -84,6 +90,7 @@ export function ThemesPanel({ projectId, filters, onFilters, coverage: shared, o
   }, [rebuilding, projectId]);
 
   function afterManualSave() {
+    refocusEdit.current = true;
     setEditing(false); setDiscoverOnOpen(false);
     setData(null);   // never show the stale map: the reload brings the rebuilding status or the new map
     setReload((n) => n + 1);
@@ -107,7 +114,7 @@ export function ThemesPanel({ projectId, filters, onFilters, coverage: shared, o
   const selector = (
     <div className="flex flex-col items-end gap-2">
       <div className="flex items-center gap-2">
-        <AiOnly><ModelSelect models={models} model={model} onModel={setModel} /></AiOnly>
+        <AiOnly><ModelSelect models={models} model={model} onModel={setModel} label="Modello per i temi" /></AiOnly>
         <AiAction feature="themes" projectId={projectId} params={{}} model={chosenModel || undefined} onRun={run} disabled={busy} size="sm"
           note={`Ha un costo e richiede circa 1 minuto.${isUpdate ? " I temi attuali verranno sostituiti." : ""}`}
           variant={isUpdate ? "outline" : "default"} label={busy ? "Genero…" : isUpdate ? "Aggiorna temi" : "Genera temi"} />
@@ -147,7 +154,7 @@ export function ThemesPanel({ projectId, filters, onFilters, coverage: shared, o
         {bar}
         <ThemeEditor projectId={projectId} initial={data.needs_generation ? null : data.themes}
           autoDiscover={discoverOnOpen}
-          onSaved={afterManualSave} onCancel={() => { setEditing(false); setDiscoverOnOpen(false); setReload((n) => n + 1); }} />
+          onSaved={afterManualSave} onCancel={() => { refocusEdit.current = true; setEditing(false); setDiscoverOnOpen(false); setReload((n) => n + 1); }} />
       </div>
     );
   }
@@ -192,7 +199,7 @@ export function ThemesPanel({ projectId, filters, onFilters, coverage: shared, o
             : <>{formatInt(data.classified)} di {formatInt(data.total)} mention classificate · {coverage}% non classificate</>}
         </div>
         <div className="flex flex-wrap items-start gap-2">
-          <ThemesEditButton onClick={() => { setDiscoverOnOpen(false); setEditing(true); }} />
+          <ThemesEditButton takeFocus={refocusEdit} onClick={() => { setDiscoverOnOpen(false); setEditing(true); }} />
           {selector}
         </div>
       </div>

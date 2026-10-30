@@ -94,11 +94,11 @@ export function Sidebar({
                 )}
               >
                 {g.numbered && (
-                  <span className={cn("w-5 shrink-0 text-[11px] tabular-nums", section === id ? "text-[#ff7cc4]" : "opacity-50")}>
+                  <span aria-hidden="true" className={cn("w-5 shrink-0 text-[11px] tabular-nums", section === id ? "text-[#ff7cc4]" : "opacity-50")}>
                     {String(i + 1).padStart(2, "0")}
                   </span>
                 )}
-                {Icon && <Icon className="h-4 w-4 shrink-0" />}
+                {Icon && <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />}
                 <span className="truncate">{label}</span>
               </button>
             ))}
@@ -108,6 +108,7 @@ export function Sidebar({
       <AccountBlock showAi={projectId !== null && kind !== "reptech"} onOpenAi={onOpenAi} onHelp={onHelp} />
       <button
         onClick={() => onSection("settings")}
+        aria-current={section === "settings" ? "page" : undefined}
         className={cn(
           "flex shrink-0 items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13.5px] transition-colors",
           section === "settings"
@@ -116,7 +117,7 @@ export function Sidebar({
         )}
       >
         <span className="w-5 shrink-0 text-[11px] tabular-nums opacity-50" aria-hidden="true" />
-        <Settings className="h-4 w-4 shrink-0" />
+        <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span>Impostazioni</span>
       </button>
     </aside>

@@ -42,13 +42,13 @@ export function DatasetList({ projectId, reloadKey, onChanged }: { projectId: nu
               <span className="ml-auto flex shrink-0 items-center gap-1">
                 {confirming === d.id ? (
                   <>
-                    <span className="text-xs text-muted-foreground">Confermi?</span>
+                    <span className="text-xs text-muted-foreground">Confermi l&apos;eliminazione?</span>
                     <Button size="sm" variant="destructive" className="h-7" onClick={() => remove(d.id)}>Elimina</Button>
-                    <Button size="sm" variant="outline" className="h-7" onClick={() => setConfirming(null)}>Annulla</Button>
+                    <Button size="sm" variant="outline" className="h-7" autoFocus onClick={() => setConfirming(null)}>Annulla</Button>
                   </>
                 ) : (
-                  <button aria-label="Elimina dataset" onClick={() => setConfirming(d.id)}
-                    className="text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
+                  <button type="button" aria-label={`Elimina il dataset ${datasetLabel(d.filename, d.source_tool)}`} onClick={() => setConfirming(d.id)}
+                    className="rounded-sm text-muted-foreground hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
                 )}
               </span>
             </li>

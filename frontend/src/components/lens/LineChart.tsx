@@ -8,6 +8,7 @@ import type { LensRow, Sentiment } from "@/lib/lens/types";
 import { CLICK_CLS, mouseClickProps } from "./clickable";
 import { SENT_COLOR } from "./colors";
 import { SentimentLegend } from "./SentimentLegend";
+import { ROVING_HINT, useRoving } from "./roving";
 
 const W = 700, H = 200, P = 30;
 
@@ -29,6 +30,9 @@ export function LineChart({ rows, filters, days, series, title, drill }: {
   const step = Math.ceil(n / 10) || 1;
   const open = (d: string, rs: LensRow[]) => drill(`${title} · ${formatDay(d)}`, rs);
   const label = `${title}: andamento giornaliero di ${series.map((s) => LBL[s]).join(", ")}`;
+  // the days with mentions get a button; the arrows move between them (one Tab stop for the whole table)
+  const withRows = daily.filter((d) => d.rows.length > 0).map((d) => d.d);
+  const roving = useRoving(withRows.length);
   return (
     <div>
       <SentimentLegend only={series} />
@@ -72,10 +76,10 @@ export function LineChart({ rows, filters, days, series, title, drill }: {
         {peaks.length === 0 && "nessuno"} · clicca un giorno del grafico per leggere le mention · scala di questa sezione (0–{formatInt(max)})
       </p>
       <table className="sr-only focus-within:not-sr-only focus-within:mt-2 focus-within:text-xs">
-        <caption>{label}</caption>
+        <caption>{label}<span className="sr-only">. {ROVING_HINT}</span></caption>
         <thead><tr><th>Giorno</th>{series.map((s) => <th key={s}>{LBL[s]}</th>)}</tr></thead>
         <tbody>{daily.map((d) => <tr key={d.d}><td>{d.rows.length > 0
-          ? <button type="button" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`${formatDay(d.d)}: ${formatInt(d.rows.length)} mention, apri`} onClick={() => open(d.d, d.rows)}>{formatDay(d.d)}</button>
+          ? <button type="button" {...roving.props(withRows.indexOf(d.d))} className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`${formatDay(d.d)}: ${formatInt(d.rows.length)} mention, apri`} onClick={() => open(d.d, d.rows)}>{formatDay(d.d)}</button>
           : formatDay(d.d)}</td>{series.map((s) => <td key={s}>{d.counts[s]}</td>)}</tr>)}</tbody>
       </table>
     </div>

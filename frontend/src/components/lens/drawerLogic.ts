@@ -65,3 +65,19 @@ export function threadLine(p: Pick<LensPost, "a" | "reply" | "owner" | "parent" 
   };
 }
 
+
+/** said after the name of a link that opens another site, so a screen reader user knows the page will change */
+export const NEW_TAB = "si apre in una nuova scheda";
+
+/** Usage: postLinkLabel({ a: "mario", p: "Instagram" }) → "Apri il post di @mario su Instagram (si apre in una nuova scheda)".
+ *  Every card of the drawer has its own link: the name says whose post it is, not just "Apri il post". */
+export function postLinkLabel(p: Pick<LensPost, "a" | "p">): string {
+  const who = at(p.a) || "autore non indicato";
+  return `Apri il post di ${who}${p.p ? ` su ${p.p}` : ""} (${NEW_TAB})`;
+}
+
+/** name of the link to the post a comment answers */
+export function parentLinkLabel(p: Pick<LensPost, "a" | "owner" | "parent">): string {
+  const owner = at(p.owner || p.parent?.a || "");
+  return `Apri il post commentato da ${at(p.a) || "autore non indicato"}${owner ? `, di ${owner}` : ""} (${NEW_TAB})`;
+}

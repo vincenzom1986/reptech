@@ -34,17 +34,17 @@ function Card({ item, open, onGo, onManage }: { item: ConnectionItem; open: bool
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-background p-4">
       <div className="flex items-start justify-between gap-2">
-        <h4 className="text-sm font-semibold">{item.title}</h4>
+        <h3 className="text-sm font-semibold">{item.title}</h3>
         <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${s.cls}`}>{s.label}</span>
       </div>
       <p className="text-[13px]">{item.detail}</p>
       <p className="text-xs text-muted-foreground">Alimenta: {item.feeds}</p>
       {item.manage && (
         <Button type="button" size="sm" variant="outline" className="mt-auto self-start" aria-expanded={open} aria-controls={open ? panelId(item.manage) : undefined} onClick={() => onManage(item.manage!)}>
-          Gestisci
+          Gestisci<span className="sr-only"> {item.title}</span>
         </Button>
       )}
-      {item.go && <Button type="button" size="sm" variant="outline" className="mt-auto self-start" onClick={() => onGo(item.go!)}>{GO_LABEL[item.go]}</Button>}
+      {item.go && <Button type="button" size="sm" variant="outline" className="mt-auto self-start" onClick={() => onGo(item.go!)}>{GO_LABEL[item.go]}<span className="sr-only"> per {item.title}</span></Button>}
     </div>
   );
 }
@@ -112,7 +112,7 @@ export function ConnectionsPage({ projectId, onGo, focus = null, onCollected }: 
             </div>
             {panel && (
               <div id={panelId(panel)} role="region" aria-label={PANEL_TITLE[panel]} className="mt-4 space-y-3 rounded-xl border border-border bg-card p-4">
-                <h4 className="text-sm font-semibold">{PANEL_TITLE[panel]}</h4>
+                <h3 className="text-sm font-semibold">{PANEL_TITLE[panel]}</h3>
                 {panel === "brandwatch" && <BrandwatchManager projectId={projectId} />}
                 {panel === "feeds" && <SourcesPanel projectId={projectId} collapsible={false} onCollected={onCollected} />}
                 {panel === "ai-keys" && <AiKeysManager onChanged={load} />}

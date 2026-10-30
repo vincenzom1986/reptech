@@ -35,7 +35,7 @@ export function WeakSignals({ themes, focus, projectId, filters, openId, onToggl
               </div>
               <button type="button" onClick={() => onToggle(t.id)} aria-expanded={openId === t.id} className="mt-2 flex items-center gap-1 text-xs font-medium text-[hsl(var(--primary-2))] hover:underline">
                 <ChevronDown className={`h-3.5 w-3.5 transition-transform ${openId === t.id ? "rotate-180" : ""}`} />
-                {openId === t.id ? "Nascondi conversazioni" : "Mostra conversazioni"}
+                {openId === t.id ? "Nascondi conversazioni" : "Mostra conversazioni"}<span className="sr-only"> del tema {t.name}</span>
               </button>
               {openId === t.id && <ThemeMentions projectId={projectId} themeId={t.id} filters={filters} />}
             </div>

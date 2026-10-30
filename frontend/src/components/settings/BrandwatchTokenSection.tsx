@@ -60,7 +60,7 @@ export function BrandwatchTokenSection({ onChanged }: { onChanged?: () => void }
           Inserisci le credenziali del tuo account Brandwatch. Il token viene ottenuto automaticamente e salvato cifrato.
         </p>
         {hasToken && createdAt && (
-          <p className="text-xs text-green-600 font-medium">
+          <p className="text-xs text-pos font-medium">
             ✓ Connesso — credenziali salvate il {new Date(createdAt).toLocaleDateString("it-IT")}
           </p>
         )}
@@ -92,7 +92,7 @@ export function BrandwatchTokenSection({ onChanged }: { onChanged?: () => void }
             )}
           </div>
         </div>
-        {success && <p className="text-xs text-green-600">Connesso a Brandwatch.</p>}
+        {success && <p role="status" className="text-xs text-pos">Connesso a Brandwatch.</p>}
         {error && <p className="text-xs text-red-600">{error}</p>}
       </CardContent>
     </Card>

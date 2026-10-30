@@ -27,7 +27,7 @@ PAGE_TABS = {
 # the themes panel was never part of this check (it has its own cards): clicked, not checked
 CHECK_SKIP = {"Temi e brand · Temi"}
 SELECTED_TAB = "(name) => [...document.querySelectorAll('main [role=tab]')].some(t => t.textContent.trim() === name && t.getAttribute('aria-selected') === 'true')"
-KNOWN_NO = {"Post che generano più conversazione"}  # limitato dai dati, non da un difetto della scheda
+KNOWN_NO = {"Post che generano più conversazione", "Chi parla"}  # la prima è limitata dai dati; la seconda mostra solo stime di gruppo, senza elenchi da aprire
 
 JS = """() => {
   const main = document.querySelector('main');

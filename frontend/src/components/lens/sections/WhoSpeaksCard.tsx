@@ -28,13 +28,18 @@ export function whoNote(state: WhoState, ignored: string[]): string {
   return parts.join(" ");
 }
 
+/** text of the live region of «Chi parla»: visible while loading, read aloud (hidden) when the data is ready */
+export function whoStatusText(state: WhoState): string {
+  if (state.status === "loading") return "Carico età e genere degli autori…";
+  return state.status === "ready" ? "Età e genere degli autori aggiornati." : "";
+}
+
 /** presentational: rendered by WhoSpeaksCard, and by the tests with a fixed state */
 export function WhoSpeaksView({ state, ignored, onRetry }: { state: WhoState; ignored: string[]; onRetry?: () => void }) {
   return (
     <LensCard title={WHO_TITLE} note={whoNote(state, ignored)}>
-      {state.status === "loading" && (
-        <p role="status" className="text-sm text-muted-foreground">Carico età e genere degli autori…</p>
-      )}
+      {/* always in the page: a live region announces only text that changes inside it, so it must exist before the data arrives */}
+      <p role="status" className={state.status === "loading" ? "text-sm text-muted-foreground" : "sr-only"}>{whoStatusText(state)}</p>
       {state.status === "error" && (
         <div role="alert" className="space-y-2 text-sm">
           <p className="text-neg">Età e genere degli autori non disponibili in questo momento.</p>
