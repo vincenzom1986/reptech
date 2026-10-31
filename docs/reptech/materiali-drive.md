@@ -11,6 +11,16 @@ Mappa aggiornata al 2026-10-31.
 Il documento `05 - App RepTech/00 - LEGGIMI.txt` indica come riferimento il commit `fe825e0`
 (30/09/2026), lo stesso da cui parte questo repo.
 
+## Versioni del codice in questo repo
+
+| Dove | Cosa contiene |
+|---|---|
+| `main` | RepTech dalla PR #3 (`fe825e0`), reso autonomo: è la versione da usare |
+| branch `archivio/ultimo-sviluppo-reptech`, tag `archivio-reptech-2026-10-30` | Copia di `research-insight` fino a `5b9d7ad` (30/10/2026), l'ultimo commit che ha toccato RepTech. Solo archivio: contiene anche Research.Insight e dipende dai suoi moduli |
+
+Le differenze RepTech tra le due versioni sono 6 commit su 18 file, soprattutto AI opzionale.
+Per vederle: `git diff fe825e0 archivio-reptech-2026-10-30 -- backend/app/reptech frontend/src/components/reptech ml`.
+
 ## Da dove partire
 
 | Materiale | Contenuto |
@@ -49,3 +59,5 @@ Su Drive ci sono anche `Capitolato tecnico Servizio Comunicazione Istituzionale`
 
 - Se l'offerta sia stata presentata: il `LEGGIMI` è fermo al 02/10/2026 e non è stata trovata una ricevuta.
 - Il contenuto dei backup del codice non è stato confrontato con questo repo.
+- Lavoro di Luigi Spiguzza: nessun commit a suo nome nei repo controllati.
+- Eventuale lavoro non inviato su GitHub dai computer di Emiliano e Luigi.
