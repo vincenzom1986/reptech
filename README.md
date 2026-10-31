@@ -6,6 +6,7 @@
 >
 > - **Avvio:** `cp .env.example .env` (compila `ADMIN_EMAIL`/`ADMIN_PASSWORD`), poi `docker compose up -d --build` → app http://localhost:5300, API http://localhost:8003, DB :5434.
 > - **Demo:** `cd ml && python -m reptech_ml.demo_seed --reset` (credenziali da `REPTECH_DEMO_EMAIL`/`REPTECH_DEMO_PASSWORD` in `.env`). Copione: [`docs/reptech/demo.md`](docs/reptech/demo.md).
+> - **Documenti di gara:** stanno su Google Drive, non qui. Mappa in [`docs/reptech/materiali-drive.md`](docs/reptech/materiali-drive.md).
 > - Le sezioni che seguono descrivono la piattaforma di listening da cui RepTech eredita ingest, analisi, auth e infrastruttura; i moduli specifici sono in `backend/app/reptech/`, `frontend/src/components/reptech/`, `ml/reptech_ml/`, `docs/reptech/`.
 
 ---
