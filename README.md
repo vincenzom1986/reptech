@@ -91,6 +91,8 @@ python -m reptech_ml.demo_seed --reset
 
 Crea il progetto "RepTech demo" con enti di fantasia ed export sintetici. Copione e limiti da dichiarare sono in [`docs/reptech/demo.md`](docs/reptech/demo.md).
 
+Per ricaricare gli stessi dati della demo di settembre 2026, usa il pacchetto in [`demo/snapshot/`](demo/snapshot/README.md).
+
 ## Struttura del codice
 
 | Cartella | Contenuto |
