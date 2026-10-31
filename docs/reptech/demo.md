@@ -30,7 +30,7 @@ docker compose --profile ml up -d ml-worker   # topic generali (BERTopic)
 ```bash
 cd ml && pip install -r requirements-core.txt      # una volta
 REPTECH_DEMO_PASSWORD='…' python -m reptech_ml.demo_seed \
-    --url http://localhost:8000 --email owner@esempio.it --reset
+    --url http://localhost:8003 --email owner@esempio.it --reset
 ```
 
 Crea il progetto **"RepTech demo"** (con `--reset` lo elimina e lo ricrea: così si riparte da zero

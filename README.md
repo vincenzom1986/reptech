@@ -1,214 +1,131 @@
 # RepTech
 
-**Reputazione e tutela della clientela: monitoraggio di social e news sugli enti vigilati** (gara Banca d'Italia G001/26).
+**Indicatori di reputazione di tutela degli intermediari vigilati, a partire da ciò che clienti e cittadini scrivono sui social e da ciò che pubblica la stampa.**
 
-> **Progetto separato.** RepTech è nato dentro Research.Insight ed è stato separato partendo dal commit `fe825e0` (merge della PR #3 di `research-insight`). Da allora i due progetti vivono vite indipendenti: nessuna sincronizzazione automatica. Repo: `vincenzom1986/reptech`.
->
-> - **Avvio:** `cp .env.example .env` (compila `ADMIN_EMAIL`/`ADMIN_PASSWORD`), poi `docker compose up -d --build` → app http://localhost:5300, API http://localhost:8003, DB :5434.
-> - **Demo:** `cd ml && python -m reptech_ml.demo_seed --reset` (credenziali da `REPTECH_DEMO_EMAIL`/`REPTECH_DEMO_PASSWORD` in `.env`). Copione: [`docs/reptech/demo.md`](docs/reptech/demo.md).
-> - **Documenti di gara:** stanno su Google Drive, non qui. Mappa in [`docs/reptech/materiali-drive.md`](docs/reptech/materiali-drive.md).
-> - Le sezioni che seguono descrivono la piattaforma di listening da cui RepTech eredita ingest, analisi, auth e infrastruttura; i moduli specifici sono in `backend/app/reptech/`, `frontend/src/components/reptech/`, `ml/reptech_ml/`, `docs/reptech/`.
+RepTech è il prototipo costruito per la procedura Banca d'Italia **24I11 – G001/26** ("soluzione IT in modalità SaaS per la produzione di indicatori di reputazione di tutela degli intermediari"). Legge i contenuti che citano gli enti vigilati, li collega a enti e temi di tutela, ne analizza sentiment e tono e li trasforma in indicatori mensili, confrontabili nel tempo e tra enti.
+
+> **Stato:** prototipo funzionante con dati dimostrativi. Non è un servizio in produzione: leggi [Cosa manca](#cosa-manca).
 
 ---
 
-## Piattaforma ereditata (Research.Insight)
+## A cosa serve
 
-**Trasforma gli export di web & social listening in analisi pronte all'uso.**
+- **Cogliere per tempo il disagio della clientela:** per esempio un aumento di lamentele su un prodotto, e in quali enti si concentra.
+- **Misurare come rispondono gli enti alle richieste dei clienti (le interlocuzioni):** se rispondono, in quanto tempo, con quale esito e se il cliente deve ripetere la richiesta.
+- **Confrontare social e stampa, enti e periodi,** e rapportare le interlocuzioni a reclami, esposti e ricorsi.
+- **Avere indicatori e report pronti:** dashboard, file mensili e report scaricabili.
 
-Carichi i file che scarichi da Brandwatch, Sprinklr o Apify — così come sono, senza pulirli a mano — e ottieni una dashboard interrogabile, indici di sintesi, temi, insight AI e report esportabili in PowerPoint/Excel.
+## Come funziona
 
----
+1. **Acquisizione.** Si caricano gli export di Brandwatch, Sprinklr o Apify (CSV, Excel, ZIP, JSON). Per le notizie ci sono anche fonti automatiche RSS e GDELT.
+2. **Collegamento a enti e temi.** Ogni contenuto viene collegato agli enti del *Dizionario Enti* e agli ambiti del *Dizionario Tematico*. I post degli utenti e le risposte degli enti vengono ricomposti in interlocuzioni.
+3. **Analisi.** Il nome dell'ente viene mascherato, così il giudizio non dipende da chi è citato. Per ogni contenuto si calcolano sentiment su 5 classi con motivazione, tono su 8 valori con confidenza ed evidenze, ambiti di tutela e topic generali. Sulle serie mensili si cercano le anomalie.
+4. **Restituzione.** Gli indicatori finiscono in dashboard, report e file mensili.
 
-## Il problema che risolve
+Senza chiavi AI l'app funziona lo stesso con un classificatore lessicale di ripiego, meno accurato e dichiarato come tale nelle schermate.
 
-Chi fa listening vive con lo stesso attrito: gli strumenti di raccolta (Brandwatch, Sprinklr, scraper) producono **fogli enormi con colonne diverse a ogni export**, preamboli, file `.csv` che in realtà sono `.xlsx`, campi mezzi vuoti. Il lavoro vero — capire *cosa* sta succedendo e *perché* — inizia solo dopo ore di normalizzazione manuale, e va rifatto a ogni ondata di dati.
+## Cosa c'è nell'app
 
-Research.Insight si prende quella parte. Il motore di ingest riconosce la struttura dei file, propone la mappatura delle colonne sullo schema canonico, deduplica, e da lì in poi ogni analisi è a portata di click.
+| Sezione | Cosa mostra |
+|---|---|
+| **Home** | Indicatori sintetici, classifiche degli enti, interlocuzioni, topic di tutela con approfondimento |
+| **Social e interazioni** | Post, sentiment, tono, interlocuzioni ed esiti, anomalie |
+| **News** | Sentiment nel tempo, ambiti di tutela, parole chiave, topic generali, anomalie |
+| **Comparativa** | Social e stampa a confronto |
+| **Enti vigilati** | Elenco e scheda del singolo ente |
+| **Vista annuale** | Interlocuzioni rapportate ai dati annuali degli enti, ottili e correlazioni |
+| **Report** | Report per ente, tematico, periodico e classifica, in PDF, XLSX e CSV |
+| **Monitoraggio modelli** *(Supervisor)* | Playground, valutazione con golden set, test di bias, versioni dei modelli |
+| **Interscambio flussi** *(Supervisor)* | Caricamento dei dizionari con log, file mensili degli indicatori |
+| **Configurazione** *(Supervisor)* | Help online, controlli sui campi, registro di sicurezza, conservazione dei dati |
 
-**Cosa NON è:** non è uno strumento di raccolta dati. Non fa scraping dei social e non si collega alle API delle piattaforme — parte dagli export che hai già.
+I profili sono due: **RepTech User** e **RepTech Supervisor**. Nel codice corrispondono ai ruoli `member` e `admin`/`owner`.
 
----
+Le dashboard hanno filtri comuni (periodo, ente, fonte, versione del modello) e un lettore dei contenuti che mostra il perché di ogni classificazione.
 
-## Cosa sa fare
+## Cosa manca
 
-### 1. Ingest che si adatta ai tuoi file
+Queste parti **non sono nel codice** di questo repo:
 
-- **Multi-formato**: CSV, Excel, ZIP (anche multi-file), JSON/NDJSON (export Apify TikTok/LinkedIn).
-- **Robusto sui file reali**: riconosce gli `.xlsx` travestiti da `.csv`, salta i preamboli di Brandwatch (7-9 righe prima dell'header), gestisce lo schema drift tra scarichi dello stesso attore.
-- **Mappatura automatica a cascata**: template salvato → euristica (alias + fuzzy match) → LLM (invocato **solo** se il template manca e restano campi chiave scoperti — niente costi inutili).
-- **Wizard di conferma**: per ogni colonna vedi valori d'esempio, confidence e copertura dei campi chiave, con avvisi mirati quando qualcosa va rivisto. Correggi a mano quello che serve.
-- **Template riusabili**: il mapping confermato viene salvato per fingerprint dell'header e riusato al prossimo file dello stesso formato.
-- **Pulizia automatica**: deduplica le righe identiche, marca i cluster promozionali (stesso autore + stesso testo ≥5 volte), riconosce lo spam. Entrambi filtrabili con un toggle.
-- **Veloce**: un batch di 10 file da 22MB si processa in ~19 secondi (anteprima parallela + insert bulk).
+- **Accesso federato SAML 2.0** con l'Identity Provider della Banca: oggi l'accesso è con email e password.
+- **Scambio flussi con la piattaforma MFT** e acquisizione automatica di anagrafica e ruoli: oggi i file si scaricano e caricano dall'interfaccia.
+- **Connettori diretti alle fonti social:** oggi i contenuti social arrivano da export caricati a mano.
+- **Ambienti cloud:** il repo descrive l'esecuzione locale con Docker, non l'infrastruttura di produzione, il disaster recovery o la localizzazione dei dati.
+- **Modelli addestrati sui dati reali:** il motore in `ml/` prepara corpus, annotazione, golden set e valutazione, ma servono annotatori e dati veri.
 
-### 2. Dashboard analitica
+Inoltre la demo usa dati sintetici ed enti di fantasia: **le misure ottenute sulla demo non sono una misura della qualità reale.** Il Dizionario Enti reale non è in questo repo.
 
-Tutto calcolato al volo sui filtri correnti (periodo, canale, brand, spam/duplicati), senza LLM:
+## Avvio in locale
 
-- **Volume nel tempo** con **rilevamento picchi** (settimane sopra soglia, sensibilità configurabile, canale trainante).
-- **Sentiment nel tempo** ad aree impilate, con evidenza della settimana più critica.
-- **Interazioni nel tempo** e **spaccato like/commenti/condivisioni**.
-- **Canali** con barra sentiment impilata, **tipi di conversazione**, **top autori** (split positivi/negativi/neutri).
-- **Influencer per impatto reale**: punteggio composito 0-100 su follower + interazioni, con pesi regolabili da UI (l'`influencer_score` dei tool commerciali è quasi sempre vuoto).
-- **Domini citati**, **tipo di media** (foto/video/carosello/misto/link), **word cloud** colorata per sentiment, **entità** (#hashtag e @menzioni ricorrenti).
-- **Geografia e demografia** con gate di copertura: sotto il 15% di dati valorizzati il pannello si nasconde invece di mentire.
-- **Fasce d'età degli autori**: stima di cluster inferita (euristica per-canale + voto keyword, costo zero) con affinamento LLM opzionale sui top autori per interazioni.
-- **Momentum "Cosa sta cambiando"**: KPI e temi in crescita/calo confrontando la finestra corrente con la precedente.
-- **Picchi spiegati**: ogni picco (volume, interazioni, sentiment estremo) mostra il post rappresentativo con link esterno, tema/sottotema, formato e concentrazione ("1 di 2.225 post").
-
-### 3. Indici proprietari
-
-Due numeri di sintesi, calcolati sulle righe filtrate e **completamente configurabili**:
-
-- **Visibilità (0-100)** — media pesata di reach, volume, audience e amplificazione, normalizzate log+min-max per smorzare gli outlier.
-- **Impatto Reputazionale (−100…+100)** — media del sentiment pesata per risonanza: reach × autorevolezza dell'autore × engagement.
-
-Entrambi mostrano il **delta rispetto al periodo precedente** e un grafico di trend. Dal pannello impostazioni regoli pesi, fallback e sensibilità dei picchi, poi ricalcoli.
-
-### 4. Intelligenza tematica
-
-- **Tassonomia generata dall'LLM** sul campione delle conversazioni, poi applicata in modo deterministico a tutto il dataset.
-- **Breakdown per tema** con volume, sentiment, reach, delta rispetto al periodo precedente, e segnalazione dei temi a bassa diversità (ricorrenza/promo).
-- **Drill-down**: dal tema alle mention che lo compongono.
-- **Bolle** (volume × sentiment × reach) e **grafo di rete dei temi**: nodi = temi, archi = co-occorrenza, con sottotemi keyword attivabili, zoom/pan e tooltip su formati e tipi di post. Rivela quanto le conversazioni sono trasversali (es. 33% cross-tema) e quali temi fanno da hub.
-
-### 5. Brand tracciati
-
-Configuri i brand del progetto (nome + keyword) e ottieni:
-
-- un **filtro globale** che riscopre l'intera dashboard dal punto di vista di un brand;
-- un **confronto deterministico** tra brand (share of voice, sentiment, volume) senza passare da un LLM.
-
-### 6. Il layer AI
-
-Provider-agnostico via **LiteLLM** — Anthropic, OpenAI, Gemini, OpenRouter — con chiavi **per organizzazione** e modello selezionabile per funzione. Il default si risolve automaticamente dal provider che l'organizzazione ha configurato.
-
-- **Executive summary**: sintetizza in headline + bullet i segnali già calcolati (KPI, momentum, indici). Nessuna query aggiuntiva, nessuna invenzione.
-- **AI insight**: report narrativo (temi, anomalie, raccomandazioni) ancorato ai numeri e a citazioni reali.
-- **Ask your data**: domande in linguaggio naturale sul dataset filtrato.
-- **"Cosa si dice nel picco"**: sintesi on-demand di una settimana anomala, con focus sulla polarità (*perché* è negativa, non solo di cosa parla).
-- **Sentiment mancante**: calcola via LLM il sentiment delle mention che ne sono prive, con job in background e barra di avanzamento.
-- **Affinamento età**: stima la fascia d'età degli autori più rilevanti leggendone testi e canale.
-
-Tutte le funzioni AI sono **lazy** (partono su richiesta), cacheate e degradano con errori chiari se manca la chiave.
-
-### 7. Output
-
-- **Export CSV / Excel** (Mentions + Summary) sui filtri correnti.
-- **Deck PowerPoint** generato con i grafici: sentiment nel tempo, interazioni, canali, domini, tipo media, top influencer, geo/demografia (incluse solo se la copertura è sufficiente). Deterministico, senza LLM.
-
-### 8. Piattaforma
-
-- **Multi-organizzazione** a livello applicativo: ogni progetto appartiene a un'org, con isolamento verificato su ogni endpoint.
-- **Autenticazione** email/password con sessioni server-side, verifica, reset password, inviti, ruoli (owner/admin/member).
-- **Chiavi LLM per organizzazione**, cifrate, con precedenza sulle variabili d'ambiente.
-- **Performance come requisito**: cache LRU su tutti i pannelli, tabelle materializzate (assegnazioni tema, match brand, aggregati giornalieri), indici covering, warmer in background dopo l'import. Su un dataset da 77k mention la riapertura della dashboard costa ~0,07s (da 16,6s) e la sezione Dati ~0,02s.
-- **Ops**: fail-fast in produzione se manca configurazione critica, logging JSON strutturato con request-id, endpoint `/health` e `/ready`, CI su GitHub Actions che gira l'intera suite su Postgres reale + migrazioni su DB vergine.
-
----
-
-## Architettura
-
-**Backend** — FastAPI + SQLAlchemy 2.0 + Postgres, Polars per la normalizzazione.
-
-```
-backend/app/
-├── api/         # route HTTP (progetti, ingest, analytics, temi, ask, auth, org, export…)
-├── ingest/      # extract · classify · fingerprint · mapping · normalize · dedup · jsonsrc
-├── metrics/     # indici, aggregazioni pure + mirror SQL, temi, brand, cache, warmer
-├── ai/          # insight · ask · temi · executive summary · peak summary · sentiment · età
-├── exports/     # csv · excel · pptx
-├── security/    # password, token, chiavi cifrate
-└── models/      # schema canonico (Mention, Project, Org, …)
-```
-
-Principio guida: **le metriche sono funzioni pure** su righe, con un **mirror SQL** verificato byte-identico per i dataset grandi. Il path puro resta l'oracolo, il SQL è l'ottimizzazione.
-
-**Frontend** — React + TypeScript + Vite + Tailwind + shadcn/ui, grafici Recharts, grafo con d3-force. Sezioni: **Dati** (upload, wizard, tabella), **Dashboard**, **Temi**, **Ask**, **Report**, **Impostazioni**.
-
----
-
-## Avvio
-
-Tutto containerizzato: database, backend e frontend.
+Servono Docker e Git.
 
 ```bash
-cp .env.example .env      # poi inserisci ADMIN_EMAIL/ADMIN_PASSWORD e le chiavi LLM
+cp .env.example .env      # compila ADMIN_EMAIL e ADMIN_PASSWORD
 docker compose up -d --build
 ```
 
-- **App** → http://localhost:5300
-- **API** → http://localhost:8003 (`/docs` per la reference interattiva, `/health`, `/ready`)
+| Servizio | Indirizzo |
+|---|---|
+| App | http://localhost:5300 |
+| API | http://localhost:8003 (`/docs` per il riferimento) |
+| Database | localhost:5434 |
 
-Le migrazioni si applicano da sole all'avvio del backend. `ADMIN_EMAIL` e `ADMIN_PASSWORD` in `.env` sono obbligatori: al primo avvio creano l'organizzazione iniziale e il suo owner (senza, `docker compose up` si ferma con un messaggio). Database su :5434.
+Senza `ADMIN_EMAIL` e `ADMIN_PASSWORD` in `.env`, `docker compose up` si ferma con un messaggio. Al primo avvio creano l'organizzazione e il suo proprietario. Non tenere `.env` aperto in TextEdit: il salvataggio automatico può sovrascriverlo.
 
-> **Porte occupate?** Cambiale direttamente in `docker-compose.yml`: Docker Compose *somma* le porte dei file di override invece di sostituirle.
+Per i topic generali serve il worker separato, che scarica i modelli e non parte di default:
 
-Dopo modifiche al frontend serve il rebuild del container:
 ```bash
-docker compose up -d --build frontend
+docker compose --profile ml up -d ml-worker
 ```
 
----
+### Dati dimostrativi
 
-## Configurazione
+Compila anche `REPTECH_DEMO_EMAIL` e `REPTECH_DEMO_PASSWORD` in `.env`, poi:
 
-| Variabile | Cosa fa |
+```bash
+cd ml
+pip install -r requirements-core.txt   # solo la prima volta
+set -a && . ../.env && set +a
+python -m reptech_ml.demo_seed --reset
+```
+
+Crea il progetto "RepTech demo" con enti di fantasia ed export sintetici. Copione e limiti da dichiarare sono in [`docs/reptech/demo.md`](docs/reptech/demo.md).
+
+## Struttura del codice
+
+| Cartella | Contenuto |
 |---|---|
-| `DATABASE_URL` | Connessione Postgres |
-| `APP_ENV` | `dev` (default) o `prod`. In `prod` l'avvio fallisce se manca configurazione critica |
-| `LLM_MODEL` | Modello di default (es. `anthropic/claude-sonnet-4-6`) |
-| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / … | Chiavi provider (fallback: le chiavi per-org configurate da UI hanno precedenza) |
-| `APP_ENCRYPTION_KEY` | Cifratura delle chiavi per-org (obbligatoria in prod) |
-| `SMTP_HOST` | Invio email reale (in dev: console) |
-| `LOG_LEVEL` | Verbosità log |
+| `backend/app/reptech/` | Dizionari, pipeline, classificazione, interlocuzioni, indicatori, report, conservazione dei dati |
+| `backend/app/api/` | API, comprese `reptech.py` e `reptech_monitor.py` |
+| `frontend/src/components/reptech/` | Schermate RepTech |
+| `ml/reptech_ml/` | Strumenti offline: corpus, annotazione, golden set, valutazione a punti RDI |
+| `docs/reptech/` | Demo, metodologia del tono, linee guida di annotazione, test end-to-end |
+| `docs/superpowers/` | Progetti e piani di sviluppo |
 
-Le chiavi LLM si gestiscono meglio da **Impostazioni → Chiavi LLM**: valgono per l'organizzazione, sono cifrate a riposo e hanno precedenza sull'ambiente.
+**Tecnologie:** FastAPI, SQLAlchemy, Postgres e Polars nel backend; React, TypeScript, Vite e Tailwind nel frontend; LiteLLM per i modelli AI; BERTopic per i topic generali.
 
----
-
-## API principali
-
-Tutte le route di progetto sono isolate per organizzazione (un progetto di un'altra org risponde 404, non 403).
-
-| Area | Endpoint |
-|---|---|
-| Ingest | `POST /projects/{id}/ingest/preview` → `/confirm` |
-| Dati | `GET /projects/{id}/mentions` (paginato, `X-Total-Count`) |
-| Dashboard | `GET /projects/{id}/analytics/overview` · `summary` · `indices` · `audience` |
-| Pannelli lazy | `wordcloud` · `entities` · `momentum` · `theme-network` · `executive-summary` |
-| Picchi | `interaction-peak` · `sentiment-peak` · `peak-summary` |
-| Temi | `POST /themes/generate` · `GET /themes` · `GET /themes/{id}/mentions` |
-| Brand | `GET /analytics/brand-comparison` (+ filtro `?brand=` sui pannelli) |
-| AI | `POST /projects/{id}/insight` · `POST /projects/{id}/ask` |
-| Arricchimento | `POST /sentiment/enrich` · `POST /age/estimate` · `POST /age/refine` (+ `/status`) |
-| Export | `GET /projects/{id}/export.csv` · `.xlsx` · `.pptx` |
-| Config | `GET/PUT /projects/{id}/index-config` |
-
----
+> RepTech è nato dentro Research.Insight, una piattaforma di social listening, e ne eredita import, autenticazione e infrastruttura. Per questo nel codice restano pannelli di listening e nomi tecnici come il database `research_insight`.
 
 ## Test
 
 ```bash
-cd backend && pytest        # ~630 test, SQLite in-memory (nessuna chiamata LLM reale)
-cd frontend && npx vitest run
+cd backend && pip install -r requirements.txt pytest
+pytest -o addopts=""
+cd ../frontend && npm ci && npx vitest run
+cd ../ml && pip install -r requirements-core.txt && pytest -o addopts=""
 ```
 
-La CI gira l'intera suite **su Postgres** più le migrazioni su un DB vergine: SQLite è permissivo dove Postgres non lo è (GROUP BY, letterali booleani, timezone), quindi lo smoke su Postgres è parte del processo, non un extra.
+I test usano SQLite e non fanno chiamate AI reali. La CI su GitHub esegue backend, frontend e `ml`, e prova su Postgres anche la suite e le migrazioni da zero.
 
----
+## Le versioni in questo repo
 
-## Note oneste sui dati reali
+| Dove | Cosa contiene |
+|---|---|
+| `main` | RepTech dalla PR #3 di `research-insight` (commit `fe825e0`, 30/09/2026), reso autonomo. **È la versione da usare** |
+| branch `archivio/ultimo-sviluppo-reptech`, tag `archivio-reptech-2026-10-30` | Copia di `research-insight` fino al 30/10/2026. Solo archivio: contiene anche Research.Insight |
 
-Osservazioni ricorrenti sugli export veri, che spiegano diverse scelte di design:
+I due progetti sono separati: nessuna sincronizzazione automatica.
 
-- **`reach`, `engagement` e `views` arrivano quasi sempre a zero** dagli export Sprinklr/Brandwatch. Per questo l'impatto si costruisce su **interazioni** (like+commenti+condivisioni) e **follower**, che sono valorizzati molto più spesso.
-- **Geo, genere e lingua hanno copertura parziale** → i pannelli mostrano la "% con dato" e si nascondono sotto il 15%, invece di presentare un campione non rappresentativo come verità.
-- **L'età è una stima di cluster**, non un dato anagrafico: il tool lo dichiara nell'interfaccia e distingue visivamente le stime euristiche da quelle affinate con AI.
-- I dataset sono **eterogenei**: un export news ha testi da 4-5KB, uno social da 300 caratteri. Le scelte di performance tengono conto di entrambi.
+## Documenti di gara
 
----
-
-## Stato
-
-Interno, in preparazione per l'uso esterno. Il grosso delle funzionalità di analisi è completo (ingest, dashboard, indici, temi, brand, AI, export, multi-tenancy, ops hardening, performance). Sul tavolo restano billing, connettori di raccolta dati conformi e affinamenti continui.
+Capitolato, offerta ed evidenze **non sono in questo repo** e non vanno copiati qui. Stanno su Google Drive: la mappa è in [`docs/reptech/materiali-drive.md`](docs/reptech/materiali-drive.md).
