@@ -6,7 +6,7 @@ export sintetico con thread, risposte, seguiti, ondata negativa e rassegne → p
 arricchimento (enti, esclusioni, sentiment, topic, interlocuzioni ed esiti) → run dei topic generali
 accodata per il worker ML.
 
-    REPTECH_DEMO_PASSWORD=... python -m reptech_ml.demo_seed --url http://localhost:8002 \\
+    REPTECH_DEMO_PASSWORD=... python -m reptech_ml.demo_seed --url http://localhost:8003 \\
         --email admin@example.org --reset
 
 La password si legge da REPTECH_DEMO_PASSWORD (o viene chiesta): mai sulla riga di comando.
@@ -95,7 +95,7 @@ def seed(client, *, name: str = DEFAULT_NAME, users: int = 1500, months: int = 1
 def main(argv: list[str] | None = None) -> int:
     import httpx
     ap = argparse.ArgumentParser(description="Prepara il progetto dimostrativo RepTech su un'istanza in esecuzione.")
-    ap.add_argument("--url", default=os.environ.get("REPTECH_DEMO_URL", "http://localhost:8002"),
+    ap.add_argument("--url", default=os.environ.get("REPTECH_DEMO_URL", "http://localhost:8003"),
                     help="URL del backend (senza /api se si punta direttamente a uvicorn)")
     ap.add_argument("--email", default=os.environ.get("REPTECH_DEMO_EMAIL"), required=not os.environ.get("REPTECH_DEMO_EMAIL"))
     ap.add_argument("--name", default=DEFAULT_NAME)

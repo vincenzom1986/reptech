@@ -13,7 +13,7 @@ cp backend/.env.example .env           # poi valorizzare almeno quanto segue
 # LOGIN_NOTICE_TITLE="Condizioni d'uso del servizio"   (banner nella pagina di accesso)
 # LOGIN_NOTICE_TEXT="Il servizio è riservato al personale autorizzato…"
 # LOGIN_NOTICE_REQUIRE_ACCEPT=true                      (accettazione esplicita, registrata)
-docker compose up -d --build           # db + backend (:8000) + frontend (:5200)
+docker compose up -d --build           # db + backend (:8003) + frontend (:5300)
 docker compose --profile ml up -d ml-worker   # topic generali (BERTopic)
 ```
 
@@ -84,7 +84,7 @@ Con l'istanza avviata e i dati demo caricati (serve `playwright` nel Python usat
 frontend, che installa `axe-core`):
 
 ```bash
-A11Y_URL=http://localhost:5200 A11Y_EMAIL=demo@reptech.local A11Y_PASSWORD="$REPTECH_DEMO_PASSWORD" \
+A11Y_URL=http://localhost:5300 A11Y_EMAIL=demo@reptech.local A11Y_PASSWORD="$REPTECH_DEMO_PASSWORD" \
   A11Y_PROJECT="RepTech demo" python scripts/a11y_audit.py --json a11y.json
 ```
 

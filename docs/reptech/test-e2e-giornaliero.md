@@ -77,7 +77,7 @@ vengono sospese dopo 60 giorni senza attività nel repository: in quel caso riat
 ```bash
 python -m venv .venv && .venv/bin/pip install playwright==1.63.0
 .venv/bin/python -m playwright install chromium
-E2E_URL=http://localhost:5200 E2E_EMAIL=e2e-monitor@… E2E_PASSWORD=… E2E_PROJECT="RepTech demo" \
+E2E_URL=http://localhost:5300 E2E_EMAIL=e2e-monitor@… E2E_PASSWORD=… E2E_PROJECT="RepTech demo" \
   .venv/bin/python scripts/e2e_daily.py --json e2e-output/report.json --md e2e-output/report.md --out-dir e2e-output
 ```
 

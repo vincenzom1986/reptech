@@ -1,3 +1,5 @@
+name: reptech
+
 services:
   db:
     image: postgres:16
@@ -7,7 +9,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: research_insight
     ports:
-      - "5432:5432"
+      - "5434:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -29,9 +31,12 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       STAGING_DIR: /app/.staging
+      # owner creato al primo avvio su DB vuoto: valori in .env (gitignorato, mai nel repo)
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?manca ADMIN_EMAIL in .env (vedi .env.example)}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?manca ADMIN_PASSWORD in .env (vedi .env.example)}
       # marchio e modello dei report configurabili per installazione (es. demo RepTech)
-      BRAND_NAME: ${BRAND_NAME:-Research.Insight}
-      BRAND_TAGLINE: ${BRAND_TAGLINE:-social & web listening}
+      BRAND_NAME: ${BRAND_NAME:-RepTech}
+      BRAND_TAGLINE: ${BRAND_TAGLINE:-reputazione e tutela della clientela}
       REPTECH_REPORT_TEMPLATE: ${REPTECH_REPORT_TEMPLATE:-}
       # sicurezza degli accessi e banner nella pagina di accesso (RNF-SEC-OBB-012, RNF-PRIV-OBB-003)
       LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:-5}
@@ -43,7 +48,7 @@ services:
       RETENTION_SCHEDULER_ENABLED: ${RETENTION_SCHEDULER_ENABLED:-true}
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     ports:
-      - "8000:8000"
+      - "8003:8000"
 
   ml-worker:
     # Worker ML RepTech (topic modelling). Non parte di default:
@@ -65,14 +70,14 @@ services:
       - hfmodels:/models
 
   frontend:
-    # Build di produzione (vite build + nginx): UI su :5200, /api proxato al
+    # Build di produzione (vite build + nginx): UI su :5300, /api proxato al
     # backend interno. restart automatico: il link funziona sempre.
     build: ./frontend
     depends_on:
       - backend
     restart: unless-stopped
     ports:
-      - "5200:80"
+      - "5300:80"
 
 volumes:
   pgdata:

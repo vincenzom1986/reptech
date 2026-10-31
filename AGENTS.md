@@ -1,4 +1,13 @@
-# Research.Insight — note per Codex
+# RepTech — note per gli agenti
+
+> **PROGETTO SEPARATO.** Questo repo (`vincenzom1986/reptech`, cartella `~/AppAI/RepTech`) è RepTech da solo, separato da Research.Insight dal commit `fe825e0` (merge PR #3, gara Banca d'Italia G001/26). **Nessuna sincronizzazione** con `research-insight`: non portare codice da lì senza richiesta esplicita. **Questa sezione prevale** su tutto il diario sotto (ereditato, descrive la storia comune fino alla separazione: porte :5200/:8002/:5432 e `docker-compose.local8002.yml` NON valgono qui).
+> - **Porte:** frontend :5300 → backend :8003 → DB :5434 (progetto Compose `reptech`, volume `reptech_pgdata`). Verify: 5435/8004. Postgres di prova per i test: porta 5545 (container usa-e-getta, mai il DB vero).
+> - **Avvio:** `docker compose up -d --build`; `.env` (gitignorato, mai leggerlo/stamparlo) con `ADMIN_EMAIL`/`ADMIN_PASSWORD` obbligatori + `REPTECH_DEMO_EMAIL`/`REPTECH_DEMO_PASSWORD` per `python -m reptech_ml.demo_seed --reset` (default URL :8003).
+> - **Marchio:** `BRAND_NAME` default `RepTech`. Nomi interni (DB `research_insight`, moduli) invariati di proposito.
+> - **Migrazioni:** testa `z6d7e8f9a0b1`. Ogni nuova revisione deve avere un id unico (la separazione è nata anche da una collisione di id con il connettore Brandwatch di research-insight).
+> - **CI:** `ci.yml` (backend Postgres + frontend + ml) e `e2e-daily.yml` (si salta senza i secrets `E2E_URL/E2E_EMAIL/E2E_PASSWORD/E2E_PROJECT`, da reinserire in questo repo).
+
+## Diario ereditato da Research.Insight (fino alla separazione)
 
 - **Stack:** FastAPI + SQLAlchemy 2.0 + Postgres (backend), React + TS + Vite + Tailwind (frontend), Polars per la normalizzazione.
 - **Schema canonico:** vedi `backend/app/ingest/normalize.py` (`FIELD_TYPES`) e `backend/app/models/mention.py`.

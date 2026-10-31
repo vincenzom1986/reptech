@@ -1,4 +1,16 @@
-# Research.Insight
+# RepTech
+
+**Reputazione e tutela della clientela: monitoraggio di social e news sugli enti vigilati** (gara Banca d'Italia G001/26).
+
+> **Progetto separato.** RepTech è nato dentro Research.Insight ed è stato separato partendo dal commit `fe825e0` (merge della PR #3 di `research-insight`). Da allora i due progetti vivono vite indipendenti: nessuna sincronizzazione automatica. Repo: `vincenzom1986/reptech`.
+>
+> - **Avvio:** `cp .env.example .env` (compila `ADMIN_EMAIL`/`ADMIN_PASSWORD`), poi `docker compose up -d --build` → app http://localhost:5300, API http://localhost:8003, DB :5434.
+> - **Demo:** `cd ml && python -m reptech_ml.demo_seed --reset` (credenziali da `REPTECH_DEMO_EMAIL`/`REPTECH_DEMO_PASSWORD` in `.env`). Copione: [`docs/reptech/demo.md`](docs/reptech/demo.md).
+> - Le sezioni che seguono descrivono la piattaforma di listening da cui RepTech eredita ingest, analisi, auth e infrastruttura; i moduli specifici sono in `backend/app/reptech/`, `frontend/src/components/reptech/`, `ml/reptech_ml/`, `docs/reptech/`.
+
+---
+
+## Piattaforma ereditata (Research.Insight)
 
 **Trasforma gli export di web & social listening in analisi pronte all'uso.**
 
@@ -120,16 +132,16 @@ Principio guida: **le metriche sono funzioni pure** su righe, con un **mirror SQ
 Tutto containerizzato: database, backend e frontend.
 
 ```bash
-cp .env.example .env      # poi inserisci le chiavi LLM che vuoi usare
+cp .env.example .env      # poi inserisci ADMIN_EMAIL/ADMIN_PASSWORD e le chiavi LLM
 docker compose up -d --build
 ```
 
-- **App** → http://localhost:5200
-- **API** → http://localhost:8000 (`/docs` per la reference interattiva, `/health`, `/ready`)
+- **App** → http://localhost:5300
+- **API** → http://localhost:8003 (`/docs` per la reference interattiva, `/health`, `/ready`)
 
-Le migrazioni si applicano da sole all'avvio del backend. Al primo boot serve `ADMIN_EMAIL` e `ADMIN_PASSWORD` in env per creare l'organizzazione iniziale e il suo owner.
+Le migrazioni si applicano da sole all'avvio del backend. `ADMIN_EMAIL` e `ADMIN_PASSWORD` in `.env` sono obbligatori: al primo avvio creano l'organizzazione iniziale e il suo owner (senza, `docker compose up` si ferma con un messaggio). Database su :5434.
 
-> **Porte occupate?** Crea un `docker-compose.override.yml` che rimappa le porte e passalo con `-f docker-compose.yml -f docker-compose.override.yml`.
+> **Porte occupate?** Cambiale direttamente in `docker-compose.yml`: Docker Compose *somma* le porte dei file di override invece di sostituirle.
 
 Dopo modifiche al frontend serve il rebuild del container:
 ```bash

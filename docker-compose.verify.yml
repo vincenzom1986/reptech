@@ -1,5 +1,5 @@
 services:
   db:
-    ports: ["5433:5432"]
+    ports: ["5435:5432"]
   backend:
-    ports: ["8001:8000"]
+    ports: ["8004:8000"]
