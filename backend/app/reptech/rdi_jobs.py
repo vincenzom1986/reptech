@@ -328,12 +328,15 @@ def process(session_factory, run_id: int, *, runner=None, embedder=None, llm=Non
         inputs = R.Inputs(run.train_data, run.train_name, run.test_data, run.test_name,
                           run.taxonomy_data, run.taxonomy_name)
         org_id = run.org_id
+        llm_note = None
         if llm is None:
             try:
                 llm = build_llm(db, org_id, cfg_values)
             except Exception as exc:                             # noqa: BLE001 — si prosegue senza LLM
                 logger.warning("rdi: LLM non costruibile (%s): solo motori locali", exc)
-    log: list[str] = []
+                llm_note = (f"LLM {cfg_values.get('llm_model')} non utilizzabile ({type(exc).__name__}: "
+                            f"{str(exc)[:200]}): solo motori locali")
+    log: list[str] = [llm_note] if llm_note else []
     last = [0.0]
 
     def progress(msg: str, frac: float) -> None:

@@ -220,3 +220,25 @@ def test_process_uses_injected_llm_and_resolved_key(db, db_engine, db_org_id, mo
     assert eng.model == "openai/gpt-4o-mini" and eng.batch_size == 5 and eng.concurrency == 8
     assert captured["api_key"] == "k-openai" and "api_base" not in captured
     assert J.build_llm(db, db_org_id, J.DEFAULTS) is None
+
+
+def test_llm_that_cannot_be_built_is_reported_in_the_run_log(db, db_engine, db_org_id, monkeypatch):
+    """Es. chiave in DB non decifrabile dal worker (APP_ENCRYPTION_KEY diversa): si va avanti in locale,
+    ma il motivo resta visibile nel registro del giro."""
+    run = J.create_run(db, db_org_id, files={"train": ("a", b"x"), "test": ("b", b"y"), "taxonomy": ("c", b"z")},
+                       overrides={"llm_model": "azure/dep"}, label=None, user=None)
+    S = sessionmaker(bind=db_engine)
+    J.claim_next(db)
+
+    def boom(*a, **k):
+        raise ValueError("InvalidToken")
+    monkeypatch.setattr(J, "build_llm", boom)
+    seen = {}
+
+    def runner(inputs, out, cfg, progress, embedder, llm):
+        seen["llm"] = llm
+        raise RuntimeError("stop")
+    assert J.process(S, run.id, runner=runner) == "failed"
+    db.refresh(run)
+    assert seen["llm"] is None
+    assert "azure/dep non utilizzabile" in run.progress["log"][0] and "InvalidToken" in run.progress["log"][0]

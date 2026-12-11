@@ -6,6 +6,38 @@ TASSONOMIA JSON arrivano solo quel giorno. Si consegnano tre CSV più la documen
 Il motore è `backend/app/reptech/core/rdi/` (lo stesso per applicazione e CLI). Tutto è parametrico:
 formati, nomi delle colonne e dei campi della tassonomia si riconoscono da soli e si possono forzare.
 
+Due modi di eseguirlo, stesso risultato:
+
+- **Dallo strumento (piano A):** voce «Valutazione su dataset» nella barra laterale (ruolo Supervisor,
+  anche senza progetto aperto). Il web accoda il giro, il **worker ML** lo esegue, l'interfaccia mostra
+  avanzamento ed esito.
+- **Da riga di comando (piano B):** `python -m reptech_ml.rdi run …` (sotto), nessun server necessario.
+
+## Dallo strumento
+
+In alto, tre semafori. Vanno controllati **prima** di aprire i file:
+
+| Semaforo | Verde se | Se non è verde |
+|---|---|---|
+| Worker ML | ha dato segnale negli ultimi 2 minuti | i giri restano «In coda»: avviare il worker (`docker compose --profile ml up -d ml-worker`) o passare alla CLI |
+| Modello linguistico | modello impostato e chiave presente | arancione = nessun LLM (solo locale, accettabile); rosso = manca la chiave |
+| Modello di embedding | già presente nel worker | se va scaricato serve rete dal worker; altrimenti scegliere «Nessuno: solo TF-IDF» |
+
+Schede:
+
+1. **Configurazione:** modello LLM (`azure/<deployment>`), endpoint e versione API di Foundry, timeout,
+   parallelismo, motori, embedding, dimensioni dei cluster, definizione dell'Unclassified Rate, seme.
+   «Prova connessione» fa una chiamata reale e riporta la latenza. I valori sono i default di ogni giro.
+2. **Nuova valutazione:** training, test, tassonomia → **Anteprima** (tassonomia letta, colonne riconosciute
+   e correggibili, anomalie segnalate, prime righe) → motori del giro → **Avvia**.
+3. **Giri:** avanzamento dal vivo e «Annulla»; a fine giro esito per task, controlli §7 per file, download
+   dei tre CSV (byte per byte quelli validati), della metodologia, del report e dello zip completo.
+   «Elimina giro e file» cancella dal sistema anche i file caricati (il materiale non va conservato).
+
+Se l'LLM non risponde (chiave, rete, deployment), dopo 8 errori di chiamata di fila viene disattivato per
+tutto il giro e i task restano sui motori locali. Il motivo è nel registro del giro e nella metodologia.
+Se risponde a meno del 90% dei post non concorre: la metodologia non attribuisce all'LLM predizioni locali.
+
 ## Cosa produce
 
 | File | Contenuto |
@@ -29,7 +61,13 @@ Variabili d'ambiente (mai nel repo):
 | `AZURE_AI_API_KEY`, `AZURE_AI_API_BASE` | altri modelli Foundry → `azure_ai/<modello>` |
 | `AZURE_MODELS` | deployment disponibili nell'app, es. `azure/gpt-4.1,azure/gpt-4.1-mini` |
 
-Prova della chiave: Impostazioni → chiavi LLM → «Prova», oppure un `run` con `--llm-model`.
+La chiave si può anche inserire da Impostazioni → chiavi dei provider (cifrata in DB). In questo caso
+backend e worker devono avere **la stessa `APP_ENCRYPTION_KEY`**: altrimenti il worker non la decifra e
+il giro parte senza LLM (il registro del giro lo dice). Endpoint e versione API si impostano anche da
+Valutazione su dataset › Configurazione.
+
+Prova della connessione: Valutazione su dataset › Configurazione › «Prova connessione», oppure un `run`
+con `--llm-model`.
 
 ## Comandi
 
@@ -65,11 +103,21 @@ generato da LLM), `python -m reptech_ml.rdi score --out <dir> --golden <golden> 
 
 | Minuti | Azione |
 |---|---|
-| 0-5 | Scaricare i tre file dal portale; anteprima: colonne e tassonomia riconosciute? |
-| 5-20 | `run` con LLM (≈ 5-10 min); in parallelo, `run` solo locale in un'altra cartella come riserva |
-| 20-30 | `validate`; controllo a campione di 10 righe; lettura di `metodologia.md` |
+| prima | Semafori verdi; «Prova connessione» riuscita; un giro di prova su un kit finto |
+| 0-5 | Scaricare i tre file dal portale; Nuova valutazione → Anteprima: colonne e tassonomia riconosciute? |
+| 5-20 | Avvio con LLM (≈ 5-10 min); in parallelo un secondo giro solo locale come riserva (o la CLI) |
+| 20-30 | Controlli §7 verdi; controllo a campione di 10 righe; lettura della metodologia |
 | 30-45 | Caricamento sul portale, firma digitale dove richiesta, «Trasmetti Risposta» |
 | 45-60 | Margine |
+
+## Deploy (Azure Container Apps)
+
+- Immagine del worker: `backend/Dockerfile.ml`, con il modello di embedding incluso
+  (`PRELOAD_EMBEDDING`, default MiniLM) e gensim per la coerenza C_v. Una replica, nessun ingress: legge
+  la coda dal DB.
+- Stesse variabili del backend per DB, `APP_ENCRYPTION_KEY` e chiavi/endpoint LLM (come segreti).
+- Il web non esegue giri (non ha torch/sklearn); `RDI_INLINE=1` solo per lo sviluppo locale.
+- Le chiamate del web rispondono in pochi secondi (timeout di ingress 240 s): il lavoro è nel worker.
 
 ## Punti aperti
 

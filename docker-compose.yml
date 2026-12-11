@@ -30,6 +30,17 @@ services:
       LLM_MODEL: ${LLM_MODEL:-anthropic/claude-sonnet-4-6}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # LLM: chiavi e Azure AI Foundry (anche per il worker, che esegue i giri RDI). Vuote = non usate.
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      AZURE_API_KEY: ${AZURE_API_KEY:-}
+      AZURE_API_BASE: ${AZURE_API_BASE:-}
+      AZURE_API_VERSION: ${AZURE_API_VERSION:-}
+      AZURE_AI_API_KEY: ${AZURE_AI_API_KEY:-}
+      AZURE_AI_API_BASE: ${AZURE_AI_API_BASE:-}
+      AZURE_MODELS: ${AZURE_MODELS:-}
+      # stessa chiave su backend e worker: senza, ognuno ne genera una propria e il worker non legge
+      # le chiavi dei provider salvate da Impostazioni
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
       STAGING_DIR: /app/.staging
       # owner creato al primo avvio su DB vuoto: valori in .env (gitignorato, mai nel repo)
       ADMIN_EMAIL: ${ADMIN_EMAIL:?manca ADMIN_EMAIL in .env (vedi .env.example)}
@@ -51,7 +62,8 @@ services:
       - "8003:8000"
 
   ml-worker:
-    # Worker ML RepTech (topic modelling). Non parte di default:
+    # Worker ML RepTech (topic modelling e giri della valutazione su dataset / prova RDI).
+    # Non parte di default:
     #   docker compose --profile ml up -d ml-worker
     # TOPIC_EMBEDDING=tfidf per ambienti senza accesso a huggingface.co.
     build:
@@ -66,6 +78,19 @@ services:
       DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/research_insight
       TOPIC_EMBEDDING: ${TOPIC_EMBEDDING:-paraphrase-multilingual-MiniLM-L12-v2}
       HF_HOME: /models
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # LLM: chiavi e Azure AI Foundry (anche per il worker, che esegue i giri RDI). Vuote = non usate.
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      AZURE_API_KEY: ${AZURE_API_KEY:-}
+      AZURE_API_BASE: ${AZURE_API_BASE:-}
+      AZURE_API_VERSION: ${AZURE_API_VERSION:-}
+      AZURE_AI_API_KEY: ${AZURE_AI_API_KEY:-}
+      AZURE_AI_API_BASE: ${AZURE_AI_API_BASE:-}
+      AZURE_MODELS: ${AZURE_MODELS:-}
+      # stessa chiave su backend e worker: senza, ognuno ne genera una propria e il worker non legge
+      # le chiavi dei provider salvate da Impostazioni
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
     volumes:
       - hfmodels:/models
 
