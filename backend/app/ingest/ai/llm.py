@@ -16,6 +16,7 @@ def complete(
     org_id: int | None = None,
     response_format=None,
     timeout: float = 30.0,
+    temperature: float | None = None,
 ) -> str:
     import litellm  # import lazy: i test non importano la rete
 
@@ -30,6 +31,8 @@ def complete(
             chosen = settings.llm_model
     api_key = resolve_api_key(chosen.split("/")[0], db, org_id)
     extra = {"api_key": api_key} if api_key else {}
+    if temperature is not None:
+        extra["temperature"] = temperature
     response = litellm.completion(
         model=chosen,
         messages=messages,

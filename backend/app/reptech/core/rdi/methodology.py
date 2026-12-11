@@ -21,6 +21,46 @@ def _table(rows: list[dict], cols: list[str] | None = None) -> str:
     return "\n".join(out) + "\n"
 
 
+_LOCAL = {
+    "sentiment": "Regressione logistica multinomiale con pesi di classe bilanciati sulle tre etichette `positivo`, "
+                 "`negativo`, `neutro` apprese dal training set: il modello impara dagli esempi etichettati il "
+                 "criterio di classificazione, comprese negazioni, formulazioni implicite e ironia nella misura in "
+                 "cui gli esempi le contengono. Ogni post riceve esattamente un'etichetta (classe più probabile).",
+    "topic": "Classificazione multi-label: un classificatore logistico per ciascun topic della tassonomia presente "
+             "nel training, con soglia di decisione propria scelta per minimizzare gli errori etichetta per "
+             "etichetta (Hamming Loss) sulle predizioni fuori-fold. Si assegnano tutti i topic sopra soglia; un "
+             "post senza topic sopra soglia resta con insieme vuoto (`\"\"`), salvo la regola facoltativa del topic "
+             "più probabile se la validazione la premia (parametro `fallback_top1`).",
+}
+_LLM = {
+    "sentiment": "Modello linguistico con istruzioni che riportano i criteri del §3 (significato complessivo, "
+                 "giudizio verso intermediario/prodotto/servizio/esperienza, formulazioni implicite, negazioni, "
+                 "ironia e sarcasmo) e, per ogni lotto di post, i casi più simili del training set con la loro "
+                 "etichetta (scelti per similarità degli embedding): il criterio è quello degli esempi annotati. "
+                 "Temperatura 0; risposta JSON validata (un'etichetta ammessa per post).",
+    "topic": "Modello linguistico con la tassonomia completa (denominazioni, gerarchia, descrizioni), le regole del "
+             "§4 e, per ogni lotto, i casi più simili del training set con i loro topic. Temperatura 0; risposta "
+             "JSON validata: le etichette non presenti nella tassonomia sono scartate.",
+}
+_MIX = {
+    "sentiment": " Combinazione con il motore locale: vale l'etichetta dell'LLM, salvo che il classificatore "
+                 "locale sia più sicuro della soglia indicata nei parametri e in disaccordo.",
+    "topic": " Combinazione con il motore locale: punteggio per topic = peso LLM × (topic indicato dall'LLM) + "
+             "(1 − peso) × probabilità del classificatore locale, assegnato sopra la soglia indicata nei parametri.",
+}
+
+
+def _engine_text(engine: str, task: str) -> str:
+    note = (" Sul training ogni post è stato valutato senza sé stesso tra gli esempi (leave-one-out), così le "
+            "metriche sono confrontabili con la validazione incrociata dei motori locali. I post senza risposta "
+            "valida dopo i tentativi ricevono la predizione del motore locale.")
+    if engine.startswith("llm+locale"):
+        return _LLM[task] + _MIX[task] + note + "\n"
+    if engine.startswith("llm:"):
+        return _LLM[task] + note + "\n"
+    return _LOCAL[task] + "\n"
+
+
 def render(rep, llm_info: dict | None = None) -> str:
     r = rep if isinstance(rep, dict) else rep.__dict__
     s, t, m = (r["tasks"].get(k, {}) for k in ("sentiment", "topic_analysis", "topic_modeling"))
@@ -63,11 +103,7 @@ def render(rep, llm_info: dict | None = None) -> str:
     a(f"Motore scelto: **{s.get('motore')}**, parametri {s.get('parametri')}.\n")
     if s.get("errore"):
         a(f"> Il task è fallito ({s['errore']}): è stato usato il ripiego dichiarato.\n")
-    a("Regressione logistica multinomiale con pesi di classe bilanciati, sulle tre etichette `positivo`, "
-      "`negativo`, `neutro` apprese dal training set: il modello impara dagli esempi etichettati il criterio di "
-      "classificazione, comprese negazioni, formulazioni implicite e ironia nella misura in cui gli esempi le "
-      "contengono. Ogni post riceve esattamente un'etichetta (classe con probabilità più alta); `neutro` non è "
-      "mai usato come valore tecnico.\n")
+    a(_engine_text(s.get("motore", ""), "sentiment"))
     if s.get("candidati"):
         a("Alternative valutate (metriche fuori-fold sul training, in %):\n")
         a(_table(s["candidati"]))
@@ -78,11 +114,8 @@ def render(rep, llm_info: dict | None = None) -> str:
     a(f"Motore scelto: **{t.get('motore')}**, parametri {t.get('parametri')}.\n")
     if t.get("errore"):
         a(f"> Il task è fallito ({t['errore']}): è stato usato il ripiego dichiarato.\n")
-    a("Classificazione multi-label: un classificatore logistico per ciascun topic della tassonomia presente nel "
-      "training, con soglia di decisione propria scelta per minimizzare gli errori etichetta per etichetta "
-      "(Hamming Loss) sulle predizioni fuori-fold. Si assegnano tutti i topic sopra soglia; un post senza topic "
-      "sopra soglia resta con insieme vuoto (`\"\"`), salvo la regola facoltativa del topic più probabile se "
-      "la validazione la premia (parametro `fallback_top1`). Post-elaborazione deterministica secondo il §4: "
+    a(_engine_text(t.get("motore", ""), "topic"))
+    a("Post-elaborazione deterministica secondo il §4, qualunque sia il motore: "
       "solo denominazioni della tassonomia, propagazione al `parent_is_a` per le Specificazioni con "
       "`propagazione = true` (anche a catena), nessuna propagazione verso il basso, nessun duplicato, al massimo "
       "5 etichette compresi i Macro-topic aggiunti (in caso di eccedenza si scartano i candidati meno probabili "

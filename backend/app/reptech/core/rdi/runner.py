@@ -133,6 +133,17 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
         step("calcolo degli embedding di training e test", 0.10)
         emb_cache["train"] = embedder(train.texts)
         emb_cache["test"] = embedder(test_texts)
+    wants_llm = cfg.sentiment_engine != "local" or cfg.topic_engine != "local"
+    if llm is None and cfg.llm_model and wants_llm:
+        from app.reptech.core.rdi.llm import LLMEngine, litellm_complete
+        llm = LLMEngine(cfg.llm_model, litellm_complete(cfg.llm_model))
+    if llm is not None:
+        step(f"modello linguistico: {llm.model}", 0.12)
+
+    def _sub(idx):
+        if not emb_cache:
+            return None, None
+        return [emb_cache["train"][i] for i in idx], emb_cache["test"]
 
     # --- 3. sentiment ---------------------------------------------------------------------------
     sent_pred: list[str]
@@ -146,8 +157,14 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
                                 embedder=embedder, emb_cache=sub, seed=cfg.seed)
         chosen = res.best
         if cfg.sentiment_engine in ("auto", "llm") and llm is not None:
-            step("task 1 — sentiment: confronto con l'LLM", 0.30)
-            chosen = llm.compete_sentiment(res, train, test, tax) or chosen
+            step("task 1 — sentiment: LLM con esempi simili dal training, e confronto", 0.30)
+            try:
+                e_tr, e_te = _sub(idx)
+                chosen = llm.compete_sentiment(res, [t for t, _ in lab], [s for _, s in lab], test_texts,
+                                               e_tr, e_te, force=cfg.sentiment_engine == "llm")
+            except Exception as exc:                   # noqa: BLE001 — si resta sul locale
+                res.notes.append(f"LLM non disponibile per il sentiment ({exc}): usato il motore locale")
+                step(f"task 1 — LLM fallito ({exc}): resta il motore locale", 0.35)
         sent_pred = list(chosen.test_pred)
         rep.tasks["sentiment"] = {"motore": chosen.name, "parametri": chosen.params, "cv": chosen.cv,
                                   "punti_cv": chosen.points, "candidati": res.table(), "note": res.notes,
@@ -173,8 +190,16 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
                              unclassified_mode=cfg.unclassified_mode)
         chosen = res.best
         if cfg.topic_engine in ("auto", "llm") and llm is not None:
-            step("task 2 — topic analysis: confronto con l'LLM", 0.50)
-            chosen = llm.compete_topics(res, train, test, tax) or chosen
+            step("task 2 — topic analysis: LLM con esempi simili dal training, e confronto", 0.50)
+            try:
+                e_tr, e_te = _sub(idx)
+                chosen = llm.compete_topics(res, [train.records[i].text for i in idx],
+                                            [train.records[i].topics for i in idx], test_texts, tax, e_tr, e_te,
+                                            unclassified_mode=cfg.unclassified_mode,
+                                            force=cfg.topic_engine == "llm")
+            except Exception as exc:                   # noqa: BLE001
+                res.notes.append(f"LLM non disponibile per i topic ({exc}): usato il motore locale")
+                step(f"task 2 — LLM fallito ({exc}): resta il motore locale", 0.55)
         topic_pred = [tax.finalize(p) for p in chosen.test_pred]           # rete di sicurezza §4
         rep.tasks["topic_analysis"] = {
             "motore": chosen.name, "parametri": chosen.params, "cv": chosen.cv, "punti_cv": chosen.points,
@@ -197,7 +222,13 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
                                        log=lambda m: step(m, 0.7))
         if llm is not None:
             step("task 3 — nomi dei topic dall'LLM (solo a partire dalle parole chiave)", 0.85)
-            tm.names = llm.name_topics(tm.words) or tm.names
+            try:
+                names = llm.name_topics(tm.words)
+                if names:
+                    tm.names = names
+                    tm.params = {**tm.params, "nomi": f"llm:{llm.model}"}
+            except Exception as exc:                   # noqa: BLE001 — restano i nomi dalle parole
+                step(f"nomi dall'LLM non disponibili ({exc}): restano quelli dalle parole chiave", 0.86)
         W.write_all(out, assignments=list(zip(ids, tm.assignments)), topics=tm.rows())
         rep.tasks["topic_modeling"] = {
             "metodo": tm.method, "parametri": tm.params, "regola_assegnazione": tm.rule,

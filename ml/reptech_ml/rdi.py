@@ -35,7 +35,8 @@ def _print_checks(checks) -> bool:
 
 def cmd_run(a) -> int:
     cfg = RunConfig(embedding_model=None if a.no_embedding else a.embedding, seed=a.seed,
-                    unclassified_mode=a.unclassified_mode)
+                    unclassified_mode=a.unclassified_mode, llm_model=a.llm_model,
+                    sentiment_engine=a.sentiment_engine, topic_engine=a.topic_engine)
     rep = run_paths(a.train, a.test, a.taxonomy, a.out, cfg,
                     progress=lambda msg, f: print(f"[{f * 100:5.1f}%] {msg}", flush=True))
     print(f"\nDurata {rep.seconds}s — file in {a.out}")
@@ -85,6 +86,9 @@ def main(argv=None) -> int:
     r.add_argument("--no-embedding", action="store_true", help="solo TF-IDF (nessun modello da caricare)")
     r.add_argument("--seed", type=int, default=42)
     r.add_argument("--unclassified-mode", choices=["gold_positive", "literal"], default="gold_positive")
+    r.add_argument("--llm-model", default=None, help="id LiteLLM, es. azure/<deployment> (assente = solo locali)")
+    r.add_argument("--sentiment-engine", choices=["auto", "local", "llm"], default="auto")
+    r.add_argument("--topic-engine", choices=["auto", "local", "llm"], default="auto")
     r.set_defaults(fn=cmd_run)
     v = sub.add_parser("validate", help="controlli §7 sui CSV già scritti")
     v.add_argument("--out", required=True)
