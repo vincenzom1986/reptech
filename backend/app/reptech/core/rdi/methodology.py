@@ -166,7 +166,7 @@ def render(rep, llm_info: dict | None = None) -> str:
     a(_table([{"file": v["file"], "esito": "OK" if v["ok"] else "ERRORI", "errori": "; ".join(v["errori"][:5]),
                "dettagli": v["stat"]} for v in r["validation"]]))
     a("## Riproducibilità\n")
-    a("```\npython -m reptech_ml.rdi run --train <training> --test <test> --taxonomy <tassonomia.json> --out <cartella>"
+    a("```\npython -m app.reptech.rdi_cli run --train <training> --test <test> --taxonomy <tassonomia.json> --out <cartella>"
       f"{' --embedding ' + cfg['embedding_model'] if cfg['embedding_model'] else ' --no-embedding'} --seed {cfg['seed']}\n```\n")
     a("Ambiente: " + ", ".join(f"{k} {v}" for k, v in env.items() if v) + ".\n")
     a("## Registro dell'esecuzione\n")

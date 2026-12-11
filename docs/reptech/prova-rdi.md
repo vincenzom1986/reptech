@@ -72,7 +72,21 @@ con `--llm-model`.
 
 ## Comandi
 
-Da `ml/`, con l'ambiente che ha `ml/requirements-train.txt`:
+La CLI è nel backend (`app.reptech.rdi_cli`), quindi è anche nell'immagine del worker. Da `ml/` resta
+l'alias `python -m reptech_ml.rdi`, con gli stessi comandi.
+
+**Piano B sul worker Azure.** Il kit si carica come sempre dall'interfaccia (Nuova valutazione), poi:
+
+```bash
+az containerapp exec -n ca-reptech-ml -g rg-reptech --command "python -m app.reptech.rdi_cli rerun --run <ID>"
+#   --local-only     solo motori locali (Foundry spento o lento)
+#   --no-embedding   solo TF-IDF + NMF (se il modello di embedding desse problemi)
+```
+
+Il giro gira nella shell con lo stesso codice del job; registro, controlli e download restano nella pagina
+del giro. L'id è nella scheda «Giri».
+
+**Piano C dal portatile** (Azure non raggiungibile), da `ml/` con l'ambiente di `ml/requirements-train.txt`:
 
 ```bash
 export HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false      # modello di embedding già in cache
@@ -82,6 +96,9 @@ python -m reptech_ml.rdi run --train <training> --test <test> --taxonomy <tasson
 
 python -m reptech_ml.rdi validate --out <cartella> --test <test> --taxonomy <tassonomia.json>
 ```
+
+Con `--org <id>` la CLI usa la configurazione e la chiave LLM salvate nella pagina Configurazione
+(serve l'accesso al DB e la stessa `APP_ENCRYPTION_KEY`); senza, le chiavi si leggono dall'ambiente.
 
 Opzioni: `--sentiment-engine/--topic-engine auto|local|llm` (default `auto`: vince chi ha più punti in
 validazione incrociata), `--no-embedding` (solo TF-IDF + NMF, nessun modello da caricare),

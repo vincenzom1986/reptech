@@ -4,7 +4,7 @@ Ogni task è isolato: se fallisce si usa il suo ripiego dichiarato e gli altri f
 (un requisito mancante vale 0, ma non deve azzerare gli altri). Il validatore del §7 gira sempre
 alla fine sui file scritti.
 
-Usato dalla CLI (`python -m reptech_ml.rdi run …`) e dal job dell'applicazione.
+Usato dalla CLI (`python -m app.reptech.rdi_cli run …`, alias `reptech_ml.rdi`) e dal job dell'applicazione.
 """
 from __future__ import annotations
 
