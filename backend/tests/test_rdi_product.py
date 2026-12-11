@@ -354,3 +354,17 @@ def test_worker_info_cache_uses_full_repo_ids(monkeypatch):
     assert "intfloat/multilingual-e5-large" in seen and info["intfloat/multilingual-e5-large"] is True
     assert "azure/text-embedding-3-large" not in info               # via API: nessuna cache locale
     assert J.EMBEDDINGS[0]["value"] == "intfloat/multilingual-e5-large"
+
+
+def test_review_settings_in_schema_and_run_config():
+    by_key = {f["key"]: f for f in J.SCHEMA}
+    for k in ("review_margin", "review_band", "review_tm_sim", "review_rationale_timeout"):
+        assert by_key[k]["group"] == "Revisione" and by_key[k]["type"] == "number"
+    assert (J.DEFAULTS["review_margin"], J.DEFAULTS["review_band"], J.DEFAULTS["review_tm_sim"],
+            J.DEFAULTS["review_rationale_timeout"]) == (15, 10, 30, 60)
+    cfg = J.run_config({**J.DEFAULTS, "review_margin": 20})
+    assert cfg.review_margin == 0.20 and cfg.review_band == 0.10 and cfg.review_tm_sim == 0.30
+    assert cfg.review_rationale_timeout == 60.0
+    assert J.run_config({"seed": 1}).review_margin == 0.15            # giri vecchi senza le chiavi nuove
+    with pytest.raises(J.SettingsError):
+        J.validate_values({"review_margin": 80})

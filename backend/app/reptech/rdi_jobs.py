@@ -102,6 +102,22 @@ SCHEMA: list[dict] = [
     {"key": "tm_sizes", "group": "Topic modeling", "type": "text", "default": "5,10,15",
      "label": "Dimensioni minime dei cluster da provare",
      "description": "Valori separati da virgola: si sceglie quello con coerenza e diversità migliori."},
+    {"key": "review_margin", "group": "Revisione", "type": "number", "default": 15, "min": 0, "max": 50,
+     "label": "Sentiment: margine minimo (centesimi)",
+     "description": "Un post è da rivedere se le due classi più probabili distano meno di così (15 = 0,15) oppure se "
+                    "modello locale e LLM non concordano."},
+    {"key": "review_band", "group": "Revisione", "type": "number", "default": 10, "min": 0, "max": 50,
+     "label": "Topic: banda attorno alla soglia (centesimi)",
+     "description": "Un post è da rivedere se almeno un topic ha probabilità entro questa distanza dalla sua soglia "
+                    "(10 = ±0,10), se locale e LLM divergono su un topic o se il post resta senza topic."},
+    {"key": "review_tm_sim", "group": "Revisione", "type": "number", "default": 30, "min": 0, "max": 100,
+     "label": "Topic modeling: similarità minima al topic (centesimi)",
+     "description": "Oltre agli outlier (-1) sono da rivedere i post con similarità al centro del proprio topic sotto "
+                    "questo valore (30 = 0,3)."},
+    {"key": "review_rationale_timeout", "group": "Revisione", "type": "number", "default": 60, "min": 0, "max": 600,
+     "label": "Motivazioni dell'LLM: tempo massimo (secondi)",
+     "description": "A fine giro l'LLM spiega in breve i casi incerti di sentiment e topic; oltre questo tempo si chiude "
+                    "senza le motivazioni restanti. 0 = nessuna motivazione."},
     {"key": "unclassified_mode", "group": "Metriche e riproducibilità", "type": "select", "default": "gold_positive",
      "options": [{"value": "gold_positive", "label": "Solo sui post che nel riferimento hanno almeno un topic"},
                  {"value": "literal", "label": "Su tutti i post"}],
@@ -193,7 +209,10 @@ def run_config(values: dict):
                      topic_engine=v["topic_engine"], llm_model=v["llm_model"] or None,
                      unclassified_mode=v["unclassified_mode"], seed=int(v["seed"]),
                      tm_sizes=_parse_sizes(v["tm_sizes"]), llm_topic_names=bool(v["llm_topic_names"]),
-                     train_columns=v.get("train_columns") or None, test_columns=v.get("test_columns") or None)
+                     train_columns=v.get("train_columns") or None, test_columns=v.get("test_columns") or None,
+                     review_margin=int(v["review_margin"]) / 100, review_band=int(v["review_band"]) / 100,
+                     review_tm_sim=int(v["review_tm_sim"]) / 100,
+                     review_rationale_timeout=float(v["review_rationale_timeout"]))
 
 
 def provider_of(model: str) -> str:
