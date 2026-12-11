@@ -1,4 +1,5 @@
-import { ArrowLeftRight, BrainCircuit, ClipboardCheck, Users, SlidersHorizontal, BarChart3, Building2, CalendarRange, Database, FileText, FlaskConical, GitCompare, Home, MessageCircleQuestion, MessagesSquare, Newspaper, Tags } from "lucide-react";
+import { useState } from "react";
+import { ArrowLeftRight, BrainCircuit, ChevronDown, ClipboardCheck, Settings, Users, SlidersHorizontal, BarChart3, Building2, CalendarRange, Database, FileText, FlaskConical, GitCompare, Home, MessageCircleQuestion, MessagesSquare, Newspaper, Tags } from "lucide-react";
 import { Project } from "@/api";
 import { cn } from "@/lib/utils";
 import { Brand } from "./Brand";
@@ -47,6 +48,40 @@ function OrgNavButton({ id, label, icon: Icon, section, onSection }: {
     >
       <Icon className="h-4 w-4" /> {label}
     </button>
+  );
+}
+
+export const SETTINGS_SECTIONS: Section[] = ["settings", "ai"];
+
+/** Impostazioni: gruppo apribile con Organizzazione e Modelli AI (solo admin/owner). Aperto quando
+ *  una delle due voci è attiva. */
+export function SettingsGroup({ section, onSection, supervisor }: {
+  section: Section; onSection: (s: Section) => void; supervisor: boolean;
+}) {
+  const inside = SETTINGS_SECTIONS.includes(section);
+  const [open, setOpen] = useState(inside);
+  const expanded = open || inside;
+  return (
+    <div className="flex flex-col gap-1">
+      <button
+        onClick={() => setOpen(!expanded)}
+        aria-expanded={expanded}
+        aria-controls="nav-impostazioni"
+        className={cn(
+          "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
+          inside ? "font-medium text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+        )}
+      >
+        <Settings className="h-4 w-4" /> Impostazioni
+        <ChevronDown className={cn("ml-auto h-4 w-4 transition-transform", expanded ? "rotate-180" : "")} aria-hidden="true" />
+      </button>
+      {expanded && (
+        <div id="nav-impostazioni" className="ml-4 flex flex-col gap-1 border-l border-border pl-2">
+          <OrgNavButton id="settings" label="Organizzazione" icon={Users} section={section} onSection={onSection} />
+          {supervisor && <OrgNavButton id="ai" label="Modelli AI" icon={BrainCircuit} section={section} onSection={onSection} />}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -101,8 +136,7 @@ export function Sidebar({
       {/* Voci dell'organizzazione, non di un progetto: sempre raggiungibili. */}
       <div className="mt-auto flex flex-col gap-1">
         {supervisor && <OrgNavButton id="rt-rdi" label="Valutazione su dataset" icon={ClipboardCheck} section={section} onSection={onSection} />}
-        <OrgNavButton id="settings" label="Organizzazione" icon={Users} section={section} onSection={onSection} />
-        {supervisor && <OrgNavButton id="ai" label="Modelli AI" icon={BrainCircuit} section={section} onSection={onSection} />}
+        <SettingsGroup section={section} onSection={onSection} supervisor={supervisor} />
       </div>
       <OrgWatermark />
     </aside>
