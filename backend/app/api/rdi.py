@@ -26,7 +26,7 @@ from app.reptech import rdi_jobs as J
 router = APIRouter(prefix="/rdi", tags=["rdi"])
 SUPERVISOR = require_role("admin")
 _BLOBS = (defer(RdiRun.train_data), defer(RdiRun.test_data), defer(RdiRun.taxonomy_data), defer(RdiRun.result_zip),
-          defer(RdiRun.golden_data))
+          defer(RdiRun.golden_data), defer(RdiRun.review), defer(RdiRun.predictions))
 
 
 def _user(ctx: AuthCtx) -> str | None:
@@ -79,6 +79,8 @@ def _run_out(r: RdiRun, detail: bool = False) -> dict:
     if detail:
         out["config"] = r.config
         out["log"] = (r.progress or {}).get("log", [])
+        p = r.progress or {}
+        out["live"] = {"incerti": p.get("incerti") or {}, "llm": p.get("llm")}
     return out
 
 

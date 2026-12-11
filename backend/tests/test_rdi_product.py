@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 import zipfile
+from pathlib import Path
 
 import pytest
 from sqlalchemy.orm import sessionmaker
@@ -169,7 +170,7 @@ def test_cancel_while_running(db, db_engine, db_org_id):
     S = sessionmaker(bind=db_engine)
     assert J.claim_next(db).id == run.id
 
-    def runner(inputs, out, cfg, progress, embedder, llm):
+    def runner(inputs, out, cfg, progress, embedder, llm, live=None):
         with S() as s:
             s.get(RdiRun, run.id).status = "cancel_requested"
             s.commit()
@@ -237,7 +238,7 @@ def test_llm_that_cannot_be_built_is_reported_in_the_run_log(db, db_engine, db_o
     monkeypatch.setattr(J, "build_llm", boom)
     seen = {}
 
-    def runner(inputs, out, cfg, progress, embedder, llm):
+    def runner(inputs, out, cfg, progress, embedder, llm, live=None):
         seen["llm"] = llm
         raise RuntimeError("stop")
     assert J.process(S, run.id, runner=runner) == "failed"
@@ -368,3 +369,61 @@ def test_review_settings_in_schema_and_run_config():
     assert J.run_config({"seed": 1}).review_margin == 0.15            # giri vecchi senza le chiavi nuove
     with pytest.raises(J.SettingsError):
         J.validate_values({"review_margin": 80})
+
+
+def test_process_saves_review_predictions_and_live_progress(db, db_engine, db_org_id):
+    from types import SimpleNamespace
+    run = J.create_run(db, db_org_id, files={"train": ("a", b"x"), "test": ("b", b"y"), "taxonomy": ("c", b"z")},
+                       overrides=None, label=None, user=None)
+    S = sessionmaker(bind=db_engine)
+    J.claim_next(db)
+    llm = SimpleNamespace(calls=4, errors=1, seconds=2.0, info={"modello": "fake"})
+
+    def runner(inputs, out, cfg, progress, embedder, llm, live=None):
+        live.setdefault("incerti", {})["sentiment"] = 7
+        progress("Task 1 — sentiment: 7 casi incerti segnati per la revisione", 0.37)
+        with S() as s:
+            p = s.get(RdiRun, run.id).progress
+        assert p["incerti"] == {"sentiment": 7}
+        assert p["llm"] == {"chiamate": 4, "errori": 1, "secondi_medi": 0.5}
+        (Path(out) / "x.txt").write_text("ok")
+        return SimpleNamespace(
+            ok=True, seconds=1.0, tasks={}, validation=[], data={}, taxonomy={},
+            review={"version": 1, "tasks": {"sentiment": {"criterion": "c", "found": 7, "cases": [{}] * 7},
+                                            "topic": {"criterion": "c", "found": 0, "cases": []},
+                                            "topic_modeling": {"criterion": "c", "found": 2, "cases": [{}, {}]}}},
+            predictions={"ids": ["1"]})
+    assert J.process(S, run.id, runner=runner, llm=llm) == "done"
+    db.refresh(run)
+    assert run.review["version"] == 1 and run.predictions == {"ids": ["1"]}
+    assert run.summary["revisione"] == {"sentiment": 7, "topic": 0, "topic_modeling": 2}
+    assert run.progress["incerti"] == {"sentiment": 7} and run.progress["llm"]["chiamate"] == 4
+
+
+def test_run_detail_exposes_live_progress(client, db):
+    rid = client.post("/rdi/runs", files=_files(), data={"overrides": json.dumps(LOCAL_ONLY)}).json()["id"]
+    r = db.get(RdiRun, rid)
+    r.progress = {"stage": "x", "frac": 0.3, "log": [], "incerti": {"sentiment": 3},
+                  "llm": {"chiamate": 2, "errori": 0, "secondi_medi": 1.2}}
+    db.commit()
+    d = client.get(f"/rdi/runs/{rid}").json()
+    assert d["live"] == {"incerti": {"sentiment": 3}, "llm": {"chiamate": 2, "errori": 0, "secondi_medi": 1.2}}
+    assert "review" not in d and "predictions" not in d
+
+
+def test_review_that_cannot_be_saved_does_not_lose_the_run(db, db_engine, db_org_id):
+    from types import SimpleNamespace
+    run = J.create_run(db, db_org_id, files={"train": ("a", b"x"), "test": ("b", b"y"), "taxonomy": ("c", b"z")},
+                       overrides=None, label=None, user=None)
+    S = sessionmaker(bind=db_engine)
+    J.claim_next(db)
+
+    def runner(inputs, out, cfg, progress, embedder, llm, live=None):
+        (Path(out) / "x.txt").write_text("ok")
+        return SimpleNamespace(ok=True, seconds=1.0, tasks={}, validation=[], data={}, taxonomy={},
+                               review={"tasks": {"sentiment": {"cases": [{"bad": {1, 2}}]}}}, predictions={"ids": []})
+    assert J.process(S, run.id, runner=runner) == "done"
+    db.refresh(run)
+    assert run.status == "done" and run.result_zip and run.review is None and run.predictions is None
+    assert "revisione" not in run.summary
+    assert any("non salvati" in line for line in run.progress["log"])

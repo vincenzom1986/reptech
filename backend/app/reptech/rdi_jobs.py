@@ -425,6 +425,16 @@ def build_llm(db: Session, org_id: int, values: dict):
     return LLMEngine(model, fn, batch_size=int(values["llm_batch_size"]), concurrency=int(values["llm_concurrency"]))
 
 
+def _llm_stats(llm) -> dict | None:
+    """Chiamate, errori e tempo medio dell'LLM fin qui (per l'avanzamento dal vivo)."""
+    if not llm or not hasattr(llm, "calls"):
+        return None
+    calls = int(getattr(llm, "calls", 0) or 0)
+    secs = float(getattr(llm, "seconds", 0.0) or 0.0)
+    return {"chiamate": calls, "errori": int(getattr(llm, "errors", 0) or 0),
+            "secondi_medi": round(secs / calls, 2) if calls else None}
+
+
 def process(session_factory, run_id: int, *, runner=None, embedder=None, llm=None) -> str:
     """Esegue un giro già reclamato. L'avanzamento si scrive con sessioni brevi (al più ogni 2 s) così
     l'interfaccia lo vede mentre il giro va avanti; lì si legge anche la richiesta di annullamento."""
@@ -452,6 +462,7 @@ def process(session_factory, run_id: int, *, runner=None, embedder=None, llm=Non
                             f"{str(exc)[:200]}): solo motori locali")
     log: list[str] = [llm_note] if llm_note else []
     last = [0.0]
+    live: dict = {}
 
     def progress(msg: str, frac: float) -> None:
         log.append(msg)
@@ -461,18 +472,23 @@ def process(session_factory, run_id: int, *, runner=None, embedder=None, llm=Non
         last[0] = now
         with session_factory() as s:
             r = s.get(RdiRun, run_id)
-            r.progress = {"stage": msg, "frac": round(frac, 3), "log": log[-200:]}
+            r.progress = {"stage": msg, "frac": round(frac, 3), "log": log[-200:],
+                          "incerti": dict(live.get("incerti", {})), "llm": _llm_stats(llm)}
             cancelled = r.status == "cancel_requested"
             beat(s, "ml")                                        # anche durante un giro lungo
         if cancelled:
             raise R.RunCancelled()
 
-    status, summary, blob, error = "failed", None, None, None
+    status, summary, blob, error, review, predictions = "failed", None, None, None, None, None
     try:
         with tempfile.TemporaryDirectory(prefix="rdi_") as tmp:
-            rep = runner(inputs, tmp, run_config(cfg_values), progress=progress, embedder=embedder, llm=llm)
+            rep = runner(inputs, tmp, run_config(cfg_values), progress=progress, embedder=embedder, llm=llm,
+                         live=live)
             blob = zip_dir(Path(tmp))
             summary = _summary(rep)
+            review, predictions = getattr(rep, "review", None), getattr(rep, "predictions", None)
+            if review:
+                summary["revisione"] = {t: len(v.get("cases", [])) for t, v in review.get("tasks", {}).items()}
             if golden:
                 summary["golden"] = _score_golden(Path(tmp), golden, inputs.taxonomy)
                 log.append("punteggio sul golden: " + (
@@ -485,12 +501,27 @@ def process(session_factory, run_id: int, *, runner=None, embedder=None, llm=Non
     except Exception as exc:                                     # noqa: BLE001
         logger.exception("rdi: giro %s fallito", run_id)
         error = str(exc)[:1000]
-    with session_factory() as s:
-        r = s.get(RdiRun, run_id)
-        r.status, r.summary, r.result_zip, r.error, r.finished_at = status, summary, blob, error, _now()
-        r.progress = {"stage": {"done": "completato", "cancelled": "annullato"}.get(status, "fallito"),
-                      "frac": 1.0, "log": log[-200:]}
-        s.commit()
+
+    def _save(review, predictions) -> None:
+        with session_factory() as s:
+            r = s.get(RdiRun, run_id)
+            r.status, r.summary, r.result_zip, r.error, r.finished_at = status, summary, blob, error, _now()
+            r.review, r.predictions = review, predictions
+            r.progress = {"stage": {"done": "completato", "cancelled": "annullato"}.get(status, "fallito"),
+                          "frac": 1.0, "log": log[-200:], "incerti": dict(live.get("incerti", {})),
+                          "llm": _llm_stats(llm)}
+            s.commit()
+    try:
+        _save(review, predictions)
+    except Exception as exc:                                     # noqa: BLE001 — la consegna prima della revisione
+        if review is None and predictions is None:
+            raise
+        logger.exception("rdi: giro %s, casi incerti non salvabili", run_id)
+        log.append(f"casi incerti e output del modello non salvati ({type(exc).__name__}: {str(exc)[:200]}): "
+                   "giro senza revisione")
+        if summary:
+            summary.pop("revisione", None)
+        _save(None, None)
     return status
 
 
