@@ -46,6 +46,7 @@ Se risponde a meno del 90% dei post non concorre: la metodologia non attribuisce
 | `assegnazioni_topic_modeling.csv` | `id;topic_id` (task 3, `-1` = outlier) |
 | `descrizione_topic_modeling.csv` | `topic_id;nome_topic;parole_chiave` |
 | `metodologia.md` | documentazione §6.4, generata da ciò che è stato fatto davvero |
+| `metodologia.pdf` | la stessa documentazione in PDF: è il file da firmare digitalmente e caricare |
 | `report.json` | scelte, metriche in validazione incrociata, controlli §7, registro |
 
 I CSV sono UTF-8 senza BOM, `;`, ogni campo tra doppi apici, `|` tra topic e parole chiave, `""` per
@@ -107,7 +108,7 @@ generato da LLM), `python -m reptech_ml.rdi score --out <dir> --golden <golden> 
 | 0-5 | Scaricare i tre file dal portale; Nuova valutazione → Anteprima: colonne e tassonomia riconosciute? |
 | 5-20 | Avvio con LLM (≈ 5-10 min); in parallelo un secondo giro solo locale come riserva (o la CLI) |
 | 20-30 | Controlli §7 verdi; controllo a campione di 10 righe; lettura della metodologia |
-| 30-45 | Caricamento sul portale, firma digitale dove richiesta, «Trasmetti Risposta» |
+| 30-45 | Firma digitale di `metodologia.pdf` (PAdES o .p7m, da chi ha i poteri di firma), caricamento sul portale, «Trasmetti Risposta» |
 | 45-60 | Margine |
 
 ## Deploy (Azure Container Apps)
