@@ -5,8 +5,10 @@ I file caricati e lo zip dei risultati stanno nel DB (pochi MB): web e worker gi
 diversi senza disco condiviso (Azure Container Apps).
 """
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, LargeBinary, String, Text, func
+from sqlalchemy import (JSON, Boolean, DateTime, ForeignKey, Index, Integer, LargeBinary, String, Text,
+                        UniqueConstraint, func)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -59,12 +61,34 @@ class RdiRun(Base):
     progress: Mapped[dict | None] = mapped_column(JSON, default=None)    # {stage, frac, log: [...]}
     summary: Mapped[dict | None] = mapped_column(JSON, default=None)     # sintesi del report
     result_zip: Mapped[bytes | None] = mapped_column(LargeBinary, default=None)
+    # revisione (Classificazione testi): casi incerti con gli elementi per valutarli e output completi del modello
+    # per rigenerare i file con le correzioni senza rieseguire il giro (None nei giri precedenti)
+    review: Mapped[dict | None] = mapped_column(JSON, default=None)
+    predictions: Mapped[dict | None] = mapped_column(JSON, default=None)
     error: Mapped[str | None] = mapped_column(Text, default=None)
     requested_by: Mapped[str | None] = mapped_column(Text, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
+
+
+class RdiCorrection(Base):
+    """Decisione di una persona su un caso del test (passo «Revisione»). Non tocca gli output del modello
+    (`RdiRun.predictions`): i file si rigenerano applicando le decisioni. Una sola decisione per
+    (giro, task, post): l'ultima sostituisce la precedente."""
+    __tablename__ = "rdi_correction"
+    __table_args__ = (UniqueConstraint("run_id", "task", "post_id", name="uq_rdi_correction_case"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("rdi_run.id", ondelete="CASCADE"), index=True)
+    task: Mapped[str] = mapped_column(String(20))               # sentiment | topic | topic_modeling
+    post_id: Mapped[str] = mapped_column(Text)
+    value: Mapped[Any] = mapped_column(JSON)                    # etichetta, lista di topic o id del topic
+    confirmed_model: Mapped[bool] = mapped_column(Boolean, default=False)
+    note: Mapped[str | None] = mapped_column(Text, default=None)
+    user: Mapped[str | None] = mapped_column(Text, default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 class WorkerHeartbeat(Base):
     """Ultimo segnale di vita di un worker (diagnostica: «il worker ML è acceso?»)."""

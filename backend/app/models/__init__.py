@@ -16,7 +16,7 @@ from app.models.data_source import DataSource
 from app.models.ui_config import FieldRule, HelpEntry
 from app.models.audit import AuditEvent
 from app.models.retention import RetentionPolicy
-from app.models.rdi import AiConfig, RdiRun, RdiSettings, WorkerHeartbeat
+from app.models.rdi import AiConfig, RdiCorrection, RdiRun, RdiSettings, WorkerHeartbeat
 from app.models.reptech import (DictionaryUpload, EntityStats, GeneralTopic, Interlocution, MentionEnrichment,
                                 MentionEntity, MentionPrediction, ReptechModel, SupervisedEntity,
                                 TopicModelRun)
@@ -27,4 +27,4 @@ __all__ = ["Organization", "User", "Session", "AuthToken", "Invitation",
            "MetricsDaily", "DictionaryUpload", "SupervisedEntity", "EntityStats", "MentionEntity",
            "MentionEnrichment", "Interlocution", "TopicModelRun", "GeneralTopic", "ReptechModel",
            "MentionPrediction", "DataSource", "HelpEntry", "FieldRule", "AuditEvent",
-           "RetentionPolicy", "RdiRun", "RdiSettings", "WorkerHeartbeat", "AiConfig"]
+           "RetentionPolicy", "RdiRun", "RdiCorrection", "RdiSettings", "WorkerHeartbeat", "AiConfig"]
