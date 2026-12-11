@@ -92,10 +92,15 @@ def _inline_info() -> dict:
 
 
 def _spawn_inline() -> None:
-    """Sviluppo senza worker ML (RDI_INLINE=1): il giro gira in un thread del web."""
+    """Sviluppo senza worker ML (RDI_INLINE=1): i giri girano in un thread del web, fino a coda vuota
+    (la prova generale ne accoda più d'uno; il claim con SKIP LOCKED evita doppioni tra thread)."""
     from app.db import SessionLocal
-    from app.reptech.worker import run_rdi_once
-    threading.Thread(target=lambda: run_rdi_once(SessionLocal), daemon=True).start()
+    from app.reptech import worker
+
+    def drain() -> None:
+        while worker.run_rdi_once(SessionLocal):
+            pass
+    threading.Thread(target=drain, daemon=True).start()
 
 
 # --- configurazione ----------------------------------------------------------------------------

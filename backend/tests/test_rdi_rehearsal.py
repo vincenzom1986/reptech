@@ -79,3 +79,20 @@ def test_api_golden_upload_and_rehearsal(client, db):
     r = client.post("/rdi/rehearsal", json={"foundry_down": False})
     assert r.status_code == 202 and len(r.json()["runs"]) == 3
     assert client.get("/rdi/runs").json()[0]["label"].startswith("Prova generale")
+
+
+def test_inline_mode_drains_the_whole_queue(monkeypatch):
+    """RDI_INLINE (sviluppo): la prova generale accoda 4 giri, il thread deve eseguirli tutti."""
+    from app.api import rdi as api
+    calls = []
+    monkeypatch.setattr("app.reptech.worker.run_rdi_once", lambda sf: calls.append(1) or len(calls) < 4)
+
+    class SyncThread:
+        def __init__(self, target, daemon):
+            self.target = target
+
+        def start(self):
+            self.target()
+    monkeypatch.setattr(api.threading, "Thread", SyncThread)
+    api._spawn_inline()
+    assert len(calls) == 4                      # 3 giri eseguiti + la chiamata che trova la coda vuota

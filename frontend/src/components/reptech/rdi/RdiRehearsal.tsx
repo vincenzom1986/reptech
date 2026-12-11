@@ -139,9 +139,9 @@ export function RdiRehearsal({ onOpen }: { onOpen: (id: number) => void }) {
                         <td className="tabular-nums">{s?.golden ? (s.golden.errore ? <span className="text-destructive">{s.golden.errore}</span>
                           : `${pts(s.golden.sentiment_punti)} / ${pts(s.golden.topic_punti)}`) : "—"}</td>
                         <td className="flex items-start gap-1 py-1">
-                          {v.ok === null ? <CircleDashed className="mt-0.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                            : v.ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 text-emerald-600" aria-label="superato" />
-                            : <XCircle className="mt-0.5 h-4 w-4 text-destructive" aria-label="non superato" />}
+                          {v.ok === null ? <CircleDashed className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                            : v.ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-label="superato" />
+                            : <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-label="non superato" />}
                           <span className="text-xs">{v.note}</span>
                         </td>
                         <td className="text-right"><Button size="sm" variant="outline" className="h-7" onClick={() => onOpen(r.id)}>Apri</Button></td>
