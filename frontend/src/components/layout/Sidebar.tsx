@@ -1,11 +1,11 @@
-import { ArrowLeftRight, ClipboardCheck, SlidersHorizontal, BarChart3, Building2, CalendarRange, Database, FileText, FlaskConical, GitCompare, Home, MessageCircleQuestion, MessagesSquare, Newspaper, Settings, Tags } from "lucide-react";
+import { ArrowLeftRight, BrainCircuit, ClipboardCheck, Users, SlidersHorizontal, BarChart3, Building2, CalendarRange, Database, FileText, FlaskConical, GitCompare, Home, MessageCircleQuestion, MessagesSquare, Newspaper, Tags } from "lucide-react";
 import { Project } from "@/api";
 import { cn } from "@/lib/utils";
 import { Brand } from "./Brand";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { useAuthContext } from "@/auth";
 
-export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings" | "rt-home" | "rt-social" | "rt-news" | "rt-comp" | "rt-enti" | "rt-annual" | "rt-report" | "rt-monitor" | "rt-inter" | "rt-config" | "rt-rdi";
+export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings" | "rt-home" | "rt-social" | "rt-news" | "rt-comp" | "rt-enti" | "rt-annual" | "rt-report" | "rt-monitor" | "rt-inter" | "rt-config" | "rt-rdi" | "ai";
 
 const NAV: { id: Section; label: string; icon: typeof Database }[] = [
   { id: "dati", label: "Dati", icon: Database },
@@ -32,6 +32,23 @@ const NAV_REPTECH_SUPERVISOR: typeof NAV_REPTECH = [
   { id: "rt-inter", label: "Interscambio flussi", icon: ArrowLeftRight },
   { id: "rt-config", label: "Configurazione", icon: SlidersHorizontal },
 ];
+
+function OrgNavButton({ id, label, icon: Icon, section, onSection }: {
+  id: Section; label: string; icon: typeof Database; section: Section; onSection: (s: Section) => void;
+}) {
+  return (
+    <button
+      onClick={() => onSection(id)}
+      aria-current={section === id ? "page" : undefined}
+      className={cn(
+        "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
+        section === id ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+      )}
+    >
+      <Icon className="h-4 w-4" /> {label}
+    </button>
+  );
+}
 
 function OrgWatermark() {
   const { me } = useAuthContext();
@@ -81,28 +98,12 @@ export function Sidebar({
           </button>
         ))}
       </nav>
-      {supervisor && (
-        // Valutazione su dataset (prova RDI): dell'organizzazione, non di un progetto → sempre raggiungibile.
-        <button
-          onClick={() => onSection("rt-rdi")}
-          className={cn(
-            "mt-auto flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
-            section === "rt-rdi" ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-          )}
-        >
-          <ClipboardCheck className="h-4 w-4" /> Valutazione su dataset
-        </button>
-      )}
-      <button
-        onClick={() => onSection("settings")}
-        className={cn(
-          supervisor ? "" : "mt-auto",
-          "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
-          section === "settings" ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-        )}
-      >
-        <Settings className="h-4 w-4" /> Impostazioni
-      </button>
+      {/* Voci dell'organizzazione, non di un progetto: sempre raggiungibili. */}
+      <div className="mt-auto flex flex-col gap-1">
+        {supervisor && <OrgNavButton id="rt-rdi" label="Valutazione su dataset" icon={ClipboardCheck} section={section} onSection={onSection} />}
+        <OrgNavButton id="settings" label="Organizzazione" icon={Users} section={section} onSection={onSection} />
+        {supervisor && <OrgNavButton id="ai" label="Modelli AI" icon={BrainCircuit} section={section} onSection={onSection} />}
+      </div>
       <OrgWatermark />
     </aside>
   );

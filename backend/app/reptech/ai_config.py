@@ -1,4 +1,4 @@
-"""Impostazioni › Intelligenza artificiale: deployment dichiarati, profili, conformità dei giri.
+"""Modelli AI: deployment dichiarati, profili, conformità dei giri.
 
 - Deployment: l'amministratore dichiara i deployment della risorsa Foundry (nome, tipo, residenza dei
   dati). Il nome è quello usato nei modelli `azure/<nome>`. La residenza non si ricava dalla sola chiave:
@@ -122,8 +122,7 @@ def residency_problems(deployments: list[dict], values: dict) -> list[str]:
             continue
         d = by_name.get(dep.lower())
         if d is None:
-            out.append(f"{role} «{dep}»: residenza dei dati non dichiarata (Impostazioni › Intelligenza "
-                       "artificiale › Connessioni)")
+            out.append(f"{role} «{dep}»: residenza dei dati non dichiarata (Modelli AI › Connessioni)")
         elif d["residency"] != "eu":
             out.append(f"{role} «{dep}»: deployment {RESIDENCY_LABEL[d['residency']]}, i dati possono essere "
                        "elaborati fuori dall'UE")

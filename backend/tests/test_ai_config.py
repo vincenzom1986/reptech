@@ -1,4 +1,4 @@
-"""Impostazioni › Intelligenza artificiale: deployment dichiarati, profili, blocco dei dati reali."""
+"""Modelli AI: deployment dichiarati, profili, blocco dei dati reali."""
 import io
 
 from app.reptech import ai_config as A

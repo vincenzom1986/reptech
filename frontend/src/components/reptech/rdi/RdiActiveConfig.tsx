@@ -7,14 +7,14 @@ import { profileSummary } from "@/components/settings/ai/aiHelpers";
 
 export interface ActiveConfig { activeProfile: string | null; modified: boolean; values: RdiValues; problems: string[] | null }
 
-/** Configurazione in uso (sola lettura): la modifica è in Impostazioni › Intelligenza artificiale. */
+/** Configurazione in uso (sola lettura): la modifica è in Modelli AI. */
 export function ActiveConfigCard({ config, canEdit, onOpenSettings }: { config: ActiveConfig; canEdit: boolean; onOpenSettings?: () => void }) {
   return (
     <Card>
       <CardHeader title="Configurazione in uso" description="Valori di partenza di ogni nuova valutazione; nel passo «Opzioni e avvio» si cambiano per il singolo giro."
         actions={canEdit && onOpenSettings ? (
           <Button size="sm" className="h-8 gap-1" onClick={onOpenSettings}>
-            <Settings2 className="h-3.5 w-3.5" /> Apri Impostazioni › Intelligenza artificiale</Button>) : undefined} />
+            <Settings2 className="h-3.5 w-3.5" /> Apri Modelli AI</Button>) : undefined} />
       <CardContent className="space-y-3 text-sm">
         <div className="flex flex-wrap items-center gap-2">
           <span className={typography.label}>Profilo</span>

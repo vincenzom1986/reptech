@@ -68,7 +68,7 @@ SCHEMA: list[dict] = [
      "label": "Endpoint Azure AI Foundry",
      "description": "URL della risorsa, es. https://<risorsa>.openai.azure.com oppure l'endpoint v1 "
                     "https://<risorsa>.services.ai.azure.com (anche incollato con /openai/v1/responses: si ripulisce). Vuoto = variabile AZURE_API_BASE "
-                    "(o AZURE_AI_API_BASE) del server. La chiave si inserisce in Impostazioni › Chiavi dei provider."},
+                    "(o AZURE_AI_API_BASE) del server. La chiave si inserisce in Modelli AI › Connessioni."},
     {"key": "azure_api_version", "group": "Modello linguistico (LLM)", "type": "text", "default": "",
      "label": "Versione API Azure",
      "description": "Vuoto = 2025-04-01-preview se l'endpoint è impostato (serve ai modelli GPT-6), "

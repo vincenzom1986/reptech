@@ -178,7 +178,7 @@ export function RdiWizard({ onStarted }: { onStarted: (runId: number) => void })
 
         {step === 2 && settings && (
           <div className="space-y-3">
-            <p className="text-xs text-muted-foreground">Valori presi dalla configurazione in uso (Impostazioni › Intelligenza artificiale); le modifiche qui valgono solo per questo giro.</p>
+            <p className="text-xs text-muted-foreground">Valori presi dalla configurazione in uso (Modelli AI); le modifiche qui valgono solo per questo giro.</p>
             <div className="divide-y rounded-md border px-3">
               {runFields.map((f) => (
                 <div key={f.key} className="grid gap-1 py-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] md:gap-4">

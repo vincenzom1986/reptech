@@ -23,7 +23,7 @@ export function residencyProblems(deployments: AiDeployment[], values: RdiValues
     const dep = deploymentOf(values[key]);
     if (dep === null) continue;
     const d = byName.get(dep.toLowerCase());
-    if (!d) out.push(`${role} «${dep}»: residenza dei dati non dichiarata (Impostazioni › Intelligenza artificiale › Connessioni)`);
+    if (!d) out.push(`${role} «${dep}»: residenza dei dati non dichiarata (Modelli AI › Connessioni)`);
     else if (d.residency !== "eu") out.push(`${role} «${dep}»: deployment Global, i dati possono essere elaborati fuori dall'UE`);
   }
   return out;

@@ -43,7 +43,7 @@ describe("residencyProblems (come il backend)", () => {
       "Embedding «text-embedding-3-large»: deployment Global, i dati possono essere elaborati fuori dall'UE",
     ]);
     expect(residencyProblems([], { llm_model: "azure/GPT-X" })[0]).toBe(
-      "Modello LLM «GPT-X»: residenza dei dati non dichiarata (Impostazioni › Intelligenza artificiale › Connessioni)");
+      "Modello LLM «GPT-X»: residenza dei dati non dichiarata (Modelli AI › Connessioni)");
     // nome case-insensitive; i modelli locali e vuoti non contano
     expect(residencyProblems([{ name: "GPT-6-SOL", kind: "llm", residency: "eu" }],
       { llm_model: "azure/gpt-6-sol", embedding_model: "intfloat/multilingual-e5-large" })).toEqual([]);
@@ -95,16 +95,16 @@ const KEYS: LlmKeyStatus[] = [
   { provider: "anthropic", label: "Anthropic", configured: false, source: null, hint: null, updated_at: null },
 ];
 
-describe("schede di Impostazioni › Intelligenza artificiale", () => {
+describe("schede di Modelli AI", () => {
   it("Connessioni: Foundry, deployment con residenza, altri provider", () => {
-    const html = renderToStaticMarkup(<ConnectionsTab draft={VALUES} onDraft={noop} connectionDirty={false} onSaveConnection={anoop}
+    const html = renderToStaticMarkup(<ConnectionsTab draft={VALUES} onDraft={noop}
       keys={KEYS} onKeysChanged={noop} deployments={DEPS} checks={{ "gpt-6-sol": { ok: true, latency_ms: 420 } }}
       onTestDeployment={noop} onSaveDeployments={anoop} />);
     for (const t of ["Azure AI Foundry", "Vuoto = 2025-04-01-preview", "Prova connessione", "Chiave Azure AI Foundry", "Configurata",
       "Deployment", "Data Zone UE", "Global", "420 ms", "Raggiungibile", "Non provato", "Altri provider", "Anthropic", "Aggiungi"]) expect(html).toContain(t);
     expect(html).toContain('for="ai-azure_api_base"');
     expect(html).toContain("non usarlo con il materiale della Banca");
-    const empty = renderToStaticMarkup(<ConnectionsTab draft={{}} onDraft={noop} connectionDirty onSaveConnection={anoop}
+    const empty = renderToStaticMarkup(<ConnectionsTab draft={{}} onDraft={noop}
       keys={[]} onKeysChanged={noop} deployments={[]} checks={{}} onTestDeployment={noop} onSaveDeployments={anoop} />);
     expect(empty).toContain("Nessun deployment dichiarato");
   });
@@ -156,11 +156,24 @@ describe("schede di Impostazioni › Intelligenza artificiale", () => {
     const html = renderToStaticMarkup(<ActiveConfigCard canEdit onOpenSettings={noop}
       config={{ activeProfile: "Foundry spento", modified: false, values: VALUES, problems: [] }} />);
     expect(html).toContain("Foundry spento");
-    expect(html).toContain("Apri Impostazioni › Intelligenza artificiale");
+    expect(html).toContain("Apri Modelli AI");
     expect(html).toContain("LLM gpt-6-sol");
     expect(html).not.toContain("<input");
     const member = renderToStaticMarkup(<ActiveConfigCard canEdit={false} config={{ activeProfile: null, modified: false, values: VALUES, problems: null }} />);
     expect(member).not.toContain("Apri Impostazioni");
     expect(member).toContain("un amministratore");
+  });
+});
+
+describe("barra di salvataggio unica", () => {
+  it("conta le modifiche, sta fuori dall'area che scorre e si disattiva senza modifiche", async () => {
+    const { SaveBar } = await import("./EnginesTab");
+    const two = renderToStaticMarkup(<SaveBar changed={2} saving={false} msg={null} onSave={() => {}} onReset={() => {}} />);
+    expect(two).toContain("2 modifiche non salvate");
+    expect(two).toContain("shrink-0");
+    expect(two).not.toContain("sticky");
+    const none = renderToStaticMarkup(<SaveBar changed={0} saving={false} msg={null} onSave={() => {}} onReset={() => {}} />);
+    expect(none).toContain("Nessuna modifica");
+    expect(none.match(/disabled=""/g)?.length).toBe(2);
   });
 });

@@ -37,6 +37,7 @@ const EnrichCard = lazy(() => import("@/components/reptech/EnrichCard").then((m)
 const RdiSection = lazy(() => import("@/components/reptech/rdi/RdiSection").then((m) => ({ default: m.RdiSection })));
 const ReptechConfig = lazy(() => import("@/components/reptech/ReptechConfig").then((m) => ({ default: m.ReptechConfig })));
 const HelpPanel = lazy(() => import("@/components/help/HelpPanel").then((m) => ({ default: m.HelpPanel })));
+const AiSettings = lazy(() => import("@/components/settings/ai/AiSettings").then((m) => ({ default: m.AiSettings })));
 const SettingsPanel = lazy(() => import("@/components/settings/SettingsPanel").then((m) => ({ default: m.SettingsPanel })));
 
 const TITLES: Record<Section, string> = {
@@ -45,7 +46,8 @@ const TITLES: Record<Section, string> = {
   temi: "Temi",
   ask: "Chiedi ai dati",
   report: "Report",
-  settings: "Impostazioni",
+  settings: "Organizzazione",
+  ai: "Modelli AI",
   "rt-home": "Home",
   "rt-social": "Social media e altre interazioni digitali",
   "rt-news": "News database",
@@ -77,7 +79,7 @@ function AppInner() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpTarget, setHelpTarget] = useState<string | undefined>(undefined);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
-  /** Navigazione fra sezioni con una scheda preselezionata (es. Impostazioni › Intelligenza artificiale). */
+  /** Navigazione fra sezioni con una scheda preselezionata (es. Modelli AI). */
   const navigate = useCallback((target: Section, tab?: string) => {
     if (tab) setNavIntent(target, tab);
     setSection(target);
@@ -116,7 +118,9 @@ function AppInner() {
     />
   );
 
-  const topbarTitle = section === "settings" ? "Impostazioni" : section === "rt-rdi" ? TITLES[section] : projectId === null ? brand.name : TITLES[section];
+  const orgSection = section === "settings" || section === "ai" || section === "rt-rdi";
+  const canManage = me?.user.role === "admin" || me?.user.role === "owner";
+  const topbarTitle = orgSection ? TITLES[section] : projectId === null ? brand.name : TITLES[section];
 
   return (
     <AppShell sidebar={sidebar}>
@@ -134,10 +138,18 @@ function AppInner() {
           </div>
         )}
       </Topbar>
+      {section === "ai" && canManage ? (
+        // pagina a tutta altezza: scorre solo il contenuto delle schede, la barra «Salva» resta fuori
+        <div className="flex min-h-0 flex-1 flex-col">
+          <Suspense fallback={<div className="p-6"><SectionFallback /></div>}>
+            <AiSettings onGoRehearsal={() => navigate("rt-rdi", "rehearsal")} />
+          </Suspense>
+        </div>
+      ) : (
       <div className="flex-1 overflow-y-auto p-6">
         <Suspense fallback={<SectionFallback />}>
-          {section === "settings" ? (
-            <SettingsPanel onNavigate={navigate} />
+          {section === "settings" || section === "ai" ? (
+            <SettingsPanel />
           ) : section === "rt-rdi" ? (
             <RdiSection onNavigate={navigate} />
           ) : projectId === null ? (
@@ -199,6 +211,7 @@ function AppInner() {
           )}
         </Suspense>
       </div>
+      )}
       {helpOpen && (
         <Suspense fallback={null}>
           <HelpPanel section={section} onClose={closeHelp}

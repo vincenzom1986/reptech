@@ -1,6 +1,6 @@
 import type { RdiField } from "@/api";
 
-// La modifica delle impostazioni è passata in Impostazioni › Intelligenza artificiale; qui restano il
+// La modifica delle impostazioni è passata in Modelli AI; qui restano il
 // controllo di un parametro (usato dalla «Nuova valutazione» per le scelte del singolo giro) e il raggruppamento.
 
 const INPUT = "h-8 w-full max-w-md rounded-md border bg-background px-2 text-sm";

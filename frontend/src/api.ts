@@ -1430,7 +1430,7 @@ export async function downloadRdi(id: number, file?: string): Promise<{ blob: Bl
   return { blob: await r.blob(), name };
 }
 
-// --- Impostazioni › Intelligenza artificiale (solo amministratori) ------------------------------
+// --- Modelli AI (solo amministratori) ------------------------------
 export type AiKind = "llm" | "embedding";
 export type AiResidency = "eu" | "global";
 export interface AiDeployment { name: string; kind: AiKind; residency: AiResidency }

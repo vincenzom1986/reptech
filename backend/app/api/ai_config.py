@@ -1,4 +1,4 @@
-"""Impostazioni › Intelligenza artificiale (solo amministratori): deployment Foundry dichiarati, prova di un
+"""Modelli AI (solo amministratori): deployment Foundry dichiarati, prova di un
 deployment, profili di configurazione. Le impostazioni correnti restano su /rdi/settings."""
 from __future__ import annotations
 

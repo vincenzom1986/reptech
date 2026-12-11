@@ -58,7 +58,7 @@ export function RdiReadiness({ reloadKey }: { reloadKey?: number }) {
 }
 
 /** Valutazione su dataset (prova RDI): esecuzione dei tre task su file forniti al momento. */
-export function RdiSection({ onNavigate }: { onNavigate?: (section: "settings", tab?: string) => void }) {
+export function RdiSection({ onNavigate }: { onNavigate?: (section: "ai", tab?: string) => void }) {
   const [tab, setTab] = useState<Tab>(() => {
     const t = takeNavIntent("rt-rdi");
     return TABS.some((x) => x.id === t) ? (t as Tab) : "new";
@@ -82,7 +82,7 @@ export function RdiSection({ onNavigate }: { onNavigate?: (section: "settings", 
           </div>
         : <RdiRuns onOpen={setOpen} reloadKey={tick} />)}
       {tab === "rehearsal" && <RdiRehearsal onOpen={(id) => { setOpen(id); setTab("runs"); }} />}
-      {tab === "config" && <RdiActiveConfig onOpenSettings={onNavigate ? () => onNavigate("settings", "ai") : undefined} />}
+      {tab === "config" && <RdiActiveConfig onOpenSettings={onNavigate ? () => onNavigate("ai") : undefined} />}
     </div>
   );
 }
