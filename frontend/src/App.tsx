@@ -16,6 +16,7 @@ import { AuthGate } from "@/components/auth/AuthGate";
 import { useAuthContext } from "@/auth";
 import { Button } from "@/components/ui/button";
 import { nextProjectIdAfterRefresh } from "@/appState";
+import { setNavIntent } from "@/lib/navIntent";
 
 const Dashboard = lazy(() => import("@/components/dashboard/Dashboard").then((m) => ({ default: m.Dashboard })));
 const ThemesPanel = lazy(() => import("@/components/themes/ThemesPanel").then((m) => ({ default: m.ThemesPanel })));
@@ -76,6 +77,11 @@ function AppInner() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpTarget, setHelpTarget] = useState<string | undefined>(undefined);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
+  /** Navigazione fra sezioni con una scheda preselezionata (es. Impostazioni › Intelligenza artificiale). */
+  const navigate = useCallback((target: Section, tab?: string) => {
+    if (tab) setNavIntent(target, tab);
+    setSection(target);
+  }, []);
   const isReptech = projects.find((p) => p.id === projectId)?.kind === "reptech";
 
   async function refreshProjects() {
@@ -131,9 +137,9 @@ function AppInner() {
       <div className="flex-1 overflow-y-auto p-6">
         <Suspense fallback={<SectionFallback />}>
           {section === "settings" ? (
-            <SettingsPanel />
+            <SettingsPanel onNavigate={navigate} />
           ) : section === "rt-rdi" ? (
-            <RdiSection />
+            <RdiSection onNavigate={navigate} />
           ) : projectId === null ? (
             <div className="grid h-full place-items-center text-center">
               <div>

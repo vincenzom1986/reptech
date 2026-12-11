@@ -1429,3 +1429,34 @@ export async function downloadRdi(id: number, file?: string): Promise<{ blob: Bl
   const name = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? file ?? `rdi_giro_${id}.zip`;
   return { blob: await r.blob(), name };
 }
+
+// --- Impostazioni › Intelligenza artificiale (solo amministratori) ------------------------------
+export type AiKind = "llm" | "embedding";
+export type AiResidency = "eu" | "global";
+export interface AiDeployment { name: string; kind: AiKind; residency: AiResidency }
+export interface AiProfile {
+  name: string; description: string; values: RdiValues; updated_by: string | null; updated_at: string | null;
+}
+export interface AiConfigResponse {
+  deployments: AiDeployment[]; profiles: AiProfile[]; active_profile: string | null; active_modified: boolean;
+  current: RdiValues; residency_problems: string[]; kinds: string[]; residency: Record<AiResidency, string>;
+}
+export interface AiDeploymentTest { ok: boolean; reply?: string; latency_ms?: number; error?: string }
+
+export const getAiConfig = async () => jsonOrError<AiConfigResponse>(await apiFetch("/ai-config"), "configurazione IA");
+export const saveAiDeployments = async (deployments: AiDeployment[]) =>
+  jsonOrError<{ deployments: AiDeployment[] }>(await apiFetch("/ai-config/deployments", {
+    ...rdiJson, method: "PUT", body: JSON.stringify({ deployments }) }), "deployment");
+export const testAiDeployment = async (name: string, kind: AiKind) =>
+  jsonOrError<AiDeploymentTest>(await apiFetch("/ai-config/deployments/test", {
+    ...rdiJson, body: JSON.stringify({ name, kind }) }), "prova deployment");
+export const saveAiProfile = async (p: { name: string; values: RdiValues; description?: string; original_name?: string }) =>
+  jsonOrError<{ profile: AiProfile }>(await apiFetch("/ai-config/profiles", {
+    ...rdiJson, method: "PUT", body: JSON.stringify(p) }), "profilo");
+export async function deleteAiProfile(name: string): Promise<void> {
+  const r = await apiFetch(`/ai-config/profiles/${encodeURIComponent(name)}`, { method: "DELETE" });
+  if (!r.ok) await jsonOrError(r, "eliminazione profilo");
+}
+export const activateAiProfile = async (name: string) =>
+  jsonOrError<{ values: RdiValues; active_profile: string }>(await apiFetch(
+    `/ai-config/profiles/${encodeURIComponent(name)}/activate`, { method: "POST" }), "attivazione profilo");

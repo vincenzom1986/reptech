@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { RdiStatus, getRdiStatus } from "@/api";
 import { Button } from "@/components/ui/button";
-import { RdiConfig } from "./RdiConfig";
+import { takeNavIntent } from "@/lib/navIntent";
+import { RdiActiveConfig } from "./RdiActiveConfig";
 import { RdiRehearsal } from "./RdiRehearsal";
 import { RdiRunView, RdiRuns } from "./RdiRunView";
 import { RdiWizard } from "./RdiWizard";
@@ -57,8 +58,11 @@ export function RdiReadiness({ reloadKey }: { reloadKey?: number }) {
 }
 
 /** Valutazione su dataset (prova RDI): esecuzione dei tre task su file forniti al momento. */
-export function RdiSection() {
-  const [tab, setTab] = useState<Tab>("new");
+export function RdiSection({ onNavigate }: { onNavigate?: (section: "settings", tab?: string) => void }) {
+  const [tab, setTab] = useState<Tab>(() => {
+    const t = takeNavIntent("rt-rdi");
+    return TABS.some((x) => x.id === t) ? (t as Tab) : "new";
+  });
   const [open, setOpen] = useState<number | null>(null);
   const [tick, setTick] = useState(0);
   return (
@@ -78,7 +82,7 @@ export function RdiSection() {
           </div>
         : <RdiRuns onOpen={setOpen} reloadKey={tick} />)}
       {tab === "rehearsal" && <RdiRehearsal onOpen={(id) => { setOpen(id); setTab("runs"); }} />}
-      {tab === "config" && <RdiConfig onSaved={() => setTick((x) => x + 1)} />}
+      {tab === "config" && <RdiActiveConfig onOpenSettings={onNavigate ? () => onNavigate("settings", "ai") : undefined} />}
     </div>
   );
 }

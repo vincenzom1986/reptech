@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { Me, Member, Invitation, listMembers, invite, listInvitations, revokeInvitation, setMemberRole, removeMember } from "@/api";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button, Card, CardContent, CardHeader, InlineMessage, NativeSelect, TextInput, typography } from "@/design-system";
 
 export function MembersSection({ me }: { me: Me }) {
   const [members, setMembers] = useState<Member[]>([]);
@@ -78,16 +76,14 @@ export function MembersSection({ me }: { me: Me }) {
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Membri</CardTitle>
-      </CardHeader>
+      <CardHeader title="Membri" description="Persone dell'organizzazione e loro ruolo." />
       <CardContent className="space-y-4">
-        {memberError && <p className="text-sm text-red-600">{memberError}</p>}
+        {memberError && <InlineMessage tone="error">{memberError}</InlineMessage>}
 
         {/* Members list */}
         <div className="space-y-2">
           {members.map((m) => (
-            <div key={m.id} className="flex items-center gap-2 rounded-md border p-2 text-sm">
+            <div key={m.id} className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm">
               <div className="flex-1 min-w-0">
                 <p className="truncate font-medium">{m.name || m.email}</p>
                 <p className="truncate text-xs text-muted-foreground">{m.email}</p>
@@ -96,16 +92,17 @@ export function MembersSection({ me }: { me: Me }) {
                 <span className="text-xs text-muted-foreground">{roleLabel[m.role] ?? m.role} (tu)</span>
               ) : (
                 <>
-                  <select
+                  <NativeSelect
                     value={m.role}
+                    aria-label={`Ruolo di ${m.name || m.email}`}
                     onChange={(e) => handleRoleChange(m.id, e.target.value as "owner" | "admin" | "member")}
-                    className="rounded border border-border bg-background px-2 py-1 text-xs"
+                    className="h-7 w-auto text-xs"
                   >
                     <option value="owner">Titolare</option>
                     <option value="admin">Amministratore</option>
                     <option value="member">Membro</option>
-                  </select>
-                  <Button variant="ghost" size="sm" className="text-red-600 hover:text-red-700" onClick={() => handleRemove(m.id)}>
+                  </NativeSelect>
+                  <Button variant="ghost" size="sm" className="text-neg" onClick={() => handleRemove(m.id)}>
                     Rimuovi
                   </Button>
                 </>
@@ -115,31 +112,33 @@ export function MembersSection({ me }: { me: Me }) {
         </div>
 
         {/* Invite form */}
-        <div className="border-t pt-4">
-          <p className="mb-2 text-sm font-medium">Invita un membro</p>
+        <div className="border-t border-border pt-4">
+          <h4 className={`${typography.subheading} mb-2`}>Invita un membro</h4>
           <form onSubmit={handleInvite} className="flex flex-col gap-2">
             <div className="flex gap-2">
-              <Input
+              <TextInput
                 type="email"
+                aria-label="Email da invitare"
                 placeholder="email@esempio.com"
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
                 required
                 className="flex-1"
               />
-              <select
+              <NativeSelect
                 value={inviteRole}
+                aria-label="Ruolo dell'invitato"
                 onChange={(e) => setInviteRole(e.target.value as "admin" | "member")}
-                className="rounded border border-border bg-background px-2 py-1 text-sm"
+                className="w-auto"
               >
                 <option value="member">Membro</option>
                 <option value="admin">Amministratore</option>
-              </select>
-              <Button type="submit" disabled={inviteLoading}>
+              </NativeSelect>
+              <Button type="submit" size="sm" className="h-8" disabled={inviteLoading}>
                 {inviteLoading ? "Invio…" : "Invita"}
               </Button>
             </div>
-            {inviteError && <p className="text-sm text-red-600">{inviteError}</p>}
+            {inviteError && <InlineMessage tone="error">{inviteError}</InlineMessage>}
             {inviteDevLink && (
               <p className="text-xs text-muted-foreground">
                 [dev] <a href={inviteDevLink} className="text-primary underline break-all">{inviteDevLink}</a>
@@ -150,11 +149,11 @@ export function MembersSection({ me }: { me: Me }) {
 
         {/* Pending invitations */}
         {invitations.length > 0 && (
-          <div className="border-t pt-4">
-            <p className="mb-2 text-sm font-medium">Inviti in attesa</p>
+          <div className="border-t border-border pt-4">
+            <h4 className={`${typography.subheading} mb-2`}>Inviti in attesa</h4>
             <div className="space-y-1">
               {invitations.map((inv) => (
-                <div key={inv.id} className="flex items-center gap-2 rounded-md border p-2 text-sm">
+                <div key={inv.id} className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm">
                   <span className="flex-1 truncate text-muted-foreground">{inv.email}</span>
                   <span className="text-xs">{roleLabel[inv.role] ?? inv.role}</span>
                   <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => handleRevoke(inv.id)}>

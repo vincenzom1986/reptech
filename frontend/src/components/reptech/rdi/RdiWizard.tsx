@@ -92,6 +92,7 @@ export function RdiWizard({ onStarted }: { onStarted: (runId: number) => void })
   const [colsTouched, setColsTouched] = useState(false);
   const [settings, setSettings] = useState<RdiSettingsResponse | null>(null);
   const [opts, setOpts] = useState<RdiValues>({});
+  const [realData, setRealData] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -116,6 +117,7 @@ export function RdiWizard({ onStarted }: { onStarted: (runId: number) => void })
     if (!files) return;
     setBusy(true); setErr(null);
     const overrides: Record<string, unknown> = { ...opts };
+    if (realData) overrides.dati_reali = true;
     if (colsTouched) { overrides.train_columns = trainCols; overrides.test_columns = { id: testCols.id, text: testCols.text }; }
     startRdiRun({ ...files, golden }, overrides, label || undefined).then((r) => onStarted(r.id))
       .catch((e) => setErr(String(e.message ?? e))).finally(() => setBusy(false));
@@ -176,7 +178,7 @@ export function RdiWizard({ onStarted }: { onStarted: (runId: number) => void })
 
         {step === 2 && settings && (
           <div className="space-y-3">
-            <p className="text-xs text-muted-foreground">Valori presi dalla Configurazione; le modifiche qui valgono solo per questo giro.</p>
+            <p className="text-xs text-muted-foreground">Valori presi dalla configurazione in uso (Impostazioni › Intelligenza artificiale); le modifiche qui valgono solo per questo giro.</p>
             <div className="divide-y rounded-md border px-3">
               {runFields.map((f) => (
                 <div key={f.key} className="grid gap-1 py-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] md:gap-4">
@@ -185,13 +187,21 @@ export function RdiWizard({ onStarted }: { onStarted: (runId: number) => void })
                 </div>
               ))}
             </div>
+            <div className="rounded-md border px-3 py-2">
+              <div className="flex items-center gap-2">
+                <input id="rdi-dati-reali" type="checkbox" className="h-4 w-4 accent-[hsl(var(--primary))]" checked={realData}
+                  aria-describedby="rdi-dati-reali-help" onChange={(e) => setRealData(e.target.checked)} />
+                <label htmlFor="rdi-dati-reali" className="font-medium">Dati reali (materiale della Banca d'Italia)</label>
+              </div>
+              <p id="rdi-dati-reali-help" className="ml-6 text-xs text-muted-foreground">Blocca i deployment Global o non dichiarati</p>
+            </div>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" className="h-8 gap-1" onClick={() => setStep(1)}><ArrowLeft className="h-3.5 w-3.5" /> Anteprima</Button>
               <Button size="sm" className="h-8 gap-1" disabled={busy} onClick={start}><Play className="h-3.5 w-3.5" /> {busy ? "Avvio…" : "Avvia la valutazione"}</Button>
             </div>
           </div>
         )}
-        {err && <p className="text-destructive" role="alert">Errore: {err}</p>}
+        {err && <p className="text-neg" role="alert">{err.startsWith("Giro con dati reali bloccato") ? err : `Errore: ${err}`}</p>}
       </div>
     </Panel>
   );
