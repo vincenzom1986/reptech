@@ -1,0 +1,250 @@
+"""API della valutazione su dataset (prova RDI): configurazione, anteprima, giri, risultati.
+
+Ruolo Supervisor (admin/owner). Tutto è per organizzazione. Ogni rotta risponde in pochi secondi
+(timeout di ingress di Azure a 240 s): il lavoro pesante lo fa il worker ML, l'interfaccia interroga
+lo stato.
+"""
+from __future__ import annotations
+
+import io
+import json
+import threading
+import time
+import zipfile
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import Response
+from pydantic import BaseModel
+from sqlalchemy.orm import Session, defer
+
+from app.api.deps import AuthCtx, require_role
+from app.config import settings as app_settings
+from app.db import get_db
+from app.models import RdiRun
+from app.reptech import rdi_jobs as J
+
+router = APIRouter(prefix="/rdi", tags=["rdi"])
+SUPERVISOR = require_role("admin")
+_BLOBS = (defer(RdiRun.train_data), defer(RdiRun.test_data), defer(RdiRun.taxonomy_data), defer(RdiRun.result_zip))
+
+
+def _user(ctx: AuthCtx) -> str | None:
+    return getattr(ctx.user, "email", None)
+
+
+async def _read(file: UploadFile, what: str) -> tuple[str, bytes]:
+    data = await file.read()
+    if not data:
+        raise HTTPException(status_code=422, detail=f"{what}: file vuoto")
+    if len(data) > J.MAX_FILE_BYTES:
+        raise HTTPException(status_code=413, detail=f"{what}: file troppo grande (max 20 MB)")
+    return file.filename or what, data
+
+
+def _json_form(raw: str | None, what: str) -> dict:
+    if not raw:
+        return {}
+    try:
+        v = json.loads(raw)
+    except ValueError:
+        raise HTTPException(status_code=422, detail=f"{what}: JSON non valido") from None
+    if not isinstance(v, dict):
+        raise HTTPException(status_code=422, detail=f"{what}: atteso un oggetto JSON")
+    return v
+
+
+def _get_run(db: Session, ctx: AuthCtx, run_id: int, blobs: bool = False) -> RdiRun:
+    q = db.query(RdiRun).filter(RdiRun.id == run_id, RdiRun.org_id == ctx.org_id)
+    run = (q if blobs else q.options(*_BLOBS)).first()
+    if run is None:
+        raise HTTPException(status_code=404, detail="Giro non trovato")
+    return run
+
+
+def _iso(dt):
+    return dt.isoformat() if dt is not None else None
+
+
+def _run_out(r: RdiRun, detail: bool = False) -> dict:
+    out = {"id": r.id, "label": r.label, "status": r.status, "created_at": _iso(r.created_at),
+           "started_at": _iso(r.started_at), "finished_at": _iso(r.finished_at), "requested_by": r.requested_by,
+           "files": {"train": r.train_name, "test": r.test_name, "taxonomy": r.taxonomy_name},
+           "stage": (r.progress or {}).get("stage"), "frac": (r.progress or {}).get("frac", 0.0),
+           "error": r.error, "summary": r.summary,
+           "engines": {k: (r.config or {}).get(k) for k in ("sentiment_engine", "topic_engine", "llm_model",
+                                                             "embedding_model")}}
+    if detail:
+        out["config"] = r.config
+        out["log"] = (r.progress or {}).get("log", [])
+    return out
+
+
+def _spawn_inline() -> None:
+    """Sviluppo senza worker ML (RDI_INLINE=1): il giro gira in un thread del web."""
+    from app.db import SessionLocal
+    from app.reptech.worker import run_rdi_once
+    threading.Thread(target=lambda: run_rdi_once(SessionLocal), daemon=True).start()
+
+
+# --- configurazione ----------------------------------------------------------------------------
+
+class SettingsIn(BaseModel):
+    values: dict
+
+
+@router.get("/settings")
+def get_settings(db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
+    from app.ai.models import available_models
+    return {"schema": J.SCHEMA, "values": J.get_settings(db, ctx.org_id), "defaults": J.DEFAULTS,
+            "models": available_models(db, ctx.org_id)}
+
+
+@router.put("/settings")
+def put_settings(body: SettingsIn, db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
+    try:
+        values = J.save_settings(db, ctx.org_id, body.values, _user(ctx))
+    except J.SettingsError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {"values": values}
+
+
+class LlmTestIn(BaseModel):
+    values: dict | None = None          # impostazioni non ancora salvate da provare
+
+
+@router.post("/llm-test")
+def llm_test(body: LlmTestIn, db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
+    """Una chiamata minima al modello configurato: raggiungibilità, chiave, latenza."""
+    from app.ingest.ai.llm import complete
+    from app.security.keys import resolve_api_key
+    try:
+        values = {**J.get_settings(db, ctx.org_id), **J.validate_values(body.values or {})}
+    except J.SettingsError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    model = values.get("llm_model")
+    if not model:
+        return {"ok": False, "error": "Nessun modello LLM impostato"}
+    key = resolve_api_key(J.provider_of(model), db, ctx.org_id)
+    if not key:
+        return {"ok": False, "model": model,
+                "error": f"Nessuna chiave per il provider «{J.provider_of(model)}»: inseriscila in Impostazioni"}
+    t0 = time.perf_counter()
+    try:
+        out = complete([{"role": "user", "content": "Rispondi solo con la parola: pronto"}], model=model,
+                       timeout=min(float(values["llm_timeout"]), 60.0), temperature=0.0, api_key=key,
+                       **J.llm_endpoint(values))
+    except Exception as exc:                                     # noqa: BLE001 — il messaggio serve all'utente
+        return {"ok": False, "model": model, "error": str(exc)[:500],
+                "latency_ms": int((time.perf_counter() - t0) * 1000)}
+    return {"ok": True, "model": model, "reply": (out or "")[:80],
+            "latency_ms": int((time.perf_counter() - t0) * 1000)}
+
+
+@router.get("/status")
+def status(db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
+    """Diagnostica: worker ML acceso, coda, modello e chiave LLM pronti."""
+    from app.security.keys import configured_providers
+    values = J.get_settings(db, ctx.org_id)
+    model = values.get("llm_model") or ""
+    queued = db.query(RdiRun).filter(RdiRun.status == "queued").count()
+    running = db.query(RdiRun).filter(RdiRun.status.in_(("running", "cancel_requested"))).count()
+    return {"worker": J.worker_status(db), "inline": app_settings.rdi_inline, "queue": {"queued": queued, "running": running},
+            "llm": {"model": model or None,
+                    "key_configured": bool(model) and J.provider_of(model) in configured_providers(db, ctx.org_id)},
+            "embedding_model": values.get("embedding_model") or None}
+
+
+# --- anteprima e giri --------------------------------------------------------------------------
+
+@router.post("/preview")
+async def preview(train: UploadFile = File(...), test: UploadFile = File(...), taxonomy: UploadFile = File(...),
+                  train_columns: str | None = Form(None), test_columns: str | None = Form(None),
+                  ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
+    tr, te, tx = await _read(train, "Training"), await _read(test, "Test"), await _read(taxonomy, "Tassonomia")
+    return J.preview(tr[1], tr[0], te[1], te[0], tx[1], tx[0],
+                     _json_form(train_columns, "train_columns") or None, _json_form(test_columns, "test_columns") or None)
+
+
+@router.post("/runs", status_code=202)
+async def create_run(train: UploadFile = File(...), test: UploadFile = File(...), taxonomy: UploadFile = File(...),
+                     overrides: str | None = Form(None), label: str | None = Form(None),
+                     db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
+    files = {"train": await _read(train, "Training"), "test": await _read(test, "Test"),
+             "taxonomy": await _read(taxonomy, "Tassonomia")}
+    try:
+        run = J.create_run(db, ctx.org_id, files=files, overrides=_json_form(overrides, "overrides"),
+                           label=label, user=_user(ctx))
+    except J.SettingsError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    if app_settings.rdi_inline:
+        _spawn_inline()
+    return _run_out(run)
+
+
+@router.get("/runs")
+def list_runs(limit: int = Query(50, ge=1, le=200), db: Session = Depends(get_db),
+              ctx: AuthCtx = Depends(SUPERVISOR)) -> list[dict]:
+    rows = (db.query(RdiRun).options(*_BLOBS).filter(RdiRun.org_id == ctx.org_id)
+            .order_by(RdiRun.id.desc()).limit(limit).all())
+    return [_run_out(r) for r in rows]
+
+
+@router.get("/runs/{run_id}")
+def get_run(run_id: int, db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
+    return _run_out(_get_run(db, ctx, run_id), detail=True)
+
+
+@router.post("/runs/{run_id}/cancel")
+def cancel_run(run_id: int, db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
+    run = _get_run(db, ctx, run_id)
+    if run.status not in ("queued", "running"):
+        raise HTTPException(status_code=409, detail="Il giro non è in corso")
+    return _run_out(J.cancel(db, run))
+
+
+@router.delete("/runs/{run_id}", status_code=204)
+def delete_run(run_id: int, db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) -> Response:
+    """Cancella file caricati e risultati (il materiale della prova non va conservato oltre il necessario)."""
+    run = _get_run(db, ctx, run_id)
+    if run.status in ("running", "cancel_requested"):
+        raise HTTPException(status_code=409, detail="Giro in corso: annullalo prima di eliminarlo")
+    db.delete(run)
+    db.commit()
+    return Response(status_code=204)
+
+
+def _zip(db: Session, ctx: AuthCtx, run_id: int) -> tuple[RdiRun, bytes]:
+    run = _get_run(db, ctx, run_id, blobs=True)
+    if not run.result_zip:
+        raise HTTPException(status_code=409, detail="Risultati non ancora disponibili")
+    return run, run.result_zip
+
+
+_MEDIA = {".csv": "text/csv; charset=utf-8", ".md": "text/markdown; charset=utf-8",
+          ".json": "application/json"}
+
+
+@router.get("/runs/{run_id}/files")
+def list_files(run_id: int, db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) -> list[dict]:
+    _, blob = _zip(db, ctx, run_id)
+    with zipfile.ZipFile(io.BytesIO(blob)) as z:
+        return [{"name": i.filename, "size": i.file_size} for i in z.infolist()]
+
+
+@router.get("/runs/{run_id}/download")
+def download(run_id: int, file: str | None = Query(None), db: Session = Depends(get_db),
+             ctx: AuthCtx = Depends(SUPERVISOR)) -> Response:
+    """Senza `file`: lo zip completo. Con `file`: un singolo file dello zip, byte per byte (i CSV
+    escono esattamente come validati)."""
+    run, blob = _zip(db, ctx, run_id)
+    if file is None:
+        name = f"rdi_giro_{run.id}.zip"
+        return Response(blob, media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+    with zipfile.ZipFile(io.BytesIO(blob)) as z:
+        if file not in z.namelist():
+            raise HTTPException(status_code=404, detail="File non presente nei risultati")
+        data = z.read(file)
+    ext = file[file.rfind("."):] if "." in file else ""
+    return Response(data, media_type=_MEDIA.get(ext, "application/octet-stream"),
+                    headers={"Content-Disposition": f'attachment; filename="{file}"'})

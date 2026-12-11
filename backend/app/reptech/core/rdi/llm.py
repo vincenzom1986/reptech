@@ -103,11 +103,15 @@ def _first_json(out: str, kind=list):
     return None
 
 
-def litellm_complete(model: str, *, timeout: float = 90.0, db=None, org_id=None) -> CompleteFn:
+def litellm_complete(model: str, *, timeout: float = 90.0, db=None, org_id=None,
+                     api_key: str | None = None, api_base: str | None = None,
+                     api_version: str | None = None) -> CompleteFn:
+    """Con `api_key` già risolta la funzione non tocca il DB: sicura nei thread del motore."""
     from app.ingest.ai.llm import complete
 
     def fn(messages):
-        return complete(messages, model=model, db=db, org_id=org_id, timeout=timeout, temperature=0.0)
+        return complete(messages, model=model, db=db, org_id=org_id, timeout=timeout, temperature=0.0,
+                        api_key=api_key, api_base=api_base, api_version=api_version)
     return fn
 
 

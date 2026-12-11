@@ -1,0 +1,222 @@
+"""Valutazione su dataset nel prodotto: impostazioni, anteprima, coda, worker, risultati (API)."""
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+
+import pytest
+from sqlalchemy.orm import sessionmaker
+
+from app.models import RdiRun
+from app.reptech import rdi_jobs as J
+
+TAX = json.dumps([
+    {"nome": "Mutui", "parent_is_a": None, "propagazione": False},
+    {"nome": "Surroga", "parent_is_a": "Mutui", "propagazione": True},
+    {"nome": "Carte", "parent_is_a": None, "propagazione": False},
+]).encode()
+
+
+def _train(n=60) -> bytes:
+    rows = ['"id";"testo";"sentiment";"topic"']
+    for i in range(n):
+        k = i % 3
+        t = [f"la surroga del mutuo è un disastro {i}", f"la carta funziona ottimamente {i}", f"oggi piove a Roma {i}"][k]
+        s = ["negativo", "positivo", "neutro"][k]
+        tp = ["Mutui|Surroga", "Carte", ""][k]
+        rows.append(f'"{i}";"{t}";"{s}";"{tp}"')
+    return ("\n".join(rows) + "\n").encode()
+
+
+def _test(n=30) -> bytes:
+    rows = ['"id";"testo"']
+    for i in range(n):
+        t = [f"surroga del mutuo disastrosa {i}", f"carta ottima {i}", f"traffico in città {i}"][i % 3]
+        rows.append(f'"t{i}";"{t}"')
+    return ("\n".join(rows) + "\n").encode()
+
+
+def _files():
+    return {"train": ("train.csv", _train(), "text/csv"), "test": ("test.csv", _test(), "text/csv"),
+            "taxonomy": ("tassonomia.json", TAX, "application/json")}
+
+
+LOCAL_ONLY = {"embedding_model": "", "sentiment_engine": "local", "topic_engine": "local", "tm_sizes": "3,5"}
+
+
+# --- impostazioni ------------------------------------------------------------------------------
+
+def test_settings_defaults_validate_and_save(db, db_org_id):
+    v = J.get_settings(db, db_org_id)
+    assert v["sentiment_engine"] == "auto" and v["seed"] == 42 and v["llm_model"] == ""
+    out = J.save_settings(db, db_org_id, {"seed": "7", "tm_sizes": "15, 5,5", "llm_model": " azure/gpt4o "}, "a@b")
+    assert out["seed"] == 7 and out["tm_sizes"] == "5,15" and out["llm_model"] == "azure/gpt4o"
+    assert J.get_settings(db, db_org_id)["seed"] == 7
+    for bad in ({"nope": 1}, {"seed": -1}, {"llm_concurrency": "x"}, {"sentiment_engine": "magic"},
+                {"azure_api_base": "http://insicuro"}, {"tm_sizes": "1"}):
+        with pytest.raises(J.SettingsError):
+            J.validate_values(bad)
+
+
+def test_run_config_and_endpoint():
+    cfg = J.run_config({**J.DEFAULTS, "embedding_model": "", "llm_model": "azure/dep", "tm_sizes": "4,8",
+                        "azure_api_base": "https://x.openai.azure.com", "azure_api_version": "2024-10-21"})
+    assert cfg.embedding_model is None and cfg.llm_model == "azure/dep" and cfg.tm_sizes == (4, 8)
+    assert J.llm_endpoint({"llm_model": "azure/dep", "azure_api_base": "https://x", "azure_api_version": "v"}) == \
+        {"api_base": "https://x", "api_version": "v"}
+    assert J.llm_endpoint({"llm_model": "openai/gpt-4o-mini", "azure_api_base": "https://x"}) == {}
+
+
+def test_preview_reports_columns_and_errors():
+    p = J.preview(_train(), "train.csv", _test(), "test.csv", TAX, "tassonomia.json")
+    assert p["ok"], p["errors"]
+    assert p["taxonomy"]["topic"] == 3 and p["taxonomy"]["con_propagazione"] == 1
+    assert p["train"]["colonne"]["sentiment"] == "sentiment" and p["train"]["righe"] == 60
+    assert p["test"]["righe"] == 30 and len(p["test"]["esempi"]) == 5
+    bad = J.preview(_train(), "train.csv", _test(), "test.csv", b"{non json", "t.json")
+    assert not bad["ok"] and bad["errors"][0].startswith("Tassonomia") and bad["test"] is not None
+
+
+# --- API ---------------------------------------------------------------------------------------
+
+def test_api_settings_roundtrip(client):
+    r = client.get("/rdi/settings")
+    assert r.status_code == 200
+    body = r.json()
+    assert {f["key"] for f in body["schema"]} >= {"llm_model", "sentiment_engine", "unclassified_mode"}
+    r = client.put("/rdi/settings", json={"values": {"seed": 3}})
+    assert r.status_code == 200 and r.json()["values"]["seed"] == 3
+    assert client.put("/rdi/settings", json={"values": {"seed": "x"}}).status_code == 422
+
+
+def test_api_preview(client):
+    r = client.post("/rdi/preview", files=_files())
+    assert r.status_code == 200 and r.json()["ok"]
+
+
+def test_api_rejects_llm_only_without_model(client):
+    r = client.post("/rdi/runs", files=_files(), data={"overrides": json.dumps({"sentiment_engine": "llm"})})
+    assert r.status_code == 422 and "LLM" in r.json()["detail"]
+
+
+def test_status_and_heartbeat(client, db):
+    s = client.get("/rdi/status").json()
+    assert s["worker"]["online"] is False and s["queue"] == {"queued": 0, "running": 0}
+    J.beat(db, "ml", {"pid": 1})
+    s = client.get("/rdi/status").json()
+    assert s["worker"]["online"] is True and s["worker"]["info"] == {"pid": 1}
+
+
+def test_llm_test_without_model_or_key(client, monkeypatch):
+    assert client.post("/rdi/llm-test", json={}).json()["ok"] is False
+    monkeypatch.delenv("AZURE_API_KEY", raising=False)
+    r = client.post("/rdi/llm-test", json={"values": {"llm_model": "azure/dep"}}).json()
+    assert r["ok"] is False and "chiave" in r["error"]
+
+
+def test_llm_test_calls_model_with_endpoint(client, monkeypatch):
+    seen = {}
+
+    def fake_complete(messages, **kw):
+        seen.update(kw)
+        return "pronto"
+    monkeypatch.setenv("AZURE_API_KEY", "k-test")
+    monkeypatch.setattr("app.ingest.ai.llm.complete", fake_complete)
+    r = client.post("/rdi/llm-test", json={"values": {"llm_model": "azure/dep",
+                                                      "azure_api_base": "https://x.openai.azure.com"}}).json()
+    assert r["ok"] and r["reply"] == "pronto"
+    assert seen["api_key"] == "k-test" and seen["api_base"] == "https://x.openai.azure.com" and seen["model"] == "azure/dep"
+
+
+def test_queue_cancel_delete_and_isolation(client, db, db_engine):
+    r = client.post("/rdi/runs", files=_files(), data={"label": "prova", "overrides": json.dumps(LOCAL_ONLY)})
+    assert r.status_code == 202
+    run = r.json()
+    assert run["status"] == "queued" and run["label"] == "prova" and run["files"]["train"] == "train.csv"
+    assert [x["id"] for x in client.get("/rdi/runs").json()] == [run["id"]]
+    assert client.get(f"/rdi/runs/{run['id']}/download").status_code == 409
+    assert client.post(f"/rdi/runs/{run['id']}/cancel").json()["status"] == "cancelled"
+    assert client.post(f"/rdi/runs/{run['id']}/cancel").status_code == 409
+    # un giro di un'altra organizzazione non è visibile
+    from app.models import Organization
+    other = Organization(name="Altra")
+    db.add(other)
+    db.commit()
+    foreign = J.create_run(db, other.id, files={"train": ("a", b"x"), "test": ("b", b"y"), "taxonomy": ("c", b"z")},
+                           overrides=None, label=None, user=None)
+    assert client.get(f"/rdi/runs/{foreign.id}").status_code == 404
+    assert client.delete(f"/rdi/runs/{run['id']}").status_code == 204
+    assert db.query(RdiRun).count() == 1
+
+
+def test_requeue_stale(db, db_org_id):
+    files = {"train": ("a", b"x"), "test": ("b", b"y"), "taxonomy": ("c", b"z")}
+    a = J.create_run(db, db_org_id, files=files, overrides=None, label=None, user=None)
+    b = J.create_run(db, db_org_id, files=files, overrides=None, label=None, user=None)
+    a.status, b.status = "running", "cancel_requested"
+    db.commit()
+    assert J.requeue_stale(db) == 1
+    db.refresh(a)
+    db.refresh(b)
+    assert a.status == "queued" and b.status == "cancelled"
+
+
+def test_cancel_while_running(db, db_engine, db_org_id):
+    from app.reptech.core.rdi.runner import RunCancelled
+    run = J.create_run(db, db_org_id, files={"train": ("a", b"x"), "test": ("b", b"y"), "taxonomy": ("c", b"z")},
+                       overrides=None, label=None, user=None)
+    S = sessionmaker(bind=db_engine)
+    assert J.claim_next(db).id == run.id
+
+    def runner(inputs, out, cfg, progress, embedder, llm):
+        with S() as s:
+            s.get(RdiRun, run.id).status = "cancel_requested"
+            s.commit()
+        progress("passo", 1.0)                       # frac=1 forza la scrittura → legge la richiesta
+        raise AssertionError("non deve arrivare qui")
+
+    assert J.process(S, run.id, runner=runner, llm=False) == "cancelled"
+    db.refresh(run)
+    assert run.status == "cancelled" and run.result_zip is None and run.finished_at is not None
+
+
+def test_worker_runs_end_to_end_and_results_download(client, db, db_engine):
+    pytest.importorskip("sklearn")
+    from app.reptech.worker import run_rdi_once
+    r = client.post("/rdi/runs", files=_files(), data={"overrides": json.dumps(LOCAL_ONLY)})
+    rid = r.json()["id"]
+    S = sessionmaker(bind=db_engine)
+    assert run_rdi_once(S) is True
+    assert run_rdi_once(S) is False                  # coda vuota
+    d = client.get(f"/rdi/runs/{rid}").json()
+    assert d["status"] == "done", d
+    assert d["frac"] == 1.0 and d["log"] and d["summary"]["dati"] == {"train": 60, "test": 30}
+    assert all(v["ok"] for v in d["summary"]["validazione"]), d["summary"]["validazione"]
+    names = {f["name"] for f in client.get(f"/rdi/runs/{rid}/files").json()}
+    assert names >= {"predizioni_classificazione.csv", "assegnazioni_topic_modeling.csv",
+                     "descrizione_topic_modeling.csv", "metodologia.md", "report.json"}
+    z = client.get(f"/rdi/runs/{rid}/download")
+    assert z.status_code == 200 and z.headers["content-type"] == "application/zip"
+    with zipfile.ZipFile(io.BytesIO(z.content)) as zf:
+        csv_in_zip = zf.read("predizioni_classificazione.csv")
+    one = client.get(f"/rdi/runs/{rid}/download", params={"file": "predizioni_classificazione.csv"})
+    assert one.content == csv_in_zip and one.content.startswith(b'"id";"sentiment";"topic"\n')
+    assert client.get(f"/rdi/runs/{rid}/download", params={"file": "../x"}).status_code == 404
+    # il worker ha battuto il cuore durante il giro
+    assert client.get("/rdi/status").json()["worker"]["online"] is True
+
+
+def test_process_uses_injected_llm_and_resolved_key(db, db_engine, db_org_id, monkeypatch):
+    """build_llm risolve la chiave una volta e la passa a ogni chiamata (niente DB nei thread)."""
+    captured = {}
+
+    def fake_litellm_complete(model, **kw):
+        captured.update(kw, model=model)
+        return lambda messages: "[]"
+    monkeypatch.setenv("OPENAI_API_KEY", "k-openai")
+    monkeypatch.setattr("app.reptech.core.rdi.llm.litellm_complete", fake_litellm_complete)
+    eng = J.build_llm(db, db_org_id, {**J.DEFAULTS, "llm_model": "openai/gpt-4o-mini", "llm_batch_size": 5})
+    assert eng.model == "openai/gpt-4o-mini" and eng.batch_size == 5 and eng.concurrency == 8
+    assert captured["api_key"] == "k-openai" and "api_base" not in captured
+    assert J.build_llm(db, db_org_id, J.DEFAULTS) is None

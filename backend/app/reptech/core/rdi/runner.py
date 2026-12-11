@@ -37,6 +37,7 @@ class RunConfig:
     unclassified_mode: str = "gold_positive"           # gold_positive | literal
     seed: int = 42
     tm_sizes: tuple[int, ...] = (5, 10, 15)
+    llm_topic_names: bool = True                       # task 3: nomi dei topic dall'LLM, se presente
     train_columns: dict | None = None
     test_columns: dict | None = None
     taxonomy_fields: dict | None = None
@@ -68,6 +69,11 @@ class RunReport:
 
 
 Progress = Callable[[str, float], None]          # (messaggio, frazione 0..1)
+
+
+class RunCancelled(BaseException):
+    """Sollevata dalla callback di avanzamento per interrompere il giro. BaseException di proposito:
+    i ripieghi per task catturano `Exception` e non devono trasformare l'annullamento in un ripiego."""
 
 
 def _sha(b: bytes) -> str:
@@ -133,7 +139,7 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
         step("calcolo degli embedding di training e test", 0.10)
         emb_cache["train"] = embedder(train.texts)
         emb_cache["test"] = embedder(test_texts)
-    wants_llm = cfg.sentiment_engine != "local" or cfg.topic_engine != "local"
+    wants_llm = cfg.sentiment_engine != "local" or cfg.topic_engine != "local" or cfg.llm_topic_names
     if llm is None and cfg.llm_model and wants_llm:
         from app.reptech.core.rdi.llm import LLMEngine, litellm_complete
         llm = LLMEngine(cfg.llm_model, litellm_complete(cfg.llm_model))
@@ -220,7 +226,7 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
         from app.reptech.core.rdi.topic_modeling import run_topic_modeling
         tm, table = run_topic_modeling(test_texts, emb_cache.get("test"), seed=cfg.seed, sizes=cfg.tm_sizes,
                                        log=lambda m: step(m, 0.7))
-        if llm is not None:
+        if llm is not None and cfg.llm_topic_names:
             step("task 3 — nomi dei topic dall'LLM (solo a partire dalle parole chiave)", 0.85)
             try:
                 names = llm.name_topics(tm.words)
