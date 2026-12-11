@@ -71,16 +71,65 @@ def similarity(train_texts, query_texts, emb_tr=None, emb_q=None):
     return _sim(train_texts, query_texts, emb_tr, emb_q)
 
 
+def _top_k(row, k: int):
+    """Indici dei k valori più alti di `row`, dal più alto (a parità, indice più basso)."""
+    import numpy as np
+    if k >= row.shape[0]:
+        cand = np.arange(row.shape[0])
+    else:
+        cand = np.argpartition(-row, k - 1)[:k]
+    return sorted(cand.tolist(), key=lambda j: (-row[j], j))
+
+
+def _similar(row, train_texts: Sequence[str], train_labels: Sequence, k: int) -> list[dict]:
+    return [{"text": str(train_texts[j])[:SNIPPET_CHARS], "label": train_labels[j], "similarity": _r(row[j])}
+            for j in _top_k(row, k)]
+
+
 def nearest_train(query_idx: Sequence[int], sim, train_texts: Sequence[str], train_labels: Sequence,
                   k: int = N_SIMILAR) -> dict[int, list[dict]]:
     """I k post del training più simili a ciascun post del test indicato, con la loro etichetta."""
     import numpy as np
-    out: dict[int, list[dict]] = {}
-    for q in query_idx:
-        row = np.asarray(sim[q])
-        out[q] = [{"text": str(train_texts[j])[:SNIPPET_CHARS], "label": train_labels[j], "similarity": _r(row[j])}
-                  for j in np.argsort(-row)[:k]]
-    return out
+    return {q: _similar(np.asarray(sim[q]), train_texts, train_labels, k) for q in query_idx}
+
+
+def train_neighbors(train_texts: Sequence[str], train_labels: Sequence, query_texts: Sequence[str],
+                    emb_tr=None, emb_q=None, k: int = N_SIMILAR, block: int = 512) -> Neighbors:
+    """Come `nearest_train(q, similarity(...))` ma senza la matrice completa test × training: calcola la
+    similarità solo per i post chiesti (i casi rimasti dopo il limite), a blocchi di `block` righe in float32.
+    Stessa misura di `similarity`: prodotto scalare sugli embedding, altrimenti TF-IDF di caratteri adattato
+    sul training."""
+    import numpy as np
+
+    def run(query_idx: list[int]) -> dict[int, list[dict]]:
+        q_idx = list(query_idx)
+        if not q_idx or not len(train_texts):
+            return {q: [] for q in q_idx}
+        if emb_tr is not None and emb_q is not None:
+            T = np.asarray(emb_tr, dtype="float32")
+            Q = np.asarray(emb_q, dtype="float32")[q_idx]
+        else:
+            from sklearn.feature_extraction.text import TfidfVectorizer
+            v = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), sublinear_tf=True,
+                                dtype=np.float32).fit(list(train_texts))
+            T = v.transform(list(train_texts))
+            Q = v.transform([query_texts[q] for q in q_idx])
+        out: dict[int, list[dict]] = {}
+        for start in range(0, len(q_idx), block):
+            S = Q[start:start + block] @ T.T
+            S = np.asarray(S.toarray() if hasattr(S, "toarray") else S, dtype="float32")
+            for r, q in enumerate(q_idx[start:start + block]):
+                out[q] = _similar(S[r], train_texts, train_labels, k)
+        return out
+    return run
+
+
+def _clean(proba):
+    """Probabilità senza NaN/infiniti (il JSON del giro non li ammette)."""
+    if proba is None:
+        return None
+    import numpy as np
+    return np.nan_to_num(np.asarray(proba, dtype="float64"), nan=0.0, posinf=1.0, neginf=0.0)
 
 
 # --- Task 1 -----------------------------------------------------------------------------------
@@ -90,6 +139,7 @@ def sentiment_cases(ids: Sequence[str], texts: Sequence[str], final: Sequence[st
                     neighbors: Neighbors | None, p: ReviewParams) -> dict:
     """`proba` (n, k) e `local_pred` del miglior motore locale; `llm_pred` le risposte grezze dell'LLM
     (None = LLM non usato, elemento None = nessuna risposta valida per quel post)."""
+    proba = _clean(proba)
     cases: list[dict] = []
     for i, pid in enumerate(ids):
         probs = {c: _r(v) for c, v in zip(classes, proba[i])} if proba is not None else {}
@@ -120,6 +170,11 @@ def topic_cases(ids: Sequence[str], texts: Sequence[str], final: Sequence[Sequen
                 thresholds: Sequence[float], proba, local_pred: Sequence | None, llm_pred: Sequence | None, tax,
                 neighbors: Neighbors | None, p: ReviewParams) -> dict:
     """`labels`/`thresholds`/`proba` del miglior motore locale (soglia per topic); `final` i topic consegnati."""
+    proba = _clean(proba)
+    if len(thresholds) != len(labels):
+        raise ValueError(f"topic: {len(labels)} etichette ma {len(thresholds)} soglie")
+    if proba is not None and len(ids) and proba.shape[1] != len(labels):
+        raise ValueError(f"topic: {len(labels)} etichette ma {proba.shape[1]} colonne di probabilità")
     cases: list[dict] = []
     for i, pid in enumerate(ids):
         rows = ([(lab, float(v), float(t)) for lab, v, t in zip(labels, proba[i], thresholds)]
@@ -157,16 +212,25 @@ def topic_cases(ids: Sequence[str], texts: Sequence[str], final: Sequence[Sequen
 
 # --- Task 3 -----------------------------------------------------------------------------------
 
+def _l2(m):
+    """Righe a norma 1 (le righe nulle restano nulle); sparsa resta sparsa."""
+    import numpy as np
+    if hasattr(m, "toarray"):
+        from sklearn.preprocessing import normalize
+        return normalize(m, norm="l2", axis=1)
+    m = np.asarray(m, dtype="float32")
+    return m / np.clip(np.linalg.norm(m, axis=1, keepdims=True), 1e-12, None)
+
+
 def doc_vectors(texts: Sequence[str], emb=None):
-    """Vettori normalizzati dei post: gli embedding del giro se ci sono, altrimenti TF-IDF di caratteri."""
+    """Vettori normalizzati dei post: gli embedding del giro se ci sono (densi), altrimenti TF-IDF di caratteri
+    (matrice sparsa: mai densa righe × vocabolario, che a 50k post occuperebbe decine di GB)."""
     import numpy as np
     if emb is not None:
-        m = np.asarray(emb, dtype="float32")
-    else:
-        from sklearn.feature_extraction.text import TfidfVectorizer
-        m = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), sublinear_tf=True).fit_transform(
-            list(texts)).toarray().astype("float32")
-    return m / np.clip(np.linalg.norm(m, axis=1, keepdims=True), 1e-12, None)
+        return _l2(np.asarray(emb, dtype="float32"))
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    return _l2(TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), sublinear_tf=True,
+                               dtype=np.float32).fit_transform(list(texts)))
 
 
 def tm_cases(ids: Sequence[str], texts: Sequence[str], assignments: Sequence[int], words: dict[int, list[str]],
@@ -174,15 +238,22 @@ def tm_cases(ids: Sequence[str], texts: Sequence[str], assignments: Sequence[int
     """Outlier e post con similarità al centroide del proprio topic sotto `p.tm_sim` (si usa la similarità e
     non la probabilità di BERTopic, che il giro non calcola per non rallentare)."""
     import numpy as np
-    V = np.asarray(vectors, dtype="float32")
-    topics = sorted(words)
+    V = vectors if hasattr(vectors, "toarray") else np.asarray(vectors, dtype="float32")   # sparsa o densa
+    topics = sorted(t for t in words if t != -1)            # -1 = outlier, non è un topic
     pos = {t: k for k, t in enumerate(topics)}
     members = {t: [i for i, a in enumerate(assignments) if int(a) == t] for t in topics}
     if topics:
-        C = np.stack([V[members[t]].mean(0) if members[t] else np.zeros(V.shape[1], dtype="float32")
-                      for t in topics])
-        C = C / np.clip(np.linalg.norm(C, axis=1, keepdims=True), 1e-12, None)
+        from scipy import sparse
+        # centroidi = media delle righe di ciascun topic, come prodotto con una matrice di appartenenza sparsa:
+        # restano sparsi se V lo è; densa è solo S (post × topic)
+        r, c, w = [], [], []
+        for t in topics:
+            for i in members[t]:
+                r.append(pos[t]); c.append(i); w.append(1.0 / len(members[t]))
+        M = sparse.csr_matrix((np.asarray(w, dtype="float32"), (r, c)), shape=(len(topics), V.shape[0]))
+        C = _l2(M @ V)
         S = V @ C.T
+        S = np.asarray(S.toarray() if hasattr(S, "toarray") else S, dtype="float32")
     else:
         S = np.zeros((len(ids), 0), dtype="float32")
 

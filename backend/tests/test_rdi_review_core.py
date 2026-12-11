@@ -120,5 +120,92 @@ def test_doc_vectors_normalized_with_or_without_embeddings():
     v = RV.doc_vectors(["a b", "c d"], np.array([[3.0, 4.0], [0.0, 2.0]]))
     assert np.allclose(v, [[0.6, 0.8], [0.0, 1.0]])
     pytest.importorskip("sklearn")
+    from scipy import sparse
     t = RV.doc_vectors(["surroga mutuo", "carta credito"], None)
-    assert np.allclose(np.linalg.norm(t, axis=1), 1.0)
+    assert sparse.issparse(t)                                     # mai denso righe × vocabolario
+    assert np.allclose(np.asarray(t.multiply(t).sum(axis=1)).ravel(), 1.0)
+
+
+def test_cap_keeps_the_most_uncertain_in_order(monkeypatch):
+    monkeypatch.setattr(RV, "MAX_CASES", 2)
+    proba = np.array([[0.50, 0.40, 0.10],    # margine 0,10
+                      [0.45, 0.44, 0.11],    # margine 0,01 → il più incerto
+                      [0.52, 0.40, 0.08],    # margine 0,12
+                      [0.47, 0.42, 0.11]])   # margine 0,05
+    res = RV.sentiment_cases(list("abcd"), ["x"] * 4, ["positivo"] * 4, CLASSES, proba, ["positivo"] * 4, None,
+                             None, P)
+    assert res["found"] == 4 and [c["post_id"] for c in res["cases"]] == ["b", "d"]
+
+
+def test_all_confident_data_finds_nothing():
+    proba = np.array([[0.90, 0.05, 0.05], [0.05, 0.90, 0.05]])
+    res = RV.sentiment_cases(["a", "b"], ["x", "y"], ["positivo", "negativo"], CLASSES, proba,
+                             ["positivo", "negativo"], ["positivo", "negativo"], None, P)
+    assert res["found"] == 0 and res["cases"] == []
+    tp = np.array([[0.95, 0.90, 0.02]])
+    res = RV.topic_cases(["a"], ["t"], [["Mutui", "Surroga"]], ["Mutui", "Surroga", "Carte"], [0.5, 0.5, 0.5], tp,
+                         [["Mutui", "Surroga"]], [["Mutui", "Surroga"]], TAX, None, P)
+    assert res["found"] == 0
+
+
+def test_nan_and_inf_probabilities_never_reach_json():
+    proba = np.array([[np.nan, 0.5, 0.5], [np.inf, -np.inf, 0.1]])
+    res = RV.sentiment_cases(["a", "b"], ["x", "y"], ["neutro"] * 2, CLASSES, proba, ["neutro"] * 2, None, None, P)
+    json.dumps(res, allow_nan=False)
+    assert res["cases"][0]["evidence"]["probabilities"]["positivo"] == 0.0
+    tp = np.array([[np.nan, np.inf, 0.45]])
+    res = RV.topic_cases(["a"], ["t"], [[]], ["Mutui", "Surroga", "Carte"], [0.5, 0.5, 0.5], tp, [[]], None, TAX,
+                         None, P)
+    json.dumps(res, allow_nan=False)
+    assert res["found"] == 1
+
+
+def test_topic_cases_rejects_mismatched_lengths():
+    with pytest.raises(ValueError, match="soglie"):
+        RV.topic_cases(["a"], ["t"], [[]], ["Mutui", "Carte"], [0.5], np.array([[0.1, 0.2]]), None, None, TAX,
+                       None, P)
+    with pytest.raises(ValueError, match="probabilità"):
+        RV.topic_cases(["a"], ["t"], [[]], ["Mutui", "Carte"], [0.5, 0.5], np.array([[0.1, 0.2, 0.3]]), None, None,
+                       TAX, None, P)
+
+
+def test_topic_modeling_ignores_the_outlier_topic_in_words():
+    V = np.array([[1, 0], [1, 0], [0, 1]], dtype="float32")
+    res = RV.tm_cases(["0", "1", "2"], ["a", "b", "c"], [0, 0, -1], {-1: ["rumore"], 0: ["mutuo"]},
+                      {-1: "outlier", 0: "Mutui"}, V, RV.ReviewParams(tm_sim=0.5))
+    assert [c["post_id"] for c in res["cases"]] == ["2"]
+    out = res["cases"][0]
+    assert out["uncertainty"] == 1.0 and out["evidence"]["topic"]["id"] == -1
+    assert [t["id"] for t in out["evidence"]["nearest"]] == [0]
+    assert [r["post_id"] for r in out["evidence"]["representatives"]] == ["0", "1"]
+
+
+def test_topic_modeling_with_only_outliers():
+    V = np.eye(3, dtype="float32")
+    res = RV.tm_cases(["0", "1", "2"], ["a", "b", "c"], [-1, -1, -1], {}, {}, V, P)
+    assert res["found"] == 3 and all(c["reasons"] == ["outlier"] and c["uncertainty"] == 1.0 for c in res["cases"])
+    assert all(c["evidence"]["nearest"] == [] and c["evidence"]["representatives"] == [] for c in res["cases"])
+
+
+def test_topic_modeling_on_sparse_tfidf_vectors():
+    pytest.importorskip("sklearn")
+    texts = ["surroga del mutuo", "mutuo e surroga", "carta di credito", "carta bloccata", "meteo di oggi"]
+    V = RV.doc_vectors(texts, None)
+    res = RV.tm_cases([str(i) for i in range(5)], texts, [0, 0, 1, 1, -1], {0: ["mutuo"], 1: ["carta"]},
+                      {0: "Mutui", 1: "Carte"}, V, RV.ReviewParams(tm_sim=0.0))
+    assert [c["post_id"] for c in res["cases"]] == ["4"]
+    json.dumps(res, allow_nan=False)
+
+
+@pytest.mark.parametrize("use_emb", [False, True])
+def test_train_neighbors_in_blocks_matches_full_similarity(use_emb):
+    pytest.importorskip("sklearn")
+    tr = ["mutuo surroga banca", "carta di credito", "tasso del mutuo", "app della banca", "frode carta"]
+    labs = ["Mutui", "Carte", "Mutui", "App", "Carte"]
+    te = ["surroga del mutuo", "carta clonata", "app lenta"]
+    rng = np.random.default_rng(0)
+    e_tr, e_te = (rng.normal(size=(5, 4)), rng.normal(size=(3, 4))) if use_emb else (None, None)
+    full = RV.nearest_train([0, 2], RV.similarity(tr, te, e_tr, e_te), tr, labs)
+    near = RV.train_neighbors(tr, labs, te, e_tr, e_te, block=1)([0, 2])
+    assert near == full
+    assert RV.train_neighbors(tr, labs, te)([]) == {}
