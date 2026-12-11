@@ -28,11 +28,11 @@ def upgrade() -> None:
         sa.Column("run_id", sa.Integer(), sa.ForeignKey("rdi_run.id", ondelete="CASCADE"), nullable=False),
         sa.Column("task", sa.String(20), nullable=False),
         sa.Column("post_id", sa.Text(), nullable=False),
-        sa.Column("value", sa.JSON(), nullable=True),
+        sa.Column("value", sa.JSON(), nullable=False),
         sa.Column("confirmed_model", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("note", sa.Text(), nullable=True),
-        sa.Column("user", sa.Text(), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=True),
+        sa.Column("decided_by", sa.Text(), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.UniqueConstraint("run_id", "task", "post_id", name="uq_rdi_correction_case"),
     )
     op.create_index("ix_rdi_correction_run_id", "rdi_correction", ["run_id"])

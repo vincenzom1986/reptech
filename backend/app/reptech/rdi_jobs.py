@@ -210,8 +210,8 @@ def run_config(values: dict):
                      unclassified_mode=v["unclassified_mode"], seed=int(v["seed"]),
                      tm_sizes=_parse_sizes(v["tm_sizes"]), llm_topic_names=bool(v["llm_topic_names"]),
                      train_columns=v.get("train_columns") or None, test_columns=v.get("test_columns") or None,
-                     review_margin=int(v["review_margin"]) / 100, review_band=int(v["review_band"]) / 100,
-                     review_tm_sim=int(v["review_tm_sim"]) / 100,
+                     review_margin=float(v["review_margin"]) / 100, review_band=float(v["review_band"]) / 100,
+                     review_tm_sim=float(v["review_tm_sim"]) / 100,
                      review_rationale_timeout=float(v["review_rationale_timeout"]))
 
 

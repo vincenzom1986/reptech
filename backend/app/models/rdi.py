@@ -72,7 +72,6 @@ class RdiRun(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
 
-
 class RdiCorrection(Base):
     """Decisione di una persona su un caso del test (passo «Revisione»). Non tocca gli output del modello
     (`RdiRun.predictions`): i file si rigenerano applicando le decisioni. Una sola decisione per
@@ -84,11 +83,12 @@ class RdiCorrection(Base):
     run_id: Mapped[int] = mapped_column(ForeignKey("rdi_run.id", ondelete="CASCADE"), index=True)
     task: Mapped[str] = mapped_column(String(20))               # sentiment | topic | topic_modeling
     post_id: Mapped[str] = mapped_column(Text)
-    value: Mapped[Any] = mapped_column(JSON)                    # etichetta, lista di topic o id del topic
+    value: Mapped[Any] = mapped_column(JSON, nullable=False)    # etichetta, lista di topic o id del topic
     confirmed_model: Mapped[bool] = mapped_column(Boolean, default=False)
     note: Mapped[str | None] = mapped_column(Text, default=None)
-    user: Mapped[str | None] = mapped_column(Text, default=None)
+    decided_by: Mapped[str | None] = mapped_column(Text, default=None)   # chi ha deciso (email)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
 
 class WorkerHeartbeat(Base):
     """Ultimo segnale di vita di un worker (diagnostica: «il worker ML è acceso?»)."""

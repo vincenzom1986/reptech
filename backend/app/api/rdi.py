@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session, defer
 from app.api.deps import AuthCtx, require_role
 from app.config import settings as app_settings
 from app.db import get_db
-from app.models import RdiRun
+from app.models import RdiCorrection, RdiRun
 from app.reptech import rdi_jobs as J
 
 router = APIRouter(prefix="/rdi", tags=["rdi"])
@@ -249,6 +249,8 @@ def delete_run(run_id: int, db: Session = Depends(get_db), ctx: AuthCtx = Depend
     run = _get_run(db, ctx, run_id)
     if run.status in ("running", "cancel_requested"):
         raise HTTPException(status_code=409, detail="Giro in corso: annullalo prima di eliminarlo")
+    # le decisioni della revisione vanno tolte qui: ON DELETE CASCADE vale su Postgres, non su SQLite
+    db.query(RdiCorrection).filter(RdiCorrection.run_id == run.id).delete(synchronize_session=False)
     db.delete(run)
     db.commit()
     return Response(status_code=204)
