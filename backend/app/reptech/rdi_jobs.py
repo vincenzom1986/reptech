@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 import os
 import tempfile
 import time
@@ -33,6 +34,14 @@ EMBEDDINGS = [
     {"value": "paraphrase-multilingual-mpnet-base-v2", "label": "MPNet multilingue (più accurato, va scaricato)"},
     {"value": "", "label": "Nessuno: solo TF-IDF (più veloce, nessun modello da caricare)"},
 ]
+AZURE_DEFAULT_API_VERSION = "2025-04-01-preview"   # accetta reasoning_effort (GPT-6); provata su Foundry
+REASONING = [
+    {"value": "", "label": "Non inviato (modelli senza ragionamento, es. gpt-4.1)"},
+    {"value": "none", "label": "Nessuno: il più veloce (GPT-6 Sol, Luna, Terra)"},
+    {"value": "low", "label": "Basso"},
+    {"value": "medium", "label": "Medio (più lento)"},
+    {"value": "high", "label": "Alto (molto più lento)"},
+]
 ENGINES = [
     {"value": "auto", "label": "Automatico: locale e LLM in gara, vince il migliore in validazione"},
     {"value": "local", "label": "Solo modelli locali"},
@@ -47,11 +56,17 @@ SCHEMA: list[dict] = [
                     "azure/<deployment> (modelli OpenAI) oppure azure_ai/<modello>. Vuoto = nessun LLM, solo motori locali."},
     {"key": "azure_api_base", "group": "Modello linguistico (LLM)", "type": "text", "default": "",
      "label": "Endpoint Azure AI Foundry",
-     "description": "URL della risorsa, es. https://<risorsa>.openai.azure.com. Vuoto = variabile AZURE_API_BASE "
+     "description": "URL della risorsa, es. https://<risorsa>.openai.azure.com oppure l'endpoint v1 "
+                    "https://<risorsa>.services.ai.azure.com (anche incollato con /openai/v1/responses: si ripulisce). Vuoto = variabile AZURE_API_BASE "
                     "(o AZURE_AI_API_BASE) del server. La chiave si inserisce in Impostazioni › Chiavi dei provider."},
     {"key": "azure_api_version", "group": "Modello linguistico (LLM)", "type": "text", "default": "",
      "label": "Versione API Azure",
-     "description": "Es. 2024-10-21. Vuoto = variabile AZURE_API_VERSION del server."},
+     "description": "Vuoto = 2025-04-01-preview se l'endpoint è impostato (serve ai modelli GPT-6), "
+                    "altrimenti la variabile AZURE_API_VERSION del server."},
+    {"key": "llm_reasoning_effort", "group": "Modello linguistico (LLM)", "type": "select", "default": "",
+     "options": REASONING, "label": "Livello di ragionamento",
+     "description": "Solo per i modelli a ragionamento (GPT-6 Sol e simili): con un livello impostato la temperatura "
+                    "non si invia. «Nessuno» è il più veloce; livelli alti allungano molto il giro."},
     {"key": "llm_timeout", "group": "Modello linguistico (LLM)", "type": "number", "default": 90, "min": 10, "max": 300,
      "label": "Timeout per chiamata (secondi)",
      "description": "Oltre questo tempo la chiamata fallisce; il lotto viene diviso e ritentato, poi si ripiega sul locale."},
@@ -133,8 +148,13 @@ def validate_values(values: dict) -> dict:
             s = ("" if v is None else str(v)).strip()
             if k == "tm_sizes":
                 s = ",".join(str(x) for x in _parse_sizes(s))
-            if k == "azure_api_base" and s and not s.startswith("https://"):
-                raise SettingsError("Endpoint Azure: deve iniziare con https://")
+            if k == "azure_api_base" and s:
+                if not s.startswith("https://"):
+                    raise SettingsError("Endpoint Azure: deve iniziare con https://")
+                # incollato dal portale con il percorso dell'operazione: LiteLLM lo aggiunge da sé
+                # e l'endpoint v1 (…/openai/v1) si riconduce alla risorsa: è il percorso «deployments»
+                # che LiteLLM usa per i modelli azure/<deployment> (provato su Foundry)
+                s = re.sub(r"(/openai/v1)?(/responses|/chat/completions)?/?$", "", s.rstrip("/"))
             out[k] = s
     return out
 
@@ -174,7 +194,17 @@ def llm_endpoint(values: dict) -> dict:
     """api_base/api_version espliciti solo per i provider Azure; altrimenti valgono quelli di LiteLLM."""
     if provider_of(values.get("llm_model") or "") not in ("azure", "azure_ai"):
         return {}
-    return {"api_base": values.get("azure_api_base") or None, "api_version": values.get("azure_api_version") or None}
+    base = values.get("azure_api_base") or None
+    version = values.get("azure_api_version") or (AZURE_DEFAULT_API_VERSION if base else None)
+    return {"api_base": base, "api_version": version}
+
+
+def llm_params(values: dict) -> dict:
+    """Parametri di chiamata oltre al modello: endpoint Azure e livello di ragionamento."""
+    out = llm_endpoint(values)
+    if values.get("llm_reasoning_effort"):
+        out["reasoning_effort"] = values["llm_reasoning_effort"]
+    return out
 
 
 # --- anteprima ---------------------------------------------------------------------------------
@@ -342,7 +372,7 @@ def build_llm(db: Session, org_id: int, values: dict):
     if not model:
         return None
     key = resolve_api_key(provider_of(model), db, org_id)
-    fn = litellm_complete(model, timeout=float(values["llm_timeout"]), api_key=key, **llm_endpoint(values))
+    fn = litellm_complete(model, timeout=float(values["llm_timeout"]), api_key=key, **llm_params(values))
     return LLMEngine(model, fn, batch_size=int(values["llm_batch_size"]), concurrency=int(values["llm_concurrency"]))
 
 

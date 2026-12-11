@@ -149,7 +149,7 @@ def llm_test(body: LlmTestIn, db: Session = Depends(get_db), ctx: AuthCtx = Depe
     try:
         out = complete([{"role": "user", "content": "Rispondi solo con la parola: pronto"}], model=model,
                        timeout=min(float(values["llm_timeout"]), 60.0), temperature=0.0, api_key=key,
-                       **J.llm_endpoint(values))
+                       **J.llm_params(values))
     except Exception as exc:                                     # noqa: BLE001 — il messaggio serve all'utente
         return {"ok": False, "model": model, "error": str(exc)[:500],
                 "latency_ms": int((time.perf_counter() - t0) * 1000)}

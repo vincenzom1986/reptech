@@ -45,3 +45,19 @@ def test_complete_omits_api_key_when_unresolved(monkeypatch, db_engine, db_org_i
              db=db, org_id=db_org_id)
     db.close()
     assert "api_key" not in captured  # litellm userà la sua risoluzione da env
+
+
+def test_complete_reasoning_effort_replaces_temperature(monkeypatch):
+    """Modelli a ragionamento (GPT-6 Sol): si invia reasoning_effort e NON la temperatura,
+    che questi modelli rifiutano (ogni rifiuto conterebbe come errore e spegnerebbe l'LLM)."""
+    captured: dict = {}
+    monkeypatch.setitem(sys.modules, "litellm", _fake_litellm(captured))
+    from app.ingest.ai.llm import complete
+    complete([{"role": "user", "content": "hi"}], model="azure/sol", api_key="k",
+             temperature=0.0, reasoning_effort="none")
+    assert captured["reasoning_effort"] == "none" and "temperature" not in captured
+    assert captured["allowed_openai_params"] == ["reasoning_effort"]
+
+    captured.clear()
+    complete([{"role": "user", "content": "hi"}], model="azure/gpt41", api_key="k", temperature=0.0)
+    assert captured["temperature"] == 0.0 and "reasoning_effort" not in captured

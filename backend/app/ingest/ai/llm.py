@@ -20,6 +20,7 @@ def complete(
     api_key: str | None = None,
     api_base: str | None = None,
     api_version: str | None = None,
+    reasoning_effort: str | None = None,
 ) -> str:
     """`api_key`/`api_base`/`api_version` espliciti hanno precedenza (es. endpoint Foundry salvato
     nelle impostazioni RDI); senza, la chiave si risolve per org (DB) o da env."""
@@ -40,7 +41,12 @@ def complete(
         extra["api_base"] = api_base
     if api_version:
         extra["api_version"] = api_version
-    if temperature is not None:
+    if reasoning_effort:
+        # modelli a ragionamento (GPT-6 Sol…): rifiutano la temperatura, che quindi non si invia
+        extra["reasoning_effort"] = reasoning_effort
+        # LiteLLM non conosce ancora tutti i modelli a ragionamento (es. gpt-6-sol) e scarterebbe il parametro
+        extra["allowed_openai_params"] = ["reasoning_effort"]
+    elif temperature is not None:
         extra["temperature"] = temperature
     response = litellm.completion(
         model=chosen,

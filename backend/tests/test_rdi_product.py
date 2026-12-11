@@ -244,3 +244,33 @@ def test_llm_that_cannot_be_built_is_reported_in_the_run_log(db, db_engine, db_o
     db.refresh(run)
     assert seen["llm"] is None
     assert "azure/dep non utilizzabile" in run.progress["log"][0] and "InvalidToken" in run.progress["log"][0]
+
+
+def test_llm_params_reasoning_and_v1_endpoint(client, monkeypatch):
+    """Endpoint Foundry v1 (…/openai/v1, nessuna versione API) + livello di ragionamento."""
+    v = {"llm_model": "azure/sol", "azure_api_base": "https://r.services.ai.azure.com/openai/v1",
+         "llm_reasoning_effort": "low"}
+    assert J.llm_params({**J.DEFAULTS, **v}) == {"api_base": "https://r.services.ai.azure.com/openai/v1",
+                                                 "api_version": "2025-04-01-preview", "reasoning_effort": "low"}
+    assert "reasoning_effort" not in J.llm_params({**J.DEFAULTS, "llm_model": "azure/gpt41"})
+    import pytest
+    with pytest.raises(J.SettingsError):
+        J.validate_values({"llm_reasoning_effort": "massimo"})
+    # un URL incollato con /responses in fondo viene ripulito (litellm aggiunge da sé il percorso)
+    assert J.validate_values({"azure_api_base": "https://r.services.ai.azure.com/openai/v1/responses"}) == \
+        {"azure_api_base": "https://r.services.ai.azure.com"}
+    assert J.validate_values({"azure_api_base": "https://x.openai.azure.com/"}) == \
+        {"azure_api_base": "https://x.openai.azure.com"}
+
+    seen = {}
+
+    def fake_complete(messages, **kw):
+        seen.update(kw)
+        return "pronto"
+    monkeypatch.setenv("AZURE_API_KEY", "k-test")
+    monkeypatch.setattr("app.ingest.ai.llm.complete", fake_complete)
+    assert client.post("/rdi/llm-test", json={"values": v}).json()["ok"]
+    assert seen["reasoning_effort"] == "low"
+
+    llm = J.build_llm(None, 1, {**J.DEFAULTS, **v})
+    assert llm is not None
