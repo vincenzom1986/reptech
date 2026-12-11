@@ -153,3 +153,60 @@ def topic_cases(ids: Sequence[str], texts: Sequence[str], final: Sequence[Sequen
     res = _finish("topic", p, cases)
     _attach_similar(res["cases"], neighbors)
     return res
+
+
+# --- Task 3 -----------------------------------------------------------------------------------
+
+def doc_vectors(texts: Sequence[str], emb=None):
+    """Vettori normalizzati dei post: gli embedding del giro se ci sono, altrimenti TF-IDF di caratteri."""
+    import numpy as np
+    if emb is not None:
+        m = np.asarray(emb, dtype="float32")
+    else:
+        from sklearn.feature_extraction.text import TfidfVectorizer
+        m = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), sublinear_tf=True).fit_transform(
+            list(texts)).toarray().astype("float32")
+    return m / np.clip(np.linalg.norm(m, axis=1, keepdims=True), 1e-12, None)
+
+
+def tm_cases(ids: Sequence[str], texts: Sequence[str], assignments: Sequence[int], words: dict[int, list[str]],
+             names: dict[int, str], vectors, p: ReviewParams) -> dict:
+    """Outlier e post con similarità al centroide del proprio topic sotto `p.tm_sim` (si usa la similarità e
+    non la probabilità di BERTopic, che il giro non calcola per non rallentare)."""
+    import numpy as np
+    V = np.asarray(vectors, dtype="float32")
+    topics = sorted(words)
+    pos = {t: k for k, t in enumerate(topics)}
+    members = {t: [i for i, a in enumerate(assignments) if int(a) == t] for t in topics}
+    if topics:
+        C = np.stack([V[members[t]].mean(0) if members[t] else np.zeros(V.shape[1], dtype="float32")
+                      for t in topics])
+        C = C / np.clip(np.linalg.norm(C, axis=1, keepdims=True), 1e-12, None)
+        S = V @ C.T
+    else:
+        S = np.zeros((len(ids), 0), dtype="float32")
+
+    def ref(t: int, i: int) -> dict:
+        return {"id": int(t), "name": names.get(t, ""), "keywords": list(words.get(t, [])),
+                "similarity": _r(S[i, pos[t]]) if t in pos else None}
+
+    cases: list[dict] = []
+    for i, pid in enumerate(ids):
+        a = int(assignments[i])
+        own = float(S[i, pos[a]]) if a in pos else None
+        if a != -1 and own is not None and own >= p.tm_sim:
+            continue
+        order = [topics[k] for k in np.argsort(-S[i], kind="stable")] if topics else []
+        proposed = a if a in pos else (order[0] if order else None)
+        reps = []
+        if proposed is not None:
+            best = sorted((j for j in members[proposed] if j != i), key=lambda j: -S[j, pos[proposed]])[:N_SIMILAR]
+            reps = [{"post_id": ids[j], "text": str(texts[j])[:SNIPPET_CHARS]} for j in best]
+        cases.append({
+            "index": i, "post_id": pid, "text": str(texts[i])[:TEXT_CHARS], "model": a,
+            "uncertainty": 1.0 if own is None else _r(1 - own), "disagreement": False,
+            "reasons": ["outlier"] if a == -1 else ["appartenenza debole"],
+            "evidence": {"topic": ref(a, i) if a != -1 else {"id": -1, "name": "outlier", "keywords": [],
+                                                              "similarity": None},
+                         "nearest": [ref(t, i) for t in order if t != a][:2], "representatives": reps}})
+    return _finish("topic_modeling", p, cases)

@@ -94,3 +94,31 @@ def test_topic_band_disagreement_and_empty():
     assert c["evidence"]["inherited"] == ["Mutui"]                         # Surroga porta Mutui (parent_is_a)
     assert [x["topic"] for x in c["evidence"]["candidates"]] == ["Mutui", "Surroga", "Carte"]
     assert res["cases"][1]["reasons"] == ["senza topic"]
+
+
+def test_topic_modeling_outliers_weak_members_and_neighbours():
+    V = np.array([[1, 0, 0], [1, 0, 0], [0, 1, 0], [0, 1, 0], [0, 0, 1], [0, 0.6, 0.8]], dtype="float32")
+    assign = [0, 0, 1, 1, 0, -1]
+    words = {0: ["mutuo", "tasso"], 1: ["carta", "frode"]}
+    names = {0: "Mutui e tassi", 1: "Carte e frodi"}
+    ids = [str(i) for i in range(6)]
+    res = RV.tm_cases(ids, [f"post {i}" for i in ids], assign, words, names, V, RV.ReviewParams(tm_sim=0.5))
+    assert [c["post_id"] for c in res["cases"]] == ["5", "4"]
+    out, weak = res["cases"]
+    assert out["model"] == -1 and out["reasons"] == ["outlier"] and out["uncertainty"] == 1.0
+    assert out["evidence"]["topic"]["id"] == -1
+    assert [t["id"] for t in out["evidence"]["nearest"]] == [1, 0]
+    assert out["evidence"]["nearest"][0]["similarity"] == pytest.approx(0.6, abs=1e-3)
+    assert [r["post_id"] for r in out["evidence"]["representatives"]] == ["2", "3"]
+    assert weak["model"] == 0 and weak["reasons"] == ["appartenenza debole"]
+    assert weak["evidence"]["topic"] == {"id": 0, "name": "Mutui e tassi", "keywords": ["mutuo", "tasso"],
+                                         "similarity": pytest.approx(0.4472, abs=1e-3)}
+    assert [r["post_id"] for r in weak["evidence"]["representatives"]] == ["0", "1"]
+
+
+def test_doc_vectors_normalized_with_or_without_embeddings():
+    v = RV.doc_vectors(["a b", "c d"], np.array([[3.0, 4.0], [0.0, 2.0]]))
+    assert np.allclose(v, [[0.6, 0.8], [0.0, 1.0]])
+    pytest.importorskip("sklearn")
+    t = RV.doc_vectors(["surroga mutuo", "carta credito"], None)
+    assert np.allclose(np.linalg.norm(t, axis=1), 1.0)
