@@ -119,6 +119,18 @@ generato da LLM), `python -m reptech_ml.rdi score --out <dir> --golden <golden> 
 - Il web non esegue giri (non ha torch/sklearn); `RDI_INLINE=1` solo per lo sviluppo locale.
 - Le chiamate del web rispondono in pochi secondi (timeout di ingress 240 s): il lavoro è nel worker.
 
+Sull'ambiente `infra/azure-EY` (stesso RG, ACR, PostgreSQL e segreti `~/.reptech-azure.env`):
+
+1. `infra/azure-EY/rilascia.sh`: api e web con il codice RDI. Le migrazioni le esegue l'api all'avvio.
+2. `infra/azure-EY/worker-ml.sh`: costruisce `reptech-ml` nel cloud e crea o aggiorna `ca-reptech-ml`
+   (senza ingress, 1 replica, 2 vCPU / 4 Gi; si cambia con `ML_CPU`/`ML_MEMORY`, max 4 / 8Gi su
+   Consumption), poi aspetta «worker ML avviato» nei log. `HF_HUB_OFFLINE=1`: il modello è
+   nell'immagine.
+3. Nell'app: «Valutazione su dataset», con il semaforo Worker verde e l'embedding «in cache».
+4. Chiave Foundry dalla pagina Configurazione (cifrata, letta anche dal worker), oppure esportata
+   nella shell prima del passo 2 (`AZURE_API_KEY`/`AZURE_API_BASE`/`AZURE_API_VERSION` o
+   `AZURE_AI_API_KEY`/`AZURE_AI_API_BASE`): lo script la salva come segreto della Container App.
+
 ## Punti aperti
 
 - **Unclassified Rate:** non è detto se si calcola su tutti i post o solo su quelli con topic nel golden.
