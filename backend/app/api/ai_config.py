@@ -62,8 +62,10 @@ def test_deployment(body: DeploymentTestIn, db: Session = Depends(get_db), ctx: 
     t0 = time.perf_counter()
     try:
         if body.kind == "embedding":
-            from app.reptech.core.rdi.local import api_embedder
-            dim = api_embedder(f"azure/{name}", api_key=key, api_base=base, api_version=version)(["prova"]).shape[1]
+            import litellm                                       # niente numpy: l'immagine dell'api non lo ha
+            r = litellm.embedding(model=f"azure/{name}", input=["prova"], timeout=60.0, api_key=key,
+                                  **{k: v for k, v in {"api_base": base, "api_version": version}.items() if v})
+            dim = len(r.data[0]["embedding"])
             reply = f"vettori di {dim} dimensioni"
         else:
             from app.ingest.ai.llm import complete
@@ -95,7 +97,7 @@ def put_profile(body: ProfileIn, db: Session = Depends(get_db), ctx: AuthCtx = D
     return {"profile": prof}
 
 
-@router.delete("/profiles/{name}", status_code=204)
+@router.delete("/profiles/{name:path}", status_code=204)
 def delete_profile(name: str, db: Session = Depends(get_db), ctx: AuthCtx = Depends(ADMIN)) -> None:
     try:
         A.delete_profile(db, ctx.org_id, name, _user(ctx))
@@ -107,7 +109,7 @@ def delete_profile(name: str, db: Session = Depends(get_db), ctx: AuthCtx = Depe
                  detail={"action": "delete", "profile": name})
 
 
-@router.post("/profiles/{name}/activate")
+@router.post("/profiles/{name:path}/activate")
 def activate_profile(name: str, db: Session = Depends(get_db), ctx: AuthCtx = Depends(ADMIN)) -> dict:
     try:
         values = A.activate_profile(db, ctx.org_id, name, _user(ctx))

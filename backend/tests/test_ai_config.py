@@ -95,3 +95,29 @@ def test_deployment_test_calls_model_without_temperature(client, monkeypatch):
 
 def test_non_admin_forbidden(raw_client):
     assert raw_client.get("/ai-config").status_code in (401, 403)
+
+
+def test_profile_name_with_slash_activates_and_deletes(client):
+    """«Prova 17/12 – consigliato»: la barra, codificata come %2F, non deve rompere la rotta."""
+    from urllib.parse import quote
+    name = "Prova 17/12 – consigliato"
+    client.get("/ai-config")                                   # crea i profili iniziali
+    a = client.post(f"/ai-config/profiles/{quote(name, safe='')}/activate")
+    assert a.status_code == 200, a.text
+    assert client.get("/ai-config").json()["active_profile"] == name
+    client.post("/ai-config/profiles/Foundry spento/activate")
+    assert client.delete(f"/ai-config/profiles/{quote(name, safe='')}").status_code == 204
+
+
+def test_embedding_deployment_test_without_numpy(client, monkeypatch):
+    class R:
+        data = [{"embedding": [0.1] * 3072, "index": 0}]
+    seen = {}
+
+    def fake_embedding(**kw):
+        seen.update(kw)
+        return R()
+    monkeypatch.setenv("AZURE_API_KEY", "k")
+    monkeypatch.setattr("litellm.embedding", fake_embedding)
+    r = client.post("/ai-config/deployments/test", json={"name": "text-embedding-3-large", "kind": "embedding"}).json()
+    assert r["ok"] and "3072" in r["reply"] and seen["model"] == "azure/text-embedding-3-large"
