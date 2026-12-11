@@ -7,6 +7,10 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/research_insight"
     cors_origins: str = "http://localhost:5173"
     llm_model: str = "anthropic/claude-sonnet-4-6"
+    # Azure AI Foundry: deployment disponibili, id LiteLLM separati da virgola, es.
+    # "azure/gpt-4.1,azure_ai/mistral-large". Endpoint e versione li legge LiteLLM dall'ambiente:
+    # AZURE_API_BASE + AZURE_API_VERSION (azure/…), AZURE_AI_API_BASE (azure_ai/…).
+    azure_models: str = ""  # env AZURE_MODELS
     staging_dir: str = "./.staging"
     app_encryption_key: str | None = None
 

@@ -19,6 +19,8 @@ _LABEL = {
     "openai": "OpenAI",
     "openrouter": "OpenRouter",
     "gemini": "Google Gemini",
+    "azure": "Azure AI Foundry (modelli OpenAI)",
+    "azure_ai": "Azure AI Foundry (altri modelli)",
 }
 _TEST_MODEL = {
     "anthropic": "anthropic/claude-haiku-4-5-20251001",
@@ -109,7 +111,11 @@ def test_llm_key(provider: str, db: Session = Depends(get_db),
     if resolve_api_key(provider, db, ctx.org_id) is None:
         raise HTTPException(status_code=422, detail="Nessuna chiave configurata per questo provider.")
     try:
-        complete([{"role": "user", "content": "ping"}], model=_TEST_MODEL[provider],
+        from app.ai.models import provider_default_model
+        model = _TEST_MODEL.get(provider) or provider_default_model(provider)
+        if model is None:
+            return {"ok": False, "error": "Nessun deployment dichiarato in AZURE_MODELS per questo provider."}
+        complete([{"role": "user", "content": "ping"}], model=model,
                  db=db, org_id=ctx.org_id, timeout=15.0)
         return {"ok": True}
     except Exception as exc:  # noqa: BLE001 — riportiamo l'errore in modo leggibile

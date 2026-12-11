@@ -23,7 +23,28 @@ PROVIDER_ENV = {
     "openai": "OPENAI_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
     "gemini": "GEMINI_API_KEY",
+    # Azure AI Foundry: i nomi dei deployment variano per tenant → elenco da AZURE_MODELS
+    "azure": "AZURE_API_KEY",          # modelli OpenAI su Azure (azure/<deployment>)
+    "azure_ai": "AZURE_AI_API_KEY",    # altri modelli Foundry (azure_ai/<modello>)
 }
+AZURE_PROVIDERS = ("azure", "azure_ai")
+
+
+def azure_models() -> list[dict]:
+    """Deployment Foundry dichiarati in AZURE_MODELS (ordine = preferenza)."""
+    out = []
+    for mid in (m.strip() for m in (settings.azure_models or "").split(",")):
+        prov = mid.split("/")[0]
+        if mid and "/" in mid and prov in AZURE_PROVIDERS:
+            out.append({"id": mid, "label": f"{mid.split('/', 1)[1]} · Azure AI Foundry", "tier": "top",
+                        "provider": prov})
+    return out
+
+
+def provider_default_model(provider: str) -> str | None:
+    if provider in PROVIDER_DEFAULT_MODEL:
+        return PROVIDER_DEFAULT_MODEL[provider]
+    return next((m["id"] for m in azure_models() if m["provider"] == provider), None)
 
 # Default bilanciato/economico per provider (usato quando il provider del default
 # globale non è configurato per l'org). Tutti presenti in CURATED_MODELS.
@@ -34,7 +55,7 @@ PROVIDER_DEFAULT_MODEL = {
     "openrouter": "openrouter/deepseek/deepseek-chat",
 }
 
-_PROVIDER_PRIORITY = ["anthropic", "openai", "gemini", "openrouter"]
+_PROVIDER_PRIORITY = ["anthropic", "openai", "gemini", "openrouter", "azure", "azure_ai"]
 
 
 class NoProviderConfiguredError(Exception):
@@ -47,7 +68,7 @@ def available_models(db: "Session", org_id: int) -> list[dict]:
     from app.security.keys import configured_providers
 
     provs = configured_providers(db, org_id)
-    return [m for m in CURATED_MODELS if m["provider"] in provs]
+    return [m for m in CURATED_MODELS + azure_models() if m["provider"] in provs]
 
 
 def resolve_default_model(db: "Session", org_id: int) -> str:
@@ -66,6 +87,6 @@ def resolve_default_model(db: "Session", org_id: int) -> str:
     if default_provider in provs:
         return settings.llm_model
     for prov in _PROVIDER_PRIORITY:
-        if prov in provs:
-            return PROVIDER_DEFAULT_MODEL[prov]
-    return settings.llm_model  # difensivo: provs ⊆ PROVIDER_ENV ⊆ priority
+        if prov in provs and provider_default_model(prov):
+            return provider_default_model(prov)
+    return settings.llm_model  # difensivo: es. chiave Azure senza AZURE_MODELS
