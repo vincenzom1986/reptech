@@ -72,3 +72,25 @@ def test_similarity_without_embeddings_uses_tfidf():
 def test_empty_task_keeps_the_criterion():
     e = RV.empty("topic", P, error="boom")
     assert e["found"] == 0 and e["cases"] == [] and e["error"] == "boom" and "0.10" in e["criterion"]
+
+
+def test_topic_band_disagreement_and_empty():
+    labels, thr = ["Mutui", "Surroga", "Carte"], [0.5, 0.5, 0.5]
+    proba = np.array([[0.95, 0.90, 0.02],    # lontano dalle soglie e d'accordo → non incerto
+                      [0.10, 0.05, 0.45],    # Carte a 0,05 dalla soglia → incerto (ed è senza topic)
+                      [0.95, 0.90, 0.01],    # l'LLM aggiunge Carte → disaccordo
+                      [0.20, 0.10, 0.05]])   # nessun topic → incerto
+    local = [["Mutui", "Surroga"], [], ["Mutui", "Surroga"], []]
+    llm = [["Mutui", "Surroga"], [], ["Mutui", "Surroga", "Carte"], []]
+    final = [["Mutui", "Surroga"], [], ["Mutui", "Surroga", "Carte"], []]
+    res = RV.topic_cases(["a", "b", "c", "d"], ["ta", "tb", "tc", "td"], final, labels, thr, proba, local, llm,
+                         TAX, None, P)
+    assert [c["post_id"] for c in res["cases"]] == ["b", "d", "c"]
+    b = res["cases"][0]
+    assert b["reasons"] == ["vicino alla soglia", "senza topic"] and b["uncertainty"] == pytest.approx(0.95)
+    assert b["evidence"]["candidates"] == [{"topic": "Carte", "probability": 0.45, "threshold": 0.5}]
+    c = res["cases"][2]
+    assert c["disagreement"] is True and c["evidence"]["llm_topics"] == ["Mutui", "Surroga", "Carte"]
+    assert c["evidence"]["inherited"] == ["Mutui"]                         # Surroga porta Mutui (parent_is_a)
+    assert [x["topic"] for x in c["evidence"]["candidates"]] == ["Mutui", "Surroga", "Carte"]
+    assert res["cases"][1]["reasons"] == ["senza topic"]

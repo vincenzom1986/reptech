@@ -112,3 +112,44 @@ def sentiment_cases(ids: Sequence[str], texts: Sequence[str], final: Sequence[st
     res = _finish("sentiment", p, cases)
     _attach_similar(res["cases"], neighbors)
     return res
+
+
+# --- Task 2 -----------------------------------------------------------------------------------
+
+def topic_cases(ids: Sequence[str], texts: Sequence[str], final: Sequence[Sequence[str]], labels: Sequence[str],
+                thresholds: Sequence[float], proba, local_pred: Sequence | None, llm_pred: Sequence | None, tax,
+                neighbors: Neighbors | None, p: ReviewParams) -> dict:
+    """`labels`/`thresholds`/`proba` del miglior motore locale (soglia per topic); `final` i topic consegnati."""
+    cases: list[dict] = []
+    for i, pid in enumerate(ids):
+        rows = ([(lab, float(v), float(t)) for lab, v, t in zip(labels, proba[i], thresholds)]
+                if proba is not None and len(labels) else [])
+        gap = min((abs(v - t) for _, v, t in rows), default=None)
+        near = gap is not None and gap <= p.band
+        loc = list(local_pred[i]) if local_pred is not None else None
+        # l'LLM può omettere i genitori obbligatori: si chiude come i topic consegnati prima di confrontare
+        llm = tax.close(llm_pred[i]) if llm_pred is not None and llm_pred[i] is not None else None
+        disagree = loc is not None and llm is not None and set(loc) != set(llm)
+        no_topic = not final[i]
+        if not (near or disagree or no_topic):
+            continue
+        chosen = set(final[i]) | set(llm or [])
+        cands = sorted((r for r in rows if r[1] >= r[2] - p.band or r[0] in chosen), key=lambda r: -r[1])[:8]
+        listed = {r[0] for r in cands}
+        cands += [(lab, None, None) for lab in final[i] if lab not in listed]   # es. scelti solo dall'LLM
+        inherited: list[str] = []
+        for lab in final[i]:
+            for anc in tax.required_ancestors(lab):
+                if anc in final[i] and anc not in inherited:
+                    inherited.append(anc)
+        cases.append({
+            "index": i, "post_id": pid, "text": str(texts[i])[:TEXT_CHARS], "model": list(final[i]),
+            "uncertainty": _r(max(0.0, 1.0 - gap)) if gap is not None else 1.0, "disagreement": disagree,
+            "reasons": (["vicino alla soglia"] if near else []) + (["disaccordo"] if disagree else [])
+                       + (["senza topic"] if no_topic else []),
+            "evidence": {"candidates": [{"topic": lab, "probability": _r(v) if v is not None else None,
+                                         "threshold": _r(t) if t is not None else None} for lab, v, t in cands],
+                         "llm_topics": llm, "inherited": inherited, "rationale": None, "similar": []}})
+    res = _finish("topic", p, cases)
+    _attach_similar(res["cases"], neighbors)
+    return res
