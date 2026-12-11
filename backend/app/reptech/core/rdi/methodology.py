@@ -1,0 +1,140 @@
+"""Documentazione metodologica (§6.4) generata dal report dell'esecuzione: descrive ciò che è
+stato fatto davvero (modelli, preprocessing, configurazioni, uso del training, versioni)."""
+from __future__ import annotations
+
+import datetime as dt
+
+
+def _fmt(v) -> str:
+    if isinstance(v, float):
+        return f"{v:.2f}"
+    return "" if v is None else str(v)
+
+
+def _table(rows: list[dict], cols: list[str] | None = None) -> str:
+    if not rows:
+        return "_(nessuna)_\n"
+    cols = cols or list(rows[0].keys())
+    out = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
+    for r in rows:
+        out.append("| " + " | ".join(_fmt(r.get(c)) for c in cols) + " |")
+    return "\n".join(out) + "\n"
+
+
+def render(rep, llm_info: dict | None = None) -> str:
+    r = rep if isinstance(rep, dict) else rep.__dict__
+    s, t, m = (r["tasks"].get(k, {}) for k in ("sentiment", "topic_analysis", "topic_modeling"))
+    cfg, env = r["config"], r["environment"]
+    when = dt.datetime.fromtimestamp(r["started_at"]).strftime("%d/%m/%Y %H:%M")
+    L: list[str] = []
+    a = L.append
+    a("# Prova RDI — documentazione metodologica\n")
+    a(f"Esecuzione del {when}, durata {r['seconds']} s. Esito dei controlli preliminari: "
+      f"**{'superati' if all(v['ok'] for v in r['validation']) else 'NON superati'}**.\n")
+    a("## Dati in ingresso\n")
+    a(_table([{"file": k, "nome": v["nome"], "sha256 (16)": v["sha256"]} for k, v in r["inputs"].items()]))
+    d = r["data"]
+    a(f"\nTraining set: {d['train']['righe']} post (colonne usate: {d['train']['colonne']}); distribuzione "
+      f"del sentiment {d['train']['sentiment']}; {d['train']['senza_topic']} post senza topic.  ")
+    a(f"Dataset di test: {d['test']['righe']} post (colonne usate: {d['test']['colonne']}). Gli identificativi "
+      "sono riportati senza alcuna modifica; nessun post è eliminato, duplicato o rinumerato.  ")
+    tx = r["taxonomy"]
+    a(f"Tassonomia: {tx['topic']} topic ({tx['macro_topic']} Macro-topic, {tx['specificazioni']} "
+      f"Specificazioni, {tx['con_propagazione']} con propagazione).\n")
+    if d["train"]["avvisi"] or d["test"]["avvisi"] or tx["avvisi"]:
+        a("Anomalie rilevate in ingresso (segnalate, non corrette):\n")
+        for w in tx["avvisi"] + d["train"]["avvisi"] + d["test"]["avvisi"]:
+            a(f"- {w}")
+        a("")
+    a("## Impostazione generale\n")
+    a("- **Uso dei dati (§2).** Sentiment e topic analysis sono addestrati e configurati SOLO sul training set, "
+      "con validazione incrociata a 5 fold; il dataset di test serve solo a produrre le predizioni finali. "
+      "Il topic modeling è stimato sui testi del test, senza alcuna etichetta.")
+    a("- **Scelta della configurazione.** Per ogni task si provano poche alternative e si tiene quella con il "
+      "punteggio più alto, stimato in validazione incrociata con le tabelle di conversione metrica→punti "
+      "dell'All. B.2 (sentiment: Precision e Recall sui negativi, F1 macro; topic analysis: Misclassification "
+      "Rate misurato con la Hamming Loss e Unclassified Rate).")
+    a(f"- **Rappresentazione dei testi.** TF-IDF su parole (1-2 grammi) e caratteri (3-5 grammi) e/o embedding "
+      f"di frase multilingue `{cfg['embedding_model'] or 'nessuno'}` (sentence-transformers, vettori normalizzati). "
+      "Nessuna pulizia distruttiva del testo: minuscole solo nella vettorizzazione.")
+    a(f"- **Riproducibilità.** Seed {cfg['seed']} per fold, UMAP e NMF; il comando e le versioni sono in fondo.\n")
+
+    a("## Task 1 — Sentiment Analysis\n")
+    a(f"Motore scelto: **{s.get('motore')}**, parametri {s.get('parametri')}.\n")
+    if s.get("errore"):
+        a(f"> Il task è fallito ({s['errore']}): è stato usato il ripiego dichiarato.\n")
+    a("Regressione logistica multinomiale con pesi di classe bilanciati, sulle tre etichette `positivo`, "
+      "`negativo`, `neutro` apprese dal training set: il modello impara dagli esempi etichettati il criterio di "
+      "classificazione, comprese negazioni, formulazioni implicite e ironia nella misura in cui gli esempi le "
+      "contengono. Ogni post riceve esattamente un'etichetta (classe con probabilità più alta); `neutro` non è "
+      "mai usato come valore tecnico.\n")
+    if s.get("candidati"):
+        a("Alternative valutate (metriche fuori-fold sul training, in %):\n")
+        a(_table(s["candidati"]))
+    if s.get("note"):
+        a("Note: " + "; ".join(s["note"]) + "\n")
+
+    a("## Task 2 — Topic Analysis\n")
+    a(f"Motore scelto: **{t.get('motore')}**, parametri {t.get('parametri')}.\n")
+    if t.get("errore"):
+        a(f"> Il task è fallito ({t['errore']}): è stato usato il ripiego dichiarato.\n")
+    a("Classificazione multi-label: un classificatore logistico per ciascun topic della tassonomia presente nel "
+      "training, con soglia di decisione propria scelta per minimizzare gli errori etichetta per etichetta "
+      "(Hamming Loss) sulle predizioni fuori-fold. Si assegnano tutti i topic sopra soglia; un post senza topic "
+      "sopra soglia resta con insieme vuoto (`\"\"`), salvo la regola facoltativa del topic più probabile se "
+      "la validazione la premia (parametro `fallback_top1`). Post-elaborazione deterministica secondo il §4: "
+      "solo denominazioni della tassonomia, propagazione al `parent_is_a` per le Specificazioni con "
+      "`propagazione = true` (anche a catena), nessuna propagazione verso il basso, nessun duplicato, al massimo "
+      "5 etichette compresi i Macro-topic aggiunti (in caso di eccedenza si scartano i candidati meno probabili "
+      "insieme ai genitori che porterebbero).\n")
+    if t.get("candidati"):
+        a("Alternative valutate (metriche fuori-fold sul training, in %):\n")
+        a(_table(t["candidati"], [c for c in t["candidati"][0] if c in (
+            "motore", "punti_cv", "feature", "C", "fallback_top1", "hamming_loss", "misclassification_rate",
+            "unclassified_rate", "unclassified_rate_su_golden_con_topic", "micro_f1")]))
+    if t.get("note"):
+        a("Note: " + "; ".join(t["note"]) + "\n")
+    a(f"Sul test: {t.get('test_senza_topic')} post senza topic, {t.get('topic_medi_test')} topic per post in media.\n")
+
+    a("## Task 3 — Topic Modeling\n")
+    a(f"Metodo: **{m.get('metodo')}**, parametri {m.get('parametri')}. Numero di topic individuati: "
+      f"**{m.get('numero_topic')}**; post outlier (`-1`): {m.get('outlier')}.\n")
+    if m.get("errore"):
+        a(f"> Il task è fallito ({m['errore']}): è stato usato il ripiego dichiarato.\n")
+    a("Pipeline BERTopic: embedding di frase dei testi del test → riduzione UMAP (5 dimensioni, coseno) → "
+      "clustering HDBSCAN → rappresentazione c-TF-IDF con stopword italiane. Le parole chiave sono le prime 10 "
+      "della rappresentazione del topic prodotta dal metodo, in ordine di rilevanza, senza aggiunte manuali. "
+      "Cluster con le stesse tre parole principali sono fusi; gli id sono rinumerati 0..k-1 per numerosità. "
+      f"Regola di assegnazione: {m.get('regola_assegnazione')}. Il nome del topic è "
+      f"{'proposto da un modello linguistico a partire dalle sole parole chiave' if llm_info else 'composto dalle prime tre parole chiave'}.\n")
+    if m.get("qualita"):
+        q = m["qualita"]
+        a(f"Qualità interna stimata: coherence {q.get('coherence_misura', 'npmi')} "
+          f"{_fmt(q.get('coherence_cv', q.get('coherence_npmi')))}, NPMI {_fmt(q.get('coherence_npmi'))}, "
+          f"diversity {_fmt(q.get('diversity_pct'))}% (prime 10 parole).\n")
+    if m.get("alternative"):
+        a("Alternative valutate:\n")
+        a(_table(m["alternative"]))
+    if m.get("topic"):
+        a("Topic individuati:\n")
+        a(_table([{"topic_id": x["topic_id"], "nome": x["nome"], "documenti": x["documenti"],
+                   "parole chiave": " | ".join(x["parole"])} for x in m["topic"]]))
+
+    if llm_info:
+        a("## Modello linguistico\n")
+        for k, v in llm_info.items():
+            if k != "prompts":
+                a(f"- {k}: {v}")
+        for name, p in (llm_info.get("prompts") or {}).items():
+            a(f"\nIstruzioni `{name}`:\n\n```\n{p}\n```\n")
+
+    a("## Controlli preliminari (§7)\n")
+    a(_table([{"file": v["file"], "esito": "OK" if v["ok"] else "ERRORI", "errori": "; ".join(v["errori"][:5]),
+               "dettagli": v["stat"]} for v in r["validation"]]))
+    a("## Riproducibilità\n")
+    a("```\npython -m reptech_ml.rdi run --train <training> --test <test> --taxonomy <tassonomia.json> --out <cartella>"
+      f"{' --embedding ' + cfg['embedding_model'] if cfg['embedding_model'] else ' --no-embedding'} --seed {cfg['seed']}\n```\n")
+    a("Ambiente: " + ", ".join(f"{k} {v}" for k, v in env.items() if v) + ".\n")
+    a("## Registro dell'esecuzione\n")
+    a("```\n" + "\n".join(r["log"]) + "\n```\n")
+    return "\n".join(L)

@@ -1,0 +1,232 @@
+"""Esecuzione completa della prova RDI: kit in ingresso → 3 CSV + validazione + report + metodologia.
+
+Ogni task è isolato: se fallisce si usa il suo ripiego dichiarato e gli altri file escono comunque
+(un requisito mancante vale 0, ma non deve azzerare gli altri). Il validatore del §7 gira sempre
+alla fine sui file scritti.
+
+Usato dalla CLI (`python -m reptech_ml.rdi run …`) e dal job dell'applicazione.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import platform
+import time
+import traceback
+from collections import Counter
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Callable
+
+from app.reptech.core.rdi import dataset as D
+from app.reptech.core.rdi import validate as V
+from app.reptech.core.rdi import writer as W
+from app.reptech.core.rdi.taxonomy import Taxonomy, load_taxonomy
+
+DEFAULT_EMBEDDING = "paraphrase-multilingual-MiniLM-L12-v2"
+REPORT_FILE = "report.json"
+METHOD_FILE = "metodologia.md"
+
+
+@dataclass
+class RunConfig:
+    embedding_model: str | None = DEFAULT_EMBEDDING   # None = solo TF-IDF (nessun modello da caricare)
+    sentiment_engine: str = "auto"                     # auto | local | llm
+    topic_engine: str = "auto"                         # auto | local | llm
+    llm_model: str | None = None                       # es. azure/<deployment>
+    unclassified_mode: str = "gold_positive"           # gold_positive | literal
+    seed: int = 42
+    tm_sizes: tuple[int, ...] = (5, 10, 15)
+    train_columns: dict | None = None
+    test_columns: dict | None = None
+    taxonomy_fields: dict | None = None
+
+
+@dataclass
+class Inputs:
+    train: bytes
+    train_name: str
+    test: bytes
+    test_name: str
+    taxonomy: bytes
+    taxonomy_name: str = "tassonomia.json"
+
+
+@dataclass
+class RunReport:
+    ok: bool = False
+    started_at: float = 0.0
+    seconds: float = 0.0
+    inputs: dict = field(default_factory=dict)
+    taxonomy: dict = field(default_factory=dict)
+    data: dict = field(default_factory=dict)
+    tasks: dict = field(default_factory=dict)
+    validation: list = field(default_factory=list)
+    environment: dict = field(default_factory=dict)
+    config: dict = field(default_factory=dict)
+    log: list = field(default_factory=list)
+
+
+Progress = Callable[[str, float], None]          # (messaggio, frazione 0..1)
+
+
+def _sha(b: bytes) -> str:
+    return hashlib.sha256(b).hexdigest()[:16]
+
+
+def _env() -> dict:
+    out = {"python": platform.python_version()}
+    for mod in ("sklearn", "numpy", "bertopic", "sentence_transformers", "umap", "hdbscan", "gensim", "litellm"):
+        try:
+            out[mod] = __import__(mod).__version__
+        except Exception:                          # noqa: BLE001
+            out[mod] = None
+    return out
+
+
+def _majority(labels: list[str]) -> str:
+    return Counter(labels).most_common(1)[0][0] if labels else "neutro"
+
+
+def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
+        progress: Progress | None = None, embedder=None, llm=None) -> RunReport:
+    """`embedder`/`llm` iniettabili (test); altrimenti costruiti dalla configurazione."""
+    cfg = config or RunConfig()
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    rep = RunReport(started_at=time.time(), config=asdict(cfg), environment=_env())
+    t0 = time.perf_counter()
+
+    def step(msg: str, frac: float) -> None:
+        rep.log.append(f"[{time.perf_counter() - t0:6.1f}s] {msg}")
+        if progress:
+            progress(msg, frac)
+
+    # --- 1. lettura (errori qui = bloccanti: senza dati non c'è nulla da consegnare) -------------
+    step("lettura di tassonomia, training e test", 0.02)
+    rep.inputs = {"train": {"nome": inputs.train_name, "sha256": _sha(inputs.train)},
+                  "test": {"nome": inputs.test_name, "sha256": _sha(inputs.test)},
+                  "tassonomia": {"nome": inputs.taxonomy_name, "sha256": _sha(inputs.taxonomy)}}
+    tax: Taxonomy = load_taxonomy(inputs.taxonomy, cfg.taxonomy_fields)
+    train = D.load_training(D.read_table(inputs.train, inputs.train_name), tax, cfg.train_columns)
+    test = D.load_test(D.read_table(inputs.test, inputs.test_name), cfg.test_columns)
+    rep.taxonomy = tax.summary()
+    rep.data = {
+        "train": {"righe": len(train.records), "colonne": train.columns, "avvisi": train.issues[:50],
+                  "sentiment": dict(Counter(r.sentiment for r in train.records if r.sentiment)),
+                  "senza_topic": sum(1 for r in train.records if r.topics == [])},
+        "test": {"righe": len(test.records), "colonne": test.columns, "avvisi": test.issues[:50]},
+    }
+    ids, test_texts = test.ids, test.texts
+
+    # --- 2. embedding (una volta per tutti i task) -----------------------------------------------
+    emb_cache: dict = {}
+    if embedder is None and cfg.embedding_model:
+        step(f"caricamento del modello di embedding {cfg.embedding_model}", 0.06)
+        try:
+            from app.reptech.core.rdi.local import sentence_embedder
+            embedder = sentence_embedder(cfg.embedding_model)
+        except Exception as exc:                       # noqa: BLE001
+            step(f"embedding non disponibile ({exc}): si prosegue con il solo TF-IDF", 0.08)
+            embedder = None
+    if embedder is not None:
+        step("calcolo degli embedding di training e test", 0.10)
+        emb_cache["train"] = embedder(train.texts)
+        emb_cache["test"] = embedder(test_texts)
+
+    # --- 3. sentiment ---------------------------------------------------------------------------
+    sent_pred: list[str]
+    lab = [(r.text, r.sentiment) for r in train.records if r.sentiment]
+    try:
+        step("task 1 — sentiment: addestramento e validazione incrociata", 0.20)
+        from app.reptech.core.rdi import local as L
+        idx = [i for i, r in enumerate(train.records) if r.sentiment]
+        sub = {"train": [emb_cache["train"][i] for i in idx], "test": emb_cache["test"]} if emb_cache else None
+        res = L.train_sentiment([t for t, _ in lab], [s for _, s in lab], test_texts,
+                                embedder=embedder, emb_cache=sub, seed=cfg.seed)
+        chosen = res.best
+        if cfg.sentiment_engine in ("auto", "llm") and llm is not None:
+            step("task 1 — sentiment: confronto con l'LLM", 0.30)
+            chosen = llm.compete_sentiment(res, train, test, tax) or chosen
+        sent_pred = list(chosen.test_pred)
+        rep.tasks["sentiment"] = {"motore": chosen.name, "parametri": chosen.params, "cv": chosen.cv,
+                                  "punti_cv": chosen.points, "candidati": res.table(), "note": res.notes,
+                                  "distribuzione_test": dict(Counter(sent_pred))}
+    except Exception as exc:                           # noqa: BLE001
+        maj = _majority([s for _, s in lab])
+        sent_pred = [maj] * len(ids)
+        rep.tasks["sentiment"] = {"motore": f"RIPIEGO: classe più frequente del training ({maj})",
+                                  "errore": f"{exc}", "traceback": traceback.format_exc()[-2000:]}
+        step(f"task 1 FALLITO ({exc}): ripiego sulla classe più frequente", 0.35)
+
+    # --- 4. topic analysis ----------------------------------------------------------------------
+    topic_pred: list[list[str]]
+    try:
+        step("task 2 — topic analysis: addestramento e validazione incrociata", 0.40)
+        from app.reptech.core.rdi import local as L
+        idx = [i for i, r in enumerate(train.records) if r.topics is not None]
+        if not idx:
+            raise ValueError("nessuna colonna di topic nel training")
+        sub = {"train": [emb_cache["train"][i] for i in idx], "test": emb_cache["test"]} if emb_cache else None
+        res = L.train_topics([train.records[i].text for i in idx], [train.records[i].topics for i in idx],
+                             test_texts, tax, embedder=embedder, emb_cache=sub, seed=cfg.seed,
+                             unclassified_mode=cfg.unclassified_mode)
+        chosen = res.best
+        if cfg.topic_engine in ("auto", "llm") and llm is not None:
+            step("task 2 — topic analysis: confronto con l'LLM", 0.50)
+            chosen = llm.compete_topics(res, train, test, tax) or chosen
+        topic_pred = [tax.finalize(p) for p in chosen.test_pred]           # rete di sicurezza §4
+        rep.tasks["topic_analysis"] = {
+            "motore": chosen.name, "parametri": chosen.params, "cv": chosen.cv, "punti_cv": chosen.points,
+            "candidati": res.table(), "note": res.notes,
+            "test_senza_topic": sum(1 for p in topic_pred if not p),
+            "topic_medi_test": round(sum(len(p) for p in topic_pred) / max(1, len(topic_pred)), 2)}
+    except Exception as exc:                           # noqa: BLE001
+        topic_pred = [[] for _ in ids]
+        rep.tasks["topic_analysis"] = {"motore": "RIPIEGO: nessun topic", "errore": f"{exc}",
+                                       "traceback": traceback.format_exc()[-2000:]}
+        step(f"task 2 FALLITO ({exc}): ripiego su insieme vuoto", 0.55)
+
+    W.write_all(out, classification=W.classification_rows(ids, sent_pred, topic_pred))
+
+    # --- 5. topic modeling ----------------------------------------------------------------------
+    try:
+        step("task 3 — topic modeling sul corpus del test", 0.60)
+        from app.reptech.core.rdi.topic_modeling import run_topic_modeling
+        tm, table = run_topic_modeling(test_texts, emb_cache.get("test"), seed=cfg.seed, sizes=cfg.tm_sizes,
+                                       log=lambda m: step(m, 0.7))
+        if llm is not None:
+            step("task 3 — nomi dei topic dall'LLM (solo a partire dalle parole chiave)", 0.85)
+            tm.names = llm.name_topics(tm.words) or tm.names
+        W.write_all(out, assignments=list(zip(ids, tm.assignments)), topics=tm.rows())
+        rep.tasks["topic_modeling"] = {
+            "metodo": tm.method, "parametri": tm.params, "regola_assegnazione": tm.rule,
+            "numero_topic": tm.n_topics, "outlier": sum(1 for a in tm.assignments if a == -1),
+            "qualita": tm.quality, "punti_stimati": tm.points, "alternative": table,
+            "topic": [{"topic_id": t, "nome": n, "parole": w, "documenti": sum(1 for a in tm.assignments if a == t)}
+                      for t, n, w in tm.rows()]}
+    except Exception as exc:                           # noqa: BLE001
+        W.write_all(out, assignments=[(i, -1) for i in ids], topics=[])
+        rep.tasks["topic_modeling"] = {"metodo": "RIPIEGO: tutti i post non assegnati (-1)", "errore": f"{exc}",
+                                       "traceback": traceback.format_exc()[-2000:]}
+        step(f"task 3 FALLITO ({exc}): ripiego tutti -1", 0.9)
+
+    # --- 6. validazione §7 ----------------------------------------------------------------------
+    step("validazione dei file di consegna (§7)", 0.95)
+    checks = V.check_all(out, ids, tax)
+    rep.validation = [{"file": c.name, "ok": c.ok, "errori": c.errors, "avvisi": c.warnings, "stat": c.stats}
+                      for c in checks]
+    rep.ok = all(c.ok for c in checks) and not any("errore" in t for t in rep.tasks.values())
+    rep.seconds = round(time.perf_counter() - t0, 1)
+    step("fine", 1.0)
+    (out / REPORT_FILE).write_text(json.dumps(asdict(rep), ensure_ascii=False, indent=2, default=str), "utf-8")
+    from app.reptech.core.rdi.methodology import render
+    (out / METHOD_FILE).write_text(render(rep, llm_info=getattr(llm, "info", None)), "utf-8")
+    return rep
+
+
+def run_paths(train: str | Path, test: str | Path, taxonomy: str | Path, out_dir: str | Path,
+              config: RunConfig | None = None, **kw) -> RunReport:
+    tr, te, tx = Path(train), Path(test), Path(taxonomy)
+    return run(Inputs(tr.read_bytes(), tr.name, te.read_bytes(), te.name, tx.read_bytes(), tx.name),
+               out_dir, config, **kw)
