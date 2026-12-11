@@ -268,8 +268,8 @@ def _build(table: Table, cols: dict[str, str | None], taxonomy: Taxonomy | None,
         if rid in seen:
             issues.append(f"riga {i}: id {rid!r} duplicato (già alla riga {seen[rid]})")
         seen.setdefault(rid, i)
-        text = row.get(cols["text"], "")
-        if not text.strip():
+        text = row.get(cols["text"], "") if cols.get("text") else ""
+        if cols.get("text") and not text.strip():
             issues.append(f"riga {i}: testo vuoto (id {rid!r})")
         rec = Record(id=rid, text=text)
         if labelled and cols.get("sentiment"):
@@ -302,6 +302,14 @@ def load_training(table: Table, taxonomy: Taxonomy, columns: dict[str, str] | No
     cols = dict(columns) if columns else detect_columns(table, taxonomy, need=("id", "text"))
     if not cols.get("sentiment") and not cols.get("topic"):
         raise DatasetError("training set: nessuna colonna di sentiment né di topic riconosciuta")
+    return _build(table, cols, taxonomy, labelled=True)
+
+
+def load_golden(table: Table, taxonomy: Taxonomy, columns: dict[str, str] | None = None) -> Dataset:
+    """Annotazioni di riferimento (solo per le prove interne): id + etichette, testo facoltativo."""
+    cols = dict(columns) if columns else detect_columns(table, taxonomy, need=("id",))
+    if cols.get("text") in (cols.get("sentiment"), cols.get("topic")):
+        cols["text"] = None
     return _build(table, cols, taxonomy, labelled=True)
 
 
