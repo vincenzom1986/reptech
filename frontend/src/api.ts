@@ -1370,20 +1370,28 @@ export interface RdiSummary {
     punti_stimati?: number; errore?: string };
   validazione: { file: string; ok: boolean; errori: string[] }[];
   dati: { train?: number; test?: number }; tassonomia: Record<string, number>;
+  /** Solo se il giro aveva un golden (prove interne / prova generale). */
+  golden?: RdiGoldenScore;
+}
+export interface RdiGoldenScore {
+  sentiment_punti?: number; topic_punti?: number; topic_punti_ur_letterale?: number; post_confrontati?: number;
+  sentiment?: Record<string, number>; topic?: Record<string, number>; errore?: string;
 }
 export interface RdiRun {
   id: number; label: string | null; status: RdiRunStatus; created_at: string | null; started_at: string | null;
-  finished_at: string | null; requested_by: string | null; files: { train: string; test: string; taxonomy: string };
+  finished_at: string | null; requested_by: string | null;
+  files: { train: string; test: string; taxonomy: string; golden?: string | null }; has_golden?: boolean;
   stage: string | null; frac: number; error: string | null; summary: RdiSummary | null;
   engines: Record<string, string | null>; config?: RdiValues; log?: string[];
 }
-export interface RdiFiles { train: File; test: File; taxonomy: File }
+export interface RdiFiles { train: File; test: File; taxonomy: File; golden?: File | null }
 
 function rdiForm(files: RdiFiles, fields: Record<string, string | undefined> = {}): FormData {
   const f = new FormData();
   f.append("train", files.train);
   f.append("test", files.test);
   f.append("taxonomy", files.taxonomy);
+  if (files.golden) f.append("golden", files.golden);
   for (const [k, v] of Object.entries(fields)) if (v) f.append(k, v);
   return f;
 }
@@ -1403,6 +1411,9 @@ export const previewRdi = async (files: RdiFiles, trainColumns?: RdiColumns, tes
 export const startRdiRun = async (files: RdiFiles, overrides: Record<string, unknown>, label?: string) =>
   jsonOrError<RdiRun>(await apiFetch("/rdi/runs", { method: "POST",
     body: rdiForm(files, { overrides: JSON.stringify(overrides), label }) }), "avvio");
+/** Prova generale: kit finti A/B/C generati sul server (con golden), più a scelta Foundry spento. */
+export const startRdiRehearsal = async (foundryDown: boolean) =>
+  jsonOrError<{ runs: RdiRun[] }>(await apiFetch("/rdi/rehearsal", { ...rdiJson, body: JSON.stringify({ foundry_down: foundryDown }) }), "prova generale");
 export const listRdiRuns = async () => jsonOrError<RdiRun[]>(await apiFetch("/rdi/runs"), "giri");
 export const getRdiRun = async (id: number) => jsonOrError<RdiRun>(await apiFetch(`/rdi/runs/${id}`), "giro");
 export const cancelRdiRun = async (id: number) =>

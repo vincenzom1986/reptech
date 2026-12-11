@@ -149,6 +149,34 @@ Sull'ambiente `infra/azure-EY` (stesso RG, ACR, PostgreSQL e segreti `~/.reptech
    nella shell prima del passo 2 (`AZURE_API_KEY`/`AZURE_API_BASE`/`AZURE_API_VERSION` o
    `AZURE_AI_API_KEY`/`AZURE_AI_API_BASE`): lo script la salva come segreto della Container App.
 
+## Prova generale
+
+Dallo strumento: «Valutazione su dataset → Prova generale». Il server genera i kit FINTI nei tre formati
+(A: CSV con `;`; B: Excel con id alfanumerici; C: CSV con `,`, etichette JSON e test in JSON), ciascuno con
+il suo golden, e li accoda con la configurazione salvata. A scelta aggiunge un giro con Foundry
+configurato ma irraggiungibile, che deve chiudersi con i motori locali dichiarandolo. La tabella mostra
+durata, motori, punti stimati in validazione, punti sul golden ed esito; sotto c'è la scaletta del giorno
+con le spunte. Nella Nuova valutazione si può caricare un golden facoltativo per qualunque prova interna.
+
+I punti sul golden misurano la catena (lettura, formati, consegna), non la qualità sui dati della Banca:
+i testi dei kit sono costruiti da frammenti e sono facili.
+
+**Esito sulla sandbox Azure (11/12/2026, 2 vCPU / 4 GiB, senza LLM):**
+
+| Caso | Durata | §7 | Motori (sentiment / topic / TM) | Punti sul golden (sent. / topic) | Topic TM |
+|---|---|---|---|---|---|
+| Kit A (CSV `;`) | 55 s | OK | locale tfidf / locale tfidf / BERTopic | 10 / 9,5 | 14 |
+| Kit B (Excel) | 55 s | OK | locale tfidf / locale tfidf / BERTopic | 10 / 10 | 13 |
+| Kit C (CSV `,` + JSON) | 55 s | OK | locale tfidf+emb / locale tfidf / BERTopic | 10 / 10 | 10 |
+| Foundry spento (kit A) | 55 s | OK | locale / locale / BERTopic: interruttore dopo 8 errori, dichiarato nel registro | 10 / 10 | 10 |
+
+Piano B provato sul worker: `rerun --run 1 --local-only` da `az containerapp exec`, esito `done`, risultati
+scaricabili dalla pagina del giro. Il numero di topic del task 3 cambia tra Mac e Azure (versioni delle
+librerie): il 17 si usa SOLO Azure, l'ambiente delle prove.
+
+Da fare con le persone: prova cronometrata con la scaletta, firma digitale vera di `metodologia.pdf`, e la
+stessa prova generale con Foundry acceso appena ci sono endpoint e chiave.
+
 ## Punti aperti
 
 - **Unclassified Rate:** non è detto se si calcola su tutti i post o solo su quelli con topic nel golden.

@@ -2,13 +2,15 @@ import { useEffect, useState } from "react";
 import { RdiStatus, getRdiStatus } from "@/api";
 import { Button } from "@/components/ui/button";
 import { RdiConfig } from "./RdiConfig";
+import { RdiRehearsal } from "./RdiRehearsal";
 import { RdiRunView, RdiRuns } from "./RdiRunView";
 import { RdiWizard } from "./RdiWizard";
 
-type Tab = "new" | "runs" | "config";
+type Tab = "new" | "runs" | "rehearsal" | "config";
 const TABS: { id: Tab; label: string }[] = [
   { id: "new", label: "Nuova valutazione" },
   { id: "runs", label: "Giri" },
+  { id: "rehearsal", label: "Prova generale" },
   { id: "config", label: "Configurazione" },
 ];
 
@@ -75,6 +77,7 @@ export function RdiSection() {
             <RdiRunView runId={open} onDeleted={() => { setOpen(null); setTick((x) => x + 1); }} />
           </div>
         : <RdiRuns onOpen={setOpen} reloadKey={tick} />)}
+      {tab === "rehearsal" && <RdiRehearsal onOpen={(id) => { setOpen(id); setTab("runs"); }} />}
       {tab === "config" && <RdiConfig onSaved={() => setTick((x) => x + 1)} />}
     </div>
   );

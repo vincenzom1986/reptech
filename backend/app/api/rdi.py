@@ -25,7 +25,8 @@ from app.reptech import rdi_jobs as J
 
 router = APIRouter(prefix="/rdi", tags=["rdi"])
 SUPERVISOR = require_role("admin")
-_BLOBS = (defer(RdiRun.train_data), defer(RdiRun.test_data), defer(RdiRun.taxonomy_data), defer(RdiRun.result_zip))
+_BLOBS = (defer(RdiRun.train_data), defer(RdiRun.test_data), defer(RdiRun.taxonomy_data), defer(RdiRun.result_zip),
+          defer(RdiRun.golden_data))
 
 
 def _user(ctx: AuthCtx) -> str | None:
@@ -68,7 +69,9 @@ def _iso(dt):
 def _run_out(r: RdiRun, detail: bool = False) -> dict:
     out = {"id": r.id, "label": r.label, "status": r.status, "created_at": _iso(r.created_at),
            "started_at": _iso(r.started_at), "finished_at": _iso(r.finished_at), "requested_by": r.requested_by,
-           "files": {"train": r.train_name, "test": r.test_name, "taxonomy": r.taxonomy_name},
+           "files": {"train": r.train_name, "test": r.test_name, "taxonomy": r.taxonomy_name,
+                     "golden": r.golden_name},
+           "has_golden": r.golden_name is not None,
            "stage": (r.progress or {}).get("stage"), "frac": (r.progress or {}).get("frac", 0.0),
            "error": r.error, "summary": r.summary,
            "engines": {k: (r.config or {}).get(k) for k in ("sentiment_engine", "topic_engine", "llm_model",
@@ -179,10 +182,14 @@ async def preview(train: UploadFile = File(...), test: UploadFile = File(...), t
 
 @router.post("/runs", status_code=202)
 async def create_run(train: UploadFile = File(...), test: UploadFile = File(...), taxonomy: UploadFile = File(...),
+                     golden: UploadFile | None = File(None),
                      overrides: str | None = Form(None), label: str | None = Form(None),
                      db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
+    """`golden` è facoltativo e serve solo alle prove interne: se c'è, il giro calcola i punti."""
     files = {"train": await _read(train, "Training"), "test": await _read(test, "Test"),
              "taxonomy": await _read(taxonomy, "Tassonomia")}
+    if golden is not None:
+        files["golden"] = await _read(golden, "Golden")
     try:
         run = J.create_run(db, ctx.org_id, files=files, overrides=_json_form(overrides, "overrides"),
                            label=label, user=_user(ctx))
@@ -191,6 +198,23 @@ async def create_run(train: UploadFile = File(...), test: UploadFile = File(...)
     if app_settings.rdi_inline:
         _spawn_inline()
     return _run_out(run)
+
+
+class RehearsalIn(BaseModel):
+    foundry_down: bool = False
+
+
+@router.post("/rehearsal", status_code=202)
+def rehearsal(body: RehearsalIn, db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
+    """Prova generale: accoda i kit finti A/B/C (formati diversi) con il golden, più a scelta un giro con
+    Foundry configurato ma spento. Si usa la configurazione salvata dell'organizzazione."""
+    try:
+        runs = J.create_rehearsal(db, ctx.org_id, foundry_down=body.foundry_down, user=_user(ctx))
+    except J.SettingsError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    if app_settings.rdi_inline:
+        _spawn_inline()
+    return {"runs": [_run_out(r) for r in runs]}
 
 
 @router.get("/runs")

@@ -232,7 +232,7 @@ def preview(train: bytes, train_name: str, test: bytes, test_name: str, taxonomy
 
 def create_run(db: Session, org_id: int, *, files: dict[str, tuple[str, bytes]], overrides: dict | None,
                label: str | None, user: str | None) -> RdiRun:
-    """`files` = {"train": (nome, byte), "test": ..., "taxonomy": ...}. La configurazione del giro è
+    """`files` = {"train": (nome, byte), "test": ..., "taxonomy": ..., "golden"?: ...}. La configurazione del giro è
     congelata adesso (impostazioni dell'org + modifiche del singolo giro): cambiare le impostazioni
     dopo non altera un giro già accodato."""
     extra = dict(overrides or {})
@@ -246,10 +246,29 @@ def create_run(db: Session, org_id: int, *, files: dict[str, tuple[str, bytes]],
                  train_name=files["train"][0], train_data=files["train"][1],
                  test_name=files["test"][0], test_data=files["test"][1],
                  taxonomy_name=files["taxonomy"][0], taxonomy_data=files["taxonomy"][1],
+                 golden_name=files["golden"][0] if files.get("golden") else None,
+                 golden_data=files["golden"][1] if files.get("golden") else None,
                  progress={"stage": "in coda", "frac": 0.0, "log": []}, requested_by=user)
     db.add(run)
     db.commit()
     return run
+
+
+# «Prova generale» (mercoledì 16): i tre formati dei kit finti, più a scelta Foundry configurato ma spento.
+REHEARSAL = [("A", 7, "kit A (CSV ;)"), ("B", 8, "kit B (Excel)"), ("C", 9, "kit C (CSV , + JSON)")]
+FOUNDRY_DOWN = {"llm_model": "azure/prova-spento", "azure_api_base": "https://foundry-spento.invalid",
+                "sentiment_engine": "auto", "topic_engine": "auto"}
+
+
+def create_rehearsal(db: Session, org_id: int, *, foundry_down: bool, user: str | None) -> list[RdiRun]:
+    """Accoda i kit A/B/C con il loro golden (configurazione corrente dell'organizzazione) e, se chiesto,
+    un giro con un endpoint LLM inesistente: deve chiudersi con i motori locali, dichiarandolo."""
+    from app.reptech.core.rdi.kit import kit_files
+    cases = [(v, seed, name, None) for v, seed, name in REHEARSAL]
+    if foundry_down:
+        cases.append(("A", 10, "Foundry spento (kit A)", FOUNDRY_DOWN))
+    return [create_run(db, org_id, files=kit_files(v, seed=seed), overrides=ov,
+                       label=f"Prova generale · {name}", user=user) for v, seed, name, ov in cases]
 
 
 def claim_next(db: Session) -> RdiRun | None:
@@ -296,6 +315,16 @@ def _summary(rep) -> dict:
             "tassonomia": {k: rep.taxonomy.get(k) for k in ("topic", "macro_topic", "con_propagazione")}}
 
 
+def _score_golden(out: Path, golden: tuple[str, bytes], taxonomy: bytes) -> dict:
+    """Un golden sbagliato non deve far fallire un giro riuscito: l'errore resta nel riepilogo."""
+    from app.reptech.core.rdi.score import score_outputs
+    from app.reptech.core.rdi.taxonomy import load_taxonomy
+    try:
+        return score_outputs(out, golden[1], golden[0], load_taxonomy(taxonomy))
+    except Exception as exc:                                     # noqa: BLE001
+        return {"errore": f"golden non utilizzabile: {type(exc).__name__}: {str(exc)[:200]}"}
+
+
 def zip_dir(folder: Path) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -327,6 +356,7 @@ def process(session_factory, run_id: int, *, runner=None, embedder=None, llm=Non
         cfg_values = dict(run.config or {})
         inputs = R.Inputs(run.train_data, run.train_name, run.test_data, run.test_name,
                           run.taxonomy_data, run.taxonomy_name)
+        golden = (run.golden_name, run.golden_data) if run.golden_data else None
         org_id = run.org_id
         llm_note = None
         if llm is None:
@@ -359,6 +389,11 @@ def process(session_factory, run_id: int, *, runner=None, embedder=None, llm=Non
             rep = runner(inputs, tmp, run_config(cfg_values), progress=progress, embedder=embedder, llm=llm)
             blob = zip_dir(Path(tmp))
             summary = _summary(rep)
+            if golden:
+                summary["golden"] = _score_golden(Path(tmp), golden, inputs.taxonomy)
+                log.append("punteggio sul golden: " + (
+                    f"sentiment {summary['golden']['sentiment_punti']}/10, topic {summary['golden']['topic_punti']}/10"
+                    if "errore" not in summary["golden"] else summary["golden"]["errore"]))
             status = "done"
             error = None if rep.ok else "Giro completato con avvisi: vedere la validazione e il report"
     except R.RunCancelled:

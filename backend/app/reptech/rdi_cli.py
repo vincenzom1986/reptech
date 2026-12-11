@@ -19,9 +19,7 @@ import sys
 from pathlib import Path
 
 from app.reptech.core.rdi import dataset as D
-from app.reptech.core.rdi import metrics as M
 from app.reptech.core.rdi import validate as V
-from app.reptech.core.rdi import writer as W
 from app.reptech.core.rdi.runner import DEFAULT_EMBEDDING, RunConfig, run_paths
 from app.reptech.core.rdi.taxonomy import load_taxonomy
 
@@ -138,18 +136,9 @@ def cmd_validate(a) -> int:
 
 
 def cmd_score(a) -> int:
+    from app.reptech.core.rdi.score import score_outputs
     tax = load_taxonomy(Path(a.taxonomy).read_bytes())
-    gold = {r.id: r for r in D.load_golden(D.read_path(a.golden), tax).records}
-    pred = D.load_golden(D.read_path(Path(a.out) / W.CLASSIFICATION_FILE), tax,
-                         {"id": "id", "text": None, "sentiment": "sentiment", "topic": "topic"}).records
-    ids = [p.id for p in pred if p.id in gold]
-    ms = M.sentiment_metrics([gold[i].sentiment for i in ids], [p.sentiment for p in pred if p.id in gold])
-    mt = M.topic_metrics([gold[i].topics for i in ids], [p.topics for p in pred if p.id in gold], tax.names)
-    from app.reptech.core.rdi.local import sentiment_points, topic_points
-    out = {"sentiment": {k: round(v, 2) for k, v in ms.items() if isinstance(v, float)},
-           "sentiment_punti": sentiment_points(ms),
-           "topic": {k: round(v, 2) for k, v in mt.items() if isinstance(v, float)},
-           "topic_punti": topic_points(mt), "topic_punti_ur_letterale": topic_points(mt, "literal")}
+    out = score_outputs(a.out, Path(a.golden).read_bytes(), Path(a.golden).name, tax)
     print(json.dumps(out, ensure_ascii=False, indent=2))
     return 0
 

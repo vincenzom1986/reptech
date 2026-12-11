@@ -84,6 +84,7 @@ export function RdiWizard({ onStarted }: { onStarted: (runId: number) => void })
   const [train, setTrain] = useState<File | null>(null);
   const [test, setTest] = useState<File | null>(null);
   const [tax, setTax] = useState<File | null>(null);
+  const [golden, setGolden] = useState<File | null>(null);
   const [label, setLabel] = useState("");
   const [prev, setPrev] = useState<RdiPreview | null>(null);
   const [trainCols, setTrainCols] = useState<RdiColumns>({});
@@ -116,7 +117,7 @@ export function RdiWizard({ onStarted }: { onStarted: (runId: number) => void })
     setBusy(true); setErr(null);
     const overrides: Record<string, unknown> = { ...opts };
     if (colsTouched) { overrides.train_columns = trainCols; overrides.test_columns = { id: testCols.id, text: testCols.text }; }
-    startRdiRun(files, overrides, label || undefined).then((r) => onStarted(r.id))
+    startRdiRun({ ...files, golden }, overrides, label || undefined).then((r) => onStarted(r.id))
       .catch((e) => setErr(String(e.message ?? e))).finally(() => setBusy(false));
   };
   const runFields: RdiField[] = settings ? RUN_KEYS.map((k) => settings.schema.find((f) => f.key === k)!).filter(Boolean) : [];
@@ -133,6 +134,8 @@ export function RdiWizard({ onStarted }: { onStarted: (runId: number) => void })
               <div className="flex flex-wrap items-center gap-2"><span className="w-36 font-medium">Training set</span><FileInput accept={ACCEPT_TABLE} label="Training set" file={train} onFile={setTrain} /></div>
               <div className="flex flex-wrap items-center gap-2"><span className="w-36 font-medium">Test set</span><FileInput accept={ACCEPT_TABLE} label="Test set" file={test} onFile={setTest} /></div>
               <div className="flex flex-wrap items-center gap-2"><span className="w-36 font-medium">Tassonomia (JSON)</span><FileInput accept=".json" label="Tassonomia" file={tax} onFile={setTax} /></div>
+              <div className="flex flex-wrap items-center gap-2"><span className="w-36 font-medium">Golden (facoltativo)</span><FileInput accept={ACCEPT_TABLE} label="Golden" file={golden} onFile={setGolden} />
+                <span className="text-xs text-muted-foreground">Solo prove interne: id, sentiment e topic attesi sul test. Il giorno della prova non c'è.</span></div>
               <label className="flex flex-wrap items-center gap-2"><span className="w-36 font-medium">Etichetta (facoltativa)</span>
                 <input className="h-8 w-72 rounded-md border bg-background px-2" value={label} placeholder="es. Prova RDI 17/12" onChange={(e) => setLabel(e.target.value)} /></label>
             </div>

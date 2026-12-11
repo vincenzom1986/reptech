@@ -37,6 +37,9 @@ class RdiRun(Base):
     train_data: Mapped[bytes] = mapped_column(LargeBinary)
     test_data: Mapped[bytes] = mapped_column(LargeBinary)
     taxonomy_data: Mapped[bytes] = mapped_column(LargeBinary)
+    # golden facoltativo (solo prove interne / «Prova generale»): se c'è, il giro calcola i punti
+    golden_name: Mapped[str | None] = mapped_column(Text, default=None)
+    golden_data: Mapped[bytes | None] = mapped_column(LargeBinary, default=None)
     progress: Mapped[dict | None] = mapped_column(JSON, default=None)    # {stage, frac, log: [...]}
     summary: Mapped[dict | None] = mapped_column(JSON, default=None)     # sintesi del report
     result_zip: Mapped[bytes | None] = mapped_column(LargeBinary, default=None)

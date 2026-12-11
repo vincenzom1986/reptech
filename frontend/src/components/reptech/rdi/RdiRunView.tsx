@@ -15,7 +15,7 @@ export const DELIVERABLES = ["predizioni_classificazione.csv", "assegnazioni_top
 function fmtTime(s: string | null) {
   return s ? new Date(s).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "medium" }) : "—";
 }
-function elapsed(r: RdiRun): string {
+export function elapsed(r: RdiRun): string {
   if (!r.started_at) return "";
   const end = r.finished_at ? new Date(r.finished_at).getTime() : Date.now();
   const s = Math.max(0, Math.round((end - new Date(r.started_at).getTime()) / 1000));
@@ -102,6 +102,20 @@ export function RdiRunView({ runId, onDeleted }: { runId: number; onDeleted?: ()
                 {s.topic_modeling.errore && <div className="text-xs text-destructive">{s.topic_modeling.errore}</div>}
               </Box>
             </div>
+            {s.golden && (
+              <Box title={`Punteggio sul golden${run.files.golden ? ` (${run.files.golden})` : ""} — solo prove interne`}>
+                {s.golden.errore ? <div className="text-xs text-destructive">{s.golden.errore}</div> : (
+                  <>
+                    <div>Sentiment <b>{num(s.golden.sentiment_punti)}/10</b> · topic analysis <b>{num(s.golden.topic_punti)}/10</b>
+                      <span className="text-xs text-muted-foreground"> (Unclassified Rate letterale: {num(s.golden.topic_punti_ur_letterale)}/10)</span></div>
+                    <div className="text-xs text-muted-foreground">
+                      {num(s.golden.post_confrontati)} post confrontati · macro-F1 {num(s.golden.sentiment?.macro_f1)}% · negativi P {num(s.golden.sentiment?.neg_precision)}% R {num(s.golden.sentiment?.neg_recall)}%
+                      {" "}· Misclassification Rate {num(s.golden.topic?.misclassification_rate)}% · Unclassified Rate {num(s.golden.topic?.unclassified_rate)}%
+                    </div>
+                  </>
+                )}
+              </Box>
+            )}
             <div>
               <h4 className="mb-1 font-medium">Controlli dei file di consegna (§7)</h4>
               <ul className="space-y-1">
