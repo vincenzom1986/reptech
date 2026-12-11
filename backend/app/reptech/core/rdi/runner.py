@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import platform
 import time
 import traceback
@@ -26,6 +27,8 @@ from app.reptech.core.rdi.taxonomy import Taxonomy, load_taxonomy
 DEFAULT_EMBEDDING = "paraphrase-multilingual-MiniLM-L12-v2"
 REPORT_FILE = "report.json"
 METHOD_FILE = "metodologia.md"
+METHOD_PDF = "metodologia.pdf"   # da firmare digitalmente sul portale
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -258,7 +261,13 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
     step("fine", 1.0)
     (out / REPORT_FILE).write_text(json.dumps(asdict(rep), ensure_ascii=False, indent=2, default=str), "utf-8")
     from app.reptech.core.rdi.methodology import render
-    (out / METHOD_FILE).write_text(render(rep, llm_info=getattr(llm, "info", None)), "utf-8")
+    md = render(rep, llm_info=getattr(llm, "info", None))
+    (out / METHOD_FILE).write_text(md, "utf-8")
+    try:  # il PDF è una comodità per la firma: se fallisce resta il Markdown, il giro non si perde
+        from app.reptech.core.rdi.pdf import markdown_to_pdf
+        (out / METHOD_PDF).write_bytes(markdown_to_pdf(md, title="Prova RDI - documentazione metodologica"))
+    except Exception as e:  # noqa: BLE001
+        log.warning("PDF della metodologia non generato: %s", e)
     return rep
 
 

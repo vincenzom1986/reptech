@@ -124,7 +124,8 @@ export function RdiRunView({ runId, onDeleted }: { runId: number; onDeleted?: ()
             {DELIVERABLES.map((f) => (
               <Button key={f} size="sm" variant="outline" className="h-8 gap-1" onClick={() => act(save(run.id, f))}><Download className="h-3.5 w-3.5" /> {f}</Button>
             ))}
-            <Button size="sm" variant="outline" className="h-8 gap-1" onClick={() => act(save(run.id, "metodologia.md"))}><FileText className="h-3.5 w-3.5" /> Metodologia</Button>
+            <Button size="sm" variant="outline" className="h-8 gap-1" onClick={() => act(save(run.id, "metodologia.pdf"))}><FileText className="h-3.5 w-3.5" /> Metodologia (PDF)</Button>
+            <Button size="sm" variant="outline" className="h-8 gap-1" onClick={() => act(save(run.id, "metodologia.md"))}><FileText className="h-3.5 w-3.5" /> Metodologia (testo)</Button>
             <Button size="sm" variant="outline" className="h-8 gap-1" onClick={() => act(save(run.id, "report.json"))}><FileText className="h-3.5 w-3.5" /> Report tecnico</Button>
           </div>
         )}

@@ -233,7 +233,7 @@ def _zip(db: Session, ctx: AuthCtx, run_id: int) -> tuple[RdiRun, bytes]:
 
 
 _MEDIA = {".csv": "text/csv; charset=utf-8", ".md": "text/markdown; charset=utf-8",
-          ".json": "application/json"}
+          ".json": "application/json", ".pdf": "application/pdf"}
 
 
 @router.get("/runs/{run_id}/files")

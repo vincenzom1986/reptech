@@ -195,9 +195,11 @@ def test_worker_runs_end_to_end_and_results_download(client, db, db_engine):
     assert all(v["ok"] for v in d["summary"]["validazione"]), d["summary"]["validazione"]
     names = {f["name"] for f in client.get(f"/rdi/runs/{rid}/files").json()}
     assert names >= {"predizioni_classificazione.csv", "assegnazioni_topic_modeling.csv",
-                     "descrizione_topic_modeling.csv", "metodologia.md", "report.json"}
+                     "descrizione_topic_modeling.csv", "metodologia.md", "metodologia.pdf", "report.json"}
     z = client.get(f"/rdi/runs/{rid}/download")
     assert z.status_code == 200 and z.headers["content-type"] == "application/zip"
+    pdf = client.get(f"/rdi/runs/{rid}/download", params={"file": "metodologia.pdf"})
+    assert pdf.headers["content-type"] == "application/pdf" and pdf.content.startswith(b"%PDF")
     with zipfile.ZipFile(io.BytesIO(z.content)) as zf:
         csv_in_zip = zf.read("predizioni_classificazione.csv")
     one = client.get(f"/rdi/runs/{rid}/download", params={"file": "predizioni_classificazione.csv"})

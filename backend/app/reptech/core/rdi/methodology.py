@@ -17,7 +17,8 @@ def _table(rows: list[dict], cols: list[str] | None = None) -> str:
     cols = cols or list(rows[0].keys())
     out = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
     for r in rows:
-        out.append("| " + " | ".join(_fmt(r.get(c)) for c in cols) + " |")
+        # «|» o a capo dentro una cella spezzerebbero la tabella (nel .md e nel PDF)
+        out.append("| " + " | ".join(_fmt(r.get(c)).replace("|", "/").replace("\n", " ") for c in cols) + " |")
     return "\n".join(out) + "\n"
 
 
@@ -151,7 +152,7 @@ def render(rep, llm_info: dict | None = None) -> str:
     if m.get("topic"):
         a("Topic individuati:\n")
         a(_table([{"topic_id": x["topic_id"], "nome": x["nome"], "documenti": x["documenti"],
-                   "parole chiave": " | ".join(x["parole"])} for x in m["topic"]]))
+                   "parole chiave": ", ".join(x["parole"])} for x in m["topic"]]))
 
     if llm_info:
         a("## Modello linguistico\n")
