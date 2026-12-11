@@ -85,10 +85,15 @@ def _sha(b: bytes) -> str:
 
 def _env() -> dict:
     out = {"python": platform.python_version()}
-    for mod in ("sklearn", "numpy", "bertopic", "sentence_transformers", "umap", "hdbscan", "gensim", "litellm"):
+    from importlib.metadata import PackageNotFoundError, version
+    # nome del modulo → distribuzione: alcuni pacchetti (litellm) non espongono __version__
+    dists = {"sklearn": "scikit-learn", "numpy": "numpy", "bertopic": "bertopic",
+             "sentence_transformers": "sentence-transformers", "umap": "umap-learn", "hdbscan": "hdbscan",
+             "gensim": "gensim", "litellm": "litellm"}
+    for mod, dist in dists.items():
         try:
-            out[mod] = __import__(mod).__version__
-        except Exception:                          # noqa: BLE001
+            out[mod] = version(dist)
+        except PackageNotFoundError:
             out[mod] = None
     return out
 
