@@ -9,7 +9,8 @@ RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/wh
 # Modello di embedding dentro l'immagine: il worker non deve scaricare nulla il giorno della prova
 # (in compose il volume /models, se vuoto, viene inizializzato da qui). Vuoto = nessun precaricamento.
 ENV HF_HOME=/models
-ARG PRELOAD_EMBEDDING=paraphrase-multilingual-MiniLM-L12-v2
-RUN if [ -n "$PRELOAD_EMBEDDING" ]; then python -c "import sys; from sentence_transformers import SentenceTransformer; SentenceTransformer(sys.argv[1])" "sentence-transformers/$PRELOAD_EMBEDDING"; fi
+# e5-large = predefinito e ripiego se l'embedding via API (Foundry) cade; MiniLM = opzione veloce
+ARG PRELOAD_EMBEDDING="intfloat/multilingual-e5-large sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+RUN for m in $PRELOAD_EMBEDDING; do python -c "import sys; from sentence_transformers import SentenceTransformer; SentenceTransformer(sys.argv[1])" "$m" || exit 1; done
 COPY . .
 CMD ["python", "-m", "app.reptech.worker"]

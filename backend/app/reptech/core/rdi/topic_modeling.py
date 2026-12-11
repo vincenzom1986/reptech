@@ -112,8 +112,30 @@ def _finalize(method, params, raw_assign: Sequence[int | None], raw_words: dict[
                       q, tm_points(q), rule)
 
 
-def fit_bertopic(docs: Sequence[str], embeddings, *, min_topic_size: int = 10, seed: int = 42,
-                 nr_topics="auto") -> TopicModel:
+REPRESENTATIONS = ("ctfidf", "keybert", "mmr")
+REPRESENTATION_RULE = {
+    "ctfidf": "prime 10 parole c-TF-IDF",
+    "keybert": "prime 10 parole tra i 100 candidati c-TF-IDF, riordinate per somiglianza semantica al topic "
+               "(KeyBERTInspired)",
+    "mmr": "prime 10 parole c-TF-IDF riordinate con Maximal Marginal Relevance (meno parole quasi sinonime)",
+}
+
+
+def _representation(kind: str, seed: int):
+    from bertopic.representation import KeyBERTInspired, MaximalMarginalRelevance
+    if kind == "keybert":
+        return KeyBERTInspired(top_n_words=N_WORDS, random_state=seed)
+    if kind == "mmr":
+        return MaximalMarginalRelevance(diversity=0.3, top_n_words=N_WORDS)
+    return None
+
+
+def fit_bertopic_variants(docs: Sequence[str], embeddings, *, min_topic_size: int = 10, seed: int = 42,
+                          nr_topics="auto", word_model=None,
+                          representations: Sequence[str] = ("ctfidf",)) -> list[TopicModel]:
+    """Un solo clustering (UMAP+HDBSCAN, seed fisso) e più modi di scegliere le 10 parole chiave: le
+    assegnazioni sono identiche tra le varianti, cambiano solo le parole (quindi coherence/diversity).
+    Le varianti diverse da c-TF-IDF servono il modello di embedding per le parole (`word_model`)."""
     import numpy as np
     from bertopic import BERTopic
     from hdbscan import HDBSCAN
@@ -128,13 +150,32 @@ def fit_bertopic(docs: Sequence[str], embeddings, *, min_topic_size: int = 10, s
                 random_state=seed)
     hdb = HDBSCAN(min_cluster_size=size, metric="euclidean", cluster_selection_method="eom",
                   prediction_data=True)
-    model = BERTopic(embedding_model=None, vectorizer_model=vec, umap_model=umap, hdbscan_model=hdb,
+    model = BERTopic(embedding_model=word_model, vectorizer_model=vec, umap_model=umap, hdbscan_model=hdb,
                      language="multilingual", nr_topics=nr_topics, top_n_words=N_WORDS)
     topics, _ = model.fit_transform(docs, embeddings=np.asarray(embeddings))
-    words = {int(t): [w for w, _ in (model.get_topic(t) or []) if w] for t in set(topics) if t != -1}
-    return _finalize("bertopic", {"min_topic_size": size, "nr_topics": nr_topics, "seed": seed},
-                     [int(t) for t in topics], words, docs,
-                     "assegnazione HDBSCAN (un cluster per post); -1 = outlier di HDBSCAN")
+    assign = [int(t) for t in topics]
+    out = []
+    for kind in representations:
+        if kind != "ctfidf":
+            if word_model is None:
+                continue
+            model.update_topics(docs, top_n_words=N_WORDS, vectorizer_model=vec,
+                                representation_model=_representation(kind, seed))
+        elif out:                                        # già calcolata al fit
+            continue
+        words = {int(t): [w for w, _ in (model.get_topic(t) or []) if w] for t in set(assign) if t != -1}
+        out.append(_finalize("bertopic", {"min_topic_size": size, "nr_topics": nr_topics, "seed": seed,
+                                          "parole": kind},
+                             assign, words, docs,
+                             "assegnazione HDBSCAN (un cluster per post); -1 = outlier di HDBSCAN; parole: "
+                             + REPRESENTATION_RULE[kind]))
+    return out
+
+
+def fit_bertopic(docs: Sequence[str], embeddings, *, min_topic_size: int = 10, seed: int = 42,
+                 nr_topics="auto") -> TopicModel:
+    return fit_bertopic_variants(docs, embeddings, min_topic_size=min_topic_size, seed=seed,
+                                 nr_topics=nr_topics)[0]
 
 
 def fit_nmf(docs: Sequence[str], *, k: int = 10, seed: int = 42) -> TopicModel:
@@ -158,6 +199,7 @@ def fit_nmf(docs: Sequence[str], *, k: int = 10, seed: int = 42) -> TopicModel:
 
 def run_topic_modeling(docs: Sequence[str], embeddings=None, *, seed: int = 42,
                        sizes: Sequence[int] = (5, 10, 15), nmf_ks: Sequence[int] = (8, 12, 16),
+                       word_model=None, representations: Sequence[str] = REPRESENTATIONS,
                        log: Callable[[str], None] = lambda m: None) -> tuple[TopicModel, list[dict]]:
     """Prova BERTopic (se ci sono embedding) e NMF; tiene il modello con più punti."""
     tried: list[TopicModel] = []
@@ -165,8 +207,8 @@ def run_topic_modeling(docs: Sequence[str], embeddings=None, *, seed: int = 42,
     if embeddings is not None:
         for s in sizes:
             try:
-                m = fit_bertopic(docs, embeddings, min_topic_size=s, seed=seed)
-                tried.append(m)
+                tried.extend(fit_bertopic_variants(docs, embeddings, min_topic_size=s, seed=seed,
+                                                   word_model=word_model, representations=representations))
             except Exception as exc:                      # noqa: BLE001 — si passa al ripiego
                 log(f"BERTopic min_topic_size={s} fallito: {exc}")
     if not tried or all(m.n_topics < 2 for m in tried):

@@ -24,7 +24,10 @@ from app.reptech.core.rdi import validate as V
 from app.reptech.core.rdi import writer as W
 from app.reptech.core.rdi.taxonomy import Taxonomy, load_taxonomy
 
-DEFAULT_EMBEDDING = "paraphrase-multilingual-MiniLM-L12-v2"
+DEFAULT_EMBEDDING = "intfloat/multilingual-e5-large"
+# ripiego locale se l'embedding scelto non risponde (es. Foundry giù): il più forte tra i locali sul set
+# di sviluppo realistico (sentiment 8,0/10, topic 10/10 contro 8,3/10 di text-embedding-3-large)
+FALLBACK_EMBEDDING = "intfloat/multilingual-e5-large"
 REPORT_FILE = "report.json"
 METHOD_FILE = "metodologia.md"
 METHOD_PDF = "metodologia.pdf"   # da firmare digitalmente sul portale
@@ -138,15 +141,35 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
     if embedder is None and cfg.embedding_model:
         step(f"caricamento del modello di embedding {cfg.embedding_model}", 0.06)
         try:
-            from app.reptech.core.rdi.local import sentence_embedder
-            embedder = sentence_embedder(cfg.embedding_model)
+            from app.reptech.core.rdi.local import make_embedder
+            embedder = make_embedder(cfg.embedding_model)     # via API: chiave/endpoint dall'ambiente
         except Exception as exc:                       # noqa: BLE001
             step(f"embedding non disponibile ({exc}): si prosegue con il solo TF-IDF", 0.08)
             embedder = None
     if embedder is not None:
         step("calcolo degli embedding di training e test", 0.10)
-        emb_cache["train"] = embedder(train.texts)
-        emb_cache["test"] = embedder(test_texts)
+        try:
+            emb_cache["train"] = embedder(train.texts)
+            emb_cache["test"] = embedder(test_texts)
+        except Exception as exc:                       # noqa: BLE001 — l'embedding non deve far perdere il giro
+            emb_cache.clear()
+            name = getattr(embedder, "model_name", cfg.embedding_model)
+            embedder = None
+            if name != FALLBACK_EMBEDDING:
+                step(f"embedding {name} non disponibile ({type(exc).__name__}: {str(exc)[:150]}): "
+                     f"ripiego sul modello locale {FALLBACK_EMBEDDING}", 0.11)
+                try:
+                    from app.reptech.core.rdi import local as L
+                    embedder = L.sentence_embedder(FALLBACK_EMBEDDING)
+                    emb_cache["train"] = embedder(train.texts)
+                    emb_cache["test"] = embedder(test_texts)
+                except Exception as exc2:              # noqa: BLE001
+                    emb_cache.clear()
+                    embedder = None
+                    exc = exc2
+            if embedder is None:
+                step(f"embedding non disponibili ({type(exc).__name__}: {str(exc)[:150]}): "
+                     "si prosegue con il solo TF-IDF", 0.12)
     wants_llm = cfg.sentiment_engine != "local" or cfg.topic_engine != "local" or cfg.llm_topic_names
     if llm is None and cfg.llm_model and wants_llm:
         from app.reptech.core.rdi.llm import LLMEngine, litellm_complete
@@ -233,6 +256,7 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
         step("task 3 — topic modeling sul corpus del test", 0.60)
         from app.reptech.core.rdi.topic_modeling import run_topic_modeling
         tm, table = run_topic_modeling(test_texts, emb_cache.get("test"), seed=cfg.seed, sizes=cfg.tm_sizes,
+                                       word_model=getattr(embedder, "st_model", None),
                                        log=lambda m: step(m, 0.7))
         if llm is not None and cfg.llm_topic_names:
             step("task 3 — nomi dei topic dall'LLM (solo a partire dalle parole chiave)", 0.85)

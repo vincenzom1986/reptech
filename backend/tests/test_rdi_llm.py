@@ -209,3 +209,46 @@ def test_runner_with_dead_llm_reports_local_engines_honestly(tmp_path):
     assert down.n <= 3 + 2
     doc = (tmp_path / "metodologia.md").read_text("utf-8")
     assert "composto dalle prime tre parole chiave" in doc and "disattivato" in doc
+
+
+def test_runner_embedding_failure_falls_back(tmp_path, monkeypatch):
+    """Foundry giù mentre si calcolano gli embedding: il giro NON fallisce. Si prova il ripiego locale,
+    e se manca anche quello si prosegue col solo TF-IDF; tutto dichiarato nel registro."""
+    import numpy as np
+
+    from app.reptech.core.rdi import local as L
+    from app.reptech.core.rdi import runner as R
+    texts, sent, tops = _data(60)
+    rows = ['"id";"testo";"sentiment";"topic"'] + [f'"{i}";"{t}";"{s}";"{"|".join(tp)}"'
+                                                   for i, (t, s, tp) in enumerate(zip(texts, sent, tops))]
+    test = ['"id";"testo"'] + [f'"T{i}";"{t}"' for i, t in enumerate(["surroga disastro", "carta ottima"] * 15)]
+    tax_json = json.dumps([{"nome": n.name, "parent_is_a": n.parent, "propagazione": n.propagate}
+                           for n in TAX.nodes]).encode()
+    inputs = R.Inputs("\n".join(rows).encode(), "train.csv", "\n".join(test).encode(), "test.csv", tax_json)
+
+    def broken(texts):
+        raise RuntimeError("Foundry non raggiungibile")
+    broken.model_name = "azure/text-embedding-3-large"
+    used = []
+
+    def fake_local(name):
+        used.append(name)
+
+        def emb(texts):
+            return np.random.default_rng(0).normal(size=(len(texts), 8)).astype("float32")
+        emb.model_name = name
+        return emb
+    monkeypatch.setattr(L, "sentence_embedder", fake_local)
+    rep = R.run(inputs, tmp_path, R.RunConfig(embedding_model="azure/text-embedding-3-large", tm_sizes=(5,),
+                                              llm_topic_names=False), embedder=broken)
+    assert all(v["ok"] for v in rep.validation) and "errore" not in rep.tasks["sentiment"]
+    assert used == [R.FALLBACK_EMBEDDING]
+    assert any("ripiego" in l and R.FALLBACK_EMBEDDING in l for l in rep.log)
+
+    def no_local(name):
+        raise OSError("modello non presente nell'immagine")
+    monkeypatch.setattr(L, "sentence_embedder", no_local)
+    rep = R.run(inputs, tmp_path / "b", R.RunConfig(embedding_model="azure/text-embedding-3-large",
+                                                    tm_sizes=(5,), llm_topic_names=False), embedder=broken)
+    assert all(v["ok"] for v in rep.validation) and "errore" not in rep.tasks["sentiment"]
+    assert any("solo TF-IDF" in l for l in rep.log)

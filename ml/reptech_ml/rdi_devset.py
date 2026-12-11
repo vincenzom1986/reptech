@@ -31,6 +31,12 @@ STYLES = [
 ]
 TWISTS = [
     "", "", "",
+    # casi tipici del contesto Banca d'Italia (tutela della clientela), dove sbagliano i classificatori
+    "è una NOTIZIA o un'informazione su truffe/frodi/disservizi riportata senza giudizio personale sull'intermediario",
+    "il cliente ha subito un problema (es. truffa, addebito) ma loda come la banca lo ha gestito o rimborsato",
+    "giudizio misto: critica un aspetto e ne apprezza un altro; il sentiment indicato è quello complessivo",
+    "usa termini tecnici del settore (es. ABF, Euribor, surroga, TAEG, SCA, chargeback, Centrale rischi, esposto alla Banca d'Italia)",
+    "è una domanda o una richiesta di consiglio ad altri utenti",
     "usa l'ironia o il sarcasmo (lodi apparenti che in realtà sono critiche)",
     "usa una negazione che ribalta il senso (es. 'non posso lamentarmi')",
     "esprimi il giudizio in modo implicito, senza parole esplicitamente positive o negative",
@@ -128,10 +134,14 @@ def main(argv=None) -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--n", type=int, default=900)
     ap.add_argument("--seed", type=int, default=11)
+    ap.add_argument("--temperature", type=float, default=0.9, help="varietà dei testi (ignorata con --reasoning)")
+    ap.add_argument("--reasoning", default="", help="livello di ragionamento per i modelli che lo richiedono (GPT-6)")
     a = ap.parse_args(argv)
     from app.reptech.core.rdi.llm import litellm_complete
     tb = Path(a.taxonomy).read_bytes()
-    rows = generate(load_taxonomy(tb), a.n, litellm_complete(a.model, timeout=180), seed=a.seed)
+    rows = generate(load_taxonomy(tb), a.n,
+                    litellm_complete(a.model, timeout=180, temperature=a.temperature,
+                                     reasoning_effort=a.reasoning or None), seed=a.seed)
     files = write_kit(rows, tb, a.out, seed=a.seed)
     print(f"{len(rows)} post generati su {a.n} richiesti")
     for k, p in files.items():

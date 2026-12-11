@@ -30,8 +30,18 @@ STALE_HEARTBEAT_SECONDS = 120
 ACTIVE = ("queued", "running", "cancel_requested")
 
 EMBEDDINGS = [
-    {"value": "paraphrase-multilingual-MiniLM-L12-v2", "label": "MiniLM multilingue (consigliato, incluso nell'immagine)"},
+    # ordine = preferenza; il primo è il predefinito. Misure sul set di sviluppo realistico (solo motori locali):
+    # te3-large S 8,3 / T 10; e5-large S 8,0 / T 10; bge-m3 7,7 / 10; qwen3-0.6B 7,3 / 9,5; MiniLM 6,7 / 9,5
+    {"value": "intfloat/multilingual-e5-large", "label": "E5 multilingue large (consigliato in locale, incluso "
+                                                     "nell'immagine; ripiego automatico se l'embedding via API cade)"},
+    {"value": "paraphrase-multilingual-MiniLM-L12-v2", "label": "MiniLM multilingue (il più veloce, meno accurato)"},
     {"value": "paraphrase-multilingual-mpnet-base-v2", "label": "MPNet multilingue (più accurato, va scaricato)"},
+    {"value": "intfloat/multilingual-e5-base", "label": "E5 multilingue base (forte sull'italiano)"},
+    {"value": "BAAI/bge-m3", "label": "BGE-M3 (molto accurato, il più lento)"},
+    {"value": "intfloat/multilingual-e5-large-instruct", "label": "E5 large instruct (tra i più forti in locale)"},
+    {"value": "Qwen/Qwen3-Embedding-0.6B", "label": "Qwen3 Embedding 0.6B (tra i più forti in locale)"},
+    {"value": "azure/text-embedding-3-large", "label": "Azure AI Foundry: text-embedding-3-large (il più accurato; "
+                                                     "API, deployment con lo stesso nome, stessa chiave dell'LLM)"},
     {"value": "", "label": "Nessuno: solo TF-IDF (più veloce, nessun modello da caricare)"},
 ]
 AZURE_DEFAULT_API_VERSION = "2025-04-01-preview"   # accetta reasoning_effort (GPT-6); provata su Foundry
@@ -364,6 +374,21 @@ def zip_dir(folder: Path) -> bytes:
     return buf.getvalue()
 
 
+def build_embedder(db: Session, org_id: int, values: dict):
+    """Embedding via API (Foundry) con la chiave dell'organizzazione; None = modello locale (lo carica il runner)."""
+    from app.reptech.core.rdi.local import api_embedder, is_api_embedding
+    from app.security.keys import resolve_api_key
+    model = values.get("embedding_model")
+    if not is_api_embedding(model):
+        return None
+    base = values.get("azure_api_base") or None
+    prov = provider_of(model)
+    # stessa risorsa Foundry: la chiave «azure» vale anche per i modelli azure_ai (Cohere…)
+    key = resolve_api_key(prov, db, org_id) or (resolve_api_key("azure", db, org_id) if prov == "azure_ai" else None)
+    version = (values.get("azure_api_version") or AZURE_DEFAULT_API_VERSION) if base and prov == "azure" else None
+    return api_embedder(model, api_key=key, api_base=base, api_version=version)
+
+
 def build_llm(db: Session, org_id: int, values: dict):
     """Motore LLM con chiave risolta una volta sola (i thread del motore non toccano il DB)."""
     from app.reptech.core.rdi.llm import LLMEngine, litellm_complete
@@ -389,6 +414,11 @@ def process(session_factory, run_id: int, *, runner=None, embedder=None, llm=Non
         golden = (run.golden_name, run.golden_data) if run.golden_data else None
         org_id = run.org_id
         llm_note = None
+        if embedder is None:
+            try:
+                embedder = build_embedder(db, org_id, cfg_values)
+            except Exception as exc:                             # noqa: BLE001 — il runner ripiega sul TF-IDF
+                logger.warning("rdi: embedding via API non costruibile (%s)", exc)
         if llm is None:
             try:
                 llm = build_llm(db, org_id, cfg_values)
@@ -442,16 +472,24 @@ def process(session_factory, run_id: int, *, runner=None, embedder=None, llm=Non
 
 # --- diagnostica -------------------------------------------------------------------------------
 
+def hf_repo_id(model: str) -> str:
+    """I nomi brevi (es. MiniLM) sono della collezione sentence-transformers; gli altri sono già completi."""
+    return model if "/" in model else f"sentence-transformers/{model}"
+
+
 def worker_info() -> dict:
     """Cosa sa fare il worker (versioni, modello di embedding già in cache)."""
     from app.reptech.core.rdi.runner import _env
     info = {"env": _env(), "pid": os.getpid(), "embedding_in_cache": {}}
     try:
         from huggingface_hub import try_to_load_from_cache
+
+        from app.reptech.core.rdi.local import is_api_embedding
         for e in EMBEDDINGS:
-            if e["value"]:
-                hit = try_to_load_from_cache(f"sentence-transformers/{e['value']}", "config.json")
-                info["embedding_in_cache"][e["value"]] = isinstance(hit, str)
+            v = e["value"]
+            if v and not is_api_embedding(v):            # i modelli via API non hanno cache locale
+                hit = try_to_load_from_cache(hf_repo_id(v), "config.json")
+                info["embedding_in_cache"][v] = isinstance(hit, str)
     except Exception:                                            # noqa: BLE001
         pass
     return info

@@ -98,14 +98,93 @@ def feature_kinds(has_embedder: bool) -> list[str]:
     return ["tfidf", "emb", "tfidf+emb"] if has_embedder else ["tfidf"]
 
 
+EMBED_TASK = ("Classify an Italian social media post about banks and financial intermediaries by sentiment "
+              "and topic")
+
+
+def embedding_prefix(model_name: str) -> str:
+    """Prefisso con cui il modello è stato addestrato: senza, la qualità degli embedding cala."""
+    name = model_name.lower().split("/")[-1]
+    if "instruct" in name or name.startswith("qwen3-embedding"):
+        return f"Instruct: {EMBED_TASK}\nQuery: "
+    if "e5" in name:
+        return "query: "
+    return ""
+
+
 def sentence_embedder(model_name: str, *, batch_size: int = 64, device: str | None = None) -> Embedder:
     from sentence_transformers import SentenceTransformer
     model = SentenceTransformer(model_name, device=device)
+    prefix = embedding_prefix(model_name)
 
     def embed(texts: list[str]):
-        return model.encode(texts, batch_size=batch_size, normalize_embeddings=True, show_progress_bar=False)
+        import numpy as np
+        # alcuni modelli (es. e5-large-instruct) escono in float16, che scipy.sparse rifiuta
+        return np.asarray(model.encode([prefix + t for t in texts], batch_size=batch_size,
+                                       normalize_embeddings=True, show_progress_bar=False), dtype="float32")
     embed.model_name = model_name  # type: ignore[attr-defined]
+    embed.st_model = model         # type: ignore[attr-defined]  # per le parole chiave del topic modeling
     return embed
+
+
+API_PROVIDERS = ("azure", "azure_ai", "openai", "cohere")
+
+
+def is_api_embedding(model_name: str | None) -> bool:
+    return bool(model_name) and model_name.split("/", 1)[0] in API_PROVIDERS
+
+
+def api_embedder(model_name: str, *, api_key: str | None = None, api_base: str | None = None,
+                 api_version: str | None = None, batch_size: int = 64, concurrency: int = 4,
+                 timeout: float = 120.0) -> Embedder:
+    """Embedding via API (es. Azure AI Foundry: azure/text-embedding-3-large, azure_ai/Cohere-…).
+    Lotti in parallelo, vettori normalizzati come per i modelli locali; un lotto che fallisce si ritenta."""
+    import numpy as np
+    from concurrent.futures import ThreadPoolExecutor
+
+    import litellm
+    kw = {k: v for k, v in {"api_key": api_key, "api_base": api_base, "api_version": api_version}.items() if v}
+    if model_name.startswith("azure_ai/") and api_base and not api_base.rstrip("/").endswith("/models"):
+        kw["api_base"] = api_base.rstrip("/") + "/models"     # endpoint Foundry per i modelli non OpenAI
+
+    def one(batch: list[str]):
+        last = None
+        for _ in range(4):
+            try:
+                r = litellm.embedding(model=model_name, input=[t if t.strip() else "." for t in batch],
+                                      timeout=timeout, **kw)
+                return [d["embedding"] for d in sorted(r.data, key=lambda d: d["index"])]
+            except Exception as exc:                          # noqa: BLE001 — ritenta, poi propaga
+                last = exc
+        raise last  # type: ignore[misc]
+
+    def embed(texts: list[str]):
+        texts = [(t or "")[:8000] for t in texts]
+        batches = [texts[i:i + batch_size] for i in range(0, len(texts), batch_size)]
+        with ThreadPoolExecutor(max_workers=concurrency) as pool:
+            vecs = [v for part in pool.map(one, batches) for v in part]
+        m = np.asarray(vecs, dtype="float32")
+        return m / np.clip(np.linalg.norm(m, axis=1, keepdims=True), 1e-12, None)
+    embed.model_name = model_name  # type: ignore[attr-defined]
+    embed.st_model = _bertopic_backend(embed)  # type: ignore[attr-defined]
+    return embed
+
+
+def _bertopic_backend(embed):
+    """Adattatore perché BERTopic usi lo stesso embedding (API) per scegliere le parole chiave."""
+    try:
+        from bertopic.backend import BaseEmbedder
+    except Exception:                                         # noqa: BLE001 — BERTopic assente: niente varianti
+        return None
+
+    class _Api(BaseEmbedder):
+        def embed(self, documents, verbose=False):
+            return embed(list(documents))
+    return _Api()
+
+
+def make_embedder(model_name: str, **api) -> Embedder:
+    return api_embedder(model_name, **api) if is_api_embedding(model_name) else sentence_embedder(model_name)
 
 
 # --- Task 1: sentiment ---------------------------------------------------------------------------

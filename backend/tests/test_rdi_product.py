@@ -274,3 +274,83 @@ def test_llm_params_reasoning_and_v1_endpoint(client, monkeypatch):
 
     llm = J.build_llm(None, 1, {**J.DEFAULTS, **v})
     assert llm is not None
+
+
+def test_build_embedder_api_and_local(monkeypatch):
+    """Embedding via API (Foundry) con la chiave dell'org; i modelli locali li carica il runner (None)."""
+    assert J.build_embedder(None, 1, {**J.DEFAULTS}) is None
+    seen = {}
+
+    def fake_api(model, **kw):
+        seen.update(model=model, **kw)
+        return "EMB"
+    monkeypatch.setattr("app.reptech.core.rdi.local.api_embedder", fake_api)
+    monkeypatch.setenv("AZURE_API_KEY", "k-az")
+    v = {**J.DEFAULTS, "embedding_model": "azure_ai/Cohere-Embed-V5-Pro",
+         "azure_api_base": "https://r.services.ai.azure.com"}
+    assert J.build_embedder(None, 1, v) == "EMB"
+    assert seen["api_key"] == "k-az" and seen["api_version"] is None      # chiave azure riusata per azure_ai
+    J.build_embedder(None, 1, {**v, "embedding_model": "azure/text-embedding-3-large"})
+    assert seen["api_version"] == "2025-04-01-preview"
+    assert J.validate_values({"embedding_model": "azure/text-embedding-3-large"})
+    # Cohere Embed V5 su Foundry non espone l'API di embedding (404 api_not_supported): non è un'opzione
+    import pytest
+    with pytest.raises(J.SettingsError):
+        J.validate_values({"embedding_model": "azure_ai/Cohere-Embed-V5-Pro"})
+
+
+def test_api_embedder_batches_normalizes_and_azure_ai_endpoint(monkeypatch):
+    import sys
+    import types
+
+    import numpy as np
+    calls = []
+
+    def embedding(model, input, **kw):
+        calls.append((model, len(input), kw.get("api_base")))
+        return types.SimpleNamespace(data=[{"index": i, "embedding": [3.0, 4.0]} for i in range(len(input))])
+    monkeypatch.setitem(sys.modules, "litellm", types.SimpleNamespace(embedding=embedding))
+    from app.reptech.core.rdi.local import api_embedder
+    emb = api_embedder("azure_ai/Cohere-Embed-V5-Pro", api_key="k", api_base="https://r.services.ai.azure.com",
+                       batch_size=2)
+    m = emb(["a", "b", "c"])
+    assert m.shape == (3, 2) and np.allclose(m[0], [0.6, 0.8])
+    assert len(calls) == 2 and calls[0][2] == "https://r.services.ai.azure.com/models"
+
+
+def test_embedding_prefix_per_family():
+    from app.reptech.core.rdi.local import embedding_prefix
+    assert embedding_prefix("intfloat/multilingual-e5-base") == "query: "
+    assert embedding_prefix("intfloat/multilingual-e5-large-instruct").startswith("Instruct: ")
+    assert embedding_prefix("Qwen/Qwen3-Embedding-0.6B").endswith("Query: ")
+    assert embedding_prefix("BAAI/bge-m3") == "" and embedding_prefix("paraphrase-multilingual-MiniLM-L12-v2") == ""
+
+
+def test_sentence_embedder_returns_float32(monkeypatch):
+    import sys
+    import types
+
+    import numpy as np
+
+    class FakeST:
+        def __init__(self, *a, **k):
+            pass
+
+        def encode(self, texts, **kw):
+            return np.ones((len(texts), 3), dtype="float16")
+    monkeypatch.setitem(sys.modules, "sentence_transformers", types.SimpleNamespace(SentenceTransformer=FakeST))
+    from app.reptech.core.rdi.local import sentence_embedder
+    assert sentence_embedder("intfloat/multilingual-e5-large-instruct")(["a"]).dtype == np.float32
+
+
+def test_worker_info_cache_uses_full_repo_ids(monkeypatch):
+    seen = []
+    import huggingface_hub
+    monkeypatch.setattr(huggingface_hub, "try_to_load_from_cache",
+                        lambda repo, fname: seen.append(repo) or ("/x" if repo.startswith("intfloat/") else None))
+    info = J.worker_info()["embedding_in_cache"]
+    assert J.hf_repo_id("paraphrase-multilingual-MiniLM-L12-v2") == \
+        "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    assert "intfloat/multilingual-e5-large" in seen and info["intfloat/multilingual-e5-large"] is True
+    assert "azure/text-embedding-3-large" not in info               # via API: nessuna cache locale
+    assert J.EMBEDDINGS[0]["value"] == "intfloat/multilingual-e5-large"
