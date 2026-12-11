@@ -76,6 +76,8 @@ class RunReport:
     environment: dict = field(default_factory=dict)
     config: dict = field(default_factory=dict)
     log: list = field(default_factory=list)
+    review: dict | None = None        # casi incerti (rdi_run.review): fuori da report.json
+    predictions: dict | None = None   # output completi del modello (rdi_run.predictions): fuori da report.json
 
 
 Progress = Callable[[str, float], None]          # (messaggio, frazione 0..1)
@@ -110,8 +112,10 @@ def _majority(labels: list[str]) -> str:
 
 
 def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
-        progress: Progress | None = None, embedder=None, llm=None) -> RunReport:
-    """`embedder`/`llm` iniettabili (test); altrimenti costruiti dalla configurazione."""
+        progress: Progress | None = None, embedder=None, llm=None, live: dict | None = None) -> RunReport:
+    """`embedder`/`llm` iniettabili (test); altrimenti costruiti dalla configurazione. `live`, se dato, riceve i
+    conteggi provvisori dei casi incerti (`live["incerti"][task]`) per l'avanzamento dal vivo."""
+    from app.reptech.core.rdi import review as RV
     cfg = config or RunConfig()
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -186,6 +190,25 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
             return None, None
         return [emb_cache["train"][i] for i in idx], emb_cache["test"]
 
+    params = RV.ReviewParams(margin=cfg.review_margin, band=cfg.review_band, tm_sim=cfg.review_tm_sim)
+    review_tasks: dict = {t: RV.empty(t, params) for t in RV.TASKS}
+
+    def _review(task: str, frac: float, build) -> None:
+        """I casi incerti non devono mai far perdere il giro: un errore qui lascia il task senza casi (e finisce
+        nel registro del giro). `build` fa tutto il lavoro, preparazione compresa."""
+        t_r = time.perf_counter()
+        try:
+            review_tasks[task] = build()
+        except Exception as exc:                       # noqa: BLE001
+            err = f"{type(exc).__name__}: {str(exc)[:200]}"
+            review_tasks[task] = RV.empty(task, params, error=err)
+            step(f"{RV.TASK_LABEL[task]}: casi incerti non calcolati ({err}); il giro prosegue", frac)
+        n = review_tasks[task]["found"]
+        if live is not None:
+            live.setdefault("incerti", {})[task] = n
+        step(f"{RV.TASK_LABEL[task]}: {n} casi incerti segnati per la revisione "
+             f"({time.perf_counter() - t_r:.1f}s)", frac)
+
     # --- 3. sentiment ---------------------------------------------------------------------------
     sent_pred: list[str]
     lab = [(r.text, r.sentiment) for r in train.records if r.sentiment]
@@ -210,6 +233,17 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
         rep.tasks["sentiment"] = {"motore": chosen.name, "parametri": chosen.params, "cv": chosen.cv,
                                   "punti_cv": chosen.points, "candidati": res.table(), "note": res.notes,
                                   "distribuzione_test": dict(Counter(sent_pred))}
+
+        def _sent_review(res=res, idx=idx):
+            lab_texts, lab_labels = [t for t, _ in lab], [s for _, s in lab]
+            e_tr, e_te = _sub(idx)
+            llm_raw = ((getattr(llm, "raw_test", None) or {}).get("sentiment")
+                       if cfg.sentiment_engine != "local" else None)
+            base = res.best                            # probabilità del miglior motore locale
+            return RV.sentiment_cases(ids, test_texts, sent_pred, base.extra.get("classes", []), base.test_proba,
+                                      base.test_pred, llm_raw,
+                                      RV.train_neighbors(lab_texts, lab_labels, test_texts, e_tr, e_te), params)
+        _review("sentiment", 0.37, _sent_review)
     except Exception as exc:                           # noqa: BLE001
         maj = _majority([s for _, s in lab])
         sent_pred = [maj] * len(ids)
@@ -247,6 +281,17 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
             "candidati": res.table(), "note": res.notes,
             "test_senza_topic": sum(1 for p in topic_pred if not p),
             "topic_medi_test": round(sum(len(p) for p in topic_pred) / max(1, len(topic_pred)), 2)}
+
+        def _topic_review(res=res, idx=idx):
+            tr_texts = [train.records[i].text for i in idx]
+            tr_topics = [list(train.records[i].topics or []) for i in idx]
+            e_tr, e_te = _sub(idx)
+            llm_raw = (getattr(llm, "raw_test", None) or {}).get("topic") if cfg.topic_engine != "local" else None
+            base = res.best
+            return RV.topic_cases(ids, test_texts, topic_pred, base.extra.get("labels", []),
+                                  base.extra.get("thresholds", []), base.test_proba, base.test_pred, llm_raw, tax,
+                                  RV.train_neighbors(tr_texts, tr_topics, test_texts, e_tr, e_te), params)
+        _review("topic", 0.57, _topic_review)
     except Exception as exc:                           # noqa: BLE001
         topic_pred = [[] for _ in ids]
         rep.tasks["topic_analysis"] = {"motore": "RIPIEGO: nessun topic", "errore": f"{exc}",
@@ -256,6 +301,7 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
     W.write_all(out, classification=W.classification_rows(ids, sent_pred, topic_pred))
 
     # --- 5. topic modeling ----------------------------------------------------------------------
+    tm_assign, tm_topics = [-1] * len(ids), []
     try:
         step("task 3 — topic modeling sul corpus del test", 0.60)
         from app.reptech.core.rdi.topic_modeling import run_topic_modeling
@@ -278,11 +324,29 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
             "qualita": tm.quality, "punti_stimati": tm.points, "alternative": table,
             "topic": [{"topic_id": t, "nome": n, "parole": w, "documenti": sum(1 for a in tm.assignments if a == t)}
                       for t, n, w in tm.rows()]}
+        tm_assign = [int(a) for a in tm.assignments]
+        tm_topics = [[int(t), n, list(w)] for t, n, w in tm.rows()]
+        _review("topic_modeling", 0.88, lambda: RV.tm_cases(ids, test_texts, tm.assignments, tm.words, tm.names,
+                                                             RV.doc_vectors(test_texts, emb_cache.get("test")),
+                                                             params))
     except Exception as exc:                           # noqa: BLE001
         W.write_all(out, assignments=[(i, -1) for i in ids], topics=[])
         rep.tasks["topic_modeling"] = {"metodo": "RIPIEGO: tutti i post non assegnati (-1)", "errore": f"{exc}",
                                        "traceback": traceback.format_exc()[-2000:]}
         step(f"task 3 FALLITO ({exc}): ripiego tutti -1", 0.9)
+
+    # --- revisione: casi incerti e output completi (vanno in colonne JSON del giro, non in report.json) --
+    # TODO Task 7 (passata delle motivazioni dell'LLM): qui, entro cfg.review_rationale_timeout, riempire
+    # evidence["rationale"] dei casi tenuti e aggiornare `rationale` (status/requested/received).
+    rationale = {"status": "off", "requested": 0, "received": 0}
+    try:
+        rep.review = {"version": 1, "params": asdict(params), "tasks": review_tasks, "rationale": rationale}
+        json.dumps(rep.review, allow_nan=False)        # deve andare in una colonna JSON
+    except Exception as exc:                           # noqa: BLE001 — la revisione non deve far perdere il giro
+        rep.review = None
+        step(f"casi incerti non salvabili ({type(exc).__name__}: {str(exc)[:200]}): giro senza revisione", 0.9)
+    rep.predictions = {"ids": list(ids), "sentiment": list(sent_pred), "topic": [list(t) for t in topic_pred],
+                       "tm_assign": tm_assign, "tm_topics": tm_topics, "llm_info": getattr(llm, "info", None)}
 
     # --- 6. validazione §7 ----------------------------------------------------------------------
     step("validazione dei file di consegna (§7)", 0.95)
@@ -292,7 +356,8 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
     rep.ok = all(c.ok for c in checks) and not any("errore" in t for t in rep.tasks.values())
     rep.seconds = round(time.perf_counter() - t0, 1)
     step("fine", 1.0)
-    (out / REPORT_FILE).write_text(json.dumps(asdict(rep), ensure_ascii=False, indent=2, default=str), "utf-8")
+    dump = {k: v for k, v in asdict(rep).items() if k not in ("review", "predictions")}
+    (out / REPORT_FILE).write_text(json.dumps(dump, ensure_ascii=False, indent=2, default=str), "utf-8")
     from app.reptech.core.rdi.methodology import render
     md = render(rep, llm_info=getattr(llm, "info", None))
     (out / METHOD_FILE).write_text(md, "utf-8")

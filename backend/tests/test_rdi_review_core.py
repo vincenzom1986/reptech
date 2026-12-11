@@ -209,3 +209,94 @@ def test_train_neighbors_in_blocks_matches_full_similarity(use_emb):
     near = RV.train_neighbors(tr, labs, te, e_tr, e_te, block=1)([0, 2])
     assert near == full
     assert RV.train_neighbors(tr, labs, te)([]) == {}
+
+
+class EchoLLM:
+    """Modello finto: sentiment e topic per parole chiave, motivazioni brevi (con ritardo a scelta)."""
+
+    def __init__(self, delay: float = 0.0):
+        self.systems: list[str] = []
+        self.delay = delay
+
+    def __call__(self, messages):
+        import time
+        system, user = messages[0]["content"], messages[1]["content"]
+        self.systems.append(system)
+        if '"motivazione"' in system:
+            time.sleep(self.delay)
+            return json.dumps([{"i": it["i"], "motivazione": f"caso dubbio {it['i']}"} for it in json.loads(user)])
+        if "denominazione descrittiva" in system:
+            return json.dumps({k: f"Tema {k}" for k in json.loads(user)})
+        posts = json.loads(user.split("POST DA CLASSIFICARE:\n")[1])
+        out = []
+        for p in posts:
+            t = p["testo"].lower()
+            if "TASSONOMIA" in system:
+                out.append({"i": p["i"], "topics": (["Surroga"] if "surroga" in t else []) + (["Carte"] if "carta" in t else [])})
+            else:
+                out.append({"i": p["i"], "sentiment": "negativo" if "disastr" in t else "positivo" if "ottim" in t else "neutro"})
+        return json.dumps(out)
+
+
+def _kit() -> R.Inputs:
+    rows = ['"id";"testo";"sentiment";"topic"']
+    for i in range(60):
+        k = i % 3
+        t = [f"la surroga del mutuo è un disastro {i}", f"la carta funziona ottimamente {i}", f"oggi piove a Roma {i}"][k]
+        rows.append(f'"{i}";"{t}";"{["negativo", "positivo", "neutro"][k]}";"{["Mutui|Surroga", "Carte", ""][k]}"')
+    tests = ["surroga del mutuo disastrosa", "carta ottima", "traffico in città", "mutuo e carta, bene e male"]
+    test = ['"id";"testo"'] + [f'"t{i}";"{tests[i % 4]} {i}"' for i in range(40)]
+    tax = json.dumps([{"nome": n.name, "parent_is_a": n.parent, "propagazione": n.propagate} for n in TAX.nodes]).encode()
+    return R.Inputs("\n".join(rows).encode(), "train.csv", "\n".join(test).encode(), "test.csv", tax)
+
+
+def test_runner_saves_review_and_full_predictions(tmp_path):
+    pytest.importorskip("sklearn")
+    live: dict = {}
+    rep = R.run(_kit(), tmp_path, R.RunConfig(embedding_model=None, sentiment_engine="local", topic_engine="local",
+                                              llm_topic_names=False, tm_sizes=(5,)), live=live)
+    assert set(rep.review["tasks"]) == {"sentiment", "topic", "topic_modeling"}
+    assert rep.review["params"] == {"margin": 0.15, "band": 0.10, "tm_sim": 0.30}
+    assert rep.review["rationale"]["status"] == "off"
+    p = rep.predictions
+    assert len(p["ids"]) == len(p["sentiment"]) == len(p["topic"]) == len(p["tm_assign"]) == 40
+    assert p["ids"][0] == "t0" and all(isinstance(t, list) for t in p["topic"]) and p["llm_info"] is None
+    assert set(live["incerti"]) == {"sentiment", "topic", "topic_modeling"}
+    for task in rep.review["tasks"].values():
+        for c in task["cases"]:
+            assert p["ids"][c["index"]] == c["post_id"]
+    report = json.loads((tmp_path / "report.json").read_text("utf-8"))
+    assert "review" not in report and "predictions" not in report
+    json.dumps(rep.review)
+    json.dumps(rep.predictions)                       # tutto serializzabile: va in colonne JSON
+
+
+def test_runner_with_llm_keeps_llm_verdicts(tmp_path):
+    pytest.importorskip("sklearn")
+    from app.reptech.core.rdi.llm import LLMEngine
+    eng = LLMEngine("fake/m", EchoLLM(), batch_size=10, concurrency=2)
+    rep = R.run(_kit(), tmp_path, R.RunConfig(embedding_model=None, llm_topic_names=False, tm_sizes=(5,),
+                                              review_rationale_timeout=0), llm=eng)
+    assert len(eng.raw_test["sentiment"]) == 40 and len(eng.raw_test["topic"]) == 40
+    assert eng.seconds >= 0 and eng.calls > 0
+    for c in rep.review["tasks"]["sentiment"]["cases"]:
+        assert c["evidence"]["llm"] is None or c["evidence"]["llm"]["label"] in ("positivo", "negativo", "neutro")
+    assert rep.predictions["llm_info"]["modello"] == "fake/m"
+    assert rep.review["rationale"]["status"] == "off"
+
+
+def test_runner_review_failure_never_loses_the_run(tmp_path, monkeypatch):
+    """Un errore nel calcolo dei casi incerti finisce nel registro del giro: i file di consegna escono."""
+    pytest.importorskip("sklearn")
+
+    def boom(*a, **k):
+        raise RuntimeError("rotto")
+    monkeypatch.setattr(RV, "sentiment_cases", boom)
+    monkeypatch.setattr(RV, "tm_cases", boom)
+    rep = R.run(_kit(), tmp_path, R.RunConfig(embedding_model=None, sentiment_engine="local", topic_engine="local",
+                                              llm_topic_names=False, tm_sizes=(5,)))
+    assert "errore" not in rep.tasks["sentiment"] and "errore" not in rep.tasks["topic_modeling"]
+    assert rep.review["tasks"]["sentiment"]["error"].startswith("RuntimeError")
+    assert rep.review["tasks"]["sentiment"]["found"] == 0
+    assert any("casi incerti non calcolati" in line for line in rep.log)
+    assert (tmp_path / "predizioni_classificazione.csv").exists()

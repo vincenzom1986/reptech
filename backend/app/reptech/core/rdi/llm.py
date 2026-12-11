@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Callable, Sequence
@@ -156,6 +157,8 @@ class LLMEngine:
     coverage: dict = field(default_factory=dict)
     prompts: dict = field(default_factory=dict)
     disabled_reason: str | None = None
+    raw_test: dict = field(default_factory=dict)       # risposte grezze sul test per task (None = nessuna risposta)
+    seconds: float = 0.0                               # tempo totale delle chiamate (per il tempo medio)
     _consecutive: int = field(default=0, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
@@ -173,10 +176,12 @@ class LLMEngine:
             raise LLMUnavailable(self.disabled_reason)
         with self._lock:
             self.calls += 1
+        t0 = time.perf_counter()
         try:
             out = self.complete([{"role": "system", "content": system}, {"role": "user", "content": user}])
         except Exception as exc:
             with self._lock:
+                self.seconds += time.perf_counter() - t0
                 self.errors += 1
                 self._consecutive += 1
                 if self._consecutive >= self.max_consecutive_errors and not self.disabled_reason:
@@ -184,6 +189,7 @@ class LLMEngine:
                                             f"{type(exc).__name__}: {str(exc)[:200]}")
             raise
         with self._lock:
+            self.seconds += time.perf_counter() - t0
             self._consecutive = 0
         return out
 
@@ -305,6 +311,7 @@ class LLMEngine:
                                      exclude=list(range(len(train_texts))))
         tst = self.predict_sentiment(train_texts, train_labels, test_texts,
                                      similarity(train_texts, test_texts, emb_tr, emb_te))
+        self.raw_test["sentiment"] = list(tst)
         if not self._check_coverage("sentiment", local, oof, tst, force):
             return loc
         oof = [o if o is not None else l for o, l in zip(oof, loc.oof_pred)]
@@ -358,6 +365,7 @@ class LLMEngine:
                                   exclude=list(range(len(train_texts))))
         tst = self.predict_topics(train_texts, train_topics, test_texts,
                                   similarity(train_texts, test_texts, emb_tr, emb_te), tax)
+        self.raw_test["topic"] = [list(t) if t is not None else None for t in tst]
         if not self._check_coverage("topic", local, oof, tst, force):
             return loc
         oof = [o if o is not None else l for o, l in zip(oof, loc.oof_pred)]
