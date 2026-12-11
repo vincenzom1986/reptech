@@ -10,6 +10,18 @@
 
 ---
 
+## Errata (dopo la revisione del blocco 1 — valgono su tutto il piano)
+
+1. **`rdi_correction.user` si chiama `decided_by`** (parola riservata su Postgres). Ovunque il piano usa
+   `user` per una correzione (Task 2, 10, 11, 17, 19, 23, 25: campo del modello, parametro di
+   `save_decision`, chiave JSON delle API e dei tipi TypeScript, colonna «Autore» del registro), usare
+   `decided_by`. I test dei Task 10 e 12 passano chi decide per posizione e non cambiano.
+2. **Vicini del training:** non usare `RV.nearest_train(q, RV.similarity(...))` (Task 6, righe con
+   `nearest_train`): costruisce la matrice completa test × training. Usare
+   `RV.train_neighbors(train_texts, train_labels, query_texts, emb_tr, emb_q, k=3, block=512)`, che calcola i
+   vicini solo per i casi tenuti dopo il limite, a blocchi.
+3. `delete_run` cancella già le correzioni del giro (Task 13 non deve aggiungerlo di nuovo).
+
 ## Scadenza del 17/12
 
 Ogni task è marcato **[17]** (necessario per la prova) o **[dopo]** (rinviabile senza perdere il percorso: il giro funziona e la consegna resta corretta). Se il tempo stringe si saltano i task [dopo] nell'ordine in cui compaiono; il piano copre comunque tutta la specifica.
