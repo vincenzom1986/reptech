@@ -1,0 +1,114 @@
+"""Casi incerti da rivedere dopo il giro ed elementi per valutarli (Classificazione testi, passo 3).
+
+Funzioni pure chiamate dal runner a fine di ogni task con ciò che il runner ha già calcolato (probabilità
+del miglior motore locale, risposte grezze dell'LLM, embedding): nulla si ricalcola. Le strutture
+restituite sono JSON e si salvano in `rdi_run.review`. numpy/scikit-learn si importano solo quando servono.
+
+Forma di un task: {"criterion": str, "found": int, "cases": [caso, ...]} con al più MAX_CASES casi, dal più
+incerto. Forma di un caso: {"index", "post_id", "text", "model", "uncertainty" (0-1), "disagreement",
+"reasons", "evidence"}.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable, Sequence
+
+TASKS = ("sentiment", "topic", "topic_modeling")
+TASK_LABEL = {"sentiment": "Task 1 — sentiment", "topic": "Task 2 — topic analysis",
+              "topic_modeling": "Task 3 — topic modeling"}
+MAX_CASES = 200
+N_SIMILAR = 3
+TEXT_CHARS = 1500
+SNIPPET_CHARS = 300
+
+Neighbors = Callable[[list[int]], dict[int, list[dict]]]
+
+
+@dataclass
+class ReviewParams:
+    margin: float = 0.15
+    band: float = 0.10
+    tm_sim: float = 0.30
+
+
+def _r(x) -> float:
+    return round(float(x), 4)
+
+
+def criterion(task: str, p: ReviewParams) -> str:
+    if task == "sentiment":
+        return (f"margine fra le due classi più probabili sotto {p.margin:.2f}, oppure motore locale e LLM "
+                "in disaccordo")
+    if task == "topic":
+        return (f"almeno un topic con probabilità entro ±{p.band:.2f} dalla propria soglia, disaccordo fra motore "
+                "locale e LLM su almeno un topic, oppure post senza topic")
+    return f"post outlier (-1) o con similarità al centro del proprio topic sotto {p.tm_sim:.2f}"
+
+
+def empty(task: str, p: ReviewParams, error: str | None = None) -> dict:
+    out: dict = {"criterion": criterion(task, p), "found": 0, "cases": []}
+    if error:
+        out["error"] = error
+    return out
+
+
+def _finish(task: str, p: ReviewParams, cases: list[dict]) -> dict:
+    cases.sort(key=lambda c: (-c["uncertainty"], not c["disagreement"], c["index"]))
+    return {"criterion": criterion(task, p), "found": len(cases), "cases": cases[:MAX_CASES]}
+
+
+def _attach_similar(cases: list[dict], neighbors: Neighbors | None) -> None:
+    if not cases or neighbors is None:
+        return
+    near = neighbors([c["index"] for c in cases])
+    for c in cases:
+        c["evidence"]["similar"] = near.get(c["index"], [])
+
+
+def similarity(train_texts, query_texts, emb_tr=None, emb_q=None):
+    """(n_query, n_train): coseno sugli embedding se ci sono, altrimenti TF-IDF di caratteri (come l'LLM)."""
+    from app.reptech.core.rdi.llm import similarity as _sim
+    return _sim(train_texts, query_texts, emb_tr, emb_q)
+
+
+def nearest_train(query_idx: Sequence[int], sim, train_texts: Sequence[str], train_labels: Sequence,
+                  k: int = N_SIMILAR) -> dict[int, list[dict]]:
+    """I k post del training più simili a ciascun post del test indicato, con la loro etichetta."""
+    import numpy as np
+    out: dict[int, list[dict]] = {}
+    for q in query_idx:
+        row = np.asarray(sim[q])
+        out[q] = [{"text": str(train_texts[j])[:SNIPPET_CHARS], "label": train_labels[j], "similarity": _r(row[j])}
+                  for j in np.argsort(-row)[:k]]
+    return out
+
+
+# --- Task 1 -----------------------------------------------------------------------------------
+
+def sentiment_cases(ids: Sequence[str], texts: Sequence[str], final: Sequence[str], classes: Sequence[str],
+                    proba, local_pred: Sequence[str] | None, llm_pred: Sequence | None,
+                    neighbors: Neighbors | None, p: ReviewParams) -> dict:
+    """`proba` (n, k) e `local_pred` del miglior motore locale; `llm_pred` le risposte grezze dell'LLM
+    (None = LLM non usato, elemento None = nessuna risposta valida per quel post)."""
+    cases: list[dict] = []
+    for i, pid in enumerate(ids):
+        probs = {c: _r(v) for c, v in zip(classes, proba[i])} if proba is not None else {}
+        top = sorted(probs.values(), reverse=True)
+        margin = top[0] - top[1] if len(top) >= 2 else None
+        loc = local_pred[i] if local_pred is not None else None
+        llm = llm_pred[i] if llm_pred is not None else None
+        disagree = loc is not None and llm is not None and loc != llm
+        close = margin is not None and margin < p.margin
+        if not (close or disagree):
+            continue
+        cases.append({
+            "index": i, "post_id": pid, "text": str(texts[i])[:TEXT_CHARS], "model": final[i],
+            "uncertainty": _r(1 - margin) if margin is not None else 1.0, "disagreement": disagree,
+            "reasons": (["margine"] if close else []) + (["disaccordo"] if disagree else []),
+            "evidence": {"probabilities": probs, "margin": _r(margin) if margin is not None else None,
+                         "local": {"label": loc, "probability": probs.get(loc)} if loc is not None else None,
+                         "llm": {"label": llm} if llm is not None else None,
+                         "rationale": None, "similar": []}})
+    res = _finish("sentiment", p, cases)
+    _attach_similar(res["cases"], neighbors)
+    return res
