@@ -29,6 +29,7 @@ EVENT_LABEL = {
     "org.member_remove": "Rimozione utente", "config.provider_key": "Chiave modello linguistico",
     "config.help": "Help online", "config.field_rule": "Controllo sui campi", "config.index": "Configurazione indici",
     "config.dictionary": "Dizionario", "config.model": "Modello attivato", "config.source": "Fonte automatica",
+    "config.ai_deployments": "Deployment AI dichiarati", "config.ai_profile": "Profilo AI",
     "project.create": "Progetto creato", "project.delete": "Progetto eliminato", "audit.export": "Esportazione del registro",
     "data.retention_policy": "Tempi di conservazione dei dati", "data.retention_purge": "Cancellazione per scadenza dei termini",
     "data.export": "Estrazione dei dati su richiesta", "data.delete": "Cancellazione dei dati su richiesta",

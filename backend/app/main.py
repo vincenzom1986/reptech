@@ -24,6 +24,7 @@ from app.api import settings as settings_routes
 from app.api import ui_config
 from app.api import audit as audit_routes
 from app.api import retention as retention_routes
+from app.api import ai_config as ai_config_routes
 from app.api import rdi as rdi_routes
 
 validate_runtime_config(settings)
@@ -96,6 +97,7 @@ app.include_router(ui_config.rules_router)
 app.include_router(audit_routes.router)
 app.include_router(retention_routes.router)
 app.include_router(rdi_routes.router)
+app.include_router(ai_config_routes.router)
 
 install_exception_handlers(app)
 

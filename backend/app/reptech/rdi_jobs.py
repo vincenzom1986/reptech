@@ -277,7 +277,12 @@ def create_run(db: Session, org_id: int, *, files: dict[str, tuple[str, bytes]],
     dopo non altera un giro già accodato."""
     extra = dict(overrides or {})
     cols = {k: extra.pop(k) for k in ("train_columns", "test_columns") if k in extra}
+    real_data = bool(extra.pop("dati_reali", False))
     cfg = {**get_settings(db, org_id), **validate_values(extra), **{k: v for k, v in cols.items() if v}}
+    if real_data:                                    # materiale della Banca: solo deployment in zona UE
+        from app.reptech.ai_config import check_real_data
+        check_real_data(db, org_id, cfg)
+        cfg["dati_reali"] = True
     if cfg["sentiment_engine"] == "llm" or cfg["topic_engine"] == "llm":
         if not cfg["llm_model"]:
             raise SettingsError("Motore «solo LLM» scelto ma nessun modello LLM impostato")

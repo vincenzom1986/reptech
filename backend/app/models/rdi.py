@@ -21,6 +21,22 @@ class RdiSettings(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
+class AiConfig(Base):
+    """Configurazione AI dell'organizzazione oltre alle impostazioni correnti (RdiSettings):
+    - deployments: [{name, kind: llm|embedding, residency: eu|global}] dichiarati dall'amministratore
+      (la residenza decide se un giro con dati reali può usarli);
+    - profiles: [{name, description, values, updated_by, updated_at}] configurazioni complete con nome;
+    - active_profile: nome del profilo applicato per ultimo (le impostazioni possono poi divergere)."""
+    __tablename__ = "ai_config"
+
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), primary_key=True)
+    deployments: Mapped[list] = mapped_column(JSON, default=list)
+    profiles: Mapped[list] = mapped_column(JSON, default=list)
+    active_profile: Mapped[str | None] = mapped_column(Text, default=None)
+    updated_by: Mapped[str | None] = mapped_column(Text, default=None)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
 class RdiRun(Base):
     """Stato queued → running → done | failed | cancelled (cancel_requested mentre gira)."""
     __tablename__ = "rdi_run"
