@@ -1,11 +1,11 @@
-import { ArrowLeftRight, SlidersHorizontal, BarChart3, Building2, CalendarRange, Database, FileText, FlaskConical, GitCompare, Home, MessageCircleQuestion, MessagesSquare, Newspaper, Settings, Tags } from "lucide-react";
+import { ArrowLeftRight, ClipboardCheck, SlidersHorizontal, BarChart3, Building2, CalendarRange, Database, FileText, FlaskConical, GitCompare, Home, MessageCircleQuestion, MessagesSquare, Newspaper, Settings, Tags } from "lucide-react";
 import { Project } from "@/api";
 import { cn } from "@/lib/utils";
 import { Brand } from "./Brand";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { useAuthContext } from "@/auth";
 
-export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings" | "rt-home" | "rt-social" | "rt-news" | "rt-comp" | "rt-enti" | "rt-annual" | "rt-report" | "rt-monitor" | "rt-inter" | "rt-config";
+export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings" | "rt-home" | "rt-social" | "rt-news" | "rt-comp" | "rt-enti" | "rt-annual" | "rt-report" | "rt-monitor" | "rt-inter" | "rt-config" | "rt-rdi";
 
 const NAV: { id: Section; label: string; icon: typeof Database }[] = [
   { id: "dati", label: "Dati", icon: Database },
@@ -81,10 +81,23 @@ export function Sidebar({
           </button>
         ))}
       </nav>
+      {supervisor && (
+        // Valutazione su dataset (prova RDI): dell'organizzazione, non di un progetto → sempre raggiungibile.
+        <button
+          onClick={() => onSection("rt-rdi")}
+          className={cn(
+            "mt-auto flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
+            section === "rt-rdi" ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+          )}
+        >
+          <ClipboardCheck className="h-4 w-4" /> Valutazione su dataset
+        </button>
+      )}
       <button
         onClick={() => onSection("settings")}
         className={cn(
-          "mt-auto flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
+          supervisor ? "" : "mt-auto",
+          "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
           section === "settings" ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
         )}
       >

@@ -139,7 +139,7 @@ def render(rep, llm_info: dict | None = None) -> str:
       "della rappresentazione del topic prodotta dal metodo, in ordine di rilevanza, senza aggiunte manuali. "
       "Cluster con le stesse tre parole principali sono fusi; gli id sono rinumerati 0..k-1 per numerosità. "
       f"Regola di assegnazione: {m.get('regola_assegnazione')}. Il nome del topic è "
-      f"{'proposto da un modello linguistico a partire dalle sole parole chiave' if llm_info else 'composto dalle prime tre parole chiave'}.\n")
+      f"{'proposto da un modello linguistico a partire dalle sole parole chiave' if str((m.get('parametri') or {}).get('nomi', '')).startswith('llm:') else 'composto dalle prime tre parole chiave'}.\n")
     if m.get("qualita"):
         q = m["qualita"]
         a(f"Qualità interna stimata: coherence {q.get('coherence_misura', 'npmi')} "

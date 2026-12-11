@@ -79,6 +79,15 @@ def _run_out(r: RdiRun, detail: bool = False) -> dict:
     return out
 
 
+_INLINE_INFO: dict = {}
+
+
+def _inline_info() -> dict:
+    if not _INLINE_INFO:
+        _INLINE_INFO.update(J.worker_info())
+    return _INLINE_INFO
+
+
 def _spawn_inline() -> None:
     """Sviluppo senza worker ML (RDI_INLINE=1): il giro gira in un thread del web."""
     from app.db import SessionLocal
@@ -148,7 +157,10 @@ def status(db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) ->
     model = values.get("llm_model") or ""
     queued = db.query(RdiRun).filter(RdiRun.status == "queued").count()
     running = db.query(RdiRun).filter(RdiRun.status.in_(("running", "cancel_requested"))).count()
-    return {"worker": J.worker_status(db), "inline": app_settings.rdi_inline, "queue": {"queued": queued, "running": running},
+    worker = J.worker_status(db)
+    if app_settings.rdi_inline:                  # il web stesso esegue i giri: le sue capacità contano
+        worker = {**worker, "info": _inline_info()}
+    return {"worker": worker, "inline": app_settings.rdi_inline, "queue": {"queued": queued, "running": running},
             "llm": {"model": model or None,
                     "key_configured": bool(model) and J.provider_of(model) in configured_providers(db, ctx.org_id)},
             "embedding_model": values.get("embedding_model") or None}

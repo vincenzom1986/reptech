@@ -1333,3 +1333,88 @@ export const deleteContents = async (pid: number, f: ContentFilters, expected_to
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ kind: f.kind, date_from: f.date_from || null, date_to: f.date_to || null,
       entity: f.entity || null, confirm: true, expected_total }) }), "cancellazione");
+
+// --- Valutazione su dataset (prova RDI) ---------------------------------------------------------
+export type RdiFieldType = "text" | "number" | "select" | "bool" | "model";
+export interface RdiField {
+  key: string; group: string; type: RdiFieldType; label: string; description: string;
+  default: string | number | boolean; options?: { value: string; label: string }[]; min?: number; max?: number;
+}
+export type RdiValues = Record<string, string | number | boolean>;
+export interface RdiSettingsResponse { schema: RdiField[]; values: RdiValues; defaults: RdiValues; models: AiModel[] }
+export interface RdiStatus {
+  worker: { online: boolean; seen_at: string | null; age_seconds?: number;
+    info: { env?: Record<string, string | null>; embedding_in_cache?: Record<string, boolean> } | null };
+  inline: boolean; queue: { queued: number; running: number };
+  llm: { model: string | null; key_configured: boolean }; embedding_model: string | null;
+}
+export interface RdiLlmTest { ok: boolean; model?: string; reply?: string; latency_ms?: number; error?: string }
+export interface RdiTablePreview {
+  name: string; formato: string; separatore: string | null; codifica: string | null; intestazione: string[];
+  colonne: Record<string, string | null>; righe: number; avvisi: string[]; avvisi_totali: number;
+  esempi: { id: string; testo: string; sentiment: string | null; topic: string[] | null }[];
+  sentiment?: Record<string, number>; topic_piu_frequenti?: [string, number][]; senza_topic?: number;
+}
+export interface RdiPreview {
+  ok: boolean; errors: string[];
+  taxonomy: null | { name: string; topic: number; macro_topic: number; specificazioni: number; con_propagazione: number;
+    profondita_max: number; avvisi: string[]; nodi: { nome: string; padre: string | null; propagazione: boolean }[] };
+  train: RdiTablePreview | null; test: RdiTablePreview | null;
+}
+export type RdiRunStatus = "queued" | "running" | "cancel_requested" | "done" | "failed" | "cancelled";
+export interface RdiSummary {
+  ok: boolean; secondi: number;
+  sentiment: { motore?: string; punti_cv?: number; errore?: string };
+  topic_analysis: { motore?: string; punti_cv?: number; test_senza_topic?: number; topic_medi_test?: number; errore?: string };
+  topic_modeling: { metodo?: string; numero_topic?: number; outlier?: number; qualita?: Record<string, number>;
+    punti_stimati?: number; errore?: string };
+  validazione: { file: string; ok: boolean; errori: string[] }[];
+  dati: { train?: number; test?: number }; tassonomia: Record<string, number>;
+}
+export interface RdiRun {
+  id: number; label: string | null; status: RdiRunStatus; created_at: string | null; started_at: string | null;
+  finished_at: string | null; requested_by: string | null; files: { train: string; test: string; taxonomy: string };
+  stage: string | null; frac: number; error: string | null; summary: RdiSummary | null;
+  engines: Record<string, string | null>; config?: RdiValues; log?: string[];
+}
+export interface RdiFiles { train: File; test: File; taxonomy: File }
+
+function rdiForm(files: RdiFiles, fields: Record<string, string | undefined> = {}): FormData {
+  const f = new FormData();
+  f.append("train", files.train);
+  f.append("test", files.test);
+  f.append("taxonomy", files.taxonomy);
+  for (const [k, v] of Object.entries(fields)) if (v) f.append(k, v);
+  return f;
+}
+const rdiJson = { method: "POST", headers: { "Content-Type": "application/json" } } as const;
+
+export const getRdiSettings = async () => jsonOrError<RdiSettingsResponse>(await apiFetch("/rdi/settings"), "impostazioni");
+export const saveRdiSettings = async (values: RdiValues) =>
+  jsonOrError<{ values: RdiValues }>(await apiFetch("/rdi/settings", { ...rdiJson, method: "PUT", body: JSON.stringify({ values }) }), "salvataggio");
+export const testRdiLlm = async (values?: RdiValues) =>
+  jsonOrError<RdiLlmTest>(await apiFetch("/rdi/llm-test", { ...rdiJson, body: JSON.stringify({ values: values ?? null }) }), "prova LLM");
+export const getRdiStatus = async () => jsonOrError<RdiStatus>(await apiFetch("/rdi/status"), "stato");
+export type RdiColumns = Record<string, string | null>;
+export const previewRdi = async (files: RdiFiles, trainColumns?: RdiColumns, testColumns?: RdiColumns) =>
+  jsonOrError<RdiPreview>(await apiFetch("/rdi/preview", { method: "POST", body: rdiForm(files, {
+    train_columns: trainColumns ? JSON.stringify(trainColumns) : undefined,
+    test_columns: testColumns ? JSON.stringify(testColumns) : undefined }) }), "anteprima");
+export const startRdiRun = async (files: RdiFiles, overrides: Record<string, unknown>, label?: string) =>
+  jsonOrError<RdiRun>(await apiFetch("/rdi/runs", { method: "POST",
+    body: rdiForm(files, { overrides: JSON.stringify(overrides), label }) }), "avvio");
+export const listRdiRuns = async () => jsonOrError<RdiRun[]>(await apiFetch("/rdi/runs"), "giri");
+export const getRdiRun = async (id: number) => jsonOrError<RdiRun>(await apiFetch(`/rdi/runs/${id}`), "giro");
+export const cancelRdiRun = async (id: number) =>
+  jsonOrError<RdiRun>(await apiFetch(`/rdi/runs/${id}/cancel`, { method: "POST" }), "annullamento");
+export async function deleteRdiRun(id: number): Promise<void> {
+  const r = await apiFetch(`/rdi/runs/${id}`, { method: "DELETE" });
+  if (!r.ok) await jsonOrError(r, "eliminazione");
+}
+export async function downloadRdi(id: number, file?: string): Promise<{ blob: Blob; name: string }> {
+  const q = file ? `?file=${encodeURIComponent(file)}` : "";
+  const r = await apiFetch(`/rdi/runs/${id}/download${q}`);
+  if (!r.ok) await jsonOrError(r, "download");
+  const name = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? file ?? `rdi_giro_${id}.zip`;
+  return { blob: await r.blob(), name };
+}

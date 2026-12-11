@@ -259,6 +259,7 @@ def claim_next(db: Session) -> RdiRun | None:
         db.rollback()
         return None
     run.status, run.started_at = "running", _now()
+    run.progress = {"stage": "avvio del giro", "frac": 0.0, "log": []}
     db.commit()
     return run
 

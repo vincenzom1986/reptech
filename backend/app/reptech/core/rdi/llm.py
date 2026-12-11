@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Callable, Sequence
@@ -133,6 +134,10 @@ def similarity(train_texts, query_texts, emb_tr=None, emb_q=None):
     return (v.transform(list(query_texts)) @ v.transform(list(train_texts)).T).toarray()
 
 
+class LLMUnavailable(RuntimeError):
+    """Il modello non risponde (chiave, rete, deployment): si smette di chiamarlo per tutto il giro."""
+
+
 @dataclass
 class LLMEngine:
     model: str
@@ -141,21 +146,58 @@ class LLMEngine:
     k_examples: int = 4
     max_examples: int = 30
     concurrency: int = 8
+    max_consecutive_errors: int = 8        # interruttore: errori di chiamata di fila prima di arrendersi
+    min_coverage: float = 0.9              # quota minima di post con risposta valida per concorrere
     calls: int = 0
+    errors: int = 0
     failed_items: dict = field(default_factory=dict)
+    coverage: dict = field(default_factory=dict)
     prompts: dict = field(default_factory=dict)
+    disabled_reason: str | None = None
+    _consecutive: int = field(default=0, repr=False)
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     @property
     def info(self) -> dict:
         return {"modello": self.model, "versione_istruzioni": PROMPT_VERSION, "temperatura": 0,
                 "post_per_chiamata": self.batch_size, "esempi_simili_per_post": self.k_examples,
-                "chiamate": self.calls, "post_senza_risposta_valida": dict(self.failed_items),
-                "prompts": self.prompts}
+                "chiamate": self.calls, "chiamate_fallite": self.errors,
+                "post_senza_risposta_valida": dict(self.failed_items), "copertura": dict(self.coverage),
+                "disattivato": self.disabled_reason, "prompts": self.prompts}
 
     # --- infrastruttura di chiamata ------------------------------------------------------
     def _call(self, system: str, user: str):
-        self.calls += 1
-        return self.complete([{"role": "system", "content": system}, {"role": "user", "content": user}])
+        if self.disabled_reason:
+            raise LLMUnavailable(self.disabled_reason)
+        with self._lock:
+            self.calls += 1
+        try:
+            out = self.complete([{"role": "system", "content": system}, {"role": "user", "content": user}])
+        except Exception as exc:
+            with self._lock:
+                self.errors += 1
+                self._consecutive += 1
+                if self._consecutive >= self.max_consecutive_errors and not self.disabled_reason:
+                    self.disabled_reason = (f"{self._consecutive} chiamate di fila non riuscite, l'ultima con: "
+                                            f"{type(exc).__name__}: {str(exc)[:200]}")
+            raise
+        with self._lock:
+            self._consecutive = 0
+        return out
+
+    def _check_coverage(self, task: str, local: TaskResult, oof: list, tst: list, force: bool) -> bool:
+        """Registra la copertura; False se l'LLM non può concorrere (troppi post senza risposta: le
+        predizioni sarebbero in gran parte quelle locali, e il confronto direbbe il falso)."""
+        cov = min(sum(o is not None for o in oof) / max(1, len(oof)), sum(t is not None for t in tst) / max(1, len(tst)))
+        self.coverage[task] = round(cov, 3)
+        if cov >= self.min_coverage:
+            return True
+        msg = (f"LLM con risposta valida solo sul {cov:.0%} dei post (minimo {self.min_coverage:.0%})")
+        if force:
+            local.notes.append(msg + ": usato comunque perché richiesto, con il locale sui post mancanti")
+            return True
+        local.notes.append(msg + ": escluso dal confronto, resta il motore locale")
+        return False
 
     def _run_batches(self, batches: list[tuple[list[int], str]], system: str,
                      parse: Callable[[str, int], list | None]) -> dict[int, object]:
@@ -168,6 +210,8 @@ class LLMEngine:
                     vals = parse(self._call(system, user), len(idx))
                     if vals is not None:
                         return dict(zip(idx, vals))
+                except LLMUnavailable:
+                    return None
                 except Exception:                          # noqa: BLE001 — rete/quota/parsing
                     pass
             return None
@@ -212,6 +256,8 @@ class LLMEngine:
             batches = [(idx, self._user(idx, texts, neighbors, examples_fmt, in_sample)) for idx in pending]
             res, failed = self._run_batches(batches, system, parse)
             got.update(res)
+            if self.disabled_reason:                       # interruttore scattato: niente altri tentativi
+                raise LLMUnavailable(self.disabled_reason)
             pending = []
             for idx in failed:
                 if len(idx) > 1:
@@ -257,6 +303,8 @@ class LLMEngine:
                                      exclude=list(range(len(train_texts))))
         tst = self.predict_sentiment(train_texts, train_labels, test_texts,
                                      similarity(train_texts, test_texts, emb_tr, emb_te))
+        if not self._check_coverage("sentiment", local, oof, tst, force):
+            return loc
         oof = [o if o is not None else l for o, l in zip(oof, loc.oof_pred)]
         tst = [o if o is not None else l for o, l in zip(tst, loc.test_pred)]
         m = sentiment_metrics(list(train_labels), oof)
@@ -308,6 +356,8 @@ class LLMEngine:
                                   exclude=list(range(len(train_texts))))
         tst = self.predict_topics(train_texts, train_topics, test_texts,
                                   similarity(train_texts, test_texts, emb_tr, emb_te), tax)
+        if not self._check_coverage("topic", local, oof, tst, force):
+            return loc
         oof = [o if o is not None else l for o, l in zip(oof, loc.oof_pred)]
         tst = [o if o is not None else l for o, l in zip(tst, loc.test_pred)]
         gold = [list(t) for t in train_topics]

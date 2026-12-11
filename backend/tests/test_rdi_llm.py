@@ -148,3 +148,64 @@ def test_runner_with_llm_writes_info_in_methodology(tmp_path):
     doc = (tmp_path / "metodologia.md").read_text("utf-8")
     assert "## Modello linguistico" in doc and "fake/model" in doc
     assert any(c["motore"].startswith("llm") for c in rep.tasks["sentiment"]["candidati"])
+
+
+class DownLLM:
+    """Modello irraggiungibile (chiave assente, rete, deployment sbagliato): ogni chiamata fallisce."""
+
+    def __init__(self):
+        self.n = 0
+        self.lock = threading.Lock()
+
+    def __call__(self, messages):
+        with self.lock:
+            self.n += 1
+        raise RuntimeError("AuthenticationError: chiave mancante")
+
+
+def test_circuit_breaker_stops_calling_a_dead_model():
+    from app.reptech.core.rdi.llm import LLMUnavailable
+    texts, sent, tops = _data()
+    local = L.train_sentiment(texts, sent, ["a", "b"])
+    down = DownLLM()
+    eng = LLMEngine("azure/giu", down, batch_size=5, concurrency=2, max_consecutive_errors=4)
+    with pytest.raises(LLMUnavailable):
+        eng.compete_sentiment(local, texts, sent, ["a", "b"])
+    first = down.n
+    assert first <= 4 + 2 * 2                              # soglia + chiamate già partite in parallelo
+    assert "chiave mancante" in eng.info["disattivato"]
+    with pytest.raises(LLMUnavailable):                     # task successivo: nessuna nuova chiamata
+        eng.compete_topics(L.train_topics(texts, tops, ["a"], TAX), texts, tops, ["a"], TAX)
+    assert eng.name_topics({0: ["a", "b"]}) is None
+    assert down.n == first
+
+
+def test_low_coverage_llm_does_not_compete():
+    texts, sent, _ = _data()
+    local = L.train_sentiment(texts, sent, ["a", "b"])
+    eng = LLMEngine("fake/model", FakeLLM(garbage=True), batch_size=5, concurrency=2)
+    chosen = eng.compete_sentiment(local, texts, sent, ["a", "b"])
+    assert chosen is local.best
+    assert not any(c.name.startswith("llm") for c in local.candidates)
+    assert any("escluso dal confronto" in n for n in local.notes)
+    assert eng.info["copertura"]["sentiment"] == 0.0
+
+
+def test_runner_with_dead_llm_reports_local_engines_honestly(tmp_path):
+    from app.reptech.core.rdi import runner as R
+    texts, sent, tops = _data(60)
+    rows = ['"id";"testo";"sentiment";"topic"'] + [f'"{i}";"{t}";"{s}";"{"|".join(tp)}"'
+                                                   for i, (t, s, tp) in enumerate(zip(texts, sent, tops))]
+    test = ['"id";"testo"'] + [f'"T{i}";"{t}"' for i, t in enumerate(["surroga disastro", "carta ottima"] * 15)]
+    tax_json = json.dumps([{"nome": n.name, "parent_is_a": n.parent, "propagazione": n.propagate}
+                           for n in TAX.nodes]).encode()
+    inputs = R.Inputs("\n".join(rows).encode(), "train.csv", "\n".join(test).encode(), "test.csv", tax_json)
+    down = DownLLM()
+    eng = LLMEngine("azure/giu", down, batch_size=10, concurrency=2, max_consecutive_errors=3)
+    rep = R.run(inputs, tmp_path, R.RunConfig(embedding_model=None, tm_sizes=(5,)), llm=eng)
+    assert all(v["ok"] for v in rep.validation)
+    assert rep.tasks["sentiment"]["motore"].startswith("locale")
+    assert rep.tasks["topic_analysis"]["motore"].startswith("locale")
+    assert down.n <= 3 + 2
+    doc = (tmp_path / "metodologia.md").read_text("utf-8")
+    assert "composto dalle prime tre parole chiave" in doc and "disattivato" in doc

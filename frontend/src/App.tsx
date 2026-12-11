@@ -33,6 +33,7 @@ const ReptechInterchange = lazy(() => import("@/components/reptech/ReptechInterc
 const ReptechEntities = lazy(() => import("@/components/reptech/ReptechEntities").then((m) => ({ default: m.ReptechEntities })));
 const ReptechFiltersBar = lazy(() => import("@/components/reptech/ReptechFiltersBar").then((m) => ({ default: m.ReptechFiltersBar })));
 const EnrichCard = lazy(() => import("@/components/reptech/EnrichCard").then((m) => ({ default: m.EnrichCard })));
+const RdiSection = lazy(() => import("@/components/reptech/rdi/RdiSection").then((m) => ({ default: m.RdiSection })));
 const ReptechConfig = lazy(() => import("@/components/reptech/ReptechConfig").then((m) => ({ default: m.ReptechConfig })));
 const HelpPanel = lazy(() => import("@/components/help/HelpPanel").then((m) => ({ default: m.HelpPanel })));
 const SettingsPanel = lazy(() => import("@/components/settings/SettingsPanel").then((m) => ({ default: m.SettingsPanel })));
@@ -54,6 +55,7 @@ const TITLES: Record<Section, string> = {
   "rt-monitor": "Monitoraggio dei modelli",
   "rt-inter": "Interscambio flussi",
   "rt-config": "Configurazione",
+  "rt-rdi": "Valutazione su dataset (prova RDI)",
 };
 
 function SectionFallback() {
@@ -108,7 +110,7 @@ function AppInner() {
     />
   );
 
-  const topbarTitle = section === "settings" ? "Impostazioni" : projectId === null ? brand.name : TITLES[section];
+  const topbarTitle = section === "settings" ? "Impostazioni" : section === "rt-rdi" ? TITLES[section] : projectId === null ? brand.name : TITLES[section];
 
   return (
     <AppShell sidebar={sidebar}>
@@ -130,6 +132,8 @@ function AppInner() {
         <Suspense fallback={<SectionFallback />}>
           {section === "settings" ? (
             <SettingsPanel />
+          ) : section === "rt-rdi" ? (
+            <RdiSection />
           ) : projectId === null ? (
             <div className="grid h-full place-items-center text-center">
               <div>
