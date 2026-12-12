@@ -235,17 +235,18 @@ def _golden() -> bytes:
     return ("\n".join(rows) + "\n").encode()
 
 
-def _real_run(db, db_engine, org_id):
+def _real_run(db, db_engine, org_id, *, llm=None, overrides=None):
     """Giro vero con i motori locali (scikit-learn), soglie larghe per avere casi in tutti i task."""
     pytest.importorskip("sklearn")
     from sqlalchemy.orm import sessionmaker
     from tests.test_rdi_product import LOCAL_ONLY, _test, _train
     run = J.create_run(db, org_id, files={"train": ("train.csv", _train()), "test": ("test.csv", _test()),
                                           "taxonomy": ("tassonomia.json", TAX), "golden": ("golden.csv", _golden())},
-                       overrides={**LOCAL_ONLY, "review_margin": 50, "review_band": 50, "review_tm_sim": 100},
+                       overrides={**LOCAL_ONLY, "review_margin": 50, "review_band": 50, "review_tm_sim": 100,
+                                  **(overrides or {})},
                        label=None, user=None)
     J.claim_next(db)
-    assert J.process(sessionmaker(bind=db_engine), run.id) == "done"
+    assert J.process(sessionmaker(bind=db_engine), run.id, llm=llm) == "done"
     db.refresh(run)
     return run
 
@@ -302,12 +303,23 @@ def test_delivery_of_an_old_run_is_the_original_zip(db, db_engine, db_org_id):
         RR.build_delivery(db, run, "boh")
 
 
-def test_regenerated_methodology_keeps_the_llm_section_of_the_run():
-    """Le istruzioni dell'LLM non stanno in `predictions`: si riprendono dalla metodologia originale."""
-    orig = "# T\n\n## Task 3\n\nx\n\n## Modello linguistico\n\n- modello: m\n\nIstruzioni `s`:\n\n```\nP\n```\n\n" \
-           "## Controlli preliminari (§7)\n\nvecchi\n"
-    new = "# T\n\n## Task 3\n\nx\n\n## Revisione umana\n\nR\n\n## Controlli preliminari (§7)\n\nnuovi\n"
-    out = RR._with_llm_section(new, orig)
-    assert out.index("## Modello linguistico") < out.index("## Revisione umana") < out.index("nuovi")
-    assert "```\nP\n```" in out and "vecchi" not in out
-    assert RR._with_llm_section(new, "# T\n\n## Controlli preliminari (§7)\n") == new
+def _section(md: str, head: str) -> str:
+    start = md.index(head)
+    return md[start:md.index("\n## ", start + 1)]
+
+
+def test_regenerated_methodology_keeps_the_llm_section_of_the_run(db, db_engine, db_org_id):
+    """Le istruzioni date all'LLM restano nella metodologia rigenerata, uguali a quelle del giro."""
+    from app.reptech.core.rdi.llm import LLMEngine
+    from tests.test_rdi_review_core import EchoLLM
+    llm = LLMEngine("fake/m", EchoLLM(), batch_size=10, concurrency=2)
+    run = _real_run(db, db_engine, db_org_id, llm=llm,
+                    overrides={"sentiment_engine": "auto", "topic_engine": "auto"})
+    original = RR.original_files(run)["metodologia.md"].decode()
+    head = "## Modello linguistico"
+    assert "Istruzioni `sentiment`" in _section(original, head)
+    RR.save_decision(db, run, "sentiment", "t0", "neutro" if run.predictions["sentiment"][0] != "neutro"
+                     else "negativo", None, None)
+    for version in ("corrected", "model"):
+        md = RR.build_delivery(db, run, version).files["metodologia.md"].decode()
+        assert _section(md, head) == _section(original, head), version

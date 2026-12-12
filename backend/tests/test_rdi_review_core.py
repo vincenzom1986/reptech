@@ -340,15 +340,16 @@ def test_runner_review_that_breaks_after_build_keeps_deliverables_consistent(tmp
     with open(tmp_path / "assegnazioni_topic_modeling.csv", encoding="utf-8") as f:
         rows = list(csv.reader(f, delimiter=";"))[1:]
     assert [int(r[1]) for r in rows] == rep.predictions["tm_assign"]
-    assert "prompts" not in (rep.predictions["llm_info"] or {})
 
 
-def test_runner_predictions_without_prompts(tmp_path):
+def test_runner_predictions_keep_llm_info_with_prompts(tmp_path):
     pytest.importorskip("sklearn")
     from app.reptech.core.rdi.llm import LLMEngine
     eng = LLMEngine("fake/m", EchoLLM(), batch_size=10, concurrency=2)
     rep = R.run(_kit(), tmp_path, R.RunConfig(embedding_model=None, llm_topic_names=False, tm_sizes=(5,)), llm=eng)
-    assert rep.predictions["llm_info"]["modello"] == "fake/m" and "prompts" not in rep.predictions["llm_info"]
+    info = rep.predictions["llm_info"]
+    assert info["modello"] == "fake/m" and info["prompts"]["sentiment"]     # servono alla metodologia rigenerata
+    assert info == json.loads(json.dumps(eng.info))
 
 
 def test_topic_band_looks_only_at_the_two_decisions():

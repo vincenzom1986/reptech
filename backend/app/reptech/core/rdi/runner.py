@@ -355,11 +355,10 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
         rep.review = None
         step(f"casi incerti non salvabili ({type(exc).__name__}: {str(exc)[:200]}): giro senza revisione", 0.9)
     llm_info = getattr(llm, "info", None)
-    try:                                               # i prompt sono già in report.json: qui non servono
+    try:                       # llm_info con le istruzioni (pochi KB): la metodologia rigenerata le riporta
         rep.predictions = {"ids": list(ids), "sentiment": list(sent_pred), "topic": [list(t) for t in topic_pred],
                            "tm_assign": tm_assign, "tm_topics": tm_topics,
-                           "llm_info": ({k: v for k, v in llm_info.items() if k != "prompts"}
-                                        if isinstance(llm_info, dict) else None)}
+                           "llm_info": json.loads(json.dumps(llm_info, default=str)) if isinstance(llm_info, dict) else None}
         json.dumps(rep.predictions, allow_nan=False)
     except Exception as exc:                           # noqa: BLE001
         rep.predictions = None

@@ -277,28 +277,6 @@ def review_doc(db: Session, run: RdiRun, version: str) -> dict:
             "rows": corrections_log(db, run) if version == "corrected" else []}
 
 
-_LLM_HEAD = "## Modello linguistico\n"
-_CHECKS_HEAD = "## Controlli preliminari (§7)\n"
-_REVIEW_HEAD = "## Revisione umana\n"
-
-
-def _with_llm_section(new_md: str, original_md: str) -> str:
-    """Rimette nella metodologia rigenerata la sezione «Modello linguistico» del giro (con le istruzioni date
-    all'LLM, che `predictions` non conserva). `new_md` è reso senza quella sezione; se il giro non l'aveva
-    resta com'è."""
-    start = original_md.find("\n" + _LLM_HEAD)
-    end = original_md.find("\n" + _CHECKS_HEAD, start + 1) if start >= 0 else -1
-    if start < 0 or end < 0:
-        return new_md
-    section = original_md[start + 1:end + 1]
-    at = new_md.find("\n" + _REVIEW_HEAD)
-    if at < 0:
-        at = new_md.find("\n" + _CHECKS_HEAD)
-    if at < 0:
-        return new_md
-    return new_md[:at + 1] + section + new_md[at + 1:]
-
-
 def _check_rows(checks) -> list[dict]:
     return [{"file": c.name, "ok": c.ok, "errori": c.errors, "avvisi": c.warnings, "stat": c.stats} for c in checks]
 
@@ -337,10 +315,7 @@ def build_delivery(db: Session, run: RdiRun, version: str) -> Delivery:
                 files[name] = (out / name).read_bytes()
     report = json.loads(files[REPORT_FILE].decode("utf-8"))
     report["validation"] = validation                  # §7 della versione consegnata
-    original_md = files.get(METHOD_FILE, b"").decode("utf-8")
-    md = render(report, llm_info=None if original_md else pred.get("llm_info"),
-                review=review_doc(db, run, version))
-    md = _with_llm_section(md, original_md)
+    md = render(report, llm_info=pred.get("llm_info"), review=review_doc(db, run, version))
     files[METHOD_FILE] = md.encode("utf-8")
     try:
         from app.reptech.core.rdi.pdf import markdown_to_pdf
