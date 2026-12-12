@@ -90,8 +90,9 @@ def _ch(c: str | None) -> str:
 
 
 def _user(d: dict) -> tuple[str, str]:
-    """Chiave dell'utente: fonte (piattaforma dell'account) + nome dell'account."""
-    return (_ch(d.get("channel")), d["author"])
+    """Chiave dell'utente: fonte (piattaforma dell'account) + nome dell'account, entrambi nelle forme
+    normalizzate (`_ch`, `_handle`). Un account vuoto dopo la normalizzazione non è nessuno."""
+    return (_ch(d.get("channel")), _handle(d.get("author")))
 
 
 def match_responses(interlocutions: list[dict], entity_posts: list[dict],
@@ -115,7 +116,7 @@ def match_responses(interlocutions: list[dict], entity_posts: list[dict],
             if dt <= 0:
                 continue
             by_parent = bool(il.get("external_id")) and p.get("parent_external_id") == il["external_id"]
-            cited = _ch(p["channel"]) == _ch(il["channel"]) and il["author"] in p["mentions"]   # fonte + account
+            cited = _ch(p["channel"]) == _ch(il["channel"]) and _user(il)[1] in p["mentions"]   # fonte + account
             by_thread = bool(il.get("thread_id")) and p.get("thread_id") == il["thread_id"] and cited
             if by_parent or by_thread:
                 cand = (0, dt, p["id"], "metadata")
@@ -139,7 +140,7 @@ def find_reiterations(interlocutions: list[dict], same_topic: bool = False,
     argomenti assenti non sono lo stesso argomento)."""
     groups: dict[tuple, list[dict]] = {}
     for il in interlocutions:
-        if il["published_at"] is not None and il["author"]:
+        if il["published_at"] is not None and _user(il)[1]:
             groups.setdefault((_user(il), il["entity_key"]), []).append(il)
     out: dict[int, int] = {}
     for items in groups.values():
@@ -190,7 +191,7 @@ def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, 
     ep = {p["id"]: p for p in entity_posts}
     by_author: dict[tuple[str, str], list[dict]] = defaultdict(list)     # utente = fonte + account
     for u in user_posts:
-        if u["published_at"] is not None:
+        if u["published_at"] is not None and _user(u)[1]:          # autore vuoto: nessuno
             by_author[_user(u)].append(u)
     children: dict[int, set[int]] = defaultdict(set)
     for cur, prev in reiterations.items():
@@ -212,7 +213,7 @@ def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, 
         events: list[tuple] = []
         entity_events: list[tuple] = []      # (quando, id, segnale, testo) dei post dell'ente collegati
         mine = set()
-        for u in by_author.get(_user(il), []):
+        for u in by_author.get(_user(il), []) if _user(il)[1] else ():
             if u["id"] == il["id"] or not (t0 < u["published_at"] <= t1):
                 continue
             reit = u["id"] in children[il["id"]]
@@ -232,7 +233,7 @@ def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, 
                     or p["published_at"] is None
                     or not (t0 < p["published_at"] <= t1)):
                 continue
-            cited = _ch(p["channel"]) == _ch(il["channel"]) and il["author"] in p["mentions"]   # fonte + account
+            cited = _ch(p["channel"]) == _ch(il["channel"]) and _user(il)[1] in p["mentions"]   # fonte + account
             if (cited or (il.get("thread_id") and p.get("thread_id") == il["thread_id"])
                     or (p.get("parent_external_id") and p["parent_external_id"] in mine)):
                 sig = oc.entity_signal(p.get("text"))
@@ -309,16 +310,25 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
     reiter = find_reiterations(ils, reiteration_window=reiteration_window)
     reiter_topic = find_reiterations(ils, same_topic=True, reiteration_window=reiteration_window)
     post_at = {p["id"]: p["published_at"] for p in eps}
-    handles = sorted({r.author_handle for r in cand if r.author_handle})   # anche di chi non ha avuto risposta
+    # post successivi degli utenti delle interlocuzioni (anche di chi non ha avuto risposta). Lo stesso
+    # utente è fonte + account nelle forme normalizzate, che in SQL non si scrivono in modo identico su
+    # SQLite e PostgreSQL: si leggono le sole colonne leggere dei post degli utenti, si sceglie in
+    # Python per forma normalizzata, poi si caricano i post scelti per id, a blocchi
+    users = {_user(il) for il in ils if _user(il)[1]}
+    wanted = [r.id for r in (db.query(Mention.id, Mention.author_handle, Mention.channel)
+                             .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
+                             .filter(MentionEnrichment.project_id == project_id,
+                                     MentionEnrichment.author_role == "utente",
+                                     MentionEnrichment.excluded_reason.is_(None), Mention.author_handle.isnot(None),
+                                     Mention.spam.isnot(True), Mention.is_duplicate.isnot(True)))
+              if (_ch(r.channel), _handle(r.author_handle)) in users]
     ups = []
-    for i in range(0, len(handles), 500):
+    for i in range(0, len(wanted), 500):
         for r in (db.query(Mention.id, Mention.external_id, Mention.parent_external_id, Mention.thread_id,
                            Mention.author_handle, Mention.channel, Mention.published_at, Mention.text,
                            MentionEnrichment.target_entity, MentionEnrichment.sentiment_class)
                   .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
-                  .filter(MentionEnrichment.project_id == project_id, MentionEnrichment.author_role == "utente",
-                          MentionEnrichment.excluded_reason.is_(None), Mention.author_handle.in_(handles[i:i + 500]),
-                          Mention.spam.isnot(True), Mention.is_duplicate.isnot(True))):
+                  .filter(Mention.id.in_(wanted[i:i + 500]))):
             ups.append({"id": r.id, "external_id": (r.external_id or "").strip() or None,
                         "parent_external_id": (r.parent_external_id or "").strip() or None,
                         "thread_id": (r.thread_id or "").strip() or None, "author": _handle(r.author_handle),

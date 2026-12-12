@@ -252,12 +252,13 @@ def social(db, pid, mese, ente=None):
             a_privati += 1
 
     # utenti: quanti post ciascuno, verso quanti enti. Lo stesso utente è lo stesso nome di account
-    # sulla stessa fonte (piattaforma): lo stesso nome su due fonti sono due utenti.
+    # sulla stessa fonte (piattaforma), nelle forme confrontabili (`_nome`: senza `@` iniziale,
+    # maiuscole e spazi ai bordi): lo stesso nome su due fonti sono due utenti; un nome vuoto non conta.
     post_per_utente, enti_per_utente = {}, {}
     for m, e in utenti:
-        if not (m.author_handle or "").strip():
+        if not _nome(m.author_handle):
             continue
-        u = ((m.channel or "").strip().lower(), (m.author_handle or "").strip())
+        u = ((m.channel or "").strip().lower(), _nome(m.author_handle))
         post_per_utente[u] = post_per_utente.get(u, 0) + 1
         enti_per_utente.setdefault(u, set()).add(e.target_entity)
     return {

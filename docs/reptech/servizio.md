@@ -357,3 +357,12 @@ l'arricchimento con «Ricalcola» e produrre di nuovo i file degli indicatori ch
   dichiarata dalla fonte e lo stesso thread restano collegamenti validi per qualunque argomento; i
   post dell'utente che non sono interlocuzioni restano collegati come prima. Gli esiti negativi
   possono diminuire.
+- **stesso utente nelle forme normalizzate ovunque**. Lo stesso utente è la fonte senza maiuscole né
+  spazi ai bordi più l'account senza `@` iniziale, senza maiuscole né spazi ai bordi, anche nel
+  conteggio degli utenti (`Anna`, `anna` e `@anna` sulla stessa fonte sono un utente: prima erano
+  tre) e nella ricerca dei post successivi per l'esito (prima un «grazie, risolto» di `anna` in
+  risposta a un'interlocuzione di `Anna` non veniva letto). L'elenco dei più attivi mostra il nome
+  nella forma scritta più frequente (a parità, quella del primo post). Un autore vuoto, o fatto solo
+  di spazi o di `@`, non è nessuno: non conta tra gli utenti e due autori vuoti non sono lo stesso
+  utente. Le colonne `utenti_distinti`, `utenti_con_piu_post`, `utenti_verso_piu_enti` e
+  `post_medi_per_utente` possono diminuire; gli esiti possono cambiare.

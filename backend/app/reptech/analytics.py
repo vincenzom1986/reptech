@@ -206,26 +206,41 @@ def _popularity(rows) -> dict:
 def _authors(rows, top_n: int = 10) -> dict:
     """Post dello stesso utente verso uno o più enti (RF-SOCIAL-OBB-015): utenti distinti, utenti
     con più post, utenti che si rivolgono a più enti e i più attivi. L'utente è la coppia fonte +
-    account (`channel` senza maiuscole né spazi, nome dell'account): lo stesso nome su due fonti sono
-    due utenti; nell'elenco dei più attivi la fonte accompagna il nome (`channel`)."""
-    posts: Counter = Counter()                      # chiave: (fonte, account)
+    account nelle forme normalizzate (fonte senza maiuscole né spazi ai bordi, account senza `@`
+    iniziale, maiuscole e spazi ai bordi: `Anna`, `anna` e `@anna` sulla stessa fonte sono un utente);
+    lo stesso nome su due fonti sono due utenti. Un autore vuoto dopo la normalizzazione non conta.
+    Nell'elenco dei più attivi la fonte accompagna il nome (`channel`); il nome è la forma scritta
+    più frequente e, a parità, quella del primo post (data, poi id)."""
+    from app.reptech.enrich import norm_channel, norm_handle
+    posts: Counter = Counter()                      # chiave: (fonte, account) normalizzati
     ents: dict[tuple, set] = defaultdict(set)
     shown: dict[str, str] = {}                      # fonte come scritta nei dati, per l'elenco
+    forms: dict[tuple, Counter] = defaultdict(Counter)
+    first: dict[tuple, tuple] = {}                  # (utente, forma) → (data, id) del primo post
     for r in rows:
-        h = (r.author_handle or "").strip()
+        h = norm_handle(r.author_handle)
         if not h:
             continue
         ch = (r.channel or "").strip()
-        u = (ch.lower(), h)
+        u = (norm_channel(ch), h)
         shown.setdefault(u[0], ch)
         posts[u] += 1
+        form = (r.author_handle or "").strip()
+        forms[u][form] += 1
+        when = (0, r.published_at, r.id) if r.published_at is not None else (1, None, r.id)
+        if (u, form) not in first or when < first[(u, form)]:
+            first[(u, form)] = when
         if r.target_entity:
             ents[u].add(r.target_entity)
+
+    def name(u):
+        return min(forms[u], key=lambda f: (-forms[u][f], first[(u, f)]))
+
     top = sorted(posts, key=lambda u: (-posts[u], -len(ents[u]), u[1], u[0]))[:top_n]
     return {"users": len(posts), "multi_post_users": sum(1 for v in posts.values() if v > 1),
             "multi_entity_users": sum(1 for v in ents.values() if len(v) > 1),
             "avg_posts_per_user": round(sum(posts.values()) / len(posts), 2) if posts else None,
-            "top": [{"author": u[1], "channel": shown[u[0]], "posts": posts[u], "entities": sorted(ents[u])}
+            "top": [{"author": name(u), "channel": shown[u[0]], "posts": posts[u], "entities": sorted(ents[u])}
                     for u in top]}
 
 
