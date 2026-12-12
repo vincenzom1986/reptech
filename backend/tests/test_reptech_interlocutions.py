@@ -57,7 +57,8 @@ def test_reiterations_chain_and_rules():
            il(5, at=T0 + timedelta(days=1), topic="truffe"),            # altro argomento
            il(6, at=T0 + timedelta(days=2), entity="abc"),               # altro ente
            il(7, at=T0 + timedelta(days=2), author="bruno")]             # altro utente
-    assert find_reiterations(ils) == {2: 1, 3: 2}
+    assert find_reiterations(ils, same_topic=True) == {2: 1, 3: 2}
+    assert find_reiterations(ils) == {5: 1, 2: 5, 3: 2}                  # l'argomento non conta
 
 
 def test_extract_mentions():

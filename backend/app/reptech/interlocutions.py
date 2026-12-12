@@ -8,8 +8,10 @@ Le coppie si assegnano in ordine di distanza temporale crescente (metadati prima
 ogni interlocuzione prende la risposta più vicina ancora libera. Il metodo è salvato
 (`match_method`) per la spiegabilità.
 
-Reiterazione: stesso utente → stesso ente, stesso argomento (topic primario), entro 7 giorni
-dall'interlocuzione precedente; ognuna punta alla precedente (catena).
+Reiterazione (RF-SOCIAL-OBB-006): stesso utente → stesso ente entro 7 giorni dall'interlocuzione
+precedente; ognuna punta alla precedente (catena). L'argomento non entra nella regola; a parte si
+registra se esiste, nella stessa finestra, una precedente con lo stesso argomento principale
+(`reiteration_same_topic`).
 
 Esito (RF-WEB-DASH-SOC-OBB-009): per le interlocuzioni con risposta, il primo segnale decisivo nei
 14 giorni successivi alla risposta (regole in `core/outcome.py`) tra i contenuti collegati allo
@@ -76,7 +78,10 @@ def match_responses(interlocutions: list[dict], entity_posts: list[dict]) -> dic
     return out
 
 
-def find_reiterations(interlocutions: list[dict]) -> dict[int, int]:
+def find_reiterations(interlocutions: list[dict], same_topic: bool = False) -> dict[int, int]:
+    """{id: id dell'interlocuzione precedente}. Senza `same_topic` la precedente è la più recente
+    dello stesso utente verso lo stesso ente entro 7 giorni (RF-SOCIAL-OBB-006); con `same_topic`
+    è la più recente che ha anche lo stesso argomento principale."""
     groups: dict[tuple, list[dict]] = {}
     for il in interlocutions:
         if il["published_at"] is not None and il["author"]:
@@ -89,7 +94,7 @@ def find_reiterations(interlocutions: list[dict]) -> dict[int, int]:
                 gap = cur["published_at"] - prev["published_at"]
                 if gap > REITERATION_WINDOW:
                     break
-                if gap > timedelta(0) and prev.get("topic") == cur.get("topic"):
+                if gap > timedelta(0) and (not same_topic or prev.get("topic") == cur.get("topic")):
                     out[cur["id"]] = prev["id"]
                     break
     return out
