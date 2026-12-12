@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "vitest";
-import { anomalyText, base64ToBlob, correlationLabel, formatAmount, formatRate, exclusionSummary, formatMinutes, formatPct, interlocutionTimes, formatScore, periodLabel, setTopicNames, topicLabel, topicSeriesLabel } from "./reptechFormat";
+import { anomalyText, base64ToBlob, correlationLabel, formatAmount, formatRate, exclusionSummary, formatMinutes, formatPct, interlocutionTimes, languageLabel, languageText, formatScore, periodLabel, setTopicNames, topicLabel, topicSeriesLabel } from "./reptechFormat";
 
 test("formatMinutes", () => {
   expect(formatMinutes(null)).toBe("—");
@@ -100,5 +100,19 @@ describe("interlocutionTimes (RF-SOCIAL-OBB-005)", () => {
   it("nessun tempo, nessuna riga (anche con risposte di versioni precedenti senza i campi)", () => {
     expect(interlocutionTimes({ intervention_minutes: null, entity_resolution_minutes: null, user_confirmation_minutes: null })).toEqual([]);
     expect(interlocutionTimes({})).toEqual([]);
+  });
+});
+
+describe("lingua del contenuto (RF-SOCIAL-OBB-011)", () => {
+  it("«und» si legge «non determinata», gli altri codici restano come sono", () => {
+    expect(languageLabel("und")).toBe("non determinata");
+    expect(languageLabel("it")).toBe("it");
+  });
+  it("nel lettore la lingua dedotta è dichiarata come tale", () => {
+    expect(languageText("it", "fonte")).toBe("lingua: it");
+    expect(languageText("en", "dedotta")).toBe("lingua: en (dedotta dal testo)");
+    expect(languageText("und", "dedotta")).toBe("lingua: non determinata");
+    expect(languageText("it", null)).toBe("lingua: it");
+    expect(languageText(null, null)).toBeNull();
   });
 });

@@ -213,7 +213,7 @@ def _filters_text(f: ra.ReptechFilters, meta, names) -> str:
     if f.channels:
         parts.append("canali " + ", ".join(f.channels))
     if f.langs:
-        parts.append("lingue " + ", ".join(f.langs))
+        parts.append("lingue " + ", ".join("non determinata" if x == "und" else x for x in f.langs))
     if f.model is not None:
         parts.append(f"modello {f.model}")
     return "; ".join(parts) or "nessuno (tutti i contenuti)"

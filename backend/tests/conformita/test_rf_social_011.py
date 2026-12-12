@@ -46,17 +46,97 @@ def test_post_e_interlocuzione_espongono_tutte_le_dimensioni(db, db_org_id):
         assert r.language == "it"
 
 
-def test_un_post_senza_lingua_resta_negli_indicatori_ma_senza_la_dimensione_lingua(db, db_org_id):
-    """Stato di fatto, non regola: la lingua è quella fornita dalla fonte; se manca non viene dedotta.
-    Il post conta negli indicatori generali ma sparisce appena si filtra per lingua."""
+# --- lingua dedotta dal testo quando la fonte non la indica ---
+
+@pytest.mark.parametrize("testo,lingua", [
+    ("Il servizio clienti della banca non risponde da tre giorni, è una vergogna", "it"),
+    ("The customer service of this bank is not answering and I have been waiting for days", "en"),
+    ("Le service client de cette banque ne répond pas depuis trois jours, c'est une honte", "fr"),
+    ("Der Kundenservice dieser Bank antwortet seit drei Tagen nicht und das ist eine Schande", "de"),
+    ("El servicio de atención al cliente de este banco no responde desde hace tres días y es una vergüenza", "es"),
+])
+def test_una_frase_tipica_per_ciascuna_delle_cinque_lingue(testo, lingua):
+    from app.reptech.core.language import detect
+    assert detect(testo) == lingua
+
+
+@pytest.mark.parametrize("testo", [
+    "Conto bloccato",                       # due parole: troppo corto
+    "@bancaxyz conto bloccato",             # il nome dell'account non è una parola del testo
+    "xyzzy plugh qwerty foo",               # nessuna parola riconosciuta
+    "un taxi a casa",                       # «un» e «a» valgono per italiano, francese e spagnolo: parità
+    "il bonus fintech",                     # una sola parola riconosciuta: prova insufficiente
+    "", None,
+])
+def test_senza_prove_sufficienti_la_lingua_non_si_deduce(testo):
+    from app.reptech.core.language import detect
+    assert detect(testo) is None
+
+
+def _lingue(db, pid):
+    from app.models import Mention, MentionEnrichment
+    db.expire_all()
+    return {m.id: (m.language, e.language_origin) for m, e in
+            db.query(Mention, MentionEnrichment).join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
+            .filter(Mention.project_id == pid)}
+
+
+def test_lingua_della_fonte_dedotta_o_non_determinata(db, db_org_id):
+    pid, (it, en, corto, fonte) = _righe(db, db_org_id, [
+        ("@bancaxyz il conto è bloccato da ieri e non ho ancora una risposta", True, {}),
+        ("@bancaxyz the app is not working and I have no access to my account", False, {}),
+        ("@bancaxyz conto bloccato", False, {}),
+        # la fonte dice italiano: resta italiano anche se il testo è in inglese
+        ("@bancaxyz the app is not working and I have no access to my account today", False, {"language": "it"}),
+    ])
+    assert (it.language, en.language, corto.language, fonte.language) == ("it", "en", "und", "it")
+    assert _lingue(db, pid) == {it.id: ("it", "dedotta"), en.id: ("en", "dedotta"), corto.id: ("und", "dedotta"),
+                                fonte.id: ("it", "fonte")}
+    # gli altri indicatori non cambiano per il post senza lingua determinata
+    assert corto.target_entity == "xyz" and corto.sentiment_class == "negativo" and corto.topic_primary == "conti"
+
+
+def test_un_contenuto_senza_lingua_compare_filtrando_per_la_lingua_dedotta(db, db_org_id):
     from app.reptech import analytics as ra
 
-    pid, (senza, con) = _righe(db, db_org_id, [
-        ("@bancaxyz conto bloccato da ieri", True, {}),
+    pid, (senza, con, corto) = _righe(db, db_org_id, [
+        ("@bancaxyz il conto è bloccato da ieri e non ho ancora una risposta", True, {}),
+        ("@bancaxyz conto bloccato anche a me", True, {"language": "it"}),
+        ("@bancaxyz conto bloccato", True, {}),
+    ])
+    meta = ra.entity_meta(db, pid)
+    assert {r.id for r in ra.fetch_rows(db, pid, ra.ReptechFilters(langs=("it",)), meta)} == {senza.id, con.id}
+    assert {r.id for r in ra.fetch_rows(db, pid, ra.ReptechFilters(langs=("und",)), meta)} == {corto.id}
+    assert ra.filters_meta(db, pid, meta)["langs"] == ["it", "und"]       # «und» = non determinata
+
+
+def test_riesecuzione_ricalcola_le_dedotte_e_non_tocca_quelle_della_fonte(db, db_org_id):
+    from app.models import Mention
+    from app.reptech.enrich import run_entities
+
+    pid, (dedotta, fonte, corto) = _righe(db, db_org_id, [
+        ("@bancaxyz il conto è bloccato da ieri e non ho ancora una risposta", True, {}),
+        ("@bancaxyz il conto è bloccato da ieri e non ho ancora una risposta, grazie", True, {"language": "en"}),
+        ("@bancaxyz conto bloccato", True, {}),
+    ])
+    prima = _lingue(db, pid)
+    assert prima == {dedotta.id: ("it", "dedotta"), fonte.id: ("en", "fonte"), corto.id: ("und", "dedotta")}
+    run_entities(db, pid)
+    assert _lingue(db, pid) == prima                                      # idempotente
+    # il testo cambia: la lingua dedotta si ricalcola, quella della fonte resta
+    nuovo = "@bancaxyz the app is not working and I have no access to my account"
+    for i in (dedotta.id, fonte.id, corto.id):
+        db.get(Mention, i).text = nuovo
+    db.commit()
+    run_entities(db, pid)
+    assert _lingue(db, pid) == {dedotta.id: ("en", "dedotta"), fonte.id: ("en", "fonte"), corto.id: ("en", "dedotta")}
+
+
+def test_il_lettore_espone_lingua_e_origine(client, db, db_org_id):
+    pid, (dedotta, fonte) = _righe(db, db_org_id, [
+        ("@bancaxyz il conto è bloccato da ieri e non ho ancora una risposta", True, {}),
         ("@bancaxyz conto bloccato anche a me", True, {"language": "it"}),
     ])
-    assert senza.language is None and con.language == "it"
-    assert senza.target_entity == "xyz" and senza.sentiment_class == "negativo" and senza.topic_primary == "conti"
-    meta = ra.entity_meta(db, pid)
-    assert {r.id for r in ra.fetch_rows(db, pid, ra.ReptechFilters(langs=("it",)), meta)} == {con.id}
-    assert "it" in ra.filters_meta(db, pid, meta)["langs"]
+    letti = {m["id"]: (m["language"], m["language_origin"])
+             for m in client.get(f"/projects/{pid}/reptech/mentions", params={"kind": "posts"}).json()}
+    assert letti == {dedotta.id: ("it", "dedotta"), fonte.id: ("it", "fonte")}

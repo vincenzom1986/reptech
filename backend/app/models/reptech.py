@@ -127,6 +127,9 @@ class MentionEnrichment(Base):
     # solo post degli enti (RF-SOCIAL-OBB-014): repost, citazione @ di un utente
     is_repost: Mapped[bool | None] = mapped_column(Boolean, default=None)
     mentions_user: Mapped[bool | None] = mapped_column(Boolean, default=None)
+    # origine di `Mention.language` (RF-SOCIAL-OBB-011): "fonte" | "dedotta" (dal testo; anche "und",
+    # non determinata) | vuoto se la lingua non c'è ancora
+    language_origin: Mapped[str | None] = mapped_column(String(8), default=None)
 
 
 class Interlocution(Base):

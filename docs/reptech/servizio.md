@@ -193,3 +193,17 @@ restano vuote. I file degli indicatori prodotti di nuovo hanno tre colonne in pi
   («risolto», «sistemato», «rimborsato», «ora funziona»…); una presa in carico espressa in altro
   modo («ce ne occupiamo») non è un intervento, quindi intervento e risoluzione dichiarata dall'ente
   differiscono solo quando l'ente prima invita in privato.
+- **lingua dedotta quando la fonte non la indica** (migrazione `b4c5d6e7f8a9`, colonna
+  `language_origin` su `mention_enrichment`). Se la fonte indica la lingua resta quella, con origine
+  «fonte»; la migrazione marca così tutti i contenuti che hanno già una lingua. Se manca, il primo
+  stadio dell'arricchimento (quello che riconosce gli enti e scorre tutti i contenuti del progetto)
+  la deduce dal testo con una regola interna, senza servizi esterni: conta le parole più frequenti
+  di italiano, inglese, francese, tedesco e spagnolo e sceglie la lingua che ne ha di più, nello
+  stesso formato delle fonti (`it`, `en`, `fr`, `de`, `es`), con origine «dedotta». Quando il testo
+  non basta (meno di tre parole, meno di due parole riconosciute, parità tra due lingue) la lingua
+  vale `und`, «non determinata», sempre con origine «dedotta»: ogni contenuto ha così un valore. A
+  ogni «Ricalcola» le lingue dedotte si ricalcolano, quelle della fonte non si toccano. Il filtro
+  per lingua funziona come prima e offre anche «non determinata»; il lettore dei contenuti mostra la
+  lingua e, se dedotta, la dicitura «dedotta dal testo». I contenuti senza lingua, che prima
+  sparivano appena si filtrava per lingua, ora compaiono sotto la lingua dedotta. Limite dichiarato:
+  la regola riconosce cinque lingue e i testi brevi restano spesso «non determinata».

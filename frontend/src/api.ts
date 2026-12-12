@@ -961,7 +961,7 @@ export interface ReptechFiltersMeta {
 export type ReptechMentionKind = "posts" | "interlocutions" | "articles" | "entity_posts" | "all";
 export interface ReptechMention extends ToneFields {
   id: number; text: string | null; title: string | null; url: string | null; channel: string | null;
-  language: string | null; author: string | null; published_at: string | null; likes: number | null; reposts: number | null;
+  language: string | null; language_origin?: "fonte" | "dedotta" | null; author: string | null; published_at: string | null; likes: number | null; reposts: number | null;
   entity: string | null; entity_name: string | null; mention_kind: string | null; author_role: string | null;
   sentiment_class: SentimentClass | null; sentiment_score: number | null; sentiment_rationale: string | null;
   topic: string | null; topics: string[]; topic_evidence: string[]; topic_general?: number | null;

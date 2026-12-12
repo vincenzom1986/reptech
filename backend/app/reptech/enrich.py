@@ -7,6 +7,12 @@ Per ogni mention si usa la versione del Dizionario Enti in vigore alla data di p
 - utente privato (MVP) = non ente e non fonte news.
 Se il target di una mention cambia (nuovo dizionario), sentiment/topic "verso l'ente" vengono
 azzerati e ricalcolati dallo stadio B; se non cambia si conservano (niente costo LLM ripetuto).
+
+Lingua (RF-SOCIAL-OBB-011): questo stadio scorre già tutti i contenuti del progetto e crea la riga di
+arricchimento, quindi fissa qui anche la lingua. Se la fonte la indica resta quella (origine
+«fonte»); se manca si deduce dal testo con la regola di `core/language.py` e si scrive in
+`Mention.language` (origine «dedotta»; `und` quando il testo non basta). A ogni esecuzione le lingue
+dedotte si ricalcolano, quelle della fonte non si toccano.
 """
 from __future__ import annotations
 
@@ -19,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from app.models import DictionaryUpload, Mention, MentionEnrichment, MentionEntity
 from app.reptech.core.dictionaries import Entity
+from app.reptech.core import language as lg
 from app.reptech.core.entities import EntityHit, EntityMatcher, target_of
 from app.reptech.core.sources import content_of, source_type_of
 from app.reptech.dictionaries_store import entities_of
@@ -109,7 +116,7 @@ def run_entities(db: Session, project_id: int, job: dict | None = None) -> int:
     """Stadio A per tutte le mention del progetto. Ritorna il numero di mention elaborate."""
     versions = _Versions(db, project_id)
     base = (db.query(Mention.id, Mention.text, Mention.title, Mention.author_handle, Mention.channel,
-                     Mention.published_at, Mention.post_type)
+                     Mention.published_at, Mention.post_type, Mention.language)
             .filter(Mention.project_id == project_id))
     if job is not None:
         job["total"] = base.count()
@@ -120,6 +127,7 @@ def run_entities(db: Session, project_id: int, job: dict | None = None) -> int:
         existing = {e.mention_id: e for e in
                     db.query(MentionEnrichment).filter(MentionEnrichment.mention_id.in_(ids))}
         db.query(MentionEntity).filter(MentionEntity.mention_id.in_(ids)).delete(synchronize_session=False)
+        deduced = []
         for r in chunk:
             day = r.published_at.date() if r.published_at else None
             up, matcher, handles = versions.for_date(day)
@@ -147,6 +155,17 @@ def run_entities(db: Session, project_id: int, job: dict | None = None) -> int:
                 enr.is_repost, enr.mentions_user = entity_post_flags(r.text, r.post_type, handles)
             else:
                 enr.is_repost, enr.mentions_user = None, None
+            # lingua (RF-SOCIAL-OBB-011): quella della fonte non si tocca; se manca si deduce dal testo, e
+            # una lingua già dedotta si ricalcola a ogni esecuzione
+            if (r.language or "").strip() and enr.language_origin != lg.DEDUCED:
+                enr.language_origin = lg.SOURCE
+            else:
+                lang = lg.detect(content_of(r.title, r.text, source_type_of(r.channel))) or lg.UNDETERMINED
+                enr.language_origin = lg.DEDUCED
+                if lang != r.language:
+                    deduced.append({"id": r.id, "language": lang})
+        if deduced:
+            db.bulk_update_mappings(Mention, deduced)
         db.commit()
 
     last_id = 0

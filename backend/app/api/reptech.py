@@ -471,7 +471,7 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
         r = responses.get(il.response_mention_id) if il and il.response_mention_id else None
         out.append({
             "id": m.id, "text": m.text, "title": m.title, "url": m.url, "channel": m.channel,
-            "language": m.language, "author": m.author_handle, "published_at": iso(m.published_at),
+            "language": m.language, "language_origin": e.language_origin if e else None, "author": m.author_handle, "published_at": iso(m.published_at),
             "likes": m.likes, "reposts": m.shares,
             "entity": e.target_entity if e else None,
             "entity_name": meta.get(e.target_entity, {}).get("name") if e else None,

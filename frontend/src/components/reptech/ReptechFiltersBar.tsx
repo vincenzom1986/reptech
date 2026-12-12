@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { ReptechFilters, ReptechFiltersMeta, SENTIMENT_CLASSES, getReptechFiltersMeta } from "@/api";
 import { Button } from "@/components/ui/button";
-import { periodLabel, SENTIMENT_SHORT, setTopicNames, topicLabel } from "@/lib/reptechFormat";
+import { languageLabel, periodLabel, SENTIMENT_SHORT, setTopicNames, topicLabel } from "@/lib/reptechFormat";
 import { MultiSelect } from "./MultiSelect";
 import { FieldMessage } from "./FieldMessage";
 import { useFieldRules } from "./useFieldRules";
@@ -47,7 +47,7 @@ export function ReptechFiltersBar({ projectId, value, onChange, reloadKey = 0, a
       <MultiSelect label="Fonte" value={value.channels ?? []} onChange={(v) => set({ channels: v })}
         options={(meta?.channels ?? []).map((c) => ({ value: c, label: c }))} />
       <MultiSelect label="Lingua" value={value.langs ?? []} onChange={(v) => set({ langs: v })}
-        options={(meta?.langs ?? []).map((c) => ({ value: c, label: c }))} />
+        options={(meta?.langs ?? []).map((c) => ({ value: c, label: languageLabel(c) }))} />
       {!annualOnly && <ScoreRange projectId={projectId} min={value.score_min} max={value.score_max}
         onApply={(score_min, score_max) => set({ score_min, score_max })} />}
       {!annualOnly && (meta?.models?.length ?? 0) > 1 && (

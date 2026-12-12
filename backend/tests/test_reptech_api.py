@@ -66,6 +66,7 @@ def test_mentions_reader(client, pid):
     assert m["text"].startswith("@bancaxyz") and m["url"] == "https://x.com/anna/1"
     assert m["interlocution"]["response_text"] == "@anna ci scriva in DM"
     assert m["interlocution"]["match_method"] == "metadata" and m["interlocution"]["response_minutes"] == 45.0
+    assert (m["language"], m["language_origin"]) == ("und", "dedotta")     # fonte senza lingua, testo troppo povero
     # la risposta invita in privato: è già l'intervento (45 minuti); nessuna risoluzione dichiarata né conferma
     i = m["interlocution"]
     assert (i["intervention_minutes"], i["intervention_at"]) == (45.0, "2026-05-04T09:45:00")

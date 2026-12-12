@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ExternalLink, Reply } from "lucide-react";
 import { MentionQuery, ReptechFilters, ReptechMentionKind, listReptechMentions } from "@/api";
 import { Button } from "@/components/ui/button";
-import { formatMinutes, formatScore, interlocutionTimes, MATCH_METHOD_LABEL, OUTCOME_COLOR, OUTCOME_LABEL, OUTCOME_TEXT, TONE_COLOR, TONE_LABEL, TONE_TEXT, chipStyle, confidenceText, SENTIMENT_COLORS, SENTIMENT_SHORT, topicLabel } from "@/lib/reptechFormat";
+import { formatMinutes, formatScore, interlocutionTimes, languageText, MATCH_METHOD_LABEL, OUTCOME_COLOR, OUTCOME_LABEL, OUTCOME_TEXT, TONE_COLOR, TONE_LABEL, TONE_TEXT, chipStyle, confidenceText, SENTIMENT_COLORS, SENTIMENT_SHORT, topicLabel } from "@/lib/reptechFormat";
 import { Panel } from "./widgets";
 import { useReptech } from "./useReptech";
 import { FieldMessage } from "./FieldMessage";
@@ -79,6 +79,11 @@ export function MentionReader({ projectId, filters, initialKind = "interlocution
               <span className="font-medium text-foreground">{m.author ?? "—"}</span>
               <span>{m.channel ?? "—"}</span>
               <span>{m.published_at ? new Date(m.published_at).toLocaleString("it-IT") : "—"}</span>
+              {languageText(m.language, m.language_origin) && (
+                <span title={m.language_origin === "dedotta" ? "La fonte non indica la lingua: è dedotta dalle parole più frequenti del testo" : undefined}>
+                  {languageText(m.language, m.language_origin)}
+                </span>
+              )}
               {m.entity_name && <span className="rounded bg-muted px-1.5">{m.entity_name}{m.mention_kind ? ` · ${m.mention_kind === "explicit" ? "esplicita" : "implicita"}` : ""}</span>}
               {m.sentiment_class && (
                 <span className="rounded px-1.5" style={chipStyle(SENTIMENT_COLORS[m.sentiment_class])}

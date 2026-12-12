@@ -11,6 +11,17 @@ export function formatMinutes(min: number | null | undefined): string {
   return h % 24 ? `${d} g ${h % 24} h` : `${d} g`;
 }
 
+/** Lingua del contenuto (RF-SOCIAL-OBB-011): «und» è la lingua non determinata (testo insufficiente). */
+export function languageLabel(code: string): string {
+  return code === "und" ? "non determinata" : code;
+}
+
+/** Dicitura della lingua nel lettore: se dedotta dal testo (fonte senza lingua) lo dichiara. */
+export function languageText(code: string | null | undefined, origin: string | null | undefined): string | null {
+  if (!code) return null;
+  return `lingua: ${languageLabel(code)}${origin === "dedotta" && code !== "und" ? " (dedotta dal testo)" : ""}`;
+}
+
 /** Tempi presenti su un'interlocuzione oltre alla prima risposta (RF-SOCIAL-OBB-005), dall'interlocuzione:
  *  intervento dell'ente, risoluzione dichiarata dall'ente, conferma dell'utente. Solo quelli valorizzati. */
 export function interlocutionTimes(i: {
