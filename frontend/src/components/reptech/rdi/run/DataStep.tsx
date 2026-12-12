@@ -1,0 +1,209 @@
+import { Fragment } from "react";
+import { AlertTriangle } from "lucide-react";
+import type { RdiColumns, RdiPreview, RdiRun, RdiSettingsResponse, RdiTablePreview, RdiValues } from "@/api";
+import { Button, Card, CardContent, CardHeader, EmptyState, InlineMessage, NativeSelect, TableSkeleton, TextInput,
+  typography } from "@/design-system";
+import { FileInput } from "@/components/ui/file-input";
+import { FieldControl } from "../RdiConfig";
+import { type Draft, RUN_KEYS, distribution } from "./draft";
+
+const ACCEPT_TABLE = ".csv,.tsv,.txt,.xlsx,.json";
+const ROLE_LABEL: Record<string, string> = { id: "Identificativo", text: "Testo", sentiment: "Sentiment", topic: "Topic" };
+export const KITS: { variant: "A" | "B" | "C"; label: string }[] = [
+  { variant: "A", label: "Kit A (CSV ;)" }, { variant: "B", label: "Kit B (Excel)" }, { variant: "C", label: "Kit C (CSV , + JSON)" },
+];
+
+export function FileSlot({ label, accept, file, onFile, info }: {
+  label: string; accept: string; file: File | null; onFile: (f: File | null) => void; info?: string | null;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-3">
+      <div className="min-w-0">
+        <div className={typography.subheading}>{label}</div>
+        <div className={typography.caption}>{file ? info ?? file.name : "Nessun file"}</div>
+      </div>
+      <FileInput accept={accept} label={label} file={file} onFile={onFile} />
+    </div>
+  );
+}
+
+function ColumnSelects({ t, roles, cols, onCol }: { t: RdiTablePreview; roles: string[]; cols: RdiColumns; onCol: (role: string, col: string | null) => void }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-4">
+      {roles.map((role) => (
+        <label key={role} className="space-y-1">
+          <span className={typography.label}>{ROLE_LABEL[role]}</span>
+          <NativeSelect value={cols[role] ?? ""} onChange={(e) => onCol(role, e.target.value || null)}>
+            <option value="">— nessuna —</option>
+            {t.intestazione.map((h) => <option key={h} value={h}>{h}</option>)}
+          </NativeSelect>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+export function PreviewCard({ title, t, roles, cols, onCol }: {
+  title: string; t: RdiTablePreview; roles: string[]; cols: RdiColumns; onCol: (role: string, col: string | null) => void;
+}) {
+  const sep = t.separatore ? ` · separatore «${t.separatore === "\t" ? "tab" : t.separatore}»` : "";
+  return (
+    <Card>
+      <CardHeader title={`${title}: ${t.name}`} description={`${t.righe} righe · ${t.formato}${sep}${t.codifica ? ` · ${t.codifica}` : ""}`} />
+      <CardContent className="space-y-3 py-4">
+        <ColumnSelects t={t} roles={roles} cols={cols} onCol={onCol} />
+        {t.avvisi_totali > 0 && (
+          <p className="flex items-center gap-1 text-xs text-warn"><AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+            {`${t.avvisi_totali} anomalie (segnalate, non corrette): ${t.avvisi.slice(0, 3).join("; ")}`}</p>
+        )}
+        <table className="w-full table-fixed text-xs">
+          <thead className={typography.label}><tr><th className="w-20 text-left">id</th><th className="text-left">testo</th>
+            {roles.includes("sentiment") && <th className="w-20 text-left">sentiment</th>}
+            {roles.includes("topic") && <th className="w-48 text-left">topic</th>}</tr></thead>
+          <tbody className="divide-y">
+            {t.esempi.slice(0, 6).map((r) => (
+              <tr key={r.id}><td className="truncate py-1">{r.id}</td><td className="truncate" title={r.testo}>{r.testo}</td>
+                {roles.includes("sentiment") && <td>{r.sentiment ?? "—"}</td>}
+                {roles.includes("topic") && <td className="truncate">{r.topic === null ? "—" : r.topic.join(" | ") || '""'}</td>}</tr>
+            ))}
+          </tbody>
+        </table>
+      </CardContent>
+    </Card>
+  );
+}
+
+export function RunConfigCard({ settings, values, onChange }: { settings: RdiSettingsResponse | null; values: RdiValues; onChange: (k: string, v: unknown) => void }) {
+  const fields = settings ? RUN_KEYS.map((k) => settings.schema.find((f) => f.key === k)).filter((f) => !!f) : [];
+  return (
+    <Card>
+      <CardHeader title="Configurazione del giro" description="Dal profilo attivo (Modelli AI); le modifiche valgono solo per questo giro" />
+      <CardContent className="space-y-3 py-4">
+        {!settings ? <TableSkeleton rows={4} label="Caricamento della configurazione" /> : fields.map((f) => (
+          <div key={f!.key} className="space-y-1">
+            <label htmlFor={`rdi-${f!.key}`} className="text-sm font-medium">{f!.label}</label>
+            <FieldControl f={f!} value={values[f!.key]} models={settings.models} onChange={(v) => onChange(f!.key, v)} />
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function RealDataCard({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <Card><CardContent className="space-y-1 py-4">
+      <div className="flex items-center gap-2">
+        <input id="rdi-dati-reali" type="checkbox" className="h-4 w-4 accent-[hsl(var(--primary))]" checked={checked}
+          aria-describedby="rdi-dati-reali-help" onChange={(e) => onChange(e.target.checked)} />
+        <label htmlFor="rdi-dati-reali" className="text-sm font-medium">Dati reali (materiale della Banca d'Italia)</label>
+      </div>
+      <p id="rdi-dati-reali-help" className={`ml-6 ${typography.caption}`}>Blocca i deployment Global o non dichiarati</p>
+    </CardContent></Card>
+  );
+}
+
+export function DistributionCard({ t }: { t: RdiTablePreview | null }) {
+  const d = distribution(t);
+  return (
+    <Card>
+      <CardHeader title="Distribuzione nel training" />
+      <CardContent className="space-y-2 py-4 text-sm">
+        {!t ? <p className={typography.caption}>Disponibile dopo la lettura del training.</p> : <>
+          {d.sentiment.map(([k, n, p]) => (
+            <div key={k} className="space-y-0.5">
+              <div className="flex justify-between text-xs"><span>{`${k} ${n} (${p}%)`}</span></div>
+              <div className="h-1.5 rounded bg-muted"><div className="h-full rounded bg-primary" style={{ width: `${p}%` }} /></div>
+            </div>
+          ))}
+          <p className={typography.caption}>{`Topic più frequenti: ${d.topics.map(([k, n]) => `${k} (${n})`).join(", ") || "—"} · senza topic: ${d.none}`}</p>
+        </>}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function KitCard({ busy, onKit, onRehearsal }: { busy: boolean; onKit: (v: "A" | "B" | "C") => void; onRehearsal: () => void }) {
+  return (
+    <Card>
+      <CardHeader title="Usa un kit di prova" description="File finti generati sul server, con il golden: per provare il percorso senza materiale della Banca" />
+      <CardContent className="flex flex-wrap gap-2 py-4">
+        {KITS.map((k) => <Button key={k.variant} size="sm" variant="outline" disabled={busy} onClick={() => onKit(k.variant)}>{k.label}</Button>)}
+        <Button size="sm" variant="ghost" disabled={busy} onClick={onRehearsal}>Prova generale (A, B, C e Foundry spento)</Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+function trainInfo(p: RdiPreview | null): string | null {
+  const t = p?.train;
+  return t ? `${t.name} · ${t.righe} righe · testo «${t.colonne.text ?? "?"}», sentiment «${t.colonne.sentiment ?? "?"}», topic «${t.colonne.topic ?? "?"}»` : null;
+}
+
+/** Passo 1: file, quanto è stato capito, anteprima e colonne; a destra configurazione del giro, dati reali, distribuzione, kit. */
+export function DataStepView({ draft, onChange, preview, previewBusy, settings, busy, onReread, onKit, onRehearsal, startError }: {
+  draft: Draft; onChange: (p: Partial<Draft>) => void; preview: RdiPreview | null; previewBusy: boolean;
+  settings: RdiSettingsResponse | null; busy: boolean; onReread: () => void; onKit: (v: "A" | "B" | "C") => void; onRehearsal: () => void;
+  /** Errore dell'avvio (es. 422/409 «Giro con dati reali bloccato: …» del backend), mostrato com'è. */
+  startError?: string | null;
+}) {
+  const tax = preview?.taxonomy;
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="space-y-4">
+        <div className="grid gap-2">
+          <FileSlot label="Training set" accept={ACCEPT_TABLE} file={draft.train} onFile={(f) => onChange({ train: f })} info={trainInfo(preview)} />
+          <FileSlot label="Test set" accept={ACCEPT_TABLE} file={draft.test} onFile={(f) => onChange({ test: f })}
+            info={preview?.test ? `${preview.test.name} · ${preview.test.righe} righe` : null} />
+          <FileSlot label="Tassonomia (JSON)" accept=".json" file={draft.taxonomy} onFile={(f) => onChange({ taxonomy: f })}
+            info={tax ? `${tax.topic} topic (${tax.macro_topic} macro-topic, ${tax.specificazioni} specificazioni), ${tax.con_propagazione} con propagazione` : null} />
+          <FileSlot label="Golden (facoltativo, solo prove interne)" accept={ACCEPT_TABLE} file={draft.golden} onFile={(f) => onChange({ golden: f })} />
+          <label className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-medium">Nome del giro (facoltativo)</span>
+            <TextInput className="w-72" value={draft.label} placeholder="es. Prova 17/12 – dataset Banca" onChange={(e) => onChange({ label: e.target.value })} />
+          </label>
+        </div>
+        {!draft.train || !draft.test || !draft.taxonomy ? (
+          <EmptyState title="Carica training, test e tassonomia" description="CSV (separatore ; , o tab, qualunque codifica), Excel o JSON: le colonne si riconoscono da sole e qui sotto si possono correggere." />
+        ) : previewBusy && !preview ? <TableSkeleton rows={6} label="Lettura dei file" /> : preview && <>
+          {preview.errors.map((e) => <InlineMessage key={e} tone="error">{e}</InlineMessage>)}
+          {preview.train && <PreviewCard title="Training" t={preview.train} roles={["id", "text", "sentiment", "topic"]} cols={draft.trainCols}
+            onCol={(r, c) => onChange({ trainCols: { ...draft.trainCols, [r]: c }, colsTouched: true })} />}
+          {preview.test && <PreviewCard title="Test" t={preview.test} roles={["id", "text"]} cols={draft.testCols}
+            onCol={(r, c) => onChange({ testCols: { ...draft.testCols, [r]: c }, colsTouched: true })} />}
+          {draft.colsTouched && <Button size="sm" variant="outline" disabled={previewBusy} onClick={onReread}>Rileggi con queste colonne</Button>}
+        </>}
+      </div>
+      <div className="space-y-4">
+        <RunConfigCard settings={settings} values={draft.opts} onChange={(k, v) => onChange({ opts: { ...draft.opts, [k]: v as string } })} />
+        <RealDataCard checked={draft.realData} onChange={(v) => onChange({ realData: v })} />
+        {startError && <InlineMessage tone="error">{startError.startsWith("Giro con dati reali bloccato") ? startError : `Errore: ${startError}`}</InlineMessage>}
+        <DistributionCard t={preview?.train ?? null} />
+        <KitCard busy={busy} onKit={onKit} onRehearsal={onRehearsal} />
+      </div>
+    </div>
+  );
+}
+
+/** Passo 1 di un giro già avviato: cosa è stato usato (sola lettura). */
+export function DataSummary({ run }: { run: RdiRun }) {
+  const c = run.config ?? {};
+  const rows: [string, string][] = [
+    ["Training", run.files.train], ["Test", run.files.test], ["Tassonomia", run.files.taxonomy],
+    ["Golden", run.files.golden ?? "—"], ["Profilo", run.profile ?? "—"],
+    ["Motori", `sentiment ${String(c.sentiment_engine ?? run.engines.sentiment_engine ?? "—")}, topic ${String(c.topic_engine ?? run.engines.topic_engine ?? "—")}`],
+    ["Modello linguistico", String(c.llm_model || run.engines.llm_model || "nessuno")],
+    ["Embedding", String(c.embedding_model || run.engines.embedding_model || "solo TF-IDF")],
+    ["Dati reali", run.real_data ? "sì: solo deployment in zona UE" : "no"],
+  ];
+  return (
+    <Card>
+      <CardHeader title="Dati e configurazione del giro" description="Il giro usa i file e la configurazione congelati all'avvio" />
+      <CardContent className="py-4">
+        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[180px_minmax(0,1fr)]">
+          {rows.map(([k, v]) => <Fragment key={k}><dt className={typography.label}>{k}</dt><dd>{v}</dd></Fragment>)}
+        </dl>
+      </CardContent>
+    </Card>
+  );
+}
