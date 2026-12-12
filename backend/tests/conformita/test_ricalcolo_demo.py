@@ -62,7 +62,10 @@ def test_dashboard_coincide_con_il_file_degli_indicatori(demo, db, client):
     assert s["interlocutions"]["avg_first_response_minutes"] == sistema["tempo_medio_prima_risposta_min"]
     assert s["interlocutions"]["answered_pct"] == sistema["interlocuzioni_con_risposta_pct"]
     assert s["interlocutions"]["avg_first_response_minutes_all"] == sistema["tempo_medio_prima_risposta_tutte_min"]
-    assert s["interlocutions"]["resolved"] == sistema["esito_positivo"]
+    # la dashboard conta gli esiti positivi delle sole interlocuzioni con risposta
+    assert s["interlocutions"]["resolved"] == sistema["esito_positivo_con_risposta"]
+    assert s["interlocutions"]["resolved_all"] == sistema["esito_positivo"]
+    assert s["interlocutions"]["resolved_pct"] == sistema["esito_positivo_pct"]
     assert s["entity_posts"]["replies_to_private"] == sistema["post_ente_risposte_privati"]
     assert s["entity_posts"]["to_users"] == sistema["post_ente_verso_utenti"]
 
@@ -74,6 +77,13 @@ def test_abbinamento_delle_risposte_coerente(demo, db):
 def test_i_dati_dimostrativi_esercitano_i_casi_che_contano(demo, db):
     tutte, stesso = ricalcolo.reiterazioni(ricalcolo.contenuti(db, demo))
     assert tutte and stesso and stesso <= tutte
+    # esito rilevato anche dove l'ente non ha risposto, e mai un tempo di risoluzione senza risposta
+    from app.models import Interlocution
+    senza = [i for i in db.query(Interlocution).filter(Interlocution.project_id == demo)
+             if not i.response_mention_id]
+    assert any(i.outcome for i in senza)
+    assert all(i.outcome in (None, "positivo", "negativo") and i.resolution_minutes is None
+               and not i.private_handoff for i in senza)
 
 
 def test_differenze_aperte_documentate():

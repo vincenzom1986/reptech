@@ -269,10 +269,17 @@ def _general_breakdown(rows, general: dict[int, dict]) -> list[dict]:
 
 
 def outcome_stats(il_rows) -> dict:
-    """Esito sul totale delle interlocuzioni che hanno ricevuto risposta (RF-WEB-DASH-SOC-OBB-009)."""
+    """Esito sul totale delle interlocuzioni che hanno ricevuto risposta (RF-WEB-DASH-SOC-OBB-009).
+
+    Quota di esito positivo e tempo medio di risoluzione contano solo le interlocuzioni con risposta,
+    al numeratore come al denominatore. Gli esiti rilevati anche senza risposta dell'ente si contano
+    a parte (`outcomes_all`, `resolved_all`), su tutte le interlocuzioni."""
+    il_rows = list(il_rows)
     answered = [il for il in il_rows if il.response_mention_id]
     c = Counter(il.outcome or oc.UNKNOWN for il in answered)
+    c_all = Counter(il.outcome or (oc.UNKNOWN if il.response_mention_id else None) for il in il_rows)
     return {
+        "outcomes_all": {k: c_all.get(k, 0) for k in oc.OUTCOMES}, "resolved_all": c_all.get(oc.POSITIVE, 0),
         "answered": len(answered),
         "outcomes": {k: c.get(k, 0) for k in oc.OUTCOMES},
         "resolved": c.get(oc.POSITIVE, 0), "resolved_pct": _pct(c.get(oc.POSITIVE, 0), len(answered)),
@@ -370,6 +377,8 @@ def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | Non
             "avg_first_response_minutes_all": _avg(inter[r.id].response_minutes for r in answered_all),
             "response_methods": dict(Counter(il.match_method for il in il_rows)),
             **outcome_stats(il_rows),
+            # esito positivo su TUTTE le interlocuzioni (con o senza risposta); `resolved_pct` resta su quelle con risposta
+            "resolved_all_pct": _pct(sum(il.outcome == oc.POSITIVE for il in il_rows), len(ils)),
         },
         "anomalies": anomalies or [],
     }

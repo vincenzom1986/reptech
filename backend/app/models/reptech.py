@@ -148,7 +148,8 @@ class Interlocution(Base):
     reiteration_of: Mapped[int | None] = mapped_column(Integer, default=None)   # id interlocuzione precedente
     # esiste, nella stessa finestra, una precedente con lo stesso argomento principale
     reiteration_same_topic: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
-    # esito (solo interlocuzioni con risposta): positivo | negativo | in_privato | non_determinato
+    # esito: positivo | negativo | in_privato | non_determinato. Senza risposta dell'ente solo positivo o
+    # negativo, altrimenti vuoto (in_privato e non_determinato esistono solo dove c'è una risposta)
     outcome: Mapped[str | None] = mapped_column(String(16), default=None)
     outcome_mention_id: Mapped[int | None] = mapped_column(
         ForeignKey("mentions.id", ondelete="SET NULL"), default=None)

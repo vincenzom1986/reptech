@@ -17,6 +17,10 @@ Definizioni dichiarate (scritte dalla descrizione delle colonne, non copiate dal
   di prima risposta di quelle con risposta. Le colonne «sulle esplicite» restano ristrette alle sole
   interlocuzioni esplicite;
 - passate in privato: interlocuzioni con risposta e `private_handoff` vero;
+- esito positivo / negativo: interlocuzioni del mese che in tabella hanno quell'esito, con o senza
+  risposta dell'ente; «di cui con risposta» le sole che hanno una risposta abbinata. La quota di
+  esito positivo e il tempo medio di risoluzione restano sulle sole interlocuzioni con risposta
+  (positive con risposta su interlocuzioni con risposta);
 - medie di repost e like: totale diviso numero di post del gruppo (valori mancanti contati zero),
   due decimali.
 """
@@ -122,6 +126,7 @@ def social(db, pid, mese, ente=None):
     con_risp = [tab[m.id] for m, _ in ils if m.id in tab and tab[m.id].response_mention_id]
     espl_risp = [tab[m.id] for m, _ in ils_espl if m.id in tab and tab[m.id].response_mention_id]
     positivi = [i for i in con_risp if i.outcome == "positivo"]
+    in_tabella = [tab[m.id] for m, _ in ils if m.id in tab]
     dell_ente = [(m, e) for m, e in nel_mese if e.source_type == "post" and e.author_role == "ente"]
     espl_priv = [(m, e) for m, e in espl if e.is_private_user]
     impl_priv = [(m, e) for m, e in impl if e.is_private_user]
@@ -158,7 +163,8 @@ def social(db, pid, mese, ente=None):
         enti_per_utente.setdefault(u, set()).add(e.target_entity)
     return {
         **{"n_" + c.replace(" ", "_"): sum(1 for _, e in utenti if e.sentiment_class == c) for c in CLASSI},
-        "esito_negativo": sum(1 for i in con_risp if i.outcome == "negativo"),
+        "esito_negativo": sum(1 for i in in_tabella if i.outcome == "negativo"),
+        "esito_negativo_con_risposta": sum(1 for i in con_risp if i.outcome == "negativo"),
         "passate_in_privato": sum(1 for i in con_risp if i.private_handoff),
         "repost_espliciti": _repost(espl), "like_espliciti": _like(espl),
         "repost_impliciti": _repost(impl), "like_impliciti": _like(impl),
@@ -191,7 +197,9 @@ def social(db, pid, mese, ente=None):
         "tempo_medio_prima_risposta_min": _media(i.response_minutes for i in espl_risp),
         "tempo_medio_prima_risposta_tutte_min": _media(i.response_minutes for i in con_risp),
         "interlocuzioni_con_risposta": len(con_risp),
-        "esito_positivo": len(positivi), "esito_positivo_pct": _quota(len(positivi), len(con_risp)),
+        "esito_positivo": sum(1 for i in in_tabella if i.outcome == "positivo"),
+        "esito_positivo_con_risposta": len(positivi),
+        "esito_positivo_pct": _quota(len(positivi), len(con_risp)),
         "tempo_medio_risoluzione_min": _media(i.resolution_minutes for i in positivi),
         "score_medio_interlocuzioni": _media(e.sentiment_score for _, e in ils),
         "repost_totali": sum(m.shares or 0 for m, _ in utenti),

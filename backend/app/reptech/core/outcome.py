@@ -11,6 +11,9 @@ segnale decisivo stabilisce l'esito.
 - in privato: la risposta dell'ente sposta la conversazione in un canale privato (DM, messaggio
   privato, e-mail, numero verde) e non segue altro in pubblico → esito non osservabile;
 - non determinato: risposta senza seguito pubblico.
+Per le interlocuzioni senza risposta dell'ente valgono gli stessi segnali, osservati dopo
+l'interlocuzione: l'esito è positivo o negativo, altrimenti resta vuoto (né «in privato» né
+«non determinato», che presuppongono una risposta).
 Le negazioni ("non è stato risolto", "ancora nulla") hanno la precedenza sulle parole di risoluzione.
 """
 from __future__ import annotations

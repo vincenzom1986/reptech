@@ -140,8 +140,9 @@ def test_detect_outcomes_positive_negative_private_unknown():
     # nessun seguito: in privato se la risposta sposta in DM, altrimenti non determinato
     assert detect_outcomes(ils, resp, [_resp("@anna ci scriva in DM")], [], {})[1]["outcome"] == "in_privato"
     assert detect_outcomes(ils, resp, [_resp()], [], {})[1]["outcome"] == "non_determinato"
-    # nessuna risposta → nessun esito
-    assert detect_outcomes(ils, {}, [_resp()], [up(20)], {}) == {}
+    # nessuna risposta: l'esito si cerca nei 14 giorni dopo l'interlocuzione; senza segnali resta senza esito
+    assert detect_outcomes(ils, {}, [_resp()], [up(20)], {})[1]["outcome"] == "positivo"
+    assert detect_outcomes(ils, {}, [_resp()], [], {}) == {}
 
 
 def test_detect_outcomes_linking_and_window():

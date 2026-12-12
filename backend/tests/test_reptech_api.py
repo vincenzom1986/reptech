@@ -73,6 +73,36 @@ def test_mentions_reader(client, pid):
     assert client.get(f"/projects/{pid}/reptech/mentions", params={"kind": "boh"}).status_code == 422
 
 
+def test_mentions_reader_esito_senza_risposta(client, db_engine):
+    """Il lettore mostra l'esito anche quando l'ente non ha risposto."""
+    pid = client.post("/projects", json={"name": "RT2", "kind": "reptech"}).json()["id"]
+    S = sessionmaker(bind=db_engine)
+    with S() as db:
+        from app.models import Dataset
+        ds = Dataset(project_id=pid, filename="s.csv")
+        db.add(ds)
+        db.commit()
+        upload(db, pid, ENTI)
+        upload(db, pid, TEMATICO, kind="tematico")
+        add(db, pid, ds.id, "@bancaxyz conto bloccato KO", author="anna", at=datetime(2026, 5, 4, 9, tzinfo=U))
+        add(db, pid, ds.id, "@bancaxyz grazie, ora è tutto risolto", author="anna",
+            at=datetime(2026, 5, 5, 9, tzinfo=U))
+        run_entities(db, pid)
+        run_classification(db, pid, FakeReptechClassifier(
+            lambda it: ("negativo", (), True) if "KO" in it.text_masked else ("positivo", (), False)))
+        run_interlocutions(db, pid)
+    r = client.get(f"/projects/{pid}/reptech/mentions", params={"kind": "interlocutions"})
+    assert r.status_code == 200 and r.headers["x-total-count"] == "1"
+    i = r.json()[0]["interlocution"]
+    assert (i["response_text"], i["response_at"], i["response_minutes"], i["match_method"]) == (None, None, None, "none")
+    assert (i["outcome"], i["outcome_text"]) == ("positivo", "@bancaxyz grazie, ora è tutto risolto")
+    assert (i["resolution_minutes"], i["private_handoff"]) == (None, False)
+    # la quota della dashboard conta solo le interlocuzioni con risposta: qui nessuna
+    s = client.get(f"/projects/{pid}/reptech/social", params={"period": "2026-05"}).json()["interlocutions"]
+    assert (s["answered"], s["resolved"], s["resolved_pct"], s["avg_resolution_minutes"]) == (0, 0, None, None)
+    assert (s["resolved_all"], s["resolved_all_pct"]) == (1, 100.0)
+
+
 def test_filters_meta_validation_and_guards(client, pid):
     fm = client.get(f"/projects/{pid}/reptech/filters-meta").json()
     assert fm["months"] == ["2026-05", "2026-06"] and len(fm["entities"]) == 3

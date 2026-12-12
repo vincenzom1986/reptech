@@ -171,6 +171,8 @@ def _social_kv(s: dict) -> list[tuple[str, Any]]:
             ("Tempo medio di prima risposta, su tutte le interlocuzioni (min)",
              _minutes(i["avg_first_response_minutes_all"])),
             ("Interlocuzioni con risposta", i["answered"]),
+            ("Interlocuzioni con esito positivo, su tutte le interlocuzioni", i["resolved_all"]),
+            ("di cui con risposta dell'ente", i["resolved"]),
             ("Esito positivo sulle interlocuzioni con risposta (%)", i["resolved_pct"]),
             ("Risposte che invitano al privato (DM, e-mail, numero verde)", i["private_handoff"]),
             ("Tempo medio di risoluzione (min)", _minutes(i["avg_resolution_minutes"]))]

@@ -174,3 +174,54 @@ def test_report_riporta_le_due_misure_su_tutte_le_interlocuzioni():
         etichette.index("Esplicite con risposta dell'ente (%)") + 1
     assert etichette.index("Tempo medio di prima risposta, su tutte le interlocuzioni (min)") == \
         etichette.index("Tempo medio di prima risposta, sulle esplicite (min)") + 1
+
+
+# --- esito su TUTTE le interlocuzioni, «di cui con risposta dell'ente» subito dopo ---
+
+def _caso_esiti():
+    """6 interlocuzioni di `xyz`: 3 con risposta (positivo in 120 minuti, negativo, non determinato)
+    e 3 senza (positivo, negativo, nessun esito)."""
+    righe = [riga(n, interlocuzione=True) for n in (1, 2, 3, 4, 5, 6)]
+    inter = {1: interloc(1, risposta=11, minuti=60.0, esito="positivo", minuti_risoluzione=120.0),
+             2: interloc(2, risposta=12, minuti=30.0, esito="negativo"),
+             3: interloc(3, risposta=13, minuti=90.0, esito="non_determinato"),
+             4: interloc(4, esito="positivo"),
+             5: interloc(5, esito="negativo"),
+             6: interloc(6)}
+    return righe, inter
+
+
+def test_file_degli_indicatori_ha_le_colonne_di_esito_su_tutte_e_di_cui_con_risposta():
+    nomi = [c for c, _ in ind.SOCIAL_COLUMNS]
+    desc = dict(ind.SOCIAL_COLUMNS)
+    assert nomi.index("esito_positivo_con_risposta") == nomi.index("esito_positivo") + 1
+    assert nomi.index("esito_negativo_con_risposta") == nomi.index("esito_negativo") + 1
+    assert len(nomi) == len(set(nomi))
+    for c in ("esito_positivo", "esito_negativo"):
+        assert "tutte le interlocuzioni" in desc[c]
+    for c in ("esito_positivo_con_risposta", "esito_negativo_con_risposta"):
+        assert desc[c] == "di cui con risposta dell'ente"
+    assert "con risposta" in desc["esito_positivo_pct"] and "con risposta" in desc["tempo_medio_risoluzione_min"]
+
+
+def test_riga_del_file_esiti_su_tutte_e_di_cui_con_risposta():
+    r = ind.social_row(*_caso_esiti(), "xyz", {}, {})
+    assert (r["interlocuzioni"], r["interlocuzioni_con_risposta"]) == (6, 3)
+    assert (r["esito_positivo"], r["esito_positivo_con_risposta"]) == (2, 1)
+    assert (r["esito_negativo"], r["esito_negativo_con_risposta"]) == (2, 1)
+    # quota e tempo restano sulle sole interlocuzioni con risposta: 1 su 3; 120 minuti
+    assert (r["esito_positivo_pct"], r["tempo_medio_risoluzione_min"]) == (33.3, 120.0)
+    assert set(c for c, _ in ind.SOCIAL_COLUMNS) == set(r)
+
+
+def test_report_riporta_lesito_positivo_su_tutte_e_di_cui_con_risposta():
+    from app.reptech import reports
+    kv = reports._social_kv(ra.social(*_caso_esiti()))
+    etichette = [k for k, _ in kv]
+    d = dict(kv)
+    assert len(etichette) == len(d)
+    assert d["Interlocuzioni con esito positivo, su tutte le interlocuzioni"] == 2
+    assert d["di cui con risposta dell'ente"] == 1
+    assert d["Esito positivo sulle interlocuzioni con risposta (%)"] == 33.3
+    assert etichette.index("di cui con risposta dell'ente") == \
+        etichette.index("Interlocuzioni con esito positivo, su tutte le interlocuzioni") + 1

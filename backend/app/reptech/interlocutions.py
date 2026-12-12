@@ -17,14 +17,18 @@ registra se esiste, nella stessa finestra, una precedente con lo stesso argoment
 un'interlocuzione senza argomento non è mai sullo stesso argomento di un'altra, nemmeno di una
 anch'essa senza argomento; resta una reiterazione nel conteggio generale.
 
-Esito (RF-WEB-DASH-SOC-OBB-009): per le interlocuzioni con risposta, il primo segnale decisivo nei
-14 giorni successivi alla risposta (regole in `core/outcome.py`) tra i contenuti collegati allo
+Esito (RF-SOCIAL-OBB-008, RF-WEB-DASH-SOC-OBB-009): il primo segnale decisivo (regole in
+`core/outcome.py`) nei 14 giorni successivi alla risposta dell'ente oppure, per le interlocuzioni
+senza risposta, nei 14 giorni successivi all'interlocuzione, tra i contenuti collegati allo
 scambio: post dello stesso utente (stessa fonte e stesso account) in risposta alla risposta, nello stesso thread o verso lo stesso ente
 sullo stesso canale; post dell'ente che citano l'utente o stanno nello stesso thread.
 La reiterazione sullo stesso argomento è di per sé un esito negativo. Una reiterazione su altro
 argomento è un problema nuovo e non dice nulla sul precedente: non è collegata per il solo fatto di
 essere rivolta allo stesso ente sullo stesso canale; conta, valutata come ogni altro post dell'utente,
 solo se è una risposta diretta nello scambio o sta nello stesso thread.
+Con risposta e senza segnali l'esito è «in privato» (la risposta sposta altrove la conversazione)
+o «non determinato»; senza risposta e senza segnali l'interlocuzione resta senza esito, e non
+esiste «in privato». Il tempo di risoluzione si valorizza solo dove c'è una risposta.
 """
 from __future__ import annotations
 
@@ -121,7 +125,12 @@ def _handle(h: str | None) -> str:
 def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, str]],
                     entity_posts: list[dict], user_posts: list[dict], reiterations: dict[int, int],
                     off_topic: frozenset[int] | set[int] = frozenset()) -> dict[int, dict]:
-    """Esito delle interlocuzioni con risposta → {id: {outcome, mention_id, at, private_handoff}}.
+    """Esito delle interlocuzioni → {id: {outcome, mention_id, at, private_handoff}}.
+
+    Con risposta: finestra di 14 giorni dalla risposta; senza segnali decisivi l'esito è «in privato»
+    o «non determinato». Senza risposta: finestra di 14 giorni dall'interlocuzione, stessi criteri di
+    collegamento e stessi segnali; senza segnali decisivi l'interlocuzione non compare nel risultato
+    (resta senza esito) e non è mai «in privato».
 
     `reiterations`: reiterazioni sullo stesso argomento (esito negativo della precedente).
     `off_topic`: id dei post dell'utente che sono reiterazioni su altro argomento; per questi non
@@ -137,11 +146,17 @@ def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, 
     out: dict[int, dict] = {}
     for il in interlocutions:
         resp = responses.get(il["id"])
-        if not resp or ep.get(resp[0], {}).get("published_at") is None:
-            continue
-        r = ep[resp[0]]
-        t0, t1 = r["published_at"], r["published_at"] + RESOLUTION_WINDOW
-        refs = {x for x in (r.get("external_id"), il.get("external_id")) if x}
+        if resp:
+            r = ep.get(resp[0])
+            if r is None or r["published_at"] is None:
+                continue
+            t0 = r["published_at"]
+        else:
+            r, t0 = None, il["published_at"]
+            if t0 is None:
+                continue
+        t1 = t0 + RESOLUTION_WINDOW
+        refs = {x for x in ((r or {}).get("external_id"), il.get("external_id")) if x}
         events: list[tuple] = []
         mine = set()
         for u in by_author.get(_user(il), []):
@@ -159,17 +174,18 @@ def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, 
             sig = oc.NEGATIVE if reit else oc.user_signal(u.get("text"), u.get("sentiment_class"))
             events.append((u["published_at"], u["id"], sig))
         for p in entity_posts:
-            if (p["id"] == r["id"] or p["entity_key"] != il["entity_key"] or p["published_at"] is None
+            if ((r is not None and p["id"] == r["id"]) or p["entity_key"] != il["entity_key"]
+                    or p["published_at"] is None
                     or not (t0 < p["published_at"] <= t1)):
                 continue
             if (il["author"] in p["mentions"] or (il.get("thread_id") and p.get("thread_id") == il["thread_id"])
                     or (p.get("parent_external_id") and p["parent_external_id"] in mine)):
                 events.append((p["published_at"], p["id"], oc.entity_signal(p.get("text"))))
-        private = oc.is_private_handoff(r.get("text"))
+        private = r is not None and oc.is_private_handoff(r.get("text"))
         hit = next((e for e in sorted(events, key=lambda e: (e[0], e[1])) if e[2]), None)
         if hit:
             out[il["id"]] = {"outcome": hit[2], "mention_id": hit[1], "at": hit[0], "private_handoff": private}
-        else:
+        elif r is not None:
             out[il["id"]] = {"outcome": oc.PRIVATE if private else oc.UNKNOWN, "mention_id": None, "at": None,
                              "private_handoff": private}
     return out
@@ -213,15 +229,15 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
     reiter = find_reiterations(ils)
     reiter_topic = find_reiterations(ils, same_topic=True)
     post_at = {p["id"]: p["published_at"] for p in eps}
-    handles = {r.author_handle for r in cand if r.id in responses and r.author_handle}
+    handles = sorted({r.author_handle for r in cand if r.author_handle})   # anche di chi non ha avuto risposta
     ups = []
-    if handles:
+    for i in range(0, len(handles), 500):
         for r in (db.query(Mention.id, Mention.external_id, Mention.parent_external_id, Mention.thread_id,
                            Mention.author_handle, Mention.channel, Mention.published_at, Mention.text,
                            MentionEnrichment.target_entity, MentionEnrichment.sentiment_class)
                   .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
                   .filter(MentionEnrichment.project_id == project_id, MentionEnrichment.author_role == "utente",
-                          MentionEnrichment.excluded_reason.is_(None), Mention.author_handle.in_(handles),
+                          MentionEnrichment.excluded_reason.is_(None), Mention.author_handle.in_(handles[i:i + 500]),
                           Mention.spam.isnot(True), Mention.is_duplicate.isnot(True))):
             ups.append({"id": r.id, "external_id": (r.external_id or "").strip() or None,
                         "parent_external_id": (r.parent_external_id or "").strip() or None,
@@ -247,7 +263,7 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
         if o:
             row.outcome, row.outcome_mention_id, row.outcome_at = o["outcome"], o["mention_id"], o["at"]
             row.private_handoff = o["private_handoff"]
-            if o["outcome"] == oc.POSITIVE and o["at"] and il["published_at"]:
+            if resp and o["outcome"] == oc.POSITIVE and o["at"] and il["published_at"]:   # solo con risposta
                 row.resolution_minutes = round((o["at"] - il["published_at"]).total_seconds() / 60, 1)
         db.add(row)
         by_mention[il["id"]] = row

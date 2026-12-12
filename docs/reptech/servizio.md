@@ -112,3 +112,28 @@ precedente. Dopo l'aggiornamento:
    viene fatto, il totale mostra solo le reiterazioni sullo stesso argomento;
 2. i file degli indicatori dei mesi passati, se prodotti di nuovo, riportano un numero di
    reiterazioni uguale o più alto e una colonna in più (`reiterazioni_stesso_argomento`).
+
+## Dopo l'aggiornamento su utente, argomento assente ed esito senza risposta
+
+Tre regole cambiano il calcolo delle interlocuzioni:
+
+- **stesso utente** è lo stesso account sulla stessa fonte: lo stesso nome su due fonti diverse non
+  dà più luogo a una reiterazione né collega i post successivi all'esito;
+- **stesso argomento** richiede un argomento presente e uguale in entrambe le interlocuzioni: una
+  reiterazione senza argomento resta nel totale, non nel dato «di cui sullo stesso argomento», e non
+  chiude da sola in negativo la precedente;
+- **l'esito si cerca anche senza risposta dell'ente**, nei 14 giorni dopo l'interlocuzione; se non
+  c'è un segnale decisivo l'interlocuzione resta senza esito. Il tempo di risoluzione resta solo
+  dove c'è una risposta.
+
+Dopo l'aggiornamento:
+
+1. rilanciare l'arricchimento del progetto (pulsante «Ricalcola», come sopra): finché non viene
+   fatto, la tabella delle interlocuzioni riflette le regole precedenti. Nessuna migrazione;
+2. sulla dashboard la quota di esito positivo e il tempo medio di risoluzione continuano a contare
+   solo le interlocuzioni con risposta; reiterazioni ed esiti possono cambiare per le prime due regole;
+3. i file degli indicatori, se prodotti di nuovo, possono riportare meno reiterazioni; le colonne
+   `esito_positivo` ed `esito_negativo` contano ora tutte le interlocuzioni (con o senza risposta) e
+   sono seguite da due colonne nuove, `esito_positivo_con_risposta` ed `esito_negativo_con_risposta`
+   («di cui con risposta dell'ente»), che corrispondono ai valori precedenti. `esito_positivo_pct` e
+   `tempo_medio_risoluzione_min` restano calcolati sulle interlocuzioni con risposta.
