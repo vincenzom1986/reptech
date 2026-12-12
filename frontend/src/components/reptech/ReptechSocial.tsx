@@ -44,7 +44,7 @@ export function ReptechSocial({ projectId, filters, onFilters, data: given, show
         <Panel title="Post degli utenti nel tempo" hint="Numero di post al mese, distinti per menzione esplicita e implicita."><MonthlyKindChart data={p.monthly} /></Panel>
         <Panel title="Sentiment dei post"><SentimentDistribution split={p.sentiment} /></Panel>
         <TopicsWithPrivate all={p.topics} priv={p.topics_private} onPick={pickTopic} />
-        <Panel title="Repost e like dei post" hint="Totale, media per post e andamento mensile della media.">
+        <Panel title="Repost e like dei post" hint="Totale, media per post e andamento mensile della media. La media è calcolata sui post per cui il dato è disponibile.">
           <div className="space-y-4">
             <PopularityBlock label="Repost" p={p.popularity.all.reposts} />
             <PopularityBlock label="Like" p={p.popularity.all.likes} />

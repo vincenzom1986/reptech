@@ -21,8 +21,10 @@ Definizioni dichiarate (scritte dalla descrizione delle colonne, non copiate dal
   risposta dell'ente; «di cui con risposta» le sole che hanno una risposta abbinata. La quota di
   esito positivo e il tempo medio di risoluzione restano sulle sole interlocuzioni con risposta
   (positive con risposta su interlocuzioni con risposta);
-- medie di repost e like: totale diviso numero di post del gruppo (valori mancanti contati zero),
-  due decimali.
+- repost e like: un valore mancante (la fonte non lo fornisce) non è uno zero. Il totale somma i
+  valori presenti; la media è il totale diviso il numero di post del gruppo che hanno il valore
+  (due decimali), vuota se nessuno lo ha; lo zero dichiarato è un valore presente. «Post con repost
+  / like disponibili»: post degli utenti verso l'ente che hanno il valore.
 """
 from __future__ import annotations
 
@@ -61,8 +63,16 @@ def _like(coppie):
     return sum(m.likes or 0 for m, _ in coppie)
 
 
-def _per_post(totale, coppie):
-    return round(totale / len(coppie), 2) if coppie else None
+def _repost_noti(coppie):
+    return [m.shares for m, _ in coppie if m.shares is not None]
+
+
+def _like_noti(coppie):
+    return [m.likes for m, _ in coppie if m.likes is not None]
+
+
+def _media_noti(noti):
+    return round(sum(noti) / len(noti), 2) if noti else None
 
 
 def _testo(x):
@@ -171,8 +181,8 @@ def social(db, pid, mese, ente=None):
         "repost_impliciti": _repost(impl), "like_impliciti": _like(impl),
         "repost_espliciti_privati": _repost(espl_priv), "like_espliciti_privati": _like(espl_priv),
         "repost_impliciti_privati": _repost(impl_priv), "like_impliciti_privati": _like(impl_priv),
-        "repost_medi_privati": _per_post(_repost(privati), privati),
-        "like_medi_privati": _per_post(_like(privati), privati),
+        "repost_medi_privati": _media_noti(_repost_noti(privati)),
+        "like_medi_privati": _media_noti(_like_noti(privati)),
         "post_ente_verso_utenti": verso_utenti,
         "post_ente_verso_utenti_pct": _quota(verso_utenti, len(dell_ente)),
         "post_ente_risposte_privati": a_privati,
@@ -205,8 +215,10 @@ def social(db, pid, mese, ente=None):
         "score_medio_interlocuzioni": _media(e.sentiment_score for _, e in ils),
         "repost_totali": sum(m.shares or 0 for m, _ in utenti),
         "like_totali": sum(m.likes or 0 for m, _ in utenti),
-        "repost_medi": round(sum(m.shares or 0 for m, _ in utenti) / len(utenti), 2) if utenti else None,
-        "like_medi": round(sum(m.likes or 0 for m, _ in utenti) / len(utenti), 2) if utenti else None,
+        "repost_medi": _media_noti(_repost_noti(utenti)),
+        "like_medi": _media_noti(_like_noti(utenti)),
+        "post_con_repost_disponibili": len(_repost_noti(utenti)),
+        "post_con_like_disponibili": len(_like_noti(utenti)),
         "repost_interlocuzioni": sum(m.shares or 0 for m, _ in ils),
         "like_interlocuzioni": sum(m.likes or 0 for m, _ in ils),
         "post_ente": len(dell_ente),

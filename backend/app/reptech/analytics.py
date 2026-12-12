@@ -163,16 +163,23 @@ def _sentiment_split(rows) -> dict[str, int]:
 
 
 def _popularity(rows) -> dict:
-    """Repost (shares) e like: totale, media per contenuto, andamento mensile della media."""
+    """Repost (shares) e like (RF-SOCIAL-OBB-013): totale, media, andamento mensile della media.
+
+    Un valore mancante (la fonte non lo fornisce) non è uno zero: il totale somma i valori noti e la
+    media divide per i soli post con valore noto (`available`); senza alcun valore noto la media è
+    vuota. Lo zero dichiarato dalla fonte è un valore noto. Stessa regola mese per mese: un mese
+    senza valori noti non ha un punto nell'andamento."""
     out = {}
     for key, attr in (("reposts", "shares"), ("likes", "likes")):
+        known = [(r, v) for r in rows if (v := getattr(r, attr)) is not None]
         by_m: dict[str, list[int]] = defaultdict(list)
-        for r in rows:
-            by_m[_month(r.published_at)].append(getattr(r, attr) or 0)
-        total = sum(getattr(r, attr) or 0 for r in rows)
-        out[key] = {"total": total, "avg": round(total / len(rows), 2) if rows else None,
+        for r, v in known:
+            by_m[_month(r.published_at)].append(v)
+        total = sum(v for _, v in known)
+        out[key] = {"total": total, "avg": round(total / len(known), 2) if known else None,
+                    "available": len(known),
                     "monthly_avg": [{"month": m, "avg": round(sum(v) / len(v), 2)}
-                                    for m, v in sorted(by_m.items()) if m]}
+                                    for m, v in sorted(by_m.items(), key=lambda x: x[0] or "") if m]}
     return out
 
 

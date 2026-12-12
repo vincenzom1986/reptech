@@ -877,7 +877,8 @@ export function reptechQuery(f: ReptechFilters, extra: Record<string, string | n
 export type SentimentSplit = Record<SentimentClass, number>;
 export interface MonthlyKind { month: string; explicit: number; implicit: number; total: number }
 export interface TopicRow { topic: string; count: number; sentiment: SentimentSplit; avg_score: number | null }
-export interface Popularity { total: number; avg: number | null; monthly_avg: { month: string; avg: number }[] }
+/** Media e andamento sui soli contenuti per cui la fonte fornisce il dato (`available`): un dato mancante non è uno zero. */
+export interface Popularity { total: number; avg: number | null; available?: number; monthly_avg: { month: string; avg: number }[] }
 export interface PopularityPair { reposts: Popularity; likes: Popularity }
 export interface RankedEntity { entity: string; name: string; count: number; negative: number; negative_pct: number | null }
 

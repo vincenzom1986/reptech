@@ -150,3 +150,10 @@ con «Ricalcola», come sopra, e produrre di nuovo i file degli indicatori che s
   thread) e non collega il post all'esito. La risposta diretta dichiarata dalla fonte resta com'è.
   Le colonne `utenti_distinti`, `utenti_con_piu_post`, `utenti_verso_piu_enti` e
   `post_medi_per_utente` possono cambiare.
+- **repost e like: media solo sui valori noti**. Un valore che la fonte non fornisce non conta più
+  come zero: il totale somma i valori noti, la media divide per i soli post che hanno il valore ed è
+  vuota se nessuno lo ha; lo zero dichiarato dalla fonte resta zero. Vale anche per l'andamento
+  mensile. Nel file degli indicatori le medie (`repost_medi`, `like_medi`, `repost_medi_privati`,
+  `like_medi_privati`) possono salire e ci sono due colonne nuove, `post_con_repost_disponibili`
+  (dopo `repost_medi`) e `post_con_like_disponibili` (dopo `like_medi`), riferite ai post degli
+  utenti verso l'ente. I totali non cambiano.
