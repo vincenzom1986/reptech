@@ -153,12 +153,13 @@ def social(db, pid, mese, ente=None):
         if m.id in risposte_a_privati or (padre and privato_per_esterno.get(padre)):
             a_privati += 1
 
-    # utenti: quanti post ciascuno, verso quanti enti
+    # utenti: quanti post ciascuno, verso quanti enti. Lo stesso utente è lo stesso nome di account
+    # sulla stessa fonte (piattaforma): lo stesso nome su due fonti sono due utenti.
     post_per_utente, enti_per_utente = {}, {}
     for m, e in utenti:
-        u = (m.author_handle or "").strip()
-        if not u:
+        if not (m.author_handle or "").strip():
             continue
+        u = ((m.channel or "").strip().lower(), (m.author_handle or "").strip())
         post_per_utente[u] = post_per_utente.get(u, 0) + 1
         enti_per_utente.setdefault(u, set()).add(e.target_entity)
     return {
@@ -211,7 +212,7 @@ def social(db, pid, mese, ente=None):
         "post_ente": len(dell_ente),
         "post_ente_senza_repost": sum(1 for _, e in dell_ente if not e.is_repost),
         "post_ente_citazione_utente": sum(1 for _, e in dell_ente if e.mentions_user),
-        "utenti_distinti": len({(m.author_handle or "").strip() for m, _ in utenti} - {""}),
+        "utenti_distinti": len(post_per_utente),
     }
 
 

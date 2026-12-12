@@ -24,8 +24,11 @@ def test_metadata_parent_wins_over_heuristic():
 
 def test_thread_needs_author_mention():
     ils = [il(1, thread="T1")]
-    assert match_responses(ils, [ep(10, thread="T1", mentions=("bruno",), channel="Facebook")]) == {}
-    assert match_responses(ils, [ep(10, thread="T1", mentions=("anna",), channel="Facebook")]) == {1: (10, "metadata")}
+    far = T0 + timedelta(days=8)                         # oltre la finestra: può valere solo il thread
+    assert match_responses(ils, [ep(10, thread="T1", mentions=("bruno",), at=far)]) == {}
+    assert match_responses(ils, [ep(10, thread="T1", mentions=("anna",), at=far)]) == {1: (10, "metadata")}
+    # l'utente è fonte + account: «@anna» su un'altra fonte non è l'autore dell'interlocuzione
+    assert match_responses(ils, [ep(10, thread="T1", mentions=("anna",), channel="Facebook")]) == {}
 
 
 def test_heuristic_window_order_channel_entity():

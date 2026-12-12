@@ -225,3 +225,35 @@ def test_report_riporta_lesito_positivo_su_tutte_e_di_cui_con_risposta():
     assert d["Esito positivo sulle interlocuzioni con risposta (%)"] == 33.3
     assert etichette.index("di cui con risposta dell'ente") == \
         etichette.index("Interlocuzioni con esito positivo, su tutte le interlocuzioni") + 1
+
+
+# --- lo stesso utente è la coppia fonte + account ---
+
+def _caso_due_fonti():
+    """«anna» scrive due volte a `xyz` su Twitter (una con la fonte scritta diversamente) e una volta
+    ad `abc` su Facebook; «bruno» una volta a `xyz` su Twitter. Gli utenti sono tre: anna di Twitter
+    (2 post, 1 ente), anna di Facebook (1 post, 1 ente), bruno (1 post)."""
+    return [riga(1, autore="anna", canale="Twitter"), riga(2, autore="anna", canale="Facebook", ente="abc"),
+            riga(3, autore="anna", canale="twitter "), riga(4, autore="bruno", canale="Twitter")]
+
+
+def test_stesso_nome_su_due_fonti_sono_due_utenti():
+    a = ra.social(_caso_due_fonti(), {})["posts"]["authors"]
+    assert (a["users"], a["multi_post_users"]) == (3, 1)
+    assert a["multi_entity_users"] == 0                       # nessuno scrive a due enti dalla stessa fonte
+    assert a["avg_posts_per_user"] == 1.33                    # 4 post / 3 utenti
+    assert a["top"] == [{"author": "anna", "channel": "Twitter", "posts": 2, "entities": ["xyz"]},
+                        {"author": "anna", "channel": "Facebook", "posts": 1, "entities": ["abc"]},
+                        {"author": "bruno", "channel": "Twitter", "posts": 1, "entities": ["xyz"]}]
+
+
+def test_stesso_account_sulla_stessa_fonte_verso_due_enti_e_un_utente_solo():
+    righe = [riga(1, autore="anna"), riga(2, autore="anna", ente="abc"), riga(3, autore="anna", canale="Facebook")]
+    a = ra.social(righe, {})["posts"]["authors"]
+    assert (a["users"], a["multi_post_users"], a["multi_entity_users"]) == (2, 1, 1)
+
+
+def test_file_degli_indicatori_conta_gli_utenti_per_fonte_e_account():
+    r = ind.social_row(_caso_due_fonti(), {}, ind.SYSTEM_KEY, {}, {})
+    assert (r["utenti_distinti"], r["utenti_con_piu_post"], r["utenti_verso_piu_enti"]) == (3, 1, 0)
+    assert r["post_medi_per_utente"] == 1.33

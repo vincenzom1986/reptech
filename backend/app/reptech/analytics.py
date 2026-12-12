@@ -178,21 +178,28 @@ def _popularity(rows) -> dict:
 
 def _authors(rows, top_n: int = 10) -> dict:
     """Post dello stesso utente verso uno o più enti (RF-SOCIAL-OBB-015): utenti distinti, utenti
-    con più post, utenti che si rivolgono a più enti e i più attivi."""
-    posts: Counter = Counter()
-    ents: dict[str, set] = defaultdict(set)
+    con più post, utenti che si rivolgono a più enti e i più attivi. L'utente è la coppia fonte +
+    account (`channel` senza maiuscole né spazi, nome dell'account): lo stesso nome su due fonti sono
+    due utenti; nell'elenco dei più attivi la fonte accompagna il nome (`channel`)."""
+    posts: Counter = Counter()                      # chiave: (fonte, account)
+    ents: dict[tuple, set] = defaultdict(set)
+    shown: dict[str, str] = {}                      # fonte come scritta nei dati, per l'elenco
     for r in rows:
         h = (r.author_handle or "").strip()
         if not h:
             continue
-        posts[h] += 1
+        ch = (r.channel or "").strip()
+        u = (ch.lower(), h)
+        shown.setdefault(u[0], ch)
+        posts[u] += 1
         if r.target_entity:
-            ents[h].add(r.target_entity)
-    top = sorted(posts, key=lambda h: (-posts[h], -len(ents[h]), h))[:top_n]
+            ents[u].add(r.target_entity)
+    top = sorted(posts, key=lambda u: (-posts[u], -len(ents[u]), u[1], u[0]))[:top_n]
     return {"users": len(posts), "multi_post_users": sum(1 for v in posts.values() if v > 1),
             "multi_entity_users": sum(1 for v in ents.values() if len(v) > 1),
             "avg_posts_per_user": round(sum(posts.values()) / len(posts), 2) if posts else None,
-            "top": [{"author": h, "posts": posts[h], "entities": sorted(ents[h])} for h in top]}
+            "top": [{"author": u[1], "channel": shown[u[0]], "posts": posts[u], "entities": sorted(ents[u])}
+                    for u in top]}
 
 
 def entity_replies_to_private(db: Session, project_id: int, rows, inter: dict[int, Interlocution]) -> set[int]:

@@ -889,7 +889,8 @@ export interface GeneralTopicRow {
 /** Utenti che scrivono agli enti (RF-SOCIAL-OBB-015). */
 export interface AuthorStats {
   users: number; multi_post_users: number; multi_entity_users: number; avg_posts_per_user: number | null;
-  top: { author: string; posts: number; entities: string[]; entity_names?: string[] }[];
+  /** L'utente è la coppia fonte + account: `channel` è la fonte su cui vive l'account. */
+  top: { author: string; channel?: string; posts: number; entities: string[]; entity_names?: string[] }[];
 }
 
 export interface ReptechSocial {

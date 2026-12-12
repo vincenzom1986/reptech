@@ -2,8 +2,9 @@
 
 Abbinamento interlocuzione → risposta dell'ente (una risposta per interlocuzione e viceversa):
 1. metadati: post dell'account dell'ente con `parent_external_id` = id del post dell'utente,
-   oppure stesso `thread_id` e menzione dell'utente;
-2. euristica: post dell'account dell'ente, stesso canale, che menziona @utente entro 7 giorni.
+   oppure stesso `thread_id` e menzione dell'utente sulla stessa fonte;
+2. euristica: post dell'account dell'ente, stessa fonte, che menziona @utente entro 7 giorni.
+La menzione `@nome` indica l'utente solo sulla fonte del post che la contiene (l'utente è fonte + account).
 Le coppie si assegnano in ordine di distanza temporale crescente (metadati prima dell'euristica):
 ogni interlocuzione prende la risposta più vicina ancora libera. Il metodo è salvato
 (`match_method`) per la spiegabilità.
@@ -21,7 +22,8 @@ Esito (RF-SOCIAL-OBB-008, RF-WEB-DASH-SOC-OBB-009): il primo segnale decisivo (r
 `core/outcome.py`) nei 14 giorni successivi alla risposta dell'ente oppure, per le interlocuzioni
 senza risposta, nei 14 giorni successivi all'interlocuzione, tra i contenuti collegati allo
 scambio: post dello stesso utente (stessa fonte e stesso account) in risposta alla risposta, nello stesso thread o verso lo stesso ente
-sullo stesso canale; post dell'ente che citano l'utente o stanno nello stesso thread.
+sullo stesso canale; post dell'ente che citano l'utente sulla stessa fonte dell'interlocuzione o
+stanno nello stesso thread.
 La reiterazione sullo stesso argomento è di per sé un esito negativo. Una reiterazione su altro
 argomento è un problema nuovo e non dice nulla sul precedente: non è collegata per il solo fatto di
 essere rivolta allo stesso ente sullo stesso canale; conta, valutata come ogni altro post dell'utente,
@@ -77,12 +79,11 @@ def match_responses(interlocutions: list[dict], entity_posts: list[dict]) -> dic
             if dt <= 0:
                 continue
             by_parent = bool(il.get("external_id")) and p.get("parent_external_id") == il["external_id"]
-            by_thread = (bool(il.get("thread_id")) and p.get("thread_id") == il["thread_id"]
-                         and il["author"] in p["mentions"])
+            cited = _ch(p["channel"]) == _ch(il["channel"]) and il["author"] in p["mentions"]   # fonte + account
+            by_thread = bool(il.get("thread_id")) and p.get("thread_id") == il["thread_id"] and cited
             if by_parent or by_thread:
                 pairs.append((0, dt, il["id"], p["id"], "metadata"))
-            elif (dt <= RESPONSE_WINDOW.total_seconds() and _ch(p["channel"]) == _ch(il["channel"])
-                  and il["author"] in p["mentions"]):
+            elif dt <= RESPONSE_WINDOW.total_seconds() and cited:
                 pairs.append((1, dt, il["id"], p["id"], "heuristic"))
     pairs.sort()
     used_il, used_post, out = set(), set(), {}
@@ -178,7 +179,8 @@ def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, 
                     or p["published_at"] is None
                     or not (t0 < p["published_at"] <= t1)):
                 continue
-            if (il["author"] in p["mentions"] or (il.get("thread_id") and p.get("thread_id") == il["thread_id"])
+            cited = _ch(p["channel"]) == _ch(il["channel"]) and il["author"] in p["mentions"]   # fonte + account
+            if (cited or (il.get("thread_id") and p.get("thread_id") == il["thread_id"])
                     or (p.get("parent_external_id") and p["parent_external_id"] in mine)):
                 events.append((p["published_at"], p["id"], oc.entity_signal(p.get("text"))))
         private = r is not None and oc.is_private_handoff(r.get("text"))

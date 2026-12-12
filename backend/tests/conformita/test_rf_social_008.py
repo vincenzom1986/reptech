@@ -192,3 +192,28 @@ def test_altro_argomento_ma_in_risposta_diretta_si_valuta_normalmente():
 
 def test_senza_altro_argomento_il_post_negativo_verso_lente_resta_negativo():
     assert _esito_altro_argomento([up(20, **_LAMENTELA)])["outcome"] == "negativo"
+
+
+# --- l'utente è fonte + account anche quando è l'ente a citarlo ---
+
+def _conferma(canale):
+    return ep(11, quando=RISP + G, canale=canale, testo="@anna siamo lieti che sia tutto risolto")
+
+
+def test_conferma_dellente_che_cita_lo_stesso_nome_su_unaltra_fonte_non_da_esito():
+    # «@anna» in un post dell'ente su Facebook è l'account Facebook, non «anna» di Twitter
+    assert _esito([], risposte=[ep(10, ext="R10"), _conferma("Facebook")])["outcome"] == "non_determinato"
+    o = _esito([], risposte=[ep(10, ext="R10"), _conferma(" twitter")])    # stessa fonte, scritta diversamente
+    assert (o["outcome"], o["mention_id"]) == ("positivo", 11)
+
+
+def test_senza_risposta_conferma_dellente_su_unaltra_fonte_non_da_esito():
+    assert _senza_risposta([], post_ente=[_conferma("Facebook")]) == {}
+    assert _senza_risposta([], post_ente=[_conferma("Twitter")])[1]["outcome"] == "positivo"
+
+
+def test_conferma_dellente_nello_stesso_thread_resta_collegata():
+    # il collegamento per thread non passa dal nome dell'account: resta com'è
+    conferma = ep(11, quando=RISP + G, thread="T1", cita=(), testo="siamo lieti che sia tutto risolto")
+    o = detect_outcomes([il(1, ext="E1", thread="T1")], {1: (10, "metadata")}, [ep(10, ext="R10"), conferma], [], {})
+    assert o[1]["outcome"] == "positivo"

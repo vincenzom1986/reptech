@@ -64,7 +64,7 @@ def test_authors_and_private_split(db, db_org_id):
     p = social(rows, inter)["posts"]
     a = p["authors"]
     assert a["users"] == 2 and a["multi_post_users"] == 1 and a["multi_entity_users"] == 1
-    assert a["top"][0] == {"author": "anna", "posts": 3, "entities": ["abc", "xyz"]}
+    assert a["top"][0] == {"author": "anna", "channel": "Twitter", "posts": 3, "entities": ["abc", "xyz"]}
     assert p["popularity"]["private"]["likes"]["total"] == 16
     assert p["popularity"]["explicit_private"]["reposts"]["total"] == 1
     assert p["popularity"]["implicit_private"]["likes"]["total"] == 10

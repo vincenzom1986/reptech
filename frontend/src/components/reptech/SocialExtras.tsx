@@ -103,8 +103,8 @@ export function AuthorsPanel({ title, a, hint }: { title: string; a: AuthorStats
           </thead>
           <tbody>
             {a.top.map((t) => (
-              <tr key={t.author} className="border-t">
-                <td className="py-1">{t.author}</td>
+              <tr key={`${t.channel ?? ""}|${t.author}`} className="border-t">
+                <td className="py-1">{t.author}{t.channel && <span className="ml-1 text-xs text-muted-foreground">· {t.channel}</span>}</td>
                 <td className="text-right tabular-nums">{n(t.posts)}</td>
                 <td className="pl-3 text-xs">{(t.entity_names ?? t.entities).join(", ") || "—"}</td>
               </tr>

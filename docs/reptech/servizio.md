@@ -137,3 +137,16 @@ Dopo l'aggiornamento:
    sono seguite da due colonne nuove, `esito_positivo_con_risposta` ed `esito_negativo_con_risposta`
    («di cui con risposta dell'ente»), che corrispondono ai valori precedenti. `esito_positivo_pct` e
    `tempo_medio_risoluzione_min` restano calcolati sulle interlocuzioni con risposta.
+
+## Dopo l'aggiornamento su utenti per fonte, repost e like disponibili, risposte a più interlocuzioni
+
+Regole che cambiano il calcolo (nessuna migrazione; dopo l'aggiornamento rilanciare l'arricchimento
+con «Ricalcola», come sopra, e produrre di nuovo i file degli indicatori che servono):
+
+- **utente = fonte + account ovunque**: anche nel conteggio degli utenti (distinti, con più post,
+  verso più enti, più attivi) lo stesso nome su due fonti diverse sono due utenti, e l'elenco dei più
+  attivi mostra la fonte accanto al nome. Una citazione `@nome` in un post dell'ente indica l'utente
+  solo sulla fonte di quel post: su un'altra fonte non abbina la risposta (nemmeno nello stesso
+  thread) e non collega il post all'esito. La risposta diretta dichiarata dalla fonte resta com'è.
+  Le colonne `utenti_distinti`, `utenti_con_piu_post`, `utenti_verso_piu_enti` e
+  `post_medi_per_utente` possono cambiare.
