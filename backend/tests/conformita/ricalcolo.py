@@ -1,0 +1,159 @@
+"""Secondo calcolo degli indicatori social, indipendente dal motore.
+
+Non importa nulla da analytics, indicators, annual, interlocutions: legge le righe grezze e conta
+con cicli semplici. Le chiavi del risultato sono i nomi delle colonne del file degli indicatori.
+Risposte ed esiti si leggono dalla tabella `interlocution` (la loro validità è verificata a parte
+da `controlla_risposte`); le reiterazioni si ricostruiscono dai post.
+"""
+from __future__ import annotations
+
+from datetime import timedelta, timezone
+
+from app.models import Interlocution, Mention, MentionEnrichment
+
+SETTE_GIORNI = timedelta(days=7)
+
+
+def _utc(dt):
+    if dt is None:
+        return None
+    return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt.tzinfo else dt
+
+
+def _nome(h):
+    return (h or "").strip().lstrip("@").lower()
+
+
+def _media(valori):
+    v = [x for x in valori if x is not None]
+    return round(sum(v) / len(v), 2) if v else None
+
+
+def _quota(a, b):
+    return round(100.0 * a / b, 1) if b else None
+
+
+def contenuti(db, pid):
+    """Contenuti del dataset di interesse: (mention, arricchimento)."""
+    out = []
+    q = (db.query(Mention, MentionEnrichment)
+         .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
+         .filter(Mention.project_id == pid))
+    for m, e in q:
+        if m.spam is True or e.excluded_reason is not None or e.target_entity is None:
+            continue
+        if e.author_role != "ente" and m.is_duplicate is True:
+            continue
+        out.append((m, e))
+    return out
+
+
+def mesi(coppie):
+    return sorted({m.published_at.strftime("%Y-%m") for m, _ in coppie if m.published_at})
+
+
+def reiterazioni(coppie):
+    """(tutte, stesso argomento): id dei post che riaprono verso lo stesso ente entro 7 giorni."""
+    cand = [(m.id, _nome(m.author_handle), e.target_entity, _utc(m.published_at), e.topic_primary)
+            for m, e in coppie
+            if e.source_type == "post" and e.author_role == "utente" and e.is_interlocution]
+    tutte, stesso = set(), set()
+    for ida, ua, ea, ta, aa in cand:
+        if not ua or ta is None:
+            continue
+        for idb, ub, eb, tb, ab in cand:
+            if idb == ida or ub != ua or eb != ea or tb is None:
+                continue
+            if timedelta(0) < ta - tb <= SETTE_GIORNI:
+                tutte.add(ida)
+                if aa == ab:
+                    stesso.add(ida)
+    return tutte, stesso
+
+
+def social(db, pid, mese, ente=None):
+    tutti = contenuti(db, pid)
+    reit, reit_arg = reiterazioni(tutti)
+    tab = {i.mention_id: i for i in db.query(Interlocution).filter(Interlocution.project_id == pid)}
+    nel_mese = [(m, e) for m, e in tutti
+                if m.published_at is not None and m.published_at.strftime("%Y-%m") == mese
+                and (ente is None or e.target_entity == ente)]
+    utenti = [(m, e) for m, e in nel_mese if e.source_type == "post" and e.author_role == "utente"]
+    privati = [(m, e) for m, e in utenti if e.is_private_user]
+    espl = [(m, e) for m, e in utenti if e.mention_kind == "explicit"]
+    impl = [(m, e) for m, e in utenti if e.mention_kind == "implicit"]
+    ils = [(m, e) for m, e in utenti if e.is_interlocution]
+    ils_espl = [(m, e) for m, e in ils if e.mention_kind == "explicit"]
+    con_risp = [tab[m.id] for m, _ in ils if m.id in tab and tab[m.id].response_mention_id]
+    espl_risp = [tab[m.id] for m, _ in ils_espl if m.id in tab and tab[m.id].response_mention_id]
+    positivi = [i for i in con_risp if i.outcome == "positivo"]
+    dell_ente = [(m, e) for m, e in nel_mese if e.source_type == "post" and e.author_role == "ente"]
+    return {
+        "post_utenti": len(utenti), "post_utenti_privati": len(privati),
+        "post_espliciti": len(espl), "post_impliciti": len(impl),
+        "post_espliciti_privati": sum(1 for _, e in espl if e.is_private_user),
+        "post_impliciti_privati": sum(1 for _, e in impl if e.is_private_user),
+        "quota_impliciti_pct": _quota(len(impl), len(utenti)),
+        "score_medio_post": _media(e.sentiment_score for _, e in utenti),
+        "score_medio_privati": _media(e.sentiment_score for _, e in privati),
+        "interlocuzioni": len(ils), "interlocuzioni_esplicite": len(ils_espl),
+        "interlocuzioni_implicite": len(ils) - len(ils_espl),
+        "reiterazioni": sum(1 for m, _ in ils if m.id in reit),
+        "reiterazioni_stesso_argomento": sum(1 for m, _ in ils if m.id in reit_arg),
+        "reiterazioni_pct": _quota(sum(1 for m, _ in ils if m.id in reit), len(ils)),
+        "esplicite_con_risposta": len(espl_risp),
+        "esplicite_con_risposta_pct": _quota(len(espl_risp), len(ils_espl)),
+        "tempo_medio_prima_risposta_min": _media(i.response_minutes for i in espl_risp),
+        "interlocuzioni_con_risposta": len(con_risp),
+        "esito_positivo": len(positivi), "esito_positivo_pct": _quota(len(positivi), len(con_risp)),
+        "tempo_medio_risoluzione_min": _media(i.resolution_minutes for i in positivi),
+        "score_medio_interlocuzioni": _media(e.sentiment_score for _, e in ils),
+        "repost_totali": sum(m.shares or 0 for m, _ in utenti),
+        "like_totali": sum(m.likes or 0 for m, _ in utenti),
+        "repost_medi": round(sum(m.shares or 0 for m, _ in utenti) / len(utenti), 2) if utenti else None,
+        "like_medi": round(sum(m.likes or 0 for m, _ in utenti) / len(utenti), 2) if utenti else None,
+        "repost_interlocuzioni": sum(m.shares or 0 for m, _ in ils),
+        "like_interlocuzioni": sum(m.likes or 0 for m, _ in ils),
+        "post_ente": len(dell_ente),
+        "post_ente_senza_repost": sum(1 for _, e in dell_ente if not e.is_repost),
+        "post_ente_citazione_utente": sum(1 for _, e in dell_ente if e.mentions_user),
+        "utenti_distinti": len({(m.author_handle or "").strip() for m, _ in utenti} - {""}),
+    }
+
+
+def controlla_risposte(db, pid):
+    """Elenco di anomalie nell'abbinamento domanda/risposta (vuoto = tutto coerente)."""
+    per_id = {m.id: (m, e) for m, e in
+              db.query(Mention, MentionEnrichment)
+              .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
+              .filter(Mention.project_id == pid)}
+    righe = db.query(Interlocution).filter(Interlocution.project_id == pid).all()
+    problemi, usate = [], {}
+    for i in righe:
+        if not i.response_mention_id:
+            continue
+        dom, risp = per_id.get(i.mention_id), per_id.get(i.response_mention_id)
+        if dom is None or risp is None:
+            problemi.append((i.mention_id, "contenuto mancante"))
+            continue
+        (dm, _), (rm, re_) = dom, risp
+        if i.response_mention_id in usate:
+            problemi.append((i.mention_id, f"risposta già usata da {usate[i.response_mention_id]}"))
+        usate[i.response_mention_id] = i.mention_id
+        if re_.author_role != "ente" or re_.author_entity != i.entity_key:
+            problemi.append((i.mention_id, "la risposta non è dell'ente interpellato"))
+        td, tr = _utc(dm.published_at), _utc(rm.published_at)
+        if td is None or tr is None or tr <= td:
+            problemi.append((i.mention_id, "la risposta non segue la domanda"))
+            continue
+        atteso = round((tr - td).total_seconds() / 60, 1)
+        if i.response_minutes != atteso:
+            problemi.append((i.mention_id, f"minuti {i.response_minutes} invece di {atteso}"))
+        if i.match_method == "heuristic":
+            if tr - td > SETTE_GIORNI:
+                problemi.append((i.mention_id, "abbinamento per vicinanza oltre 7 giorni"))
+            if (dm.channel or "").strip().lower() != (rm.channel or "").strip().lower():
+                problemi.append((i.mention_id, "abbinamento per vicinanza su canali diversi"))
+            if _nome(dm.author_handle) not in (rm.text or "").lower():
+                problemi.append((i.mention_id, "abbinamento per vicinanza senza citazione dell'utente"))
+    return problemi
