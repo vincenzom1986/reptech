@@ -156,6 +156,47 @@ def _job_out(job: dict) -> dict:
                                     "warning", "error", "model_id")}
 
 
+# --- parametri del motore ------------------------------------------------------------------
+
+def _params_out(db: Session, project_id: int, ctx: AuthCtx) -> dict:
+    from app.reptech import params as rp
+    row = rp.get_row(db, project_id)
+    saved, used = rp.load(db, project_id), rp.applied(db, project_id)
+    return {"params": saved, "defaults": rp.defaults(), "limits": rp.limits(),
+            # valori con cui i dati sono stati calcolati l'ultima volta; se diversi serve «Ricalcola»
+            "applied": used, "pending_recalc": saved != used,
+            "updated_by": row.updated_by if row else None,
+            "updated_at": row.updated_at.replace(tzinfo=None).isoformat(timespec="seconds")
+            if row and row.updated_at else None,
+            "editable": ctx.role in ("admin", "owner")}
+
+
+@router.get("/params")
+def get_params(project_id: int, db: Session = Depends(get_db), ctx: AuthCtx = Depends(get_current_user)) -> dict:
+    """Parametri del motore del progetto (finestre di tempo): li legge chiunque veda il progetto."""
+    _reptech_project(db, project_id, ctx)
+    return _params_out(db, project_id, ctx)
+
+
+@router.put("/params")
+def put_params(project_id: int, body: dict, db: Session = Depends(get_db),
+               ctx: AuthCtx = Depends(require_role("admin"))) -> dict:
+    """Modifica dei parametri (solo RepTech Supervisor), evento `config.reptech_params`. Si possono
+    inviare anche solo alcuni parametri; i dati cambiano al «Ricalcola» successivo."""
+    from app.reptech import params as rp
+    from app.security import audit
+    _reptech_project(db, project_id, ctx)
+    if not body:
+        raise HTTPException(status_code=422, detail="Nessun parametro da salvare")
+    try:
+        before, after = rp.save(db, project_id, body, (ctx.user.name or ctx.user.email) if ctx.user else None)
+    except rp.ParamError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    audit.record(db, "config.reptech_params", user=ctx.user,
+                 detail={"project_id": project_id, "params": after, "before": before})
+    return _params_out(db, project_id, ctx)
+
+
 # --- sezioni della dashboard -----------------------------------------------------------------
 
 def filters_dep(

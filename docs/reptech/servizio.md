@@ -208,7 +208,7 @@ restano vuote. I file degli indicatori prodotti di nuovo hanno tre colonne in pi
   sparivano appena si filtrava per lingua, ora compaiono sotto la lingua dedotta. Limite dichiarato:
   la regola riconosce cinque lingue e i testi brevi restano spesso «non determinata».
 
-## Dopo l'aggiornamento sull'esito positivo dopo reiterazione
+## Dopo l'aggiornamento su esito positivo dopo reiterazione e parametri del motore
 
 - **esiti positivi dopo reiterazione** (nessuna migrazione, nessun «Ricalcola»: il dato si ricava
   dalla tabella delle interlocuzioni già presente). Conta le interlocuzioni che si chiudono con esito
@@ -220,3 +220,26 @@ restano vuote. I file degli indicatori prodotti di nuovo hanno tre colonne in pi
   `esito_positivo_dopo_reiterazione`, subito dopo `esito_positivo_con_risposta`; nei report è la
   riga «di cui dopo almeno una reiterazione dell'utente» sotto l'esito positivo. I file degli
   indicatori prodotti di nuovo hanno una colonna in più.
+- **finestre di tempo come parametri del Supervisore** (migrazione `c5d6e7f8a9b0`, tabella nuova
+  `reptech_params`: una riga per progetto con i valori salvati, chi li ha modificati e quando; solo
+  aggiunte). Le tre durate che prima erano fisse sono ora parametri del progetto, in giorni interi
+  tra 1 e 90: `response_window_days` (entro quanto un post dell'ente che cita l'utente vale come
+  prima risposta per vicinanza; predefinito 7), `reiteration_window_days` (predefinito 7) e
+  `resolution_window_days` (per quanto si cerca l'esito dopo la risposta o, senza risposta, dopo
+  l'interlocuzione; predefinito 14). Un progetto senza riga usa i predefiniti: dopo l'aggiornamento
+  non cambia nulla finché nessuno salva un valore diverso. La risposta diretta dichiarata dalla fonte
+  (e lo stesso thread con citazione) vale a qualunque distanza, come prima.
+  **Dove si trovano**: Amministrazione → Acquisizione dati, riquadro «Parametri del motore», sotto la
+  scheda «Arricchimento RepTech». Li leggono tutti gli utenti del progetto, li modifica solo il
+  RepTech Supervisor (API `GET` e `PUT /projects/{id}/reptech/params`); ogni modifica è nel registro
+  delle attività come «Parametri del motore» (`config.reptech_params`), con i valori di prima e di dopo.
+  **Serve «Ricalcola»**: il salvataggio non tocca i dati. Interlocuzioni, risposte, reiterazioni ed
+  esiti cambiano solo quando si rilancia l'arricchimento con «Ricalcola»; fino ad allora il riquadro
+  avvisa che i valori salvati non sono applicati e mostra quelli in uso.
+  **Valori riportati con i dati**: il file degli indicatori del flusso social riporta nel foglio
+  «Informazioni» `finestra_risposta_giorni`, `finestra_reiterazione_giorni` e `finestra_esito_giorni`
+  (i valori dell'ultimo ricalcolo, cioè quelli con cui i numeri del file sono stati calcolati, più una
+  nota se il Supervisore ne ha salvati di diversi non ancora applicati) e la legenda della colonna
+  `reiterazioni` cita la finestra in uso; i report hanno la riga «Finestre del motore (giorni)» tra le
+  informazioni. Il CSV degli indicatori contiene solo i dati, come già per modello e data di
+  produzione: chi ha bisogno delle finestre usi il formato Excel. Le colonne dei file non cambiano.

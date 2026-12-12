@@ -171,6 +171,21 @@ class Interlocution(Base):
     user_confirmation_minutes: Mapped[float | None] = mapped_column(Float, default=None)
 
 
+class ReptechParams(Base):
+    """Parametri del motore per progetto (finestre di tempo…), modificabili dal RepTech Supervisor.
+
+    Una riga per progetto; `params` contiene solo i valori salvati (gli altri valgono il predefinito
+    di `app/reptech/params.py`) e, sotto `_applied`, quelli usati dall'ultima ricostruzione delle
+    interlocuzioni. Cancellata in `delete_project_cascade`."""
+    __tablename__ = "reptech_params"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), unique=True, index=True)
+    params: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_by: Mapped[str | None] = mapped_column(Text, default=None)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class TopicModelRun(Base):
     """Run di topic modelling non supervisionato (RF-NEWS-OBB-003): coda consumata dal worker ML.
 

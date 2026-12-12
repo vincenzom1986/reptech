@@ -36,6 +36,7 @@ const ReptechInterchange = lazy(() => import("@/components/reptech/ReptechInterc
 const ReptechEntities = lazy(() => import("@/components/reptech/ReptechEntities").then((m) => ({ default: m.ReptechEntities })));
 const ReptechFiltersBar = lazy(() => import("@/components/reptech/ReptechFiltersBar").then((m) => ({ default: m.ReptechFiltersBar })));
 const EnrichCard = lazy(() => import("@/components/reptech/EnrichCard").then((m) => ({ default: m.EnrichCard })));
+const EngineParamsCard = lazy(() => import("@/components/reptech/EngineParamsCard").then((m) => ({ default: m.EngineParamsCard })));
 const RdiSection = lazy(() => import("@/components/reptech/rdi/RdiSection").then((m) => ({ default: m.RdiSection })));
 const ReptechConfig = lazy(() => import("@/components/reptech/ReptechConfig").then((m) => ({ default: m.ReptechConfig })));
 const HelpPanel = lazy(() => import("@/components/help/HelpPanel").then((m) => ({ default: m.HelpPanel })));
@@ -64,6 +65,9 @@ function AppInner() {
   const [loaded, setLoaded] = useState(false);
   const [preview, setPreview] = useState<IngestPreview | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // fine di un «Ricalcola»: il riquadro dei parametri del motore rilegge quali valori sono in uso
+  const [enrichDoneKey, setEnrichDoneKey] = useState(0);
+  const onEnrichDone = useCallback(() => setEnrichDoneKey((k) => k + 1), []);
   const [filters, setFilters] = useState<AnalyticsFilters>({});
   const [rtFilters, setRtFilters] = useState<ReptechFilters>({});
   const [noticesKey, setNoticesKey] = useState(0);
@@ -211,7 +215,8 @@ function AppInner() {
               />
             ) : (
               <div className="space-y-4">
-                {isReptech && <EnrichCard projectId={projectId} reloadKey={reloadKey} />}
+                {isReptech && <EnrichCard projectId={projectId} reloadKey={reloadKey} onDone={onEnrichDone} />}
+                {isReptech && <EngineParamsCard projectId={projectId} reloadKey={reloadKey + enrichDoneKey} />}
                 <UploadPanel projectId={projectId} onPreview={setPreview} />
                 <SourcesPanel projectId={projectId} onCollected={() => setReloadKey((k) => k + 1)} />
                 <DatasetList projectId={projectId} reloadKey={reloadKey} onChanged={() => setReloadKey((k) => k + 1)} />

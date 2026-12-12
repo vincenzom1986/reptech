@@ -47,6 +47,11 @@ Tre tempi (RF-SOCIAL-OBB-005), in minuti dall'interlocuzione e solo dove c'è un
   collegato, con segnale positivo). Ciascuna si valorizza se l'evento esiste nella finestra,
   qualunque dei due abbia dato l'esito e anche se l'esito è negativo.
 `resolution_minutes` resta il tempo fino al contenuto che dà l'esito positivo.
+
+Le tre durate citate sopra (7 giorni per la risposta per vicinanza, 7 per la reiterazione, 14 per
+l'esito) sono i valori predefiniti: per ciascun progetto le decide il RepTech Supervisor
+(`app/reptech/params.py`, parametri `response_window_days`, `reiteration_window_days`,
+`resolution_window_days`) e valgono dal ricalcolo successivo.
 """
 from __future__ import annotations
 
@@ -57,8 +62,10 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
 from app.models import Interlocution, Mention, MentionEnrichment
+from app.reptech import params as rp
 from app.reptech.core import outcome as oc
 
+# Predefiniti delle tre finestre: per progetto le decide il Supervisore (`app/reptech/params.py`)
 RESPONSE_WINDOW = timedelta(days=7)
 REITERATION_WINDOW = timedelta(days=7)
 RESOLUTION_WINDOW = timedelta(days=14)
@@ -84,8 +91,12 @@ def _user(d: dict) -> tuple[str, str]:
     return (_ch(d.get("channel")), d["author"])
 
 
-def match_responses(interlocutions: list[dict], entity_posts: list[dict]) -> dict[int, tuple[int, str]]:
+def match_responses(interlocutions: list[dict], entity_posts: list[dict],
+                    response_window: timedelta = RESPONSE_WINDOW) -> dict[int, tuple[int, str]]:
     """{id dell'interlocuzione: (id del post dell'ente, metodo)}: la prima risposta di ciascuna.
+
+    `response_window` limita solo l'abbinamento per vicinanza: il collegamento dichiarato dalla fonte
+    (risposta diretta, stesso thread con citazione) vale a qualunque distanza.
 
     Per ogni interlocuzione vale il candidato migliore per (priorità, distanza nel tempo): prima il
     collegamento dichiarato dalla fonte, poi la vicinanza. Un post dell'ente non è riservato a una
@@ -105,7 +116,7 @@ def match_responses(interlocutions: list[dict], entity_posts: list[dict]) -> dic
             by_thread = bool(il.get("thread_id")) and p.get("thread_id") == il["thread_id"] and cited
             if by_parent or by_thread:
                 cand = (0, dt, p["id"], "metadata")
-            elif dt <= RESPONSE_WINDOW.total_seconds() and cited:
+            elif dt <= response_window.total_seconds() and cited:
                 cand = (1, dt, p["id"], "heuristic")
             else:
                 continue
@@ -116,9 +127,11 @@ def match_responses(interlocutions: list[dict], entity_posts: list[dict]) -> dic
     return out
 
 
-def find_reiterations(interlocutions: list[dict], same_topic: bool = False) -> dict[int, int]:
+def find_reiterations(interlocutions: list[dict], same_topic: bool = False,
+                      reiteration_window: timedelta = REITERATION_WINDOW) -> dict[int, int]:
     """{id: id dell'interlocuzione precedente}. Senza `same_topic` la precedente è la più recente
-    dello stesso utente (fonte + account) verso lo stesso ente entro 7 giorni (RF-SOCIAL-OBB-006); con `same_topic`
+    dello stesso utente (fonte + account) verso lo stesso ente entro `reiteration_window` (7 giorni
+    se non indicata, RF-SOCIAL-OBB-006); con `same_topic`
     è la più recente che ha anche lo stesso argomento principale, presente in entrambe (due
     argomenti assenti non sono lo stesso argomento)."""
     groups: dict[tuple, list[dict]] = {}
@@ -131,7 +144,7 @@ def find_reiterations(interlocutions: list[dict], same_topic: bool = False) -> d
         for i, cur in enumerate(items):
             for prev in reversed(items[:i]):
                 gap = cur["published_at"] - prev["published_at"]
-                if gap > REITERATION_WINDOW:
+                if gap > reiteration_window:
                     break
                 if gap > timedelta(0) and (not same_topic or (cur.get("topic") and prev.get("topic") == cur["topic"])):
                     out[cur["id"]] = prev["id"]
@@ -145,13 +158,15 @@ def _handle(h: str | None) -> str:
 
 def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, str]],
                     entity_posts: list[dict], user_posts: list[dict], reiterations: dict[int, int],
-                    off_topic: frozenset[int] | set[int] = frozenset()) -> dict[int, dict]:
+                    off_topic: frozenset[int] | set[int] = frozenset(),
+                    resolution_window: timedelta = RESOLUTION_WINDOW) -> dict[int, dict]:
     """Esito delle interlocuzioni → {id: {outcome, mention_id, at, private_handoff, intervention_id,
     intervention_at, entity_resolution_at, user_confirmation_at}}.
 
     Le ultime quattro chiavi (intervento, risoluzione dichiarata dall'ente, conferma dell'utente) sono
     valorizzate solo per le interlocuzioni con risposta, quando l'evento esiste.
 
+    Le finestre qui sotto durano `resolution_window` (14 giorni se non indicata).
     Con risposta: finestra di 14 giorni dalla risposta; senza segnali decisivi l'esito è «in privato»
     o «non determinato». Senza risposta: finestra di 14 giorni dall'interlocuzione, stessi criteri di
     collegamento e stessi segnali; senza segnali decisivi l'interlocuzione non compare nel risultato
@@ -180,7 +195,7 @@ def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, 
             r, t0 = None, il["published_at"]
             if t0 is None:
                 continue
-        t1 = t0 + RESOLUTION_WINDOW
+        t1 = t0 + resolution_window
         refs = {x for x in ((r or {}).get("external_id"), il.get("external_id")) if x}
         events: list[tuple] = []
         entity_events: list[tuple] = []      # (quando, id, segnale, testo) dei post dell'ente collegati
@@ -245,7 +260,15 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
     Un'interlocuzione è per definizione un post di un utente: sono candidate solo le righe con
     `author_role == "utente"` e `source_type == "post"`. L'etichetta `is_interlocution` da sola non
     basta: resta sul contenuto anche quando una versione successiva del Dizionario Enti riconosce
-    l'autore come account di un ente."""
+    l'autore come account di un ente.
+
+    Le tre finestre (risposta per vicinanza, reiterazione, esito) sono i parametri del progetto
+    (`app/reptech/params.py`); a fine ricostruzione i valori usati vengono annotati sulla riga dei
+    parametri, se esiste."""
+    par = rp.load(db, project_id)
+    response_window = timedelta(days=par["response_window_days"])
+    reiteration_window = timedelta(days=par["reiteration_window_days"])
+    resolution_window = timedelta(days=par["resolution_window_days"])
     cand = (db.query(Mention.id, Mention.external_id, Mention.thread_id, Mention.author_handle,
                      Mention.channel, Mention.published_at, MentionEnrichment.target_entity,
                      MentionEnrichment.mention_kind, MentionEnrichment.topic_primary)
@@ -270,9 +293,9 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
             "parent_external_id": (r.parent_external_id or "").strip() or None,
             "thread_id": (r.thread_id or "").strip() or None, "channel": r.channel,
             "published_at": _naive(r.published_at), "mentions": extract_mentions(r.text)} for r in posts]
-    responses = match_responses(ils, eps)
-    reiter = find_reiterations(ils)
-    reiter_topic = find_reiterations(ils, same_topic=True)
+    responses = match_responses(ils, eps, response_window=response_window)
+    reiter = find_reiterations(ils, reiteration_window=reiteration_window)
+    reiter_topic = find_reiterations(ils, same_topic=True, reiteration_window=reiteration_window)
     post_at = {p["id"]: p["published_at"] for p in eps}
     handles = sorted({r.author_handle for r in cand if r.author_handle})   # anche di chi non ha avuto risposta
     ups = []
@@ -290,7 +313,7 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
                         "channel": r.channel, "published_at": _naive(r.published_at), "text": r.text,
                         "target_entity": r.target_entity, "sentiment_class": r.sentiment_class})
     outcomes = detect_outcomes(ils, responses, eps, ups, reiter_topic,   # negativo solo sullo stesso argomento
-                               off_topic=set(reiter) - set(reiter_topic))
+                               off_topic=set(reiter) - set(reiter_topic), resolution_window=resolution_window)
 
     db.query(Interlocution).filter(Interlocution.project_id == project_id).delete(synchronize_session=False)
     by_mention: dict[int, Interlocution] = {}
@@ -323,6 +346,7 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
     db.flush()
     for cur, prev in reiter.items():
         by_mention[cur].reiteration_of = by_mention[prev].id
+    rp.mark_applied(db, project_id, par)
     db.commit()
     if job is not None:
         job["done"] = job["total"] = len(ils)

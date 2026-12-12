@@ -4,6 +4,8 @@ Non importa nulla da analytics, indicators, annual, interlocutions: legge le rig
 con cicli semplici. Le chiavi del risultato sono i nomi delle colonne del file degli indicatori.
 Risposte ed esiti si leggono dalla tabella `interlocution` (la loro validità è verificata a parte
 da `controlla_risposte`); le reiterazioni si ricostruiscono dai post.
+Le finestre di tempo (reiterazione, risposta per vicinanza) sono quelle del progetto, lette dalla
+tabella `reptech_params`; i predefiniti sono scritti in questo file.
 
 Definizioni dichiarate (scritte dalla descrizione delle colonne, non copiate dal motore):
 - post dell'ente verso utenti specifici: post dell'ente che è una risposta a un altro post (ha
@@ -24,9 +26,9 @@ Definizioni dichiarate (scritte dalla descrizione delle colonne, non copiate dal
   (positive con risposta su interlocuzioni con risposta);
 - esito positivo dopo reiterazione: interlocuzioni del mese che in tabella hanno esito positivo e per
   le quali esiste un'altra interlocuzione dello stesso utente (fonte + account) verso lo stesso ente,
-  successiva, entro 7 giorni e pubblicata prima del momento dell'esito scritto in tabella. Basta
-  guardare i 7 giorni dall'interlocuzione: se l'utente ha riscritto prima dell'esito lungo una catena
-  di reiterazioni, il primo anello della catena cade in quei 7 giorni;
+  successiva, entro la finestra di reiterazione e pubblicata prima del momento dell'esito scritto in
+  tabella. Basta guardare la finestra a partire dall'interlocuzione: se l'utente ha riscritto prima
+  dell'esito lungo una catena di reiterazioni, il primo anello della catena cade in quella finestra;
 - tempi medi di intervento, di risoluzione dichiarata dall'ente e di conferma dell'utente: media dei
   minuti scritti in tabella, sulle interlocuzioni del mese con risposta che hanno il valore (i tre
   campi si leggono dalla tabella, come risposte ed esiti);
@@ -39,9 +41,10 @@ from __future__ import annotations
 
 from datetime import timedelta, timezone
 
-from app.models import Interlocution, Mention, MentionEnrichment
+from app.models import Interlocution, Mention, MentionEnrichment, ReptechParams
 
-SETTE_GIORNI = timedelta(days=7)
+# Finestre predefinite, scritte qui a mano (non importate dal motore): giorni
+FINESTRE_PREDEFINITE = {"response_window_days": 7, "reiteration_window_days": 7, "resolution_window_days": 14}
 CLASSI = ["fortemente negativo", "negativo", "neutro", "positivo", "fortemente positivo"]
 
 
@@ -107,8 +110,21 @@ def mesi(coppie):
     return sorted({m.published_at.strftime("%Y-%m") for m, _ in coppie if m.published_at})
 
 
-def reiterazioni(coppie):
-    """(tutte, stesso argomento): id dei post che riaprono verso lo stesso ente entro 7 giorni;
+def finestre(db, pid):
+    """Finestre del progetto, in giorni: i valori salvati nella tabella `reptech_params` (interi tra
+    1 e 90), i predefiniti per ciò che manca o non è ammesso."""
+    out = dict(FINESTRE_PREDEFINITE)
+    riga = db.query(ReptechParams).filter(ReptechParams.project_id == pid).first()
+    salvati = riga.params if riga is not None and isinstance(riga.params, dict) else {}
+    for chiave in out:
+        v = salvati.get(chiave)
+        if isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 90:
+            out[chiave] = v
+    return out
+
+
+def reiterazioni(coppie, giorni=7):
+    """(tutte, stesso argomento): id dei post che riaprono verso lo stesso ente entro `giorni`;
     stesso argomento solo se l'argomento c'è in entrambi ed è uguale.
     Lo stesso utente è lo stesso nome di account sulla stessa fonte (piattaforma)."""
     cand = [(m.id, ((m.channel or "").strip().lower(), _nome(m.author_handle)), e.target_entity,
@@ -122,16 +138,16 @@ def reiterazioni(coppie):
         for idb, ub, eb, tb, ab in cand:
             if idb == ida or ub != ua or eb != ea or tb is None:
                 continue
-            if timedelta(0) < ta - tb <= SETTE_GIORNI:
+            if timedelta(0) < ta - tb <= timedelta(days=giorni):
                 tutte.add(ida)
                 if aa and ab and aa == ab:       # senza argomento non è mai «stesso argomento»
                     stesso.add(ida)
     return tutte, stesso
 
 
-def positivi_dopo_reiterazione(coppie, tab):
+def positivi_dopo_reiterazione(coppie, tab, giorni=7):
     """Id dei post la cui interlocuzione ha esito positivo e che lo stesso utente ha fatto seguire da
-    un'altra interlocuzione verso lo stesso ente, entro 7 giorni e prima del momento dell'esito."""
+    un'altra interlocuzione verso lo stesso ente, entro `giorni` e prima del momento dell'esito."""
     cand = [(m.id, ((m.channel or "").strip().lower(), _nome(m.author_handle)), e.target_entity,
              _utc(m.published_at))
             for m, e in coppie
@@ -145,14 +161,15 @@ def positivi_dopo_reiterazione(coppie, tab):
         for idb, ub, eb, tb in cand:
             if idb == ida or ub != ua or eb != ea or tb is None:
                 continue
-            if timedelta(0) < tb - ta <= SETTE_GIORNI and tb < esito_il:
+            if timedelta(0) < tb - ta <= timedelta(days=giorni) and tb < esito_il:
                 out.add(ida)
     return out
 
 
 def social(db, pid, mese, ente=None):
     tutti = contenuti(db, pid)
-    reit, reit_arg = reiterazioni(tutti)
+    giorni_reiterazione = finestre(db, pid)["reiteration_window_days"]
+    reit, reit_arg = reiterazioni(tutti, giorni_reiterazione)
     tab = {i.mention_id: i for i in db.query(Interlocution).filter(Interlocution.project_id == pid)}
     nel_mese = [(m, e) for m, e in tutti
                 if m.published_at is not None and m.published_at.strftime("%Y-%m") == mese
@@ -167,7 +184,7 @@ def social(db, pid, mese, ente=None):
     espl_risp = [tab[m.id] for m, _ in ils_espl if m.id in tab and tab[m.id].response_mention_id]
     positivi = [i for i in con_risp if i.outcome == "positivo"]
     in_tabella = [tab[m.id] for m, _ in ils if m.id in tab]
-    dopo_reit = positivi_dopo_reiterazione(tutti, tab)
+    dopo_reit = positivi_dopo_reiterazione(tutti, tab, giorni_reiterazione)
     dell_ente = [(m, e) for m, e in nel_mese if e.source_type == "post" and e.author_role == "ente"]
     espl_priv = [(m, e) for m, e in espl if e.is_private_user]
     impl_priv = [(m, e) for m, e in impl if e.is_private_user]
@@ -270,6 +287,7 @@ def controlla_risposte(db, pid):
               .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
               .filter(Mention.project_id == pid)}
     righe = db.query(Interlocution).filter(Interlocution.project_id == pid).all()
+    giorni_risposta = finestre(db, pid)["response_window_days"]
     problemi = []       # lo stesso post dell'ente può rispondere a più interlocuzioni: non è un'anomalia
     for i in righe:
         if not i.response_mention_id:
@@ -289,8 +307,8 @@ def controlla_risposte(db, pid):
         if i.response_minutes != atteso:
             problemi.append((i.mention_id, f"minuti {i.response_minutes} invece di {atteso}"))
         if i.match_method == "heuristic":
-            if tr - td > SETTE_GIORNI:
-                problemi.append((i.mention_id, "abbinamento per vicinanza oltre 7 giorni"))
+            if tr - td > timedelta(days=giorni_risposta):
+                problemi.append((i.mention_id, f"abbinamento per vicinanza oltre {giorni_risposta} giorni"))
             if (dm.channel or "").strip().lower() != (rm.channel or "").strip().lower():
                 problemi.append((i.mention_id, "abbinamento per vicinanza su canali diversi"))
             if _nome(dm.author_handle) not in (rm.text or "").lower():

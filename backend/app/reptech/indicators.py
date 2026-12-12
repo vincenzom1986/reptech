@@ -4,6 +4,11 @@ Due flussi mensili — social media e interazioni digitali (§4.2), news databas
 riga per ente vigilato del Dizionario Enti più una riga di SISTEMA, in Excel (foglio dati +
 legenda + informazioni di produzione) e CSV (UTF-8, separatore ";"). Stessi calcoli della
 dashboard (`analytics.social`/`analytics.news`): i numeri coincidono con quelli a schermo.
+
+Le finestre di tempo del motore (risposta, reiterazione, esito) sono parametri del progetto: il
+flusso social le riporta nel foglio «Informazioni» (`finestra_risposta_giorni`,
+`finestra_reiterazione_giorni`, `finestra_esito_giorni`) e nella legenda della colonna
+`reiterazioni`. Il CSV contiene solo i dati, come per le altre informazioni di produzione.
 """
 from __future__ import annotations
 
@@ -22,6 +27,9 @@ SYSTEM_KEY = "SISTEMA"
 
 _CLASS_COLS = [(f"n_{c.replace(' ', '_')}", f"Contenuti con giudizio '{c}'") for c in SENTIMENT_CLASSES]
 
+REITERATION_DESC = "Reiterazioni (stesso utente verso lo stesso ente entro {days} giorni dall'invio precedente)"
+
+# Con i valori predefiniti delle finestre; `social_columns` dà le descrizioni con i valori in uso
 SOCIAL_COLUMNS = [
     ("ente", "Chiave dell'ente nel Dizionario Enti (SISTEMA = tutti gli enti)"),
     ("denominazione", "Denominazione dell'ente"),
@@ -41,7 +49,7 @@ SOCIAL_COLUMNS = [
     ("interlocuzioni", "Interlocuzioni (post che manifestano un problema verso l'ente)"),
     ("interlocuzioni_esplicite", "di cui esplicite"),
     ("interlocuzioni_implicite", "di cui implicite"),
-    ("reiterazioni", "Reiterazioni (stesso utente verso lo stesso ente entro 7 giorni dall'invio precedente)"),
+    ("reiterazioni", REITERATION_DESC.format(days=7)),
     ("reiterazioni_stesso_argomento", "di cui sullo stesso argomento"),
     ("reiterazioni_pct", "Reiterazioni sul totale delle interlocuzioni (%)"),
     ("esplicite_con_risposta", "Interlocuzioni esplicite con risposta dell'ente"),
@@ -107,6 +115,28 @@ SOCIAL_COLUMNS = [
     ("tono_prevalente_interlocuzioni", "Tono prevalente delle interlocuzioni, escluso il neutro (quota %)"),
     ("anomalie", "Anomalie del mese (crescita repentina di interlocuzioni, repost o like)"),
 ]
+
+def social_columns(windows: dict) -> list[tuple[str, str]]:
+    """Colonne del flusso social con le descrizioni riferite alle finestre in uso nel progetto."""
+    desc = {"reiterazioni": REITERATION_DESC.format(days=windows["reiteration_window_days"])}
+    return [(c, desc.get(c, d)) for c, d in SOCIAL_COLUMNS]
+
+
+def windows_info(db: Session, project_id: int) -> dict:
+    """Finestre di tempo con cui sono state calcolate le interlocuzioni che il file riporta, per il
+    foglio «Informazioni». Sono i valori dell'ultimo «Ricalcola», non quelli eventualmente salvati dopo."""
+    from app.reptech import params as rp
+    used, saved = rp.applied(db, project_id), rp.load(db, project_id)
+    note = "valori in uso, applicati dall'ultimo ricalcolo dell'arricchimento"
+    if saved != used:
+        note = ("il Supervisore ha salvato valori diversi (risposta {response_window_days}, reiterazione "
+                "{reiteration_window_days}, esito {resolution_window_days} giorni) non ancora applicati: "
+                "serve «Ricalcola»").format(**saved)
+    return {"finestra_risposta_giorni": used["response_window_days"],
+            "finestra_reiterazione_giorni": used["reiteration_window_days"],
+            "finestra_esito_giorni": used["resolution_window_days"],
+            "parametri_del_motore": note}
+
 
 NEWS_COLUMNS = [
     ("ente", "Chiave dell'ente nel Dizionario Enti (SISTEMA = tutti gli enti)"),
@@ -239,7 +269,8 @@ def build(db: Session, project_id: int, kind: str, month: str) -> tuple[list[tup
         replies = ra.entity_replies_to_private(db, project_id, rows, inter)
         out = [social_row(rows if k == SYSTEM_KEY else by.get(k, []), inter, k, meta, names, anomalies, replies)
                for k in keys]
-        cols = SOCIAL_COLUMNS
+        from app.reptech import params as rp
+        cols = social_columns(rp.applied(db, project_id))
     elif kind == "news":
         general = general_topics(db, project_id)["news"]
         hist = ra.fetch_rows(db, project_id, ra.ReptechFilters(), meta)
@@ -254,6 +285,8 @@ def build(db: Session, project_id: int, kind: str, month: str) -> tuple[list[tup
             "modello_sentiment": model.version if model else None,
             "modello_topic_generali": run.model_version if run else None,
             "enti": len(keys) - 1}
+    if kind == "social":
+        info.update(windows_info(db, project_id))      # le finestre non toccano il flusso news
     return cols, out, info
 
 

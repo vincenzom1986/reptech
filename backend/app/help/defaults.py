@@ -32,8 +32,8 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
     ("rt-social", "tutti"): {"title": "Social media e interazioni digitali", "body": (
         "Indicatori sui post degli utenti verso gli enti e sulle interlocuzioni (post in cui l'utente manifesta un problema).\n\n"
         "- Esplicita: l'utente si rivolge all'account dell'ente; implicita: l'ente è solo nominato.\n"
-        "- Reiterazione: lo stesso utente (stesso account sulla stessa fonte) si rivolge di nuovo allo stesso ente entro 7 giorni dall'invio precedente. Il dato «di cui sullo stesso argomento» conta le reiterazioni che riprendono lo stesso ambito di tutela.\n"
-        "- Esito positivo: quota delle interlocuzioni con risposta che risultano risolte nei 14 giorni successivi.\n"
+        "- Reiterazione: lo stesso utente (stesso account sulla stessa fonte) si rivolge di nuovo allo stesso ente entro la finestra di reiterazione dall'invio precedente (7 giorni, se il RepTech Supervisor non l'ha modificata). Il dato «di cui sullo stesso argomento» conta le reiterazioni che riprendono lo stesso ambito di tutela.\n"
+        "- Esito positivo: quota delle interlocuzioni con risposta che risultano risolte entro la finestra dell'esito (14 giorni dalla risposta, se il RepTech Supervisor non l'ha modificata).\n"
         "- Tono: come l'utente si rivolge all'ente (es. frustrazione, rabbia, ironia, minaccia di reclamo); passando il mouse sull'etichetta si vedono confidenza ed evidenze.\n"
         "- Anomalie: crescite repentine di interlocuzioni, repost o like rispetto ai mesi precedenti.\n"
         "- Post degli enti: pubblicati, esclusi i repost, inviati a utenti specifici, risposte a utenti privati, citazioni @.\n"
@@ -69,7 +69,9 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
         "Caricamento degli export (Brandwatch, Sprinklr: CSV, Excel, ZIP) con mappatura guidata delle colonne. "
         "Dopo la conferma parte l'arricchimento automatico: enti, esclusioni, sentiment, tono, topic e interlocuzioni.")},
     ("dati", "supervisor"): {"title": "Acquisizione dati — funzioni del Supervisor", "body": (
-        "Il Supervisor configura anche le fonti automatiche (feed RSS delle testate, GDELT) e può rilanciare l'arricchimento.")},
+        "Il Supervisor configura anche le fonti automatiche (feed RSS delle testate, GDELT) e può rilanciare l'arricchimento.\n\n"
+        "- Parametri del motore: le finestre di tempo per la risposta per vicinanza, la reiterazione e l'esito "
+        "(giorni interi tra 1 e 90; predefiniti 7, 7 e 14). Dopo una modifica i dati cambiano solo con «Ricalcola».")},
     ("rt-monitor", "supervisor"): {"title": "Monitoraggio dei modelli", "body": (
         "- Playground: analisi di un testo o di un file Excel con spiegazione (testo mascherato, motivazione, tono, parole chiave).\n"
         "- Valutazione su dataset, scheda «Classificazione testi»: giro in 4 passi su training, test e tassonomia, "

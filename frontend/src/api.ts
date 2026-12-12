@@ -1305,6 +1305,22 @@ export const auditAlerts = async () =>
 export const auditEventTypes = async () =>
   jsonOrError<{ event: string; label: string }[]>(await apiFetch("/audit/event-types"), "eventi");
 
+// --- Parametri del motore RepTech (finestre di tempo decise dal Supervisore) ---
+
+export type EngineParamKey = "response_window_days" | "reiteration_window_days" | "resolution_window_days";
+export type EngineParamValues = Record<EngineParamKey, number>;
+export interface EngineParams {
+  params: EngineParamValues; defaults: EngineParamValues; limits: Record<EngineParamKey, { min: number; max: number }>;
+  /** Valori con cui i dati sono stati calcolati l'ultima volta; se diversi da `params` serve «Ricalcola». */
+  applied: EngineParamValues; pending_recalc: boolean;
+  updated_by: string | null; updated_at: string | null; editable: boolean;
+}
+export const getEngineParams = async (pid: number) =>
+  jsonOrError<EngineParams>(await apiFetch(`/projects/${pid}/reptech/params`), "parametri del motore");
+export const saveEngineParams = async (pid: number, values: Partial<EngineParamValues>) =>
+  jsonOrError<EngineParams>(await apiFetch(`/projects/${pid}/reptech/params`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) }), "parametri del motore");
+
 // --- Conservazione, estrazione e cancellazione dei dati (RNF-PRIV-OBB-004) ---
 
 export interface RetentionPolicy {

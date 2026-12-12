@@ -42,3 +42,40 @@ def test_language_origin_migration_marks_existing_languages_as_source():
         cols = [c["name"] for c in sa.inspect(conn).get_columns("mention_enrichment")]
         assert cols == ["mention_id"]
         assert conn.execute(sa.text("SELECT COUNT(*) FROM mentions WHERE language = 'it'")).scalar() == 1   # dati intatti
+
+
+def test_reptech_params_migration_creates_and_drops_the_table():
+    """Salita e discesa su un database in memoria: tabella nuova, una riga per progetto."""
+    import pytest
+    import sqlalchemy as sa
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    mod = _migrazione("c5d6e7f8a9b0")
+    assert mod.down_revision == "b4c5d6e7f8a9"
+    engine = sa.create_engine("sqlite://")
+    with engine.begin() as conn:
+        conn.execute(sa.text("CREATE TABLE projects (id INTEGER PRIMARY KEY)"))
+        conn.execute(sa.text("INSERT INTO projects (id) VALUES (1), (2)"))
+        with Operations.context(MigrationContext.configure(conn)):
+            mod.upgrade()
+        cols = {c["name"]: c for c in sa.inspect(conn).get_columns("reptech_params")}
+        assert list(cols) == ["id", "project_id", "params", "updated_by", "updated_at"]
+        assert not cols["project_id"]["nullable"] and not cols["params"]["nullable"] and cols["updated_by"]["nullable"]
+        conn.execute(sa.text("INSERT INTO reptech_params (project_id, params) VALUES (1, '{}')"))
+        assert conn.execute(sa.text("SELECT updated_at FROM reptech_params")).scalar() is not None
+        with pytest.raises(sa.exc.IntegrityError):                       # un solo insieme di parametri per progetto
+            with conn.begin_nested():
+                conn.execute(sa.text("INSERT INTO reptech_params (project_id, params) VALUES (1, '{}')"))
+        with Operations.context(MigrationContext.configure(conn)):
+            mod.downgrade()
+        assert "reptech_params" not in sa.inspect(conn).get_table_names()
+        assert conn.execute(sa.text("SELECT COUNT(*) FROM projects")).scalar() == 2      # dati intatti
+
+
+def test_reptech_params_model_matches_the_migration():
+    """Le colonne del modello sono quelle create dalla migrazione."""
+    from app.models import ReptechParams
+    t = ReptechParams.__table__
+    assert [c.name for c in t.columns] == ["id", "project_id", "params", "updated_by", "updated_at"]
+    assert t.c.project_id.unique and not t.c.params.nullable and not t.c.updated_at.nullable

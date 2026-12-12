@@ -33,7 +33,7 @@ def test_run_has_review_columns_and_corrections_are_unique(db, db_org_id):
 def test_alembic_has_a_single_head():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
-    assert ScriptDirectory.from_config(Config("alembic.ini")).get_heads() == ["b4c5d6e7f8a9"]   # origine della lingua (fonte / dedotta)
+    assert ScriptDirectory.from_config(Config("alembic.ini")).get_heads() == ["c5d6e7f8a9b0"]   # parametri del motore per progetto
 
 
 def test_correction_records_who_decided(db, db_org_id):

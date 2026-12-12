@@ -1,0 +1,238 @@
+"""Parametri del motore RepTech per progetto: predefiniti, validazione, API del Supervisore, registro."""
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from app.api.deps import AuthCtx, get_current_user
+from app.main import app
+from app.models import AuditEvent, ReptechParams, User
+from app.reptech import params as rp
+from tests.reptech_helpers import add, make_project, upload
+
+U = timezone.utc
+PREDEFINITI = {"response_window_days": 7, "reiteration_window_days": 7, "resolution_window_days": 14}
+
+
+def _as(role, org_id, uid=2):
+    u = User(id=uid, org_id=org_id, email=f"{role}{uid}@t.io", password_hash="x", name=role.title(), role=role,
+             email_verified=True)
+    app.dependency_overrides[get_current_user] = lambda: AuthCtx(user=u, org_id=org_id, role=role)
+
+
+def _events(db, event):
+    db.expire_all()
+    return [e for e in db.query(AuditEvent).order_by(AuditEvent.id) if e.event == event]
+
+
+# --- modulo ---------------------------------------------------------------------------------------
+
+def test_progetto_senza_riga_usa_i_predefiniti(db, db_org_id):
+    pid, _ = make_project(db, db_org_id)
+    assert rp.defaults() == PREDEFINITI
+    assert rp.load(db, pid) == PREDEFINITI
+    assert rp.applied(db, pid) == PREDEFINITI and rp.pending(db, pid) is False
+    assert db.query(ReptechParams).count() == 0                       # leggere non crea la riga
+
+
+def test_salvataggio_parziale_e_lettura(db, db_org_id):
+    pid, _ = make_project(db, db_org_id)
+    prima, dopo = rp.save(db, pid, {"reiteration_window_days": 3}, "Anna")
+    assert prima == PREDEFINITI
+    assert dopo == {"response_window_days": 7, "reiteration_window_days": 3, "resolution_window_days": 14}
+    assert rp.load(db, pid) == dopo
+    riga = db.query(ReptechParams).one()
+    assert (riga.project_id, riga.updated_by) == (pid, "Anna") and riga.updated_at is not None
+    rp.save(db, pid, {"resolution_window_days": 2}, "Bruno")           # gli altri valori restano
+    assert rp.load(db, pid) == {"response_window_days": 7, "reiteration_window_days": 3, "resolution_window_days": 2}
+    assert db.query(ReptechParams).count() == 1
+    altro, _ = make_project(db, db_org_id)
+    assert rp.load(db, altro) == PREDEFINITI                          # per progetto
+
+
+@pytest.mark.parametrize("valore", [0, 91, -1, 2.5, "abc", "", None, True, [7], "7 giorni"])
+def test_valori_fuori_intervallo_o_non_interi_rifiutati(valore):
+    with pytest.raises(rp.ParamError) as exc:
+        rp.validate({"reiteration_window_days": valore})
+    assert "tra 1 e 90" in str(exc.value) and "reiterazione" in str(exc.value)
+
+
+def test_estremi_e_interi_scritti_come_testo_accettati():
+    assert rp.validate({"response_window_days": 1, "reiteration_window_days": 90, "resolution_window_days": "14"}) == \
+        {"response_window_days": 1, "reiteration_window_days": 90, "resolution_window_days": 14}
+    assert rp.validate({"response_window_days": 3.0}) == {"response_window_days": 3}
+
+
+def test_parametro_sconosciuto_rifiutato():
+    with pytest.raises(rp.ParamError) as exc:
+        rp.validate({"finestra_inventata": 3})
+    assert "finestra_inventata" in str(exc.value)
+
+
+def test_valore_salvato_non_valido_ricade_sul_predefinito(db, db_org_id):
+    pid, _ = make_project(db, db_org_id)
+    db.add(ReptechParams(project_id=pid, params={"reiteration_window_days": 500, "response_window_days": 2,
+                                                 "parametro_futuro": ["x"]}))
+    db.commit()
+    assert rp.load(db, pid) == {"response_window_days": 2, "reiteration_window_days": 7, "resolution_window_days": 14}
+
+
+def test_valori_applicati_dallultimo_ricalcolo(db, db_org_id):
+    """I valori «in uso» sono quelli con cui la tabella delle interlocuzioni è stata ricostruita
+    l'ultima volta: dopo un salvataggio restano quelli di prima finché non si ricalcola."""
+    from app.reptech.interlocutions import run_interlocutions
+    pid, _ = make_project(db, db_org_id)
+    rp.save(db, pid, {"reiteration_window_days": 3}, "Anna")
+    assert rp.applied(db, pid) == PREDEFINITI and rp.pending(db, pid) is True
+    run_interlocutions(db, pid)
+    assert rp.applied(db, pid)["reiteration_window_days"] == 3 and rp.pending(db, pid) is False
+    assert rp.load(db, pid)["reiteration_window_days"] == 3            # il ricalcolo non tocca i valori salvati
+    assert db.query(ReptechParams).one().updated_by == "Anna"
+    rp.save(db, pid, {"reiteration_window_days": 5}, "Anna")
+    assert rp.applied(db, pid)["reiteration_window_days"] == 3 and rp.pending(db, pid) is True
+
+
+def test_ricalcolo_senza_riga_non_la_crea(db, db_org_id):
+    from app.reptech.interlocutions import run_interlocutions
+    pid, _ = make_project(db, db_org_id)
+    run_interlocutions(db, pid)
+    assert db.query(ReptechParams).count() == 0 and rp.applied(db, pid) == PREDEFINITI
+
+
+# --- API ------------------------------------------------------------------------------------------
+
+def test_api_lettura_scrittura_e_registro(client, db, db_org_id):
+    pid, _ = make_project(db, db_org_id)
+    base = f"/projects/{pid}/reptech/params"
+    r = client.get(base).json()
+    assert r["params"] == PREDEFINITI and r["defaults"] == PREDEFINITI and r["applied"] == PREDEFINITI
+    assert (r["updated_by"], r["updated_at"], r["editable"], r["pending_recalc"]) == (None, None, True, False)
+    assert r["limits"]["reiteration_window_days"] == {"min": 1, "max": 90}
+    r = client.put(base, json={"reiteration_window_days": 3, "resolution_window_days": 2})
+    assert r.status_code == 200
+    atteso = {"response_window_days": 7, "reiteration_window_days": 3, "resolution_window_days": 2}
+    assert r.json()["params"] == atteso and r.json()["updated_by"] == "Tester" and r.json()["updated_at"]
+    assert r.json()["pending_recalc"] is True and r.json()["applied"] == PREDEFINITI
+    assert client.get(base).json()["params"] == atteso
+    ev = _events(db, "config.reptech_params")
+    assert len(ev) == 1 and ev[0].outcome == "ok" and ev[0].user_id == 1
+    assert ev[0].detail == {"project_id": pid, "params": atteso, "before": PREDEFINITI}
+
+
+def test_api_valori_fuori_intervallo_rifiutati(client, db, db_org_id):
+    pid, _ = make_project(db, db_org_id)
+    base = f"/projects/{pid}/reptech/params"
+    for bad in ({"reiteration_window_days": 0}, {"response_window_days": 91}, {"resolution_window_days": 2.5},
+                {"reiteration_window_days": "tanti"}, {"reiteration_window_days": None},
+                {"reiteration_window_days": 3, "response_window_days": 0}):
+        r = client.put(base, json=bad)
+        assert r.status_code == 422 and "tra 1 e 90" in r.json()["detail"], bad
+    assert client.put(base, json={"finestra_inventata": 3}).status_code == 422
+    assert client.put(base, json={}).status_code == 422
+    assert client.get(base).json()["params"] == PREDEFINITI            # nulla salvato, nemmeno in parte
+    assert db.query(ReptechParams).count() == 0 and _events(db, "config.reptech_params") == []
+
+
+def test_api_non_supervisore_non_scrive(client, db, db_org_id):
+    pid, _ = make_project(db, db_org_id)
+    base = f"/projects/{pid}/reptech/params"
+    client.put(base, json={"reiteration_window_days": 3})
+    _as("member", db_org_id)                                           # RepTech User: legge, non modifica
+    got = client.get(base)
+    assert got.status_code == 200 and got.json()["params"]["reiteration_window_days"] == 3
+    assert got.json()["editable"] is False
+    assert client.put(base, json={"reiteration_window_days": 5}).status_code == 403
+    _as("admin", db_org_id, uid=3)                                     # RepTech Supervisor
+    assert client.put(base, json={"reiteration_window_days": 5}).status_code == 200
+    assert rp.load(db, pid)["reiteration_window_days"] == 5
+    assert len(_events(db, "config.reptech_params")) == 2
+
+
+def test_api_altra_organizzazione_e_progetto_non_reptech(client, db, db_org_id):
+    from app.models import Organization
+    pid, _ = make_project(db, db_org_id)
+    altra = Organization(name="Altra")
+    db.add(altra)
+    db.commit()
+    _as("owner", altra.id, uid=9)
+    assert client.get(f"/projects/{pid}/reptech/params").status_code == 404
+    assert client.put(f"/projects/{pid}/reptech/params", json={"reiteration_window_days": 3}).status_code == 404
+    _as("owner", db_org_id, uid=1)
+    lp, _ = make_project(db, db_org_id, kind="listening")
+    assert client.get(f"/projects/{lp}/reptech/params").status_code == 409
+
+
+def test_parametri_cancellati_con_il_progetto(client, db, db_org_id):
+    pid, _ = make_project(db, db_org_id)
+    client.put(f"/projects/{pid}/reptech/params", json={"reiteration_window_days": 3})
+    assert client.delete(f"/projects/{pid}").status_code == 204
+    db.expire_all()
+    assert db.query(ReptechParams).count() == 0
+
+
+# --- catena: i parametri salvati guidano il ricalcolo e sono riportati con i dati ---------------------
+
+def test_ricalcola_usa_i_parametri_e_il_file_li_riporta(client, db, db_org_id):
+    """anna scrive lunedì 4 e sabato 9 maggio (cinque giorni dopo). Con i predefiniti il sabato è una
+    reiterazione; con la finestra a 3 giorni, dopo il ricalcolo, non lo è più."""
+    import io
+
+    from openpyxl import load_workbook
+
+    from app.reptech import indicators as ind
+    from app.reptech.classifier import FakeReptechClassifier, run_classification
+    from app.reptech.enrich import run_entities
+    from app.reptech.interlocutions import run_interlocutions
+    from tests.conformita import ricalcolo
+
+    pid, ds = make_project(db, db_org_id)
+    upload(db, pid)
+    add(db, pid, ds, "@bancaxyz conto bloccato KO", author="anna", at=datetime(2026, 5, 4, 9, tzinfo=U))
+    add(db, pid, ds, "@bancaxyz conto ancora bloccato KO", author="anna", at=datetime(2026, 5, 9, 9, tzinfo=U))
+    run_entities(db, pid)
+    run_classification(db, pid, FakeReptechClassifier(lambda it: ("negativo", (), True)))
+    run_interlocutions(db, pid)
+
+    def sistema():
+        cols, righe, info = ind.build(db, pid, "social", "2026-05")
+        return next(r for r in righe if r["ente"] == ind.SYSTEM_KEY), info, dict(cols)
+
+    r, info, desc = sistema()
+    assert (r["interlocuzioni"], r["reiterazioni"]) == (2, 1)
+    assert (info["finestra_risposta_giorni"], info["finestra_reiterazione_giorni"], info["finestra_esito_giorni"]) == (7, 7, 14)
+    assert "entro 7 giorni" in desc["reiterazioni"]
+    assert ricalcolo.social(db, pid, "2026-05")["reiterazioni"] == 1
+
+    assert client.put(f"/projects/{pid}/reptech/params", json={"reiteration_window_days": 3}).status_code == 200
+    db.expire_all()
+    r, info, _ = sistema()                         # salvato ma non ancora ricalcolato: i dati sono quelli di prima
+    assert r["reiterazioni"] == 1 and info["finestra_reiterazione_giorni"] == 7
+    assert "Ricalcola" in info["parametri_del_motore"]
+
+    run_interlocutions(db, pid)
+    r, info, desc = sistema()
+    assert (r["interlocuzioni"], r["reiterazioni"]) == (2, 0)
+    assert (info["finestra_risposta_giorni"], info["finestra_reiterazione_giorni"], info["finestra_esito_giorni"]) == (7, 3, 14)
+    assert "entro 3 giorni" in desc["reiterazioni"] and "Ricalcola" not in info["parametri_del_motore"]
+    assert ricalcolo.social(db, pid, "2026-05")["reiterazioni"] == 0   # il secondo calcolo legge la stessa tabella
+
+    x = client.get(f"/projects/{pid}/reptech/interchange/indicators/social/2026-05")
+    wb = load_workbook(io.BytesIO(x.content))
+    inf = dict(wb["Informazioni"].iter_rows(values_only=True))
+    assert (inf["finestra_risposta_giorni"], inf["finestra_reiterazione_giorni"], inf["finestra_esito_giorni"]) == (7, 3, 14)
+    leg = dict(wb["Legenda"].iter_rows(values_only=True))
+    assert "entro 3 giorni" in leg["reiterazioni"]
+    # il flusso news non dipende dalle finestre: non le riporta
+    _, _, info_news = ind.build(db, pid, "news", "2026-05")
+    assert "finestra_reiterazione_giorni" not in info_news
+
+
+def test_report_riporta_le_finestre_in_uso(db, db_org_id):
+    from app.reptech import reports
+    from app.reptech.interlocutions import run_interlocutions
+    pid, _ = make_project(db, db_org_id)
+    upload(db, pid)
+    rp.save(db, pid, {"resolution_window_days": 2}, "Anna")
+    run_interlocutions(db, pid)
+    rep = reports.build(db, pid, "periodico", reports.ra.ReptechFilters())
+    info = dict(rep.info)
+    assert info["Finestre del motore (giorni)"] == "risposta 7, reiterazione 7, esito 2"

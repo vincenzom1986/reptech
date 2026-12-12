@@ -223,8 +223,12 @@ def _filters_text(f: ra.ReptechFilters, meta, names) -> str:
 def _info(db: Session, project_id: int, f, meta, names, extra: list | None = None) -> list[tuple[str, Any]]:
     from app.reptech.registry import active_model
     from app.reptech.topic_model import active_run
+    from app.reptech import params as rp
     model, run = active_model(db, project_id), active_run(db, project_id)
+    w = rp.applied(db, project_id)         # valori dell'ultimo ricalcolo: quelli dei dati del report
     return [*(extra or []), ("Filtri", _filters_text(f, meta, names)),
+            ("Finestre del motore (giorni)", f"risposta {w['response_window_days']}, reiterazione "
+                                            f"{w['reiteration_window_days']}, esito {w['resolution_window_days']}"),
             ("Prodotto il", datetime.now(timezone.utc).replace(tzinfo=None).isoformat(timespec="seconds") + " UTC"),
             ("Modello di sentiment", model.version if model else None),
             ("Modello dei topic generali", run.model_version if run else None)]

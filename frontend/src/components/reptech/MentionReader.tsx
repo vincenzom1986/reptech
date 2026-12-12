@@ -130,8 +130,8 @@ export function MentionReader({ projectId, filters, initialKind = "interlocution
                   </p>
                 )}
                 {m.interlocution.reiteration && <p className="mt-1 font-medium text-neg">{m.interlocution.reiteration_same_topic
-                  ? "Reiterazione: l'utente aveva già scritto a questo ente, sullo stesso argomento, nei 7 giorni precedenti"
-                  : "Reiterazione: l'utente aveva già scritto a questo ente nei 7 giorni precedenti (non sullo stesso argomento)"}</p>}
+                  ? "Reiterazione: l'utente aveva già scritto a questo ente, sullo stesso argomento, entro la finestra di reiterazione (7 giorni, se non modificata)"
+                  : "Reiterazione: l'utente aveva già scritto a questo ente entro la finestra di reiterazione (7 giorni, se non modificata), non sullo stesso argomento"}</p>}
               </div>
             )}
           </li>
