@@ -4,6 +4,17 @@ Non importa nulla da analytics, indicators, annual, interlocutions: legge le rig
 con cicli semplici. Le chiavi del risultato sono i nomi delle colonne del file degli indicatori.
 Risposte ed esiti si leggono dalla tabella `interlocution` (la loro validità è verificata a parte
 da `controlla_risposte`); le reiterazioni si ricostruiscono dai post.
+
+Definizioni dichiarate (scritte dalla descrizione delle colonne, non copiate dal motore):
+- post dell'ente verso utenti specifici: post dell'ente che è una risposta a un altro post (ha
+  `parent_external_id`), oppure cita un utente (`mentions_user`), oppure è la risposta abbinata a
+  un'interlocuzione di un utente privato;
+- risposte dell'ente a post di utenti privati: post dell'ente che è la risposta abbinata a
+  un'interlocuzione di un utente privato, oppure il cui post padre (cercato per `external_id` tra
+  tutti i contenuti del progetto) è di un utente privato;
+- passate in privato: interlocuzioni con risposta e `private_handoff` vero;
+- medie di repost e like: totale diviso numero di post del gruppo (valori mancanti contati zero),
+  due decimali.
 """
 from __future__ import annotations
 
@@ -12,6 +23,7 @@ from datetime import timedelta, timezone
 from app.models import Interlocution, Mention, MentionEnrichment
 
 SETTE_GIORNI = timedelta(days=7)
+CLASSI = ["fortemente negativo", "negativo", "neutro", "positivo", "fortemente positivo"]
 
 
 def _utc(dt):
@@ -31,6 +43,22 @@ def _media(valori):
 
 def _quota(a, b):
     return round(100.0 * a / b, 1) if b else None
+
+
+def _repost(coppie):
+    return sum(m.shares or 0 for m, _ in coppie)
+
+
+def _like(coppie):
+    return sum(m.likes or 0 for m, _ in coppie)
+
+
+def _per_post(totale, coppie):
+    return round(totale / len(coppie), 2) if coppie else None
+
+
+def _testo(x):
+    return (x or "").strip()
 
 
 def contenuti(db, pid):
@@ -88,7 +116,56 @@ def social(db, pid, mese, ente=None):
     espl_risp = [tab[m.id] for m, _ in ils_espl if m.id in tab and tab[m.id].response_mention_id]
     positivi = [i for i in con_risp if i.outcome == "positivo"]
     dell_ente = [(m, e) for m, e in nel_mese if e.source_type == "post" and e.author_role == "ente"]
+    espl_priv = [(m, e) for m, e in espl if e.is_private_user]
+    impl_priv = [(m, e) for m, e in impl if e.is_private_user]
+
+    # post dell'ente: a chi sono rivolti. Si guarda tutto il progetto, non solo il mese né solo il
+    # dataset di interesse: la domanda può essere del mese prima.
+    progetto = list(db.query(Mention, MentionEnrichment)
+                    .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
+                    .filter(Mention.project_id == pid))
+    privato_per_id, privato_per_esterno = {}, {}
+    for m, e in progetto:
+        privato_per_id[m.id] = bool(e.is_private_user)
+        if _testo(m.external_id):
+            privato_per_esterno[_testo(m.external_id)] = bool(e.is_private_user)
+    risposte_a_privati = set()
+    for i in tab.values():
+        if i.response_mention_id and privato_per_id.get(i.mention_id):
+            risposte_a_privati.add(i.response_mention_id)
+    verso_utenti, a_privati = 0, 0
+    for m, e in dell_ente:
+        padre = _testo(m.parent_external_id)
+        if padre or e.mentions_user or m.id in risposte_a_privati:
+            verso_utenti += 1
+        if m.id in risposte_a_privati or (padre and privato_per_esterno.get(padre)):
+            a_privati += 1
+
+    # utenti: quanti post ciascuno, verso quanti enti
+    post_per_utente, enti_per_utente = {}, {}
+    for m, e in utenti:
+        u = (m.author_handle or "").strip()
+        if not u:
+            continue
+        post_per_utente[u] = post_per_utente.get(u, 0) + 1
+        enti_per_utente.setdefault(u, set()).add(e.target_entity)
     return {
+        **{"n_" + c.replace(" ", "_"): sum(1 for _, e in utenti if e.sentiment_class == c) for c in CLASSI},
+        "esito_negativo": sum(1 for i in con_risp if i.outcome == "negativo"),
+        "passate_in_privato": sum(1 for i in con_risp if i.private_handoff),
+        "repost_espliciti": _repost(espl), "like_espliciti": _like(espl),
+        "repost_impliciti": _repost(impl), "like_impliciti": _like(impl),
+        "repost_espliciti_privati": _repost(espl_priv), "like_espliciti_privati": _like(espl_priv),
+        "repost_impliciti_privati": _repost(impl_priv), "like_impliciti_privati": _like(impl_priv),
+        "repost_medi_privati": _per_post(_repost(privati), privati),
+        "like_medi_privati": _per_post(_like(privati), privati),
+        "post_ente_verso_utenti": verso_utenti,
+        "post_ente_verso_utenti_pct": _quota(verso_utenti, len(dell_ente)),
+        "post_ente_risposte_privati": a_privati,
+        "utenti_con_piu_post": sum(1 for n in post_per_utente.values() if n > 1),
+        "post_medi_per_utente": round(len(utenti) / len(post_per_utente), 2) if post_per_utente else None,
+        "utenti_verso_piu_enti": (sum(1 for s in enti_per_utente.values() if len(s) > 1)
+                                  if ente is None else None),
         "post_utenti": len(utenti), "post_utenti_privati": len(privati),
         "post_espliciti": len(espl), "post_impliciti": len(impl),
         "post_espliciti_privati": sum(1 for _, e in espl if e.is_private_user),
