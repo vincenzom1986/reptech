@@ -64,7 +64,8 @@ def _engine_text(engine: str, task: str) -> str:
 
 def review_section(rv: dict) -> str:
     """Sezione «Revisione umana». `rv` = {"version": "corrected"|"model", "tasks": {task: {label, criterion,
-    found, reviewed, corrected}}, "rows": [correzioni]} (lo prepara app.reptech.rdi_review.review_doc)."""
+    found, reviewed, corrected, others}}, "rows": [correzioni]} (lo prepara app.reptech.rdi_review.review_doc):
+    «rivisti»/«corretti» contano solo i casi incerti, `others` le decisioni su post non segnalati."""
     L: list[str] = []
     a = L.append
     a("## Revisione umana\n")
@@ -78,8 +79,9 @@ def review_section(rv: dict) -> str:
           "modelli restano conservati senza modifiche. Una conferma della scelta del modello conta fra i casi "
           "rivisti ma non è una correzione.\n")
     a(_table([{"task": t["label"], "criterio": t["criterion"], "casi incerti": t["found"],
-               "rivisti": t["reviewed"], "corretti": t["corrected"]} for t in rv["tasks"].values()],
-             ["task", "criterio", "casi incerti", "rivisti", "corretti"]))
+               "rivisti": t["reviewed"], "corretti": t["corrected"],
+               "decisioni su altri post": t.get("others", 0)} for t in rv["tasks"].values()],
+             ["task", "criterio", "casi incerti", "rivisti", "corretti", "decisioni su altri post"]))
     if rv["version"] == "model":
         a("Tutti i post sono rimasti come deciso dai modelli.\n")
         return "\n".join(L)

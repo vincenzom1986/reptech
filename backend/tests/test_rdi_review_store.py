@@ -323,3 +323,22 @@ def test_regenerated_methodology_keeps_the_llm_section_of_the_run(db, db_engine,
     for version in ("corrected", "model"):
         md = RR.build_delivery(db, run, version).files["metodologia.md"].decode()
         assert _section(md, head) == _section(original, head), version
+
+
+def test_review_doc_counts_only_flagged_cases_as_reviewed(db, db_org_id):
+    from app.reptech.core.rdi.methodology import review_section
+    run = _reviewed_run(db, db_org_id)
+    run.review = {**run.review, "tasks": {**run.review["tasks"],
+                                          "sentiment": {**run.review["tasks"]["sentiment"], "found": 5}}}  # 2 tenuti
+    db.commit()
+    RR.save_decision(db, run, "sentiment", "2", "negativo", None, "a@b.it")      # caso incerto, corretto
+    RR.save_decision(db, run, "sentiment", "1", "positivo", None, "a@b.it")      # caso incerto, confermato
+    RR.save_decision(db, run, "sentiment", "3", "neutro", None, "a@b.it")        # post non segnalato
+    doc = RR.review_doc(db, run, "corrected")
+    s = doc["tasks"]["sentiment"]
+    assert (s["found"], s["reviewed"], s["corrected"], s["others"]) == (5, 2, 1, 1)
+    md = review_section(doc)
+    assert "decisioni su altri post" in md and "| 5 | 2 | 1 | 1 |" in md
+    assert "5 post fra i casi incerti non rivisti" in md               # 3 sentiment + 1 topic + 1 topic modeling
+    model = RR.review_doc(db, run, "model")["tasks"]["sentiment"]
+    assert (model["reviewed"], model["corrected"], model["others"]) == (0, 0, 0)

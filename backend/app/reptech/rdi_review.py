@@ -266,15 +266,20 @@ def decisions(db: Session, run: RdiRun) -> dict[tuple[str, str], object]:
 
 
 def review_doc(db: Session, run: RdiRun, version: str) -> dict:
-    """Dati della sezione «Revisione umana» della metodologia."""
+    """Dati della sezione «Revisione umana» della metodologia. «Rivisti» e «corretti» contano solo i casi
+    incerti (quelli tenuti per la revisione); le decisioni su altri post del test sono un numero a parte."""
     tasks = run.review["tasks"]
-    c = counts(db, run)
-    return {"version": version,
-            "tasks": {t: {"label": TASK_LABEL[t], "criterion": tasks.get(t, {}).get("criterion", ""),
-                          "found": tasks.get(t, {}).get("found", 0),
-                          "reviewed": c[t]["reviewed"] if version == "corrected" else 0,
-                          "corrected": c[t]["corrected"] if version == "corrected" else 0} for t in TASKS},
-            "rows": corrections_log(db, run) if version == "corrected" else []}
+    rows = _rows(db, run) if version == "corrected" else []
+    out = {}
+    for t in TASKS:
+        flagged = {c["post_id"] for c in tasks.get(t, {}).get("cases", [])}
+        mine = [r for r in rows if r.task == t]
+        on_cases = [r for r in mine if r.post_id in flagged]
+        out[t] = {"label": TASK_LABEL[t], "criterion": tasks.get(t, {}).get("criterion", ""),
+                  "found": tasks.get(t, {}).get("found", 0), "reviewed": len(on_cases),
+                  "corrected": sum(1 for r in on_cases if not r.confirmed_model),
+                  "others": len(mine) - len(on_cases)}
+    return {"version": version, "tasks": out, "rows": corrections_log(db, run) if version == "corrected" else []}
 
 
 def _check_rows(checks) -> list[dict]:
