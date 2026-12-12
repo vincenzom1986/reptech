@@ -135,7 +135,7 @@ export function Sidebar({
       </nav>
       {/* Voci dell'organizzazione, non di un progetto: sempre raggiungibili. */}
       <div className="mt-auto flex flex-col gap-1">
-        {supervisor && <OrgNavButton id="rt-rdi" label="Valutazione su dataset" icon={ClipboardCheck} section={section} onSection={onSection} />}
+        {supervisor && <OrgNavButton id="rt-rdi" label="Classificazione testi" icon={ClipboardCheck} section={section} onSection={onSection} />}
         <SettingsGroup section={section} onSection={onSection} supervisor={supervisor} />
       </div>
       <OrgWatermark />

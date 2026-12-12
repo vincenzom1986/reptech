@@ -1,4 +1,4 @@
-/** Navigazione con scheda preselezionata fra sezioni (es. Valutazione su dataset → Modelli AI):
+/** Navigazione con scheda preselezionata fra sezioni (es. Classificazione testi → Modelli AI):
  *  chi naviga lascia l'intento, la sezione di arrivo lo legge una volta sola all'apertura. */
 const intents = new Map<string, string>();
 

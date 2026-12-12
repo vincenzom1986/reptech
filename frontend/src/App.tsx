@@ -58,7 +58,7 @@ const TITLES: Record<Section, string> = {
   "rt-monitor": "Monitoraggio dei modelli",
   "rt-inter": "Interscambio flussi",
   "rt-config": "Configurazione",
-  "rt-rdi": "Valutazione su dataset (prova RDI)",
+  "rt-rdi": "Classificazione testi",
 };
 
 function SectionFallback() {
@@ -138,11 +138,13 @@ function AppInner() {
           </div>
         )}
       </Topbar>
-      {section === "ai" && canManage ? (
-        // pagina a tutta altezza: scorre solo il contenuto delle schede, la barra «Salva» resta fuori
+      {(section === "ai" && canManage) || section === "rt-rdi" ? (
+        // pagine a tutta altezza: scorre solo il contenuto, le barre dei pulsanti restano fuori
         <div className="flex min-h-0 flex-1 flex-col">
           <Suspense fallback={<div className="p-6"><SectionFallback /></div>}>
-            <AiSettings onGoRehearsal={() => navigate("rt-rdi", "rehearsal")} />
+            {section === "ai"
+              ? <AiSettings onGoRehearsal={() => navigate("rt-rdi", "new")} />
+              : <RdiSection onNavigate={navigate} />}
           </Suspense>
         </div>
       ) : (
@@ -150,8 +152,6 @@ function AppInner() {
         <Suspense fallback={<SectionFallback />}>
           {section === "settings" || section === "ai" ? (
             <SettingsPanel />
-          ) : section === "rt-rdi" ? (
-            <RdiSection onNavigate={navigate} />
           ) : projectId === null ? (
             <div className="grid h-full place-items-center text-center">
               <div>

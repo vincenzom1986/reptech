@@ -7,7 +7,7 @@ export const API_PROVIDERS = ["azure", "azure_ai", "openai", "cohere"];
 export const CONNECTION_KEYS = ["azure_api_base", "azure_api_version"];
 export const MODEL_KEYS = ["llm_model", "llm_reasoning_effort", "llm_timeout", "llm_concurrency", "llm_batch_size",
   "llm_topic_names", "embedding_model"];
-export const ENGINE_GROUPS = ["Motori", "Topic modeling", "Metriche e riproducibilità"];
+export const ENGINE_GROUPS = ["Motori", "Topic modeling", "Metriche e riproducibilità", "Revisione"];
 
 export function deploymentOf(model: unknown): string | null {
   if (typeof model !== "string" || !model.includes("/")) return null;

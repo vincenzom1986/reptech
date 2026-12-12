@@ -32,6 +32,7 @@ const SCHEMA: RdiField[] = [
   F("llm_topic_names", "Motori", { type: "bool" }),
   F("embedding_model", "Modelli locali", { type: "select", options: [{ value: "azure/text-embedding-3-large", label: "Foundry large" }] }),
   F("tm_sizes", "Topic modeling"), F("seed", "Metriche e riproducibilità", { type: "number" }),
+  F("review_margin", "Revisione", { type: "number" }),
 ];
 const VALUES = { llm_model: "azure/gpt-6-sol", llm_reasoning_effort: "none", embedding_model: "azure/text-embedding-3-large",
   sentiment_engine: "auto", topic_engine: "auto", llm_timeout: 90, azure_api_base: "https://x.services.ai.azure.com", azure_api_version: "" };
@@ -70,7 +71,7 @@ describe("altri aiuti", () => {
   it("copia, campi per scheda, chiavi modificate", () => {
     expect(copyName("Prova 17/12 – consigliato", ["prova 17/12 – consigliato (copia)"])).toBe("Prova 17/12 – consigliato (copia 2)");
     expect(modelFields(SCHEMA).map((f) => f.key)).toEqual(["llm_model", "llm_reasoning_effort", "llm_timeout", "llm_concurrency", "llm_batch_size", "llm_topic_names", "embedding_model"]);
-    expect(engineFields(SCHEMA).map((f) => f.key)).toEqual(["sentiment_engine", "topic_engine", "tm_sizes", "seed"]);
+    expect(engineFields(SCHEMA).map((f) => f.key)).toEqual(["sentiment_engine", "topic_engine", "tm_sizes", "seed", "review_margin"]);
     expect(editableKeys(SCHEMA)).not.toContain("azure_api_base");
     expect(changedKeys({ a: 1, b: "" }, { a: 2 }, ["a", "b"])).toEqual(["a"]);
   });
