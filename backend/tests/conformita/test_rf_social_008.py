@@ -50,3 +50,22 @@ def test_riapertura_sullo_stesso_argomento_e_negativa():
 
 def test_senza_risposta_non_ce_esito():
     assert detect_outcomes([il(1)], {}, [ep(10)], [up(20)], {}) == {}
+
+
+_LAMENTELA = dict(testo="conto ancora bloccato, vergogna", giudizio="negativo")
+
+
+def _esito_altro_argomento(successivi, **kw):
+    return detect_outcomes([il(1, ext="E1")], {1: (10, "metadata")}, [ep(10, ext="R10")], successivi, {}, **kw)[1]
+
+
+def test_interlocuzione_su_altro_argomento_non_e_un_segnale_di_esito():
+    assert _esito_altro_argomento([up(20, **_LAMENTELA)], off_topic={20})["outcome"] == "non_determinato"
+
+
+def test_altro_argomento_ma_in_risposta_diretta_si_valuta_normalmente():
+    assert _esito_altro_argomento([up(20, padre="R10", **_LAMENTELA)], off_topic={20})["outcome"] == "negativo"
+
+
+def test_senza_altro_argomento_il_post_negativo_verso_lente_resta_negativo():
+    assert _esito_altro_argomento([up(20, **_LAMENTELA)])["outcome"] == "negativo"

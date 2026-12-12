@@ -68,7 +68,7 @@ def test_catena_completa_salva_entrambe_le_letture_e_lesito_segue_largomento(db,
     q3 = add(db, pid, ds, "@bancaxyz il conto bloccato è ancora lì", author="anna",
              at=datetime(2026, 5, 20, 9, tzinfo=U))                     # oltre 7 giorni da q2
     run_entities(db, pid)
-    run_classification(db, pid, FakeReptechClassifier(lambda it: ("neutro", (), True)))
+    run_classification(db, pid, FakeReptechClassifier(lambda it: ("negativo", (), True)))
     assert run_interlocutions(db, pid) == 3
     r = {x.mention_id: x for x in db.query(Interlocution)}
     assert r[q2].reiteration_of == r[q1].id and r[q2].reiteration_same_topic is False

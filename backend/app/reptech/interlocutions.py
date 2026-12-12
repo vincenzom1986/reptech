@@ -17,6 +17,10 @@ Esito (RF-WEB-DASH-SOC-OBB-009): per le interlocuzioni con risposta, il primo se
 14 giorni successivi alla risposta (regole in `core/outcome.py`) tra i contenuti collegati allo
 scambio: post dell'utente in risposta alla risposta, nello stesso thread o verso lo stesso ente
 sullo stesso canale; post dell'ente che citano l'utente o stanno nello stesso thread.
+La reiterazione sullo stesso argomento è di per sé un esito negativo. Una reiterazione su altro
+argomento è un problema nuovo e non dice nulla sul precedente: non è collegata per il solo fatto di
+essere rivolta allo stesso ente sullo stesso canale; conta, valutata come ogni altro post dell'utente,
+solo se è una risposta diretta nello scambio o sta nello stesso thread.
 """
 from __future__ import annotations
 
@@ -105,8 +109,13 @@ def _handle(h: str | None) -> str:
 
 
 def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, str]],
-                    entity_posts: list[dict], user_posts: list[dict], reiterations: dict[int, int]) -> dict[int, dict]:
-    """Esito delle interlocuzioni con risposta → {id: {outcome, mention_id, at, private_handoff}}."""
+                    entity_posts: list[dict], user_posts: list[dict], reiterations: dict[int, int],
+                    off_topic: frozenset[int] | set[int] = frozenset()) -> dict[int, dict]:
+    """Esito delle interlocuzioni con risposta → {id: {outcome, mention_id, at, private_handoff}}.
+
+    `reiterations`: reiterazioni sullo stesso argomento (esito negativo della precedente).
+    `off_topic`: id dei post dell'utente che sono reiterazioni su altro argomento; per questi non
+    vale il collegamento generico «stesso ente e stesso canale», restano la risposta diretta e il thread."""
     ep = {p["id"]: p for p in entity_posts}
     by_author: dict[str, list[dict]] = defaultdict(list)
     for u in user_posts:
@@ -131,7 +140,8 @@ def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, 
             reit = u["id"] in children[il["id"]]
             linked = (reit or (u.get("parent_external_id") in refs)
                       or (il.get("thread_id") and u.get("thread_id") == il["thread_id"])
-                      or (u.get("target_entity") == il["entity_key"] and _ch(u["channel"]) == _ch(il["channel"])))
+                      or (u["id"] not in off_topic and u.get("target_entity") == il["entity_key"]
+                          and _ch(u["channel"]) == _ch(il["channel"])))
             if not linked:
                 continue
             if u.get("external_id"):
@@ -197,7 +207,8 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
                         "thread_id": (r.thread_id or "").strip() or None, "author": _handle(r.author_handle),
                         "channel": r.channel, "published_at": _naive(r.published_at), "text": r.text,
                         "target_entity": r.target_entity, "sentiment_class": r.sentiment_class})
-    outcomes = detect_outcomes(ils, responses, eps, ups, reiter_topic)   # negativo solo sullo stesso argomento
+    outcomes = detect_outcomes(ils, responses, eps, ups, reiter_topic,   # negativo solo sullo stesso argomento
+                               off_topic=set(reiter) - set(reiter_topic))
 
     db.query(Interlocution).filter(Interlocution.project_id == project_id).delete(synchronize_session=False)
     by_mention: dict[int, Interlocution] = {}
