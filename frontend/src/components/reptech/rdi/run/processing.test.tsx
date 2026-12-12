@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ProcessingView } from "./ProcessingStep";
+import { run } from "./testFixtures";
+
+describe("passo Elaborazione", () => {
+  it("in corso: righe per task, tre indicatori, registro", () => {
+    const now = new Date("2026-12-17T09:10:00Z").getTime();
+    const r = run({ status: "running", frac: 0.5, finished_at: null, stage: "task 2 — topic analysis: LLM", summary: null,
+      live: { incerti: { sentiment: 3 }, llm: { chiamate: 120, errori: 2, secondi_medi: 1.4 } } });
+    const html = renderToStaticMarkup(<ProcessingView run={r} now={now} />);
+    expect(html).toContain("10:00");
+    expect(html).toContain("stima residua ~10:00");
+    expect(html).toContain("120");
+    expect(html).toContain("2 errori · 1,4 s in media");
+    expect(html).toContain("3 casi incerti");
+    expect(html).toContain("task 2 — topic analysis: LLM");
+    expect((html.match(/role="progressbar"/g) ?? []).length).toBe(3);
+    expect(html).toContain('aria-valuenow="50"');
+    expect(html).toContain("Task 1 — sentiment: 3 casi incerti segnati per la revisione");
+  });
+  it("fallito: errore in evidenza", () => {
+    const html = renderToStaticMarkup(<ProcessingView run={run({ status: "failed", error: "boom", frac: 0.3, summary: null })} />);
+    expect(html).toContain("Il giro non è andato a buon fine: boom");
+    expect(html).toContain('role="alert"');
+  });
+  it("in coda e senza LLM", () => {
+    const html = renderToStaticMarkup(<ProcessingView run={run({ status: "queued", started_at: null, finished_at: null, frac: 0,
+      summary: null, live: { incerti: {}, llm: null } })} />);
+    expect(html).toContain("In attesa del worker ML");
+    expect(html).toContain("LLM non usato o non ancora chiamato");
+  });
+});
