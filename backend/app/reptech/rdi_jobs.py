@@ -13,6 +13,7 @@ import logging
 import re
 import os
 import tempfile
+import threading
 import time
 import zipfile
 from collections import Counter
@@ -27,6 +28,7 @@ logger = logging.getLogger("reptech.rdi")
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
 STALE_HEARTBEAT_SECONDS = 120
+LIVE_LLM_SECONDS = 5.0          # aggiornamento dei contatori LLM dal vivo fra un passo e l'altro del runner
 ACTIVE = ("queued", "running", "cancel_requested")
 
 EMBEDDINGS = [
@@ -463,21 +465,48 @@ def process(session_factory, run_id: int, *, runner=None, embedder=None, llm=Non
     log: list[str] = [llm_note] if llm_note else []
     last = [0.0]
     live: dict = {}
+    state: dict = {"stage": None, "frac": 0.0, "llm": None}
+    lock = threading.Lock()              # scritture dell'avanzamento: thread del giro e timer dei contatori LLM
+    stop = threading.Event()
+
+    def _write(from_timer: bool = False) -> bool:
+        """Scrive l'avanzamento dallo stato in memoria; True se è stato chiesto l'annullamento."""
+        with lock:
+            if from_timer and stop.is_set():
+                return False
+            state["llm"] = _llm_stats(llm)
+            with session_factory() as s:
+                r = s.get(RdiRun, run_id)
+                r.progress = {"stage": state["stage"], "frac": round(state["frac"], 3), "log": log[-200:],
+                              "incerti": dict(live.get("incerti", {})), "llm": state["llm"]}
+                cancelled = r.status == "cancel_requested"
+                beat(s, "ml")                                    # anche durante un giro lungo
+            return cancelled
 
     def progress(msg: str, frac: float) -> None:
         log.append(msg)
+        state["stage"], state["frac"] = msg, frac
         now = time.monotonic()
         if now - last[0] < 2.0 and frac < 1.0:
             return
         last[0] = now
-        with session_factory() as s:
-            r = s.get(RdiRun, run_id)
-            r.progress = {"stage": msg, "frac": round(frac, 3), "log": log[-200:],
-                          "incerti": dict(live.get("incerti", {})), "llm": _llm_stats(llm)}
-            cancelled = r.status == "cancel_requested"
-            beat(s, "ml")                                        # anche durante un giro lungo
-        if cancelled:
+        if _write():
             raise R.RunCancelled()
+
+    def _tick() -> None:
+        """Le chiamate all'LLM durano minuti senza passi del runner: i contatori si aggiornano qui."""
+        while not stop.wait(LIVE_LLM_SECONDS):
+            if state["stage"] is None or _llm_stats(llm) == state["llm"]:
+                continue
+            try:
+                _write(from_timer=True)          # l'annullamento lo vede il prossimo passo del runner
+            except Exception:                                    # noqa: BLE001 — solo cosmetico
+                logger.debug("rdi: aggiornamento dei contatori LLM non riuscito", exc_info=True)
+
+    ticker = None
+    if llm is not None and hasattr(llm, "calls"):
+        ticker = threading.Thread(target=_tick, name=f"rdi-live-{run_id}", daemon=True)
+        ticker.start()
 
     status, summary, blob, error, review, predictions = "failed", None, None, None, None, None
     try:
@@ -501,6 +530,10 @@ def process(session_factory, run_id: int, *, runner=None, embedder=None, llm=Non
     except Exception as exc:                                     # noqa: BLE001
         logger.exception("rdi: giro %s fallito", run_id)
         error = str(exc)[:1000]
+    finally:
+        stop.set()
+        if ticker is not None:
+            ticker.join(timeout=10)
 
     def _save(review, predictions) -> None:
         with session_factory() as s:
@@ -511,17 +544,25 @@ def process(session_factory, run_id: int, *, runner=None, embedder=None, llm=Non
                           "frac": 1.0, "log": log[-200:], "incerti": dict(live.get("incerti", {})),
                           "llm": _llm_stats(llm)}
             s.commit()
-    try:
-        _save(review, predictions)
-    except Exception as exc:                                     # noqa: BLE001 — la consegna prima della revisione
-        if review is None and predictions is None:
-            raise
-        logger.exception("rdi: giro %s, casi incerti non salvabili", run_id)
-        log.append(f"casi incerti e output del modello non salvati ({type(exc).__name__}: {str(exc)[:200]}): "
-                   "giro senza revisione")
-        if summary:
-            summary.pop("revisione", None)
-        _save(None, None)
+    attempts = [(review, predictions)]
+    if review is not None and predictions is not None:
+        attempts.append((None, predictions))
+    if review is not None or predictions is not None:
+        attempts.append((None, None))
+    with lock:                           # il timer è fermo; il lucchetto evita comunque sovrapposizioni
+        for k, (rv, pr) in enumerate(attempts):
+            try:
+                if k and rv is None and summary:
+                    summary.pop("revisione", None)
+                _save(rv, pr)
+                break
+            except Exception as exc:                             # noqa: BLE001 — la consegna prima della revisione
+                if k == len(attempts) - 1:
+                    raise
+                logger.exception("rdi: giro %s, salvataggio con revisione non riuscito", run_id)
+                what = ("casi incerti" if attempts[k + 1][1] is not None else
+                        "output del modello" if rv is None else "casi incerti e output del modello")
+                log.append(f"{what} non salvati ({type(exc).__name__}: {str(exc)[:200]}): giro senza revisione")
     return status
 
 

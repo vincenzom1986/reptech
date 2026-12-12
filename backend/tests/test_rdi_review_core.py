@@ -300,3 +300,30 @@ def test_runner_review_failure_never_loses_the_run(tmp_path, monkeypatch):
     assert rep.review["tasks"]["sentiment"]["found"] == 0
     assert any("casi incerti non calcolati" in line for line in rep.log)
     assert (tmp_path / "predizioni_classificazione.csv").exists()
+
+
+def test_runner_review_that_breaks_after_build_keeps_deliverables_consistent(tmp_path, monkeypatch):
+    """Anche se il risultato dei casi incerti è malformato (errore fuori da `build`), i task non ripiegano e gli
+    output completi coincidono con i CSV."""
+    pytest.importorskip("sklearn")
+    import csv
+    monkeypatch.setattr(RV, "sentiment_cases", lambda *a, **k: {})
+    monkeypatch.setattr(RV, "tm_cases", lambda *a, **k: {})
+    rep = R.run(_kit(), tmp_path, R.RunConfig(embedding_model=None, sentiment_engine="local", topic_engine="local",
+                                              llm_topic_names=False, tm_sizes=(5,)))
+    assert "errore" not in rep.tasks["sentiment"] and "errore" not in rep.tasks["topic_modeling"]
+    assert not rep.tasks["sentiment"]["motore"].startswith("RIPIEGO")
+    assert rep.review["tasks"]["sentiment"]["found"] == 0 and "error" in rep.review["tasks"]["sentiment"]
+    assert not any("0 casi incerti" in line and "Task 1" in line for line in rep.log)
+    with open(tmp_path / "assegnazioni_topic_modeling.csv", encoding="utf-8") as f:
+        rows = list(csv.reader(f, delimiter=";"))[1:]
+    assert [int(r[1]) for r in rows] == rep.predictions["tm_assign"]
+    assert "prompts" not in (rep.predictions["llm_info"] or {})
+
+
+def test_runner_predictions_without_prompts(tmp_path):
+    pytest.importorskip("sklearn")
+    from app.reptech.core.rdi.llm import LLMEngine
+    eng = LLMEngine("fake/m", EchoLLM(), batch_size=10, concurrency=2)
+    rep = R.run(_kit(), tmp_path, R.RunConfig(embedding_model=None, llm_topic_names=False, tm_sizes=(5,)), llm=eng)
+    assert rep.predictions["llm_info"]["modello"] == "fake/m" and "prompts" not in rep.predictions["llm_info"]

@@ -197,17 +197,25 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
         """I casi incerti non devono mai far perdere il giro: un errore qui lascia il task senza casi (e finisce
         nel registro del giro). `build` fa tutto il lavoro, preparazione compresa."""
         t_r = time.perf_counter()
-        try:
-            review_tasks[task] = build()
+        try:                                           # tutto qui dentro: chi chiama sta nel try del task
+            res = build()
+            if not isinstance(res, dict) or not isinstance(res.get("cases"), list) or "found" not in res:
+                raise ValueError("risultato dei casi incerti malformato")
+            review_tasks[task] = res
+            n = int(res.get("found", 0))
+            if live is not None:
+                live.setdefault("incerti", {})[task] = n
+            step(f"{RV.TASK_LABEL[task]}: {n} casi incerti segnati per la revisione "
+                 f"({time.perf_counter() - t_r:.1f}s)", frac)
         except Exception as exc:                       # noqa: BLE001
             err = f"{type(exc).__name__}: {str(exc)[:200]}"
             review_tasks[task] = RV.empty(task, params, error=err)
-            step(f"{RV.TASK_LABEL[task]}: casi incerti non calcolati ({err}); il giro prosegue", frac)
-        n = review_tasks[task]["found"]
-        if live is not None:
-            live.setdefault("incerti", {})[task] = n
-        step(f"{RV.TASK_LABEL[task]}: {n} casi incerti segnati per la revisione "
-             f"({time.perf_counter() - t_r:.1f}s)", frac)
+            if live is not None:
+                live.setdefault("incerti", {})[task] = 0
+            try:
+                step(f"{RV.TASK_LABEL[task]}: casi incerti non calcolati ({err}); il giro prosegue", frac)
+            except Exception:                          # noqa: BLE001 — RunCancelled (BaseException) passa
+                pass
 
     # --- 3. sentiment ---------------------------------------------------------------------------
     sent_pred: list[str]
@@ -330,6 +338,7 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
                                                              RV.doc_vectors(test_texts, emb_cache.get("test")),
                                                              params))
     except Exception as exc:                           # noqa: BLE001
+        tm_assign, tm_topics = [-1] * len(ids), []     # gli output completi seguono il ripiego dei CSV
         W.write_all(out, assignments=[(i, -1) for i in ids], topics=[])
         rep.tasks["topic_modeling"] = {"metodo": "RIPIEGO: tutti i post non assegnati (-1)", "errore": f"{exc}",
                                        "traceback": traceback.format_exc()[-2000:]}
@@ -345,8 +354,16 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
     except Exception as exc:                           # noqa: BLE001 — la revisione non deve far perdere il giro
         rep.review = None
         step(f"casi incerti non salvabili ({type(exc).__name__}: {str(exc)[:200]}): giro senza revisione", 0.9)
-    rep.predictions = {"ids": list(ids), "sentiment": list(sent_pred), "topic": [list(t) for t in topic_pred],
-                       "tm_assign": tm_assign, "tm_topics": tm_topics, "llm_info": getattr(llm, "info", None)}
+    llm_info = getattr(llm, "info", None)
+    try:                                               # i prompt sono già in report.json: qui non servono
+        rep.predictions = {"ids": list(ids), "sentiment": list(sent_pred), "topic": [list(t) for t in topic_pred],
+                           "tm_assign": tm_assign, "tm_topics": tm_topics,
+                           "llm_info": ({k: v for k, v in llm_info.items() if k != "prompts"}
+                                        if isinstance(llm_info, dict) else None)}
+        json.dumps(rep.predictions, allow_nan=False)
+    except Exception as exc:                           # noqa: BLE001
+        rep.predictions = None
+        step(f"output completi del modello non salvabili ({type(exc).__name__}: {str(exc)[:200]})", 0.9)
 
     # --- 6. validazione §7 ----------------------------------------------------------------------
     step("validazione dei file di consegna (§7)", 0.95)

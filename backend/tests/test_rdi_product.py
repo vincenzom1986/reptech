@@ -421,9 +421,62 @@ def test_review_that_cannot_be_saved_does_not_lose_the_run(db, db_engine, db_org
     def runner(inputs, out, cfg, progress, embedder, llm, live=None):
         (Path(out) / "x.txt").write_text("ok")
         return SimpleNamespace(ok=True, seconds=1.0, tasks={}, validation=[], data={}, taxonomy={},
-                               review={"tasks": {"sentiment": {"cases": [{"bad": {1, 2}}]}}}, predictions={"ids": []})
+                               review={"tasks": {"sentiment": {"cases": [{"bad": {1, 2}}]}}},
+                               predictions={"ids": {3}})
     assert J.process(S, run.id, runner=runner) == "done"
     db.refresh(run)
     assert run.status == "done" and run.result_zip and run.review is None and run.predictions is None
     assert "revisione" not in run.summary
     assert any("non salvati" in line for line in run.progress["log"])
+
+
+def test_live_llm_counters_refresh_between_steps(db, db_engine, db_org_id, monkeypatch):
+    """Durante le chiamate all'LLM (minuti senza `step`) i contatori dal vivo si aggiornano lo stesso."""
+    import time as _t
+    from types import SimpleNamespace
+    monkeypatch.setattr(J, "LIVE_LLM_SECONDS", 0.05)
+    run = J.create_run(db, db_org_id, files={"train": ("a", b"x"), "test": ("b", b"y"), "taxonomy": ("c", b"z")},
+                       overrides=None, label=None, user=None)
+    S = sessionmaker(bind=db_engine)
+    J.claim_next(db)
+    llm = SimpleNamespace(calls=0, errors=0, seconds=0.0, info={"modello": "fake"})
+    seen = []
+
+    def runner(inputs, out, cfg, progress, embedder, llm, live=None):
+        progress("task 1 — sentiment: LLM", 0.30)
+        llm.calls, llm.seconds = 6, 3.0                 # chiamate in corso, nessun step
+        deadline = _t.monotonic() + 3
+        while _t.monotonic() < deadline:
+            with S() as s:
+                p = s.get(RdiRun, run.id).progress
+            if (p.get("llm") or {}).get("chiamate") == 6:
+                seen.append(p)
+                break
+            _t.sleep(0.02)
+        (Path(out) / "x.txt").write_text("ok")
+        return SimpleNamespace(ok=True, seconds=1.0, tasks={}, validation=[], data={}, taxonomy={})
+    assert J.process(S, run.id, runner=runner, llm=llm) == "done"
+    assert seen and seen[0]["llm"] == {"chiamate": 6, "errori": 0, "secondi_medi": 0.5}
+    assert seen[0]["stage"] == "task 1 — sentiment: LLM"          # il resto dell'avanzamento non arretra
+    db.refresh(run)
+    assert run.progress["stage"] == "completato"                  # il timer è fermo: non sovrascrive la fine
+    _t.sleep(0.2)
+    db.expire_all()
+    assert db.get(RdiRun, run.id).progress["stage"] == "completato"
+
+
+def test_predictions_saved_alone_if_review_cannot_be_saved(db, db_engine, db_org_id):
+    from types import SimpleNamespace
+    run = J.create_run(db, db_org_id, files={"train": ("a", b"x"), "test": ("b", b"y"), "taxonomy": ("c", b"z")},
+                       overrides=None, label=None, user=None)
+    S = sessionmaker(bind=db_engine)
+    J.claim_next(db)
+
+    def runner(inputs, out, cfg, progress, embedder, llm, live=None):
+        (Path(out) / "x.txt").write_text("ok")
+        return SimpleNamespace(ok=True, seconds=1.0, tasks={}, validation=[], data={}, taxonomy={},
+                               review={"tasks": {"sentiment": {"cases": [{"bad": {1, 2}}]}}},
+                               predictions={"ids": ["1"]})
+    assert J.process(S, run.id, runner=runner) == "done"
+    db.refresh(run)
+    assert run.review is None and run.predictions == {"ids": ["1"]} and "revisione" not in run.summary
