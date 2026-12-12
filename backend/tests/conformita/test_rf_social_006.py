@@ -125,3 +125,62 @@ def test_catena_su_database_la_reiterazione_sullo_stesso_argomento_e_marcata_e_c
     assert r[q2].reiteration_of == r[q1].id and r[q2].reiteration_same_topic is False
     assert r[q3].reiteration_of == r[q2].id and r[q3].reiteration_same_topic is True   # la più recente precedente
     assert r[q1].outcome == "negativo" and r[q1].outcome_mention_id == q3
+
+
+# --- «stesso argomento» richiede un argomento presente e uguale in entrambe ---
+
+def test_argomento_assente_in_entrambe_reiterazione_si_stesso_argomento_no():
+    casi = [il(1, argomento=None), il(2, quando=T0 + G, argomento=None)]
+    assert find_reiterations(casi) == {2: 1}
+    assert find_reiterations(casi, same_topic=True) == {}
+
+
+def test_argomento_assente_in_una_sola_reiterazione_si_stesso_argomento_no():
+    casi = [il(1), il(2, quando=T0 + G, argomento=None)]
+    assert find_reiterations(casi) == {2: 1}
+    assert find_reiterations(casi, same_topic=True) == {}
+    casi = [il(1, argomento=None), il(2, quando=T0 + G)]
+    assert find_reiterations(casi) == {2: 1}
+    assert find_reiterations(casi, same_topic=True) == {}
+
+
+def test_argomento_presente_e_uguale_e_stesso_argomento():
+    casi = [il(1, argomento="conti"), il(2, quando=T0 + G, argomento="conti")]
+    assert find_reiterations(casi) == {2: 1}
+    assert find_reiterations(casi, same_topic=True) == {2: 1}
+
+
+def test_quella_senza_argomento_non_interrompe_la_ricerca_dello_stesso_argomento():
+    # 1 conti, 2 senza argomento, 3 conti: 3 riapre 2 (la più recente) ed è sullo stesso argomento di 1
+    casi = [il(1), il(2, quando=T0 + G, argomento=None), il(3, quando=T0 + 2 * G)]
+    assert find_reiterations(casi) == {2: 1, 3: 2}
+    assert find_reiterations(casi, same_topic=True) == {3: 1}
+
+
+def test_catena_su_database_la_reiterazione_senza_argomento_non_chiude_in_negativo(db, db_org_id):
+    from datetime import datetime, timezone
+    from app.models import Interlocution, MentionEnrichment
+    from app.reptech.classifier import FakeReptechClassifier, run_classification
+    from app.reptech.enrich import run_entities
+    from app.reptech.interlocutions import run_interlocutions
+    from tests.reptech_helpers import TEMATICO, add, make_project, upload
+
+    U = timezone.utc
+    pid, ds = make_project(db, db_org_id)
+    upload(db, pid)
+    upload(db, pid, TEMATICO, kind="tematico")
+    q1 = add(db, pid, ds, "@bancaxyz nessuno mi aiuta da giorni", author="anna", external_id="A1",
+             at=datetime(2026, 5, 4, 9, tzinfo=U))                      # nessun ambito del Dizionario Tematico
+    add(db, pid, ds, "@anna verifichiamo subito", author="bancaxyz", parent_external_id="A1",
+        at=datetime(2026, 5, 4, 10, tzinfo=U))
+    q2 = add(db, pid, ds, "@bancaxyz sono di nuovo qui in attesa", author="anna",
+             at=datetime(2026, 5, 6, 9, tzinfo=U))                      # nessun ambito nemmeno qui
+    run_entities(db, pid)
+    run_classification(db, pid, FakeReptechClassifier(lambda it: ("neutro", (), True)))
+    assert run_interlocutions(db, pid) == 2
+    argomenti = {e.mention_id: e.topic_primary for e in db.query(MentionEnrichment)}
+    assert argomenti[q1] is None and argomenti[q2] is None
+    r = {x.mention_id: x for x in db.query(Interlocution)}
+    assert r[q2].reiteration_of == r[q1].id                    # resta nel conteggio generale
+    assert r[q2].reiteration_same_topic is False               # ma non in quello «stesso argomento»
+    assert r[q1].outcome == "non_determinato"                  # e non chiude in negativo la precedente

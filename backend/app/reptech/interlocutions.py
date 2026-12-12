@@ -13,7 +13,9 @@ precedente; ognuna punta alla precedente (catena). L'utente è la coppia fonte +
 è la piattaforma su cui vive l'account (`Mention.channel`, confrontata senza maiuscole né spazi),
 quindi lo stesso nome su due fonti diverse sono due utenti. L'argomento non entra nella regola; a parte si
 registra se esiste, nella stessa finestra, una precedente con lo stesso argomento principale
-(`reiteration_same_topic`).
+(`reiteration_same_topic`). «Stesso argomento» richiede un argomento presente e uguale in entrambe:
+un'interlocuzione senza argomento non è mai sullo stesso argomento di un'altra, nemmeno di una
+anch'essa senza argomento; resta una reiterazione nel conteggio generale.
 
 Esito (RF-WEB-DASH-SOC-OBB-009): per le interlocuzioni con risposta, il primo segnale decisivo nei
 14 giorni successivi alla risposta (regole in `core/outcome.py`) tra i contenuti collegati allo
@@ -92,7 +94,8 @@ def match_responses(interlocutions: list[dict], entity_posts: list[dict]) -> dic
 def find_reiterations(interlocutions: list[dict], same_topic: bool = False) -> dict[int, int]:
     """{id: id dell'interlocuzione precedente}. Senza `same_topic` la precedente è la più recente
     dello stesso utente (fonte + account) verso lo stesso ente entro 7 giorni (RF-SOCIAL-OBB-006); con `same_topic`
-    è la più recente che ha anche lo stesso argomento principale."""
+    è la più recente che ha anche lo stesso argomento principale, presente in entrambe (due
+    argomenti assenti non sono lo stesso argomento)."""
     groups: dict[tuple, list[dict]] = {}
     for il in interlocutions:
         if il["published_at"] is not None and il["author"]:
@@ -105,7 +108,7 @@ def find_reiterations(interlocutions: list[dict], same_topic: bool = False) -> d
                 gap = cur["published_at"] - prev["published_at"]
                 if gap > REITERATION_WINDOW:
                     break
-                if gap > timedelta(0) and (not same_topic or prev.get("topic") == cur.get("topic")):
+                if gap > timedelta(0) and (not same_topic or (cur.get("topic") and prev.get("topic") == cur["topic"])):
                     out[cur["id"]] = prev["id"]
                     break
     return out

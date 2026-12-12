@@ -85,7 +85,8 @@ def mesi(coppie):
 
 
 def reiterazioni(coppie):
-    """(tutte, stesso argomento): id dei post che riaprono verso lo stesso ente entro 7 giorni.
+    """(tutte, stesso argomento): id dei post che riaprono verso lo stesso ente entro 7 giorni;
+    stesso argomento solo se l'argomento c'è in entrambi ed è uguale.
     Lo stesso utente è lo stesso nome di account sulla stessa fonte (piattaforma)."""
     cand = [(m.id, ((m.channel or "").strip().lower(), _nome(m.author_handle)), e.target_entity,
              _utc(m.published_at), e.topic_primary)
@@ -100,7 +101,7 @@ def reiterazioni(coppie):
                 continue
             if timedelta(0) < ta - tb <= SETTE_GIORNI:
                 tutte.add(ida)
-                if aa == ab:
+                if aa and ab and aa == ab:       # senza argomento non è mai «stesso argomento»
                     stesso.add(ida)
     return tutte, stesso
 
