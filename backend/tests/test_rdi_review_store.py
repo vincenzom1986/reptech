@@ -107,3 +107,83 @@ def test_model_value_apply_and_format():
     assert RR.fmt_value("topic_modeling", -1, names) == "-1 · outlier"
     assert RR.fmt_value("topic_modeling", 0, names) == "0 · Carte e frodi"
     assert RR.fmt_value("sentiment", "neutro", names) == "neutro"
+
+
+# --- decisioni nel DB, casi da rivedere, registro --------------------------------------------------
+
+def _case(i: int, pid: str, model, task: str) -> dict:
+    return {"index": i, "post_id": pid, "text": f"testo {pid}", "model": model, "uncertainty": 0.9,
+            "disagreement": False, "reasons": ["margine"], "evidence": {}}
+
+
+def _reviewed_run(db, org_id):
+    """Giro «done» con revisione finta (niente modelli: veloce)."""
+    run = J.create_run(db, org_id, files={"train": ("a", b"x"), "test": ("b", b"y"),
+                                          "taxonomy": ("tassonomia.json", TAX)},
+                       overrides=None, label="prova", user=None)
+    run.status = "done"
+    run.predictions = dict(PRED)
+    run.review = {"version": 1, "params": {}, "rationale": {"status": "off"}, "tasks": {
+        "sentiment": {"criterion": "c1", "found": 2, "cases": [_case(1, "2", "neutro", "sentiment"),
+                                                               _case(0, "1", "positivo", "sentiment")]},
+        "topic": {"criterion": "c2", "found": 1, "cases": [_case(1, "2", [], "topic")]},
+        "topic_modeling": {"criterion": "c3", "found": 1, "cases": [_case(1, "2", -1, "topic_modeling")]}}}
+    db.commit()
+    return run
+
+
+def test_save_confirm_replace_and_delete(db, db_org_id):
+    run = _reviewed_run(db, db_org_id)
+    c = RR.save_decision(db, run, "sentiment", "2", "negativo", " troppo dubbio ", "a@b.it")
+    assert c.value == "negativo" and c.confirmed_model is False and c.note == "troppo dubbio"
+    assert c.decided_by == "a@b.it"
+    c = RR.save_decision(db, run, "sentiment", "2", "neutro", None, "a@b.it")      # sostituisce
+    assert c.confirmed_model is True and db.query(RdiCorrection).count() == 1
+    RR.save_decision(db, run, "topic", "2", ["Surroga"], None, None)
+    assert db.query(RdiCorrection).filter_by(task="topic").one().value == ["Mutui", "Surroga"]
+    assert RR.counts(db, run) == {"sentiment": {"cases": 2, "reviewed": 1, "corrected": 0},
+                                  "topic": {"cases": 1, "reviewed": 1, "corrected": 1},
+                                  "topic_modeling": {"cases": 1, "reviewed": 0, "corrected": 0}}
+    assert RR.delete_decision(db, run, "topic", "2") is True
+    assert RR.delete_decision(db, run, "topic", "2") is False
+
+
+def test_save_rejects_unknown_post_old_and_running_runs(db, db_org_id):
+    run = _reviewed_run(db, db_org_id)
+    with pytest.raises(RR.ReviewError, match="non presente"):
+        RR.save_decision(db, run, "sentiment", "999", "neutro", None, None)
+    with pytest.raises(RR.ReviewError):
+        RR.save_decision(db, run, "boh", "1", "neutro", None, None)
+    run.status = "running"
+    with pytest.raises(RR.ReviewConflict):
+        RR.save_decision(db, run, "sentiment", "1", "neutro", None, None)
+    run.status, run.review = "done", None
+    with pytest.raises(RR.ReviewConflict, match="rilancialo"):
+        RR.save_decision(db, run, "sentiment", "1", "neutro", None, None)
+
+
+def test_review_payload_options_and_corrections_log(db, db_org_id):
+    run = _reviewed_run(db, db_org_id)
+    RR.save_decision(db, run, "sentiment", "2", "negativo", "ironico", "a@b.it")
+    RR.save_decision(db, run, "sentiment", "1", "positivo", None, "a@b.it")          # conferma
+    RR.save_decision(db, run, "topic_modeling", "2", 1, None, "a@b.it")
+    p = RR.review_payload(db, run, "sentiment")
+    assert p["available"] is True and p["criterion"] == "c1" and p["found"] == 2
+    assert [c["post_id"] for c in p["cases"]] == ["2", "1"]
+    assert p["cases"][0]["decision"]["value"] == "negativo" and p["cases"][0]["decision"]["note"] == "ironico"
+    assert p["cases"][0]["decision"]["decided_by"] == "a@b.it"
+    assert p["cases"][1]["decision"]["confirmed_model"] is True
+    assert [o["value"] for o in p["options"]] == ["negativo", "neutro", "positivo"]
+    assert p["counts"]["sentiment"]["reviewed"] == 2
+    tm = RR.review_payload(db, run, "topic_modeling")["options"]
+    assert [o["value"] for o in tm] == [0, 1, -1] and tm[0]["label"] == "0 · Carte e frodi"
+    tp = RR.review_payload(db, run, "topic")["options"]
+    assert {"value": "Surroga", "label": "Surroga", "parent": "Mutui", "propagate": True} in tp
+    log = RR.corrections_log(db, run)
+    assert [(r["task"], r["post_id"]) for r in log] == [("sentiment", "2"), ("topic_modeling", "2")]
+    assert log[0]["model_label"] == "neutro" and log[0]["value_label"] == "negativo"
+    assert log[0]["text"] == "testo 2" and log[1]["value_label"] == "1 · Mutui"
+    assert log[0]["decided_by"] == "a@b.it"
+    run.review = None
+    old = RR.review_payload(db, run, "sentiment")
+    assert old["available"] is False and "rilancialo" in old["message"] and old["cases"] == []
