@@ -141,9 +141,14 @@ function trainInfo(p: RdiPreview | null): string | null {
 }
 
 /** Passo 1: file, quanto è stato capito, anteprima e colonne; a destra configurazione del giro, dati reali, distribuzione, kit. */
-export function DataStepView({ draft, onChange, preview, previewBusy, settings, busy, onReread, onKit, onRehearsal, startError }: {
+export function DataStepView({ draft, onChange, preview, previewBusy, settings, busy, onReread, onRetryPreview, onKit, onRehearsal,
+  startError, previewError }: {
   draft: Draft; onChange: (p: Partial<Draft>) => void; preview: RdiPreview | null; previewBusy: boolean;
   settings: RdiSettingsResponse | null; busy: boolean; onReread: () => void; onKit: (v: "A" | "B" | "C") => void; onRehearsal: () => void;
+  /** Rilancia la lettura dei file dopo un errore dell'anteprima. */
+  onRetryPreview: () => void;
+  /** La lettura dei file non è riuscita (rete, server): l'anteprima manca. */
+  previewError?: string | null;
   /** Errore dell'avvio (es. 422/409 «Giro con dati reali bloccato: …» del backend), mostrato com'è. */
   startError?: string | null;
 }) {
@@ -165,7 +170,14 @@ export function DataStepView({ draft, onChange, preview, previewBusy, settings, 
         </div>
         {!draft.train || !draft.test || !draft.taxonomy ? (
           <EmptyState title="Carica training, test e tassonomia" description="CSV (separatore ; , o tab, qualunque codifica), Excel o JSON: le colonne si riconoscono da sole e qui sotto si possono correggere." />
-        ) : previewBusy && !preview ? <TableSkeleton rows={6} label="Lettura dei file" /> : preview && <>
+        ) : previewBusy && !preview ? <TableSkeleton rows={6} label="Lettura dei file" /> : !preview ? (
+          previewError ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <InlineMessage tone="error">{previewError}</InlineMessage>
+              <Button size="sm" variant="outline" onClick={onRetryPreview}>Rileggi</Button>
+            </div>
+          ) : <p className={typography.muted}>Anteprima non disponibile</p>
+        ) : <>
           {preview.errors.map((e) => <InlineMessage key={e} tone="error">{e}</InlineMessage>)}
           {preview.train && <PreviewCard title="Training" t={preview.train} roles={["id", "text", "sentiment", "topic"]} cols={draft.trainCols}
             onCol={(r, c) => onChange({ trainCols: { ...draft.trainCols, [r]: c }, colsTouched: true })} />}

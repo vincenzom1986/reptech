@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { elapsed, fmtValue, mmss, pct } from "./format";
-import { bottomBar, canOpen, etaSeconds, initialStep, reachable, stepState, taskRows, uncertainTotal } from "./steps";
+import { bottomBar, canOpen, etaSeconds, initialStep, lockedReason, reachable, stepState, stepTarget, taskRows, uncertainTotal } from "./steps";
 import { afterConfirm, filterCases, keyAction, nextCase, toggleTopic } from "./reviewKeys";
 import { buildOverrides, canStart, distribution, emptyDraft } from "./draft";
 import { preview, review, run } from "./testFixtures";
@@ -38,15 +38,39 @@ describe("passi", () => {
   });
   it("barra in basso: solo pulsanti, azione che avanza a destra", () => {
     expect(bottomBar(0, null, { canStart: false, busy: false })).toEqual({
-      left: { id: "cancel-draft", label: "Annulla" }, right: { id: "start", label: "Avvia elaborazione", disabled: true } });
+      left: { id: "cancel-draft", label: "Annulla" },
+      right: { id: "start", label: "Avvia elaborazione", disabled: true, reason: "Carica training, test e tassonomia" } });
     const running = bottomBar(1, run({ status: "running" }), { canStart: true, busy: false });
     expect([running.left?.label, running.right?.label, running.right?.disabled]).toEqual(["Interrompi", "Vai alla revisione", true]);
     const failed = bottomBar(1, run({ status: "failed" }), { canStart: true, busy: false });
     expect([failed.left?.label, failed.right?.id]).toEqual(["Indietro", "retry"]);
     expect(bottomBar(1, run(), { canStart: true, busy: false }).right).toEqual({ id: "to-review", label: "Vai alla revisione" });
     expect(bottomBar(2, run(), { canStart: true, busy: false }).right?.label).toBe("Vai alla consegna");
-    expect(bottomBar(3, run(), { canStart: true, busy: true }).right).toEqual({ id: "download-all", label: "Scarica tutto (.zip)", disabled: true });
+    expect(bottomBar(3, run(), { canStart: true, busy: true }).right).toEqual({ id: "download-all", label: "Scarica tutto (.zip)", disabled: true, reason: "Download in corso…" });
     expect(bottomBar(0, run(), { canStart: false, busy: false })).toEqual({ left: null, right: { id: "forward", label: "Avanti" } });
+  });
+  it("ogni pulsante disabilitato dice perché", () => {
+    const o = { canStart: true, busy: false };
+    expect(bottomBar(1, run({ status: "running" }), o).right?.reason).toBe("Disponibile a giro completato");
+    expect(bottomBar(1, null, o).right?.reason).toBe("Disponibile a giro completato");
+    expect(bottomBar(1, run({ status: "cancel_requested" }), o).left).toEqual(
+      { id: "stop", label: "Interrompi", disabled: true, reason: "Interruzione già richiesta" });
+    expect(bottomBar(0, null, { canStart: true, busy: true }).right?.reason).toBe("Avvio in corso…");
+    expect(bottomBar(0, null, { canStart: false, busy: false, startReason: "Correggi gli errori dell'anteprima" }).right?.reason)
+      .toBe("Correggi gli errori dell'anteprima");
+    expect(bottomBar(1, run({ status: "failed" }), { canStart: true, busy: true }).right?.reason).toBe("Operazione in corso…");
+    for (const b of [bottomBar(1, run(), o), bottomBar(2, run(), o), bottomBar(3, run(), o)]) {
+      expect(b.left?.reason).toBeUndefined(); expect(b.right?.reason).toBeUndefined();
+    }
+  });
+  it("clic sul passo: niente sul passo corrente né sui passi bloccati", () => {
+    expect(stepTarget(2, 2, run())).toBeNull();
+    expect(stepTarget(2, 1, run({ status: "running" }))).toBeNull();
+    expect(stepTarget(0, 1, run({ status: "running" }))).toBe(0);
+    expect(stepTarget(3, 2, run())).toBe(3);
+    expect(lockedReason(1, null)).toBe("Si apre dopo l'avvio dell'elaborazione");
+    expect(lockedReason(2, run({ status: "running" }))).toBe("Si apre a giro completato");
+    expect(lockedReason(0, null)).toBeNull();
   });
   it("righe per task dagli intervalli di frazione, stima del tempo, incerti", () => {
     const r = run({ status: "running", frac: 0.5, stage: "task 2 — topic analysis", summary: null,

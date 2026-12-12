@@ -19,7 +19,7 @@ const full = { ...emptyDraft(), train: file("training.xlsx"), test: file("test.c
   opts: { sentiment_engine: "auto" }, trainCols: { id: "ID", text: "Post", sentiment: "Sent", topic: "Topic" }, testCols: { id: "id", text: "testo" } };
 const view = (over: Partial<Parameters<typeof DataStepView>[0]> = {}) => renderToStaticMarkup(
   <DataStepView draft={full} onChange={noop} preview={preview()} previewBusy={false} settings={SETTINGS} busy={false}
-    onReread={noop} onKit={noop} onRehearsal={noop} {...over} />);
+    onReread={noop} onRetryPreview={noop} onKit={noop} onRehearsal={noop} {...over} />);
 
 describe("passo Dati", () => {
   it("tre file con quanto è stato capito, anteprima di 6 righe, colonne riconosciute", () => {
@@ -52,6 +52,13 @@ describe("passo Dati", () => {
     expect(blocked).toMatch(/role="alert"[^>]*>Giro con dati reali bloccato: deployment Global</);
     expect(view({ startError: "rete" })).toMatch(/role="alert"[^>]*>Errore: rete</);
     expect(view()).not.toContain("Errore:");
+  });
+  it("anteprima fallita: errore e «Rileggi»; senza anteprima né errore «Anteprima non disponibile»", () => {
+    const failed = view({ preview: null, previewError: "Errore di rete" });
+    expect(failed).toMatch(/role="alert"[^>]*>Errore di rete</);
+    expect(failed).toMatch(/>Rileggi<\/button>/);
+    expect(view({ preview: null })).toContain("Anteprima non disponibile");
+    expect(view({ preview: null, previewBusy: true })).not.toContain("Anteprima non disponibile");
   });
   it("senza file: invito a caricarli", () => {
     const html = view({ draft: emptyDraft(), preview: null });

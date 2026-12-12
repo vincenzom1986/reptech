@@ -19,6 +19,24 @@ describe("passo Elaborazione", () => {
     expect(html).toContain('aria-valuenow="50"');
     expect(html).toContain("Task 1 — sentiment: 3 casi incerti segnati per la revisione");
   });
+  it("registro a righe: un elemento per riga, log consultabile da tastiera", () => {
+    const html = renderToStaticMarkup(<ProcessingView run={run({ log: ["uno", "due", "tre"] })} />);
+    expect(html).toMatch(/<ol[^>]*role="log"[^>]*>/);
+    const ol = html.match(/<ol[^>]*role="log"[^>]*>/)![0];
+    expect(ol).toContain('aria-live="polite"');
+    expect(ol).toContain('tabindex="0"');
+    expect(ol).toContain('aria-label="Registro elaborazione"');
+    expect(html).toContain("<li>uno</li><li>due</li><li>tre</li>");
+    expect(html).not.toContain("<pre");
+  });
+  it("riga del task in corso: percentuale e chiamate LLM; task finito «Completato»", () => {
+    const r = run({ status: "running", frac: 0.5, finished_at: null, summary: null,
+      live: { incerti: {}, llm: { chiamate: 120, errori: 2, secondi_medi: 1.4 } } });
+    const html = renderToStaticMarkup(<ProcessingView run={r} now={new Date("2026-12-17T09:10:00Z").getTime()} />);
+    expect(html).toContain(">50%<");
+    expect(html).toContain("120 chiamate · 2 errori");
+    expect(html).toContain(">Completato<");
+  });
   it("fallito: errore in evidenza", () => {
     const html = renderToStaticMarkup(<ProcessingView run={run({ status: "failed", error: "boom", frac: 0.3, summary: null })} />);
     expect(html).toContain("Il giro non è andato a buon fine: boom");
