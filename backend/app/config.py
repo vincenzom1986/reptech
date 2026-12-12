@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     retention_scheduler_enabled: bool = False  # env RETENTION_SCHEDULER_ENABLED
     brand_name: str = "Research.Insight"        # env BRAND_NAME: nome del prodotto mostrato nell'interfaccia
     brand_tagline: str = "social & web listening"  # env BRAND_TAGLINE
+    # env FEATURE_LISTENING: mostra il selettore dei progetti e le sezioni del vecchio prodotto «listening»
+    # (Dati/Dashboard/Temi/Chiedi ai dati/Report). Spento: l'app è solo RepTech, con un unico spazio di lavoro.
+    feature_listening: bool = False
     # sicurezza degli accessi (RNF-SEC-OBB-012): blocco dopo N tentativi errati consecutivi
     login_max_attempts: int = 5                    # env LOGIN_MAX_ATTEMPTS
     login_lock_minutes: int = 15                   # env LOGIN_LOCK_MINUTES

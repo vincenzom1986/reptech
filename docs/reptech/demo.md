@@ -24,6 +24,7 @@ docker compose --profile ml up -d ml-worker   # topic generali (BERTopic)
 - **Modello di embedding** del worker: al primo avvio scarica `paraphrase-multilingual-MiniLM-L12-v2`
   da huggingface.co (volume `hfmodels`). Senza accesso a internet: `TOPIC_EMBEDDING=tfidf`.
 - Nome e sottotitolo si cambiano senza ricompilare (`GET /branding` legge `BRAND_NAME`/`BRAND_TAGLINE`).
+- Il menu ha quattro gruppi: Dashboard (tutti), Monitoraggio dei modelli, Interscambio Flussi e Amministrazione (solo Supervisor). Il vecchio prodotto «listening» (selettore dei progetti, Dati/Dashboard/Temi/Chiedi ai dati/Report) è nascosto: torna con `FEATURE_LISTENING=true` nel backend.
 
 ## 2. Dati dimostrativi in un comando
 

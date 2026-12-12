@@ -8,8 +8,8 @@ formati, nomi delle colonne e dei campi della tassonomia si riconoscono da soli 
 
 Due modi di eseguirlo, stesso risultato:
 
-- **Dallo strumento (piano A):** voce «Classificazione testi» nella barra laterale (ruolo Supervisor,
-  anche senza progetto aperto). Il web accoda il giro, il **worker ML** lo esegue, l'interfaccia mostra
+- **Dallo strumento (piano A):** voce «Classificazione testi» nel gruppo «Monitoraggio dei modelli» della barra
+  laterale (ruolo Supervisor, anche senza spazio di lavoro). Il web accoda il giro, il **worker ML** lo esegue, l'interfaccia mostra
   avanzamento ed esito.
 - **Da riga di comando (piano B):** `python -m reptech_ml.rdi run …` (sotto), nessun server necessario.
 
@@ -26,7 +26,7 @@ In alto, tre semafori. Vanno controllati **prima** di aprire i file:
 | Modello di embedding | già presente nel worker | se va scaricato serve rete dal worker; altrimenti scegliere «Nessuno: solo TF-IDF» |
 
 La configurazione predefinita dei giri (modello LLM `azure/<deployment>`, endpoint e versione API di
-Foundry, timeout, parallelismo, motori, embedding, cluster, Unclassified Rate, seme) è in **Impostazioni ›
+Foundry, timeout, parallelismo, motori, embedding, cluster, Unclassified Rate, seme) è in **Amministrazione ›
 Modelli AI** (solo amministratori): «Prova connessione» in *Connessioni* fa una chiamata reale e riporta
 la latenza; i profili raccolgono configurazioni pronte (per esempio «Foundry spento»). In *Motori RDI* il
 gruppo **Revisione** decide quali casi sono incerti: margine del sentiment 15 (= 0,15), banda attorno alla
@@ -92,12 +92,12 @@ Variabili d'ambiente (mai nel repo):
 | `AZURE_AI_API_KEY`, `AZURE_AI_API_BASE` | altri modelli Foundry → `azure_ai/<modello>` |
 | `AZURE_MODELS` | deployment disponibili nell'app, es. `azure/gpt-4.1,azure/gpt-4.1-mini` |
 
-La chiave si può anche inserire da Impostazioni → chiavi dei provider (cifrata in DB). In questo caso
+La chiave si può anche inserire da Amministrazione › Modelli AI (cifrata in DB). In questo caso
 backend e worker devono avere **la stessa `APP_ENCRYPTION_KEY`**: altrimenti il worker non la decifra e
 il giro parte senza LLM (il registro del giro lo dice). Endpoint e versione API si impostano anche da
-Impostazioni › Modelli AI.
+Amministrazione › Modelli AI.
 
-Prova della connessione: Impostazioni › Modelli AI › Connessioni › «Prova connessione», oppure un `run`
+Prova della connessione: Amministrazione › Modelli AI › Connessioni › «Prova connessione», oppure un `run`
 con `--llm-model`.
 
 ## Comandi
@@ -127,7 +127,7 @@ python -m reptech_ml.rdi run --train <training> --test <test> --taxonomy <tasson
 python -m reptech_ml.rdi validate --out <cartella> --test <test> --taxonomy <tassonomia.json>
 ```
 
-Con `--org <id>` la CLI usa la configurazione e la chiave LLM salvate in Impostazioni › Modelli AI
+Con `--org <id>` la CLI usa la configurazione e la chiave LLM salvate in Amministrazione › Modelli AI
 (serve l'accesso al DB e la stessa `APP_ENCRYPTION_KEY`); senza, le chiavi si leggono dall'ambiente.
 
 Opzioni: `--sentiment-engine/--topic-engine auto|local|llm` (default `auto`: vince chi ha più punti in
@@ -175,14 +175,14 @@ Sull'ambiente `infra/azure-EY` (stesso RG, ACR, PostgreSQL e segreti `~/.reptech
    Consumption), poi aspetta «worker ML avviato» nei log. `HF_HUB_OFFLINE=1`: il modello è
    nell'immagine.
 3. Nell'app: «Classificazione testi», con il semaforo Worker verde e l'embedding «in cache».
-4. Chiave Foundry da Impostazioni › Modelli AI (cifrata, letta anche dal worker), oppure esportata
+4. Chiave Foundry da Amministrazione › Modelli AI (cifrata, letta anche dal worker), oppure esportata
    nella shell prima del passo 2 (`AZURE_API_KEY`/`AZURE_API_BASE`/`AZURE_API_VERSION` o
    `AZURE_AI_API_KEY`/`AZURE_AI_API_BASE`): lo script la salva come segreto della Container App.
 
 ## Prova generale
 
 Dallo strumento: Classificazione testi → Nuovo giro → passo Dati → **Kit di prova** › «Prova generale»
-(oppure «Prova generale e scaletta del giorno» in fondo all'elenco dei giri, o Impostazioni › Modelli AI ›
+(oppure «Prova generale e scaletta del giorno» in fondo all'elenco dei giri, o Amministrazione › Modelli AI ›
 Diagnostica › «Vai alla Prova generale», che apre il passo Dati di un nuovo giro). Il server genera i kit FINTI nei tre formati
 (A: CSV con `;`; B: Excel con id alfanumerici; C: CSV con `,`, etichette JSON e test in JSON), ciascuno con
 il suo golden, e li accoda con la configurazione salvata. A scelta aggiunge un giro con Foundry

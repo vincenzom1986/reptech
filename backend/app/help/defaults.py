@@ -15,8 +15,8 @@ AUDIENCE_LABEL = {"tutti": "Tutti gli utenti", "utente": "RepTech User", "superv
 
 SECTION_LABEL = {
     "rt-home": "Home", "rt-social": "Social e interazioni", "rt-news": "News", "rt-comp": "Comparativa",
-    "rt-enti": "Enti vigilati", "rt-annual": "Vista annuale", "rt-report": "Report", "dati": "Dati",
-    "rt-monitor": "Monitoraggio modelli", "rt-inter": "Interscambio flussi", "rt-config": "Configurazione",
+    "rt-enti": "Enti vigilati", "rt-annual": "Vista annuale", "rt-report": "Report", "dati": "Acquisizione dati",
+    "rt-monitor": "Monitoraggio dei modelli", "rt-inter": "Interscambio Flussi", "rt-config": "Amministrazione",
     "settings": "Impostazioni", "dashboard": "Dashboard", "temi": "Temi", "ask": "Chiedi ai dati", "report": "Report (ascolto)",
 }
 
@@ -59,20 +59,21 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
         "Quattro report, in PDF, Excel o CSV, con i filtri impostati in alto:\n\n"
         "- annuale per singolo ente vigilato;\n- tematico (tutti i fenomeni o un ambito);\n"
         "- periodico sull'andamento degli indicatori;\n- elenco degli enti per interlocuzioni e articoli negativi.")},
-    ("dati", "tutti"): {"title": "Dati", "body": (
+    ("dati", "tutti"): {"title": "Acquisizione dati", "body": (
         "Caricamento degli export (Brandwatch, Sprinklr: CSV, Excel, ZIP) con mappatura guidata delle colonne. "
         "Dopo la conferma parte l'arricchimento automatico: enti, esclusioni, sentiment, tono, topic e interlocuzioni.")},
-    ("dati", "supervisor"): {"title": "Dati — funzioni del Supervisor", "body": (
+    ("dati", "supervisor"): {"title": "Acquisizione dati — funzioni del Supervisor", "body": (
         "Il Supervisor configura anche le fonti automatiche (feed RSS delle testate, GDELT) e può rilanciare l'arricchimento.")},
-    ("rt-monitor", "supervisor"): {"title": "Monitoraggio modelli", "body": (
+    ("rt-monitor", "supervisor"): {"title": "Monitoraggio dei modelli", "body": (
         "- Playground: analisi di un testo o di un file Excel con spiegazione (testo mascherato, motivazione, tono, parole chiave).\n"
-        "- Valutazione: Excel con i valori attesi (sentiment, topic, tono) → metriche e punti della RDI.\n"
+        "- Valutazione su dataset: Excel con i valori attesi (sentiment, topic, tono) → metriche e punti della RDI.\n"
         "- Bias: effetto del nome dell'ente sul sentiment.\n"
-        "- Modelli e versioni: classificare con un altro modello e attivarlo.")},
-    ("rt-inter", "supervisor"): {"title": "Interscambio flussi", "body": (
+        "- Classificazione testi: giro in 4 passi su training, test e tassonomia, con revisione dei casi incerti e consegna.\n"
+        "- Modelli e retraining: classificare con un altro modello e attivarlo.")},
+    ("rt-inter", "supervisor"): {"title": "Interscambio Flussi", "body": (
         "Caricamento dei dizionari (Enti e Tematico) con controlli, log e cestino; scarico dei file mensili degli "
         "indicatori social e news, con legenda e versioni dei modelli.")},
-    ("rt-config", "supervisor"): {"title": "Configurazione", "body": (
+    ("rt-config", "supervisor"): {"title": "Amministrazione", "body": (
         "- Help online: modifica dei testi di aiuto di ogni sezione, per tutti gli utenti o per un solo ruolo; "
         "\"Ripristina\" torna al testo predefinito.\n"
         "- Controlli sui campi: valori ammessi nei campi compilati dagli utenti (obbligatorietà, minimo, massimo, "

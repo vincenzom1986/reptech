@@ -140,10 +140,11 @@ def health() -> dict[str, str]:
 
 
 @app.get("/branding")
-def branding() -> dict[str, str]:
+def branding() -> dict:
     """Nome e sottotitolo del prodotto (pubblico: servono già nella schermata di accesso).
-    Configurabili per installazione con BRAND_NAME / BRAND_TAGLINE, senza ricompilare il frontend."""
-    return {"name": settings.brand_name, "tagline": settings.brand_tagline}
+    Configurabili per installazione con BRAND_NAME / BRAND_TAGLINE, senza ricompilare il frontend.
+    `listening` (FEATURE_LISTENING) dice all'interfaccia se mostrare il vecchio prodotto listening."""
+    return {"name": settings.brand_name, "tagline": settings.brand_tagline, "listening": settings.feature_listening}
 
 
 @app.get("/login-notice")

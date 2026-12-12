@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 
-export interface Branding { name: string; tagline: string }
-export const DEFAULT_BRANDING: Branding = { name: "Research.Insight", tagline: "social & web listening" };
+/** `listening`: FEATURE_LISTENING del backend (selettore dei progetti e sezioni del vecchio prodotto). */
+export interface Branding { name: string; tagline: string; listening: boolean }
+export const DEFAULT_BRANDING: Branding = { name: "Research.Insight", tagline: "social & web listening", listening: false };
 
 /** "Research.Insight" → ["Research", ".Insight"] (la seconda parte prende il colore d'accento); senza punto → [nome, ""]. */
 export function splitBrand(name: string): [string, string] {
@@ -15,7 +16,7 @@ let cached: Promise<Branding> | null = null;
 export function loadBranding(): Promise<Branding> {
   cached ??= fetch("/api/branding")
     .then((r) => (r.ok ? r.json() : DEFAULT_BRANDING))
-    .then((b) => ({ name: b?.name || DEFAULT_BRANDING.name, tagline: b?.tagline ?? DEFAULT_BRANDING.tagline }))
+    .then((b) => ({ name: b?.name || DEFAULT_BRANDING.name, tagline: b?.tagline ?? DEFAULT_BRANDING.tagline, listening: b?.listening === true }))
     .catch(() => DEFAULT_BRANDING);
   return cached;
 }

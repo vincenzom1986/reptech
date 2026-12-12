@@ -33,7 +33,7 @@ export function latestRehearsal(runs: RdiRun[]): RdiRun[] {
 /** Scaletta del giorno della prova (runbook): le spunte restano nel browser. */
 export const SCALETTA: { id: string; quando: string; cosa: string }[] = [
   { id: "semafori", quando: "Prima", cosa: "Semafori verdi: worker ML acceso, modello linguistico con chiave, embedding già nel worker" },
-  { id: "connessione", quando: "Prima", cosa: "«Prova connessione» riuscita in Impostazioni › Modelli AI" },
+  { id: "connessione", quando: "Prima", cosa: "«Prova connessione» riuscita in Amministrazione › Modelli AI" },
   { id: "generale", quando: "Prima", cosa: "Prova generale superata: kit A, B, C e Foundry spento" },
   { id: "file", quando: "Minuti 0-5", cosa: "Scaricare training, test e tassonomia dal Portale Gare; Classificazione testi → Nuovo giro: colonne e tassonomia riconosciute nel passo Dati" },
   { id: "avvio", quando: "Minuti 5-20", cosa: "«Avvia elaborazione» con LLM; in parallelo un secondo giro solo locale come riserva" },

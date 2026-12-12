@@ -1,9 +1,10 @@
-import { useBranding } from "@/lib/branding";
+import { loadBranding, useBranding } from "@/lib/branding";
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { CircleHelp } from "lucide-react";
-import { AnalyticsFilters, IngestPreview, Project, ReptechFilters, listProjects } from "@/api";
+import { AnalyticsFilters, IngestPreview, Project, ReptechFilters, createProject, listProjects } from "@/api";
 import { AppShell } from "@/components/layout/AppShell";
-import { Sidebar, Section } from "@/components/layout/Sidebar";
+import { Sidebar } from "@/components/layout/Sidebar";
+import { Mode, Section, allowed, helpKey, isOrgSection, landing, nextWorkspace, roleLabel, sectionTitle } from "@/components/layout/nav";
 import { Topbar } from "@/components/layout/Topbar";
 import { DatasetList } from "@/components/DatasetList";
 import { SentimentEnrichCard } from "@/components/SentimentEnrichCard";
@@ -15,7 +16,6 @@ import { MentionsTable } from "@/components/MentionsTable";
 import { AuthGate } from "@/components/auth/AuthGate";
 import { useAuthContext } from "@/auth";
 import { Button } from "@/components/ui/button";
-import { nextProjectIdAfterRefresh } from "@/appState";
 import { setNavIntent } from "@/lib/navIntent";
 
 const Dashboard = lazy(() => import("@/components/dashboard/Dashboard").then((m) => ({ default: m.Dashboard })));
@@ -40,26 +40,8 @@ const HelpPanel = lazy(() => import("@/components/help/HelpPanel").then((m) => (
 const AiSettings = lazy(() => import("@/components/settings/ai/AiSettings").then((m) => ({ default: m.AiSettings })));
 const SettingsPanel = lazy(() => import("@/components/settings/SettingsPanel").then((m) => ({ default: m.SettingsPanel })));
 
-const TITLES: Record<Section, string> = {
-  dati: "Dati",
-  dashboard: "Dashboard",
-  temi: "Temi",
-  ask: "Chiedi ai dati",
-  report: "Report",
-  settings: "Impostazioni › Organizzazione",
-  ai: "Impostazioni › Modelli AI",
-  "rt-home": "Home",
-  "rt-social": "Social media e altre interazioni digitali",
-  "rt-news": "News database",
-  "rt-comp": "Comparativa social e news",
-  "rt-enti": "Enti vigilati",
-  "rt-annual": "Vista annuale",
-  "rt-report": "Reportistica",
-  "rt-monitor": "Monitoraggio dei modelli",
-  "rt-inter": "Interscambio flussi",
-  "rt-config": "Configurazione",
-  "rt-rdi": "Classificazione testi",
-};
+const MONITOR_TAB = { "rt-mon-play": "playground", "rt-mon-eval": "evaluation", "rt-mon-bias": "bias", "rt-mon-models": "models" } as const;
+const CONFIG_TAB = { "rt-cfg-help": "help", "rt-cfg-rules": "rules", "rt-cfg-audit": "audit", "rt-cfg-retention": "retention" } as const;
 
 function SectionFallback() {
   return <div className="rounded-lg border border-border p-6 text-sm text-muted-foreground">Caricamento sezione...</div>;
@@ -71,7 +53,8 @@ function AppInner() {
   const [, setNamesTick] = useState(0);        // ridisegna le sezioni RepTech quando arrivano i nomi dei topic
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState<number | null>(null);
-  const [section, setSection] = useState<Section>("dati");
+  const [wanted, setSection] = useState<Section>("rt-home");
+  const [loaded, setLoaded] = useState(false);
   const [preview, setPreview] = useState<IngestPreview | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [filters, setFilters] = useState<AnalyticsFilters>({});
@@ -85,19 +68,25 @@ function AppInner() {
     setSection(target);
   }, []);
   const isReptech = projects.find((p) => p.id === projectId)?.kind === "reptech";
+  // Listening nascosto (FEATURE_LISTENING spento): esiste solo lo spazio di lavoro RepTech, anche quando è vuoto.
+  const mode: Mode = !brand.listening || isReptech ? "reptech" : "listening";
+  const canManage = me?.user.role === "admin" || me?.user.role === "owner";
+  // una sezione non ammessa per il ruolo o per lo spazio aperto ripiega sulla pagina d'arrivo
+  const section: Section = allowed(wanted, canManage, mode) ? wanted : landing(mode);
 
   async function refreshProjects() {
-    const list = await listProjects();
+    const [list, b] = await Promise.all([listProjects(), loadBranding()]);
     setProjects(list);
-    setProjectId((cur) => nextProjectIdAfterRefresh(cur, list));
+    setProjectId((cur) => nextWorkspace(cur, list, b.listening));
+    setLoaded(true);
   }
   useEffect(() => {
     refreshProjects();
   }, []);
 
-  function selectProject(id: number) {
+  function selectProject(id: number, list: Project[] = projects) {
     setProjectId(id);
-    setSection("dati");
+    setSection(list.find((p) => p.id === id)?.kind === "reptech" ? "rt-home" : "dati");
     setPreview(null);
     setFilters({});
     setRtFilters({});
@@ -109,18 +98,28 @@ function AppInner() {
       onSection={setSection}
       projectId={projectId}
       projects={projects}
-      onSelectProject={selectProject}
+      listening={brand.listening}
+      onSelectProject={(id) => selectProject(id)}
       onCreated={(p) => {
         setProjects((prev) => [p, ...prev]);
-        selectProject(p.id);
+        selectProject(p.id, [p, ...projects]);
       }}
       onChanged={refreshProjects}
     />
   );
 
-  const orgSection = section === "settings" || section === "ai" || section === "rt-rdi";
-  const canManage = me?.user.role === "admin" || me?.user.role === "owner";
-  const topbarTitle = orgSection ? TITLES[section] : projectId === null ? brand.name : TITLES[section];
+  const topbarTitle = isOrgSection(section) || projectId !== null ? sectionTitle(section, mode) : brand.name;
+  const [creating, setCreating] = useState(false);
+  async function createWorkspace() {
+    setCreating(true);
+    try {
+      const p = await createProject("RepTech", undefined, "reptech");
+      setProjects((prev) => [p, ...prev]);
+      selectProject(p.id, [p, ...projects]);
+    } finally {
+      setCreating(false);
+    }
+  }
 
   return (
     <AppShell sidebar={sidebar}>
@@ -131,7 +130,10 @@ function AppInner() {
         {me && (
           <div className="flex items-center gap-3 text-sm">
             <span className="text-muted-foreground hidden sm:inline">{me.org.name}</span>
-            <span className="font-medium">{me.user.name ?? me.user.email}</span>
+            <span className="flex flex-col items-end leading-tight">
+              <span className="font-medium">{me.user.name ?? me.user.email}</span>
+              {mode === "reptech" && <span className="text-xs text-muted-foreground">{roleLabel(me.user.role)}</span>}
+            </span>
             <Button variant="ghost" size="sm" onClick={logout}>
               Esci
             </Button>
@@ -151,13 +153,25 @@ function AppInner() {
       <div className="flex-1 overflow-y-auto p-6">
         <Suspense fallback={<SectionFallback />}>
           {section === "settings" || section === "ai" ? (
-            <SettingsPanel />
+            <SettingsPanel title={mode === "reptech" ? "Utenti e ruoli" : undefined} />
+          ) : !loaded ? (
+            <SectionFallback />
           ) : projectId === null ? (
             <div className="grid h-full place-items-center text-center">
-              <div>
-                <p className="text-lg font-medium">Nessun progetto selezionato</p>
-                <p className="mt-1 text-sm text-muted-foreground">Crea o scegli un progetto dalla sidebar per iniziare.</p>
-              </div>
+              {brand.listening ? (
+                <div>
+                  <p className="text-lg font-medium">Nessun progetto selezionato</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Crea o scegli un progetto dalla sidebar per iniziare.</p>
+                </div>
+              ) : (
+                <div>
+                  <p className="text-lg font-medium">Lo spazio di lavoro non è ancora pronto</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {canManage ? "Crealo per caricare i dizionari e i dati." : "Lo crea il RepTech Supervisor: riprova più tardi."}
+                  </p>
+                  {canManage && <Button className="mt-4" onClick={createWorkspace} disabled={creating}>Crea lo spazio di lavoro</Button>}
+                </div>
+              )}
             </div>
           ) : section === "dati" ? (
             preview ? (
@@ -181,12 +195,12 @@ function AppInner() {
                 <MentionsTable projectId={projectId} reloadKey={reloadKey} />
               </div>
             )
-          ) : section === "rt-monitor" ? (
-            <ReptechMonitor projectId={projectId} />
-          ) : section === "rt-config" ? (
-            <ReptechConfig key={helpTarget} projectId={projectId} initialSection={helpTarget} />
-          ) : section === "rt-inter" ? (
-            <ReptechInterchange projectId={projectId} onChanged={() => setReloadKey((k) => k + 1)} />
+          ) : section in MONITOR_TAB ? (
+            <ReptechMonitor projectId={projectId} tab={MONITOR_TAB[section as keyof typeof MONITOR_TAB]} />
+          ) : section in CONFIG_TAB ? (
+            <ReptechConfig key={helpTarget} projectId={projectId} tab={CONFIG_TAB[section as keyof typeof CONFIG_TAB]} initialSection={helpTarget} />
+          ) : section === "rt-inter-up" || section === "rt-inter-down" ? (
+            <ReptechInterchange projectId={projectId} part={section === "rt-inter-up" ? "upload" : "download"} onChanged={() => setReloadKey((k) => k + 1)} />
           ) : section.startsWith("rt-") ? (
             <div className="space-y-4">
               <ReptechFiltersBar projectId={projectId} value={rtFilters} onChange={setRtFilters} reloadKey={reloadKey}
@@ -214,8 +228,8 @@ function AppInner() {
       )}
       {helpOpen && (
         <Suspense fallback={null}>
-          <HelpPanel section={section} onClose={closeHelp}
-            onConfigure={isReptech ? () => { setHelpTarget(section); setSection("rt-config"); setHelpOpen(false); } : undefined} />
+          <HelpPanel section={helpKey(section)} onClose={closeHelp}
+            onConfigure={isReptech && canManage ? () => { setHelpTarget(helpKey(section)); setSection("rt-cfg-help"); setHelpOpen(false); } : undefined} />
         </Suspense>
       )}
     </AppShell>

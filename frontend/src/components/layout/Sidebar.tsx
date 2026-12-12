@@ -1,53 +1,93 @@
-import { useState } from "react";
-import { ArrowLeftRight, BrainCircuit, ChevronDown, ClipboardCheck, Settings, Users, SlidersHorizontal, BarChart3, Building2, CalendarRange, Database, FileText, FlaskConical, GitCompare, Home, MessageCircleQuestion, MessagesSquare, Newspaper, Tags } from "lucide-react";
+import { useEffect, useState } from "react";
+import { BrainCircuit, ChevronDown, ClipboardCheck, Settings, Users } from "lucide-react";
 import { Project } from "@/api";
 import { cn } from "@/lib/utils";
 import { Brand } from "./Brand";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { useAuthContext } from "@/auth";
+import { Icon, NAV_LISTENING, NavGroupDef, Section, groupOf, visibleGroups } from "./nav";
 
-export type Section = "dati" | "dashboard" | "temi" | "ask" | "report" | "settings" | "rt-home" | "rt-social" | "rt-news" | "rt-comp" | "rt-enti" | "rt-annual" | "rt-report" | "rt-monitor" | "rt-inter" | "rt-config" | "rt-rdi" | "ai";
+export type { Section } from "./nav";
 
-const NAV: { id: Section; label: string; icon: typeof Database }[] = [
-  { id: "dati", label: "Dati", icon: Database },
-  { id: "dashboard", label: "Dashboard", icon: BarChart3 },
-  { id: "temi", label: "Temi", icon: Tags },
-  { id: "ask", label: "Chiedi ai dati", icon: MessageCircleQuestion },
-  { id: "report", label: "Report", icon: FileText },
-];
-
-// RepTech (RF-WEB-DASH): homepage di sintesi, social e interazioni digitali, news, comparativa, enti vigilati
-const NAV_REPTECH: { id: Section; label: string; icon: typeof Database }[] = [
-  { id: "rt-home", label: "Home", icon: Home },
-  { id: "rt-social", label: "Social e interazioni", icon: MessagesSquare },
-  { id: "rt-news", label: "News", icon: Newspaper },
-  { id: "rt-comp", label: "Comparativa", icon: GitCompare },
-  { id: "rt-enti", label: "Enti vigilati", icon: Building2 },
-  { id: "rt-annual", label: "Vista annuale", icon: CalendarRange },
-  { id: "rt-report", label: "Report", icon: FileText },
-  { id: "dati", label: "Dati", icon: Database },
-];
-// RF-WEB-RUO-OBB-002: monitoraggio modelli e interscambio flussi solo per il RepTech Supervisor
-const NAV_REPTECH_SUPERVISOR: typeof NAV_REPTECH = [
-  { id: "rt-monitor", label: "Monitoraggio modelli", icon: FlaskConical },
-  { id: "rt-inter", label: "Interscambio flussi", icon: ArrowLeftRight },
-  { id: "rt-config", label: "Configurazione", icon: SlidersHorizontal },
-];
-
-function OrgNavButton({ id, label, icon: Icon, section, onSection }: {
-  id: Section; label: string; icon: typeof Database; section: Section; onSection: (s: Section) => void;
+function OrgNavButton({ id, label, icon: Icon, section, onSection, disabled }: {
+  id: Section; label: string; icon: Icon; section: Section; onSection: (s: Section) => void; disabled?: boolean;
 }) {
   return (
     <button
       onClick={() => onSection(id)}
+      disabled={disabled}
       aria-current={section === id ? "page" : undefined}
       className={cn(
-        "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
+        "flex items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm transition-colors",
+        "disabled:cursor-not-allowed disabled:opacity-40",
         section === id ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
       )}
     >
-      <Icon className="h-4 w-4" /> {label}
+      <Icon className="h-4 w-4 shrink-0" /> {label}
     </button>
+  );
+}
+
+/** Un gruppo del menu RepTech: intestazione che apre e chiude, voci con eventuale sottogruppo («Analisi»). */
+function NavGroup({ group, expanded, onToggle, section, onSection, hasProject }: {
+  group: NavGroupDef; expanded: boolean; onToggle: () => void;
+  section: Section; onSection: (s: Section) => void; hasProject: boolean;
+}) {
+  const inside = group.items.some((i) => i.id === section);
+  const panel = `nav-${group.id}`;
+  return (
+    <div className="flex flex-col gap-1">
+      <button
+        onClick={onToggle}
+        aria-expanded={expanded}
+        aria-controls={panel}
+        className={cn(
+          "flex items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide transition-colors",
+          inside ? "text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+        )}
+      >
+        {group.label}
+        <ChevronDown className={cn("ml-auto h-4 w-4 shrink-0 transition-transform", expanded ? "rotate-180" : "")} aria-hidden="true" />
+      </button>
+      {expanded && (
+        <div id={panel} className="flex flex-col gap-1">
+          {group.items.map((item, k) => (
+            <div key={item.id} className="flex flex-col gap-1">
+              {item.sub && group.items[k - 1]?.sub !== item.sub && (
+                <div className="px-3 pt-1 text-[11px] font-medium text-muted-foreground">{item.sub}</div>
+              )}
+              <div className={cn("flex flex-col", item.sub ? "ml-4 border-l border-border pl-2" : "")}>
+                <OrgNavButton id={item.id} label={item.label} icon={item.icon} section={section} onSection={onSection}
+                  disabled={!hasProject && !item.org} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Menu RepTech: Dashboard per tutti; Monitoraggio dei modelli, Interscambio Flussi e Amministrazione solo
+ *  per il Supervisor. Il gruppo della voce attiva è sempre aperto; Dashboard è aperto all'ingresso. */
+export function RepTechNav({ section, onSection, supervisor, hasProject }: {
+  section: Section; onSection: (s: Section) => void; supervisor: boolean; hasProject: boolean;
+}) {
+  const active = groupOf(section)?.id;
+  const [open, setOpen] = useState<Record<string, boolean>>({ dashboard: true });
+  useEffect(() => {
+    if (active) setOpen((o) => (o[active] ? o : { ...o, [active]: true }));
+  }, [active]);
+  return (
+    <nav aria-label="Menu principale" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+      {visibleGroups(supervisor).map((g) => {
+        const expanded = open[g.id] ?? g.id === active;
+        return (
+          <NavGroup key={g.id} group={g} expanded={expanded} onToggle={() => setOpen((o) => ({ ...o, [g.id]: !expanded }))}
+            section={section} onSection={onSection} hasProject={hasProject} />
+        );
+      })}
+    </nav>
   );
 }
 
@@ -95,6 +135,7 @@ export function Sidebar({
   onSection,
   projectId,
   projects,
+  listening,
   onSelectProject,
   onCreated,
   onChanged,
@@ -103,6 +144,8 @@ export function Sidebar({
   onSection: (s: Section) => void;
   projectId: number | null;
   projects: Project[];
+  /** FEATURE_LISTENING: mostra il selettore dei progetti e il vecchio menu dei progetti listening */
+  listening: boolean;
   onSelectProject: (id: number) => void;
   onCreated: (p: Project) => void;
   onChanged: () => void;
@@ -110,34 +153,39 @@ export function Sidebar({
   const kind = projects.find((p) => p.id === projectId)?.kind ?? "listening";
   const { me } = useAuthContext();
   const supervisor = me?.user.role === "admin" || me?.user.role === "owner";
-  const nav = kind === "reptech" ? [...NAV_REPTECH, ...(supervisor ? NAV_REPTECH_SUPERVISOR : [])] : NAV;
+  const reptech = !listening || kind === "reptech";
+  const workspaces = projects.filter((p) => p.kind === "reptech");
   return (
     <aside className="flex w-64 shrink-0 flex-col gap-4 border-r border-border bg-card/60 p-3">
       <div className="pt-1">
         <Brand />
       </div>
-      <ProjectSwitcher projectId={projectId} projects={projects} onSelect={onSelectProject} onCreated={onCreated} onChanged={onChanged} />
-      <nav className="flex flex-col gap-1">
-        {nav.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            disabled={projectId === null}
-            onClick={() => onSection(id)}
-            className={cn(
-              "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
-              "disabled:opacity-40 disabled:cursor-not-allowed",
-              section === id ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-            )}
-          >
-            <Icon className="h-4 w-4" /> {label}
-          </button>
-        ))}
-      </nav>
-      {/* Voci dell'organizzazione, non di un progetto: sempre raggiungibili. */}
-      <div className="mt-auto flex flex-col gap-1">
-        {supervisor && <OrgNavButton id="rt-rdi" label="Classificazione testi" icon={ClipboardCheck} section={section} onSection={onSection} />}
-        <SettingsGroup section={section} onSection={onSection} supervisor={supervisor} />
-      </div>
+      {listening ? (
+        <ProjectSwitcher projectId={projectId} projects={projects} onSelect={onSelectProject} onCreated={onCreated} onChanged={onChanged} />
+      ) : workspaces.length > 1 && (
+        <label className="flex flex-col gap-1 px-1 text-xs text-muted-foreground">Spazio di lavoro
+          <select className="h-9 rounded-md border bg-background px-2 text-sm text-foreground" value={projectId ?? ""}
+            onChange={(e) => onSelectProject(Number(e.target.value))}>
+            {workspaces.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+      )}
+      {reptech ? (
+        <RepTechNav section={section} onSection={onSection} supervisor={supervisor} hasProject={projectId !== null} />
+      ) : (
+        <>
+          <nav aria-label="Menu principale" className="flex flex-col gap-1">
+            {NAV_LISTENING.map(({ id, label, icon }) => (
+              <OrgNavButton key={id} id={id} label={label} icon={icon} section={section} onSection={onSection} disabled={projectId === null} />
+            ))}
+          </nav>
+          {/* Voci dell'organizzazione, non di un progetto: sempre raggiungibili. */}
+          <div className="mt-auto flex flex-col gap-1">
+            {supervisor && <OrgNavButton id="rt-rdi" label="Classificazione testi" icon={ClipboardCheck} section={section} onSection={onSection} />}
+            <SettingsGroup section={section} onSection={onSection} supervisor={supervisor} />
+          </div>
+        </>
+      )}
       <OrgWatermark />
     </aside>
   );
