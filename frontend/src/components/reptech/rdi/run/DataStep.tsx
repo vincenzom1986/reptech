@@ -19,10 +19,13 @@ export function FileSlot({ label, accept, file, onFile, info }: {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-3">
       <div className="min-w-0">
-        <div className={typography.subheading}>{label}</div>
-        <div className={typography.caption}>{file ? info ?? file.name : "Nessun file"}</div>
+        <div className={typography.subheading}>
+          {file && <span className="mr-1 text-pos" aria-hidden="true">✓</span>}{label}{file && <span className="sr-only"> (caricato)</span>}
+        </div>
+        <div className={typography.caption} aria-live="polite">{file ? info ?? file.name : "Nessun file"}</div>
       </div>
-      <FileInput accept={accept} label={label} file={file} onFile={onFile} />
+      <FileInput accept={accept} label={label} file={file} onFile={onFile} showName={false}
+        buttonLabel={file ? "Sostituisci file" : "Scegli file"} />
     </div>
   );
 }
@@ -49,7 +52,7 @@ export function PreviewCard({ title, t, roles, cols, onCol }: {
   const sep = t.separatore ? ` · separatore «${t.separatore === "\t" ? "tab" : t.separatore}»` : "";
   return (
     <Card>
-      <CardHeader title={`${title}: ${t.name}`} description={`${t.righe} righe · ${t.formato}${sep}${t.codifica ? ` · ${t.codifica}` : ""}`} />
+      <CardHeader title={`Anteprima: ${title.toLowerCase()}`} description={`${t.righe} righe · ${t.formato}${sep}${t.codifica ? ` · ${t.codifica}` : ""}`} />
       <CardContent className="space-y-3 py-4">
         <ColumnSelects t={t} roles={roles} cols={cols} onCol={onCol} />
         {t.avvisi_totali > 0 && (
@@ -57,12 +60,13 @@ export function PreviewCard({ title, t, roles, cols, onCol }: {
             {`${t.avvisi_totali} anomalie (segnalate, non corrette): ${t.avvisi.slice(0, 3).join("; ")}`}</p>
         )}
         <table className="w-full table-fixed text-xs">
-          <thead className={typography.label}><tr><th className="w-20 text-left">id</th><th className="text-left">testo</th>
-            {roles.includes("sentiment") && <th className="w-20 text-left">sentiment</th>}
-            {roles.includes("topic") && <th className="w-48 text-left">topic</th>}</tr></thead>
+          <caption className="sr-only">{`Prime ${Math.min(6, t.esempi.length)} righe: ${title.toLowerCase()}`}</caption>
+          <thead className={typography.label}><tr><th scope="col" className="w-20 text-left">id</th><th scope="col" className="text-left">testo</th>
+            {roles.includes("sentiment") && <th scope="col" className="w-20 text-left">sentiment</th>}
+            {roles.includes("topic") && <th scope="col" className="w-48 text-left">topic</th>}</tr></thead>
           <tbody className="divide-y">
-            {t.esempi.slice(0, 6).map((r) => (
-              <tr key={r.id}><td className="truncate py-1">{r.id}</td><td className="truncate" title={r.testo}>{r.testo}</td>
+            {t.esempi.slice(0, 6).map((r, i) => (
+              <tr key={`${i}-${r.id}`}><td className="truncate py-1">{r.id}</td><td className="truncate" title={r.testo}>{r.testo}</td>
                 {roles.includes("sentiment") && <td>{r.sentiment ?? "—"}</td>}
                 {roles.includes("topic") && <td className="truncate">{r.topic === null ? "—" : r.topic.join(" | ") || '""'}</td>}</tr>
             ))}
@@ -73,18 +77,33 @@ export function PreviewCard({ title, t, roles, cols, onCol }: {
   );
 }
 
-export function RunConfigCard({ settings, values, onChange }: { settings: RdiSettingsResponse | null; values: RdiValues; onChange: (k: string, v: unknown) => void }) {
-  const fields = settings ? RUN_KEYS.map((k) => settings.schema.find((f) => f.key === k)).filter((f) => !!f) : [];
+export function RunConfigCard({ settings, values, onChange }: {
+  settings: RdiSettingsResponse | null; values: RdiValues; onChange: (k: string, v: string | number | boolean) => void;
+}) {
+  const fields = settings ? RUN_KEYS.flatMap((k) => settings.schema.filter((f) => f.key === k)) : [];
   return (
     <Card>
       <CardHeader title="Configurazione del giro" description="Dal profilo attivo (Modelli AI); le modifiche valgono solo per questo giro" />
       <CardContent className="space-y-3 py-4">
-        {!settings ? <TableSkeleton rows={4} label="Caricamento della configurazione" /> : fields.map((f) => (
-          <div key={f!.key} className="space-y-1">
-            <label htmlFor={`rdi-${f!.key}`} className="text-sm font-medium">{f!.label}</label>
-            <FieldControl f={f!} value={values[f!.key]} models={settings.models} onChange={(v) => onChange(f!.key, v)} />
-          </div>
-        ))}
+        {!settings ? <TableSkeleton rows={4} label="Caricamento della configurazione" /> : fields.map((f) => {
+          const id = `rdi-${f.key}`;
+          const help = f.description ? `${id}-help` : undefined;
+          return (
+            <div key={f.key} className="space-y-1">
+              {f.type === "bool" ? (
+                <div className="flex items-center gap-2">
+                  <input id={id} type="checkbox" className="h-4 w-4 accent-[hsl(var(--primary))]" checked={Boolean(values[f.key])}
+                    aria-describedby={help} onChange={(e) => onChange(f.key, e.target.checked)} />
+                  <label htmlFor={id} className="text-sm font-medium">{f.label}</label>
+                </div>
+              ) : <>
+                <label htmlFor={id} className="text-sm font-medium">{f.label}</label>
+                <FieldControl f={f} value={values[f.key]} models={settings.models} describedBy={help} onChange={(v) => onChange(f.key, v)} />
+              </>}
+              {help && <p id={help} className={typography.caption}>{f.description}</p>}
+            </div>
+          );
+        })}
       </CardContent>
     </Card>
   );
@@ -112,7 +131,7 @@ export function DistributionCard({ t }: { t: RdiTablePreview | null }) {
         {!t ? <p className={typography.caption}>Disponibile dopo la lettura del training.</p> : <>
           {d.sentiment.map(([k, n, p]) => (
             <div key={k} className="space-y-0.5">
-              <div className="flex justify-between text-xs"><span>{`${k} ${n} (${p}%)`}</span></div>
+              <div className="flex justify-between text-xs"><span>{`${k.charAt(0).toUpperCase()}${k.slice(1)} ${p}% (${n})`}</span></div>
               <div className="h-1.5 rounded bg-muted"><div className="h-full rounded bg-primary" style={{ width: `${p}%` }} /></div>
             </div>
           ))}
@@ -156,9 +175,10 @@ export function DataStepView({ draft, onChange, preview, previewBusy, settings, 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="space-y-4">
+        {startError && <InlineMessage tone="error">{startError.startsWith("Giro con dati reali bloccato") ? startError : `Errore: ${startError}`}</InlineMessage>}
         <div className="grid gap-2">
-          <FileSlot label="Training set" accept={ACCEPT_TABLE} file={draft.train} onFile={(f) => onChange({ train: f })} info={trainInfo(preview)} />
-          <FileSlot label="Test set" accept={ACCEPT_TABLE} file={draft.test} onFile={(f) => onChange({ test: f })}
+          <FileSlot label="Training (etichettato)" accept={ACCEPT_TABLE} file={draft.train} onFile={(f) => onChange({ train: f })} info={trainInfo(preview)} />
+          <FileSlot label="Test (da classificare)" accept={ACCEPT_TABLE} file={draft.test} onFile={(f) => onChange({ test: f })}
             info={preview?.test ? `${preview.test.name} · ${preview.test.righe} righe` : null} />
           <FileSlot label="Tassonomia (JSON)" accept=".json" file={draft.taxonomy} onFile={(f) => onChange({ taxonomy: f })}
             info={tax ? `${tax.topic} topic (${tax.macro_topic} macro-topic, ${tax.specificazioni} specificazioni), ${tax.con_propagazione} con propagazione` : null} />
@@ -187,9 +207,8 @@ export function DataStepView({ draft, onChange, preview, previewBusy, settings, 
         </>}
       </div>
       <div className="space-y-4">
-        <RunConfigCard settings={settings} values={draft.opts} onChange={(k, v) => onChange({ opts: { ...draft.opts, [k]: v as string } })} />
+        <RunConfigCard settings={settings} values={draft.opts} onChange={(k, v) => onChange({ opts: { ...draft.opts, [k]: v } })} />
         <RealDataCard checked={draft.realData} onChange={(v) => onChange({ realData: v })} />
-        {startError && <InlineMessage tone="error">{startError.startsWith("Giro con dati reali bloccato") ? startError : `Errore: ${startError}`}</InlineMessage>}
         <DistributionCard t={preview?.train ?? null} />
         <KitCard busy={busy} onKit={onKit} onRehearsal={onRehearsal} />
       </div>

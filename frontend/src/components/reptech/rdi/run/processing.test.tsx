@@ -9,8 +9,12 @@ describe("passo Elaborazione", () => {
     const r = run({ status: "running", frac: 0.5, finished_at: null, stage: "task 2 — topic analysis: LLM", summary: null,
       live: { incerti: { sentiment: 3 }, llm: { chiamate: 120, errori: 2, secondi_medi: 1.4 } } });
     const html = renderToStaticMarkup(<ProcessingView run={r} now={now} />);
-    expect(html).toContain("10:00");
+    expect(html).toMatch(/text-2xl[^>]*>10:00</);
     expect(html).toContain("stima residua ~10:00");
+    expect(html).toContain("Casi incerti finora");
+    expect(html).toContain("Task 1 · Sentiment");
+    expect(html).toContain("Task 2 · Topic");
+    expect(html).toContain("Task 3 · Topic modeling");
     expect(html).toContain("120");
     expect(html).toContain("2 errori · 1,4 s in media");
     expect(html).toContain("3 casi incerti");
@@ -41,6 +45,16 @@ describe("passo Elaborazione", () => {
     const html = renderToStaticMarkup(<ProcessingView run={run({ status: "failed", error: "boom", frac: 0.3, summary: null })} />);
     expect(html).toContain("Il giro non è andato a buon fine: boom");
     expect(html).toContain('role="alert"');
+  });
+  it("interrotto: giro fermo; interruzione richiesta", () => {
+    const stopped = renderToStaticMarkup(<ProcessingView run={run({ status: "cancelled", frac: 0.3, summary: null })} />);
+    expect(stopped).toContain("giro fermo");
+    expect(stopped).toContain("Giro interrotto");
+    expect(renderToStaticMarkup(<ProcessingView run={run({ status: "failed", error: "x", frac: 0.3, summary: null })} />)).toContain("giro fermo");
+    const req = renderToStaticMarkup(<ProcessingView run={run({ status: "cancel_requested", frac: 0.5, finished_at: null, summary: null })}
+      now={new Date("2026-12-17T09:10:00Z").getTime()} />);
+    expect(req).toContain("Interruzione richiesta…");
+    expect(req).not.toContain("stima residua");
   });
   it("in coda e senza LLM", () => {
     const html = renderToStaticMarkup(<ProcessingView run={run({ status: "queued", started_at: null, finished_at: null, frac: 0,

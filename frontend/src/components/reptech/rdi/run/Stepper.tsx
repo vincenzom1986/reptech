@@ -7,7 +7,7 @@ import { STEPS, type Step, lockedReason, stepState, stepTarget } from "./steps";
  *  I passi bloccati restano raggiungibili con Tab (`aria-disabled`) e dicono quando si aprono. */
 export function Stepper({ current, run, onStep }: { current: Step; run: RdiRun | null; onStep: (s: Step) => void }) {
   return (
-    <ol className="flex flex-wrap items-center gap-1 pb-3" aria-label="Passi del giro">
+    <nav aria-label="Passi del giro"><ol className="flex flex-wrap items-center gap-1 pb-3">
       {STEPS.map((label, i) => {
         const s = i as Step;
         const st = stepState(s, current, run);
@@ -32,6 +32,6 @@ export function Stepper({ current, run, onStep }: { current: Step; run: RdiRun |
           </li>
         );
       })}
-    </ol>
+    </ol></nav>
   );
 }

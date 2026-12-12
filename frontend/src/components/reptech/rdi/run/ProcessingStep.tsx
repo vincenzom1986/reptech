@@ -53,6 +53,13 @@ function RunLog({ lines }: { lines: string[] }) {
   );
 }
 
+function timeHint(run: RdiRun, eta: number | null): string {
+  if (run.status === "cancel_requested") return "Interruzione richiesta…";
+  if (run.status === "failed" || run.status === "cancelled") return "giro fermo";
+  if (run.status === "done") return "completato";
+  return eta !== null ? `stima residua ~${mmss(eta)}` : "stima non ancora disponibile";
+}
+
 /** Passo 2: avanzamento per task, indicatori (tempo, LLM, casi incerti) e registro. */
 export function ProcessingView({ run, now = Date.now() }: { run: RdiRun; now?: number }) {
   const secs = elapsedSeconds(run, now);
@@ -66,10 +73,10 @@ export function ProcessingView({ run, now = Date.now() }: { run: RdiRun; now?: n
         {run.status === "queued" && <InlineMessage tone="info">In attesa del worker ML…</InlineMessage>}
         <div className="grid gap-3 sm:grid-cols-3">
           <Indicator label="Tempo trascorso" value={secs === null ? "—" : mmss(secs)}
-            hint={eta !== null ? `stima residua ~${mmss(eta)}` : run.status === "done" ? "completato" : "stima non ancora disponibile"} />
+            hint={timeHint(run, eta)} />
           <Indicator label="Chiamate LLM" value={llm ? String(llm.chiamate) : "—"}
             hint={llm ? `${llm.errori} errori · ${num(llm.secondi_medi)} s in media` : "LLM non usato o non ancora chiamato"} />
-          <Indicator label="Casi incerti" value={String(uncertainTotal(run))} hint="trovati finora, da rivedere al passo 3" />
+          <Indicator label="Casi incerti finora" value={String(uncertainTotal(run))} hint="trovati finora, da rivedere al passo 3" />
         </div>
         <Card>
           <CardHeader title="Task" description="Fase corrente, avanzamento e dettaglio" />

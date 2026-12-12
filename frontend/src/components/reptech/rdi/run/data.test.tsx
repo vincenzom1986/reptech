@@ -24,19 +24,43 @@ const view = (over: Partial<Parameters<typeof DataStepView>[0]> = {}) => renderT
 describe("passo Dati", () => {
   it("tre file con quanto è stato capito, anteprima di 6 righe, colonne riconosciute", () => {
     const html = view();
-    expect(html).toContain("Training set");
+    expect(html).toContain("Training (etichettato)");
+    expect(html).toContain("Test (da classificare)");
     expect(html).toContain("training.xlsx · 3000 righe");
+    expect(html.split("training.xlsx").length - 1).toBe(1);
     expect(html).toContain("3 topic (2 macro-topic, 1 specificazioni), 1 con propagazione");
     expect(html).toContain("post di prova 5");
-    expect((html.match(/<tr/g) ?? []).length).toBeGreaterThanOrEqual(7);
     expect(html).toMatch(/<option value="Post" selected="">Post<\/option>/);
+    expect((html.match(/Sostituisci file/g) ?? []).length).toBe(3);
+    expect((html.match(/Scegli file</g) ?? []).length).toBe(1);
+    expect((html.match(/✓/g) ?? []).length).toBe(3);
+    expect(html).not.toContain("Nessun file selezionato");
+  });
+  it("anteprima: al massimo 6 righe, intestazioni di colonna e didascalia", () => {
+    const p = preview();
+    const html = view({ preview: { ...p, train: { ...p.train!, esempi: Array.from({ length: 8 }, (_, i) =>
+      ({ id: i < 2 ? "dup" : `t${i}`, testo: `riga ${i}`, sentiment: "neutro", topic: ["Carte"] })) } } });
+    const train = html.slice(html.indexOf("<table"), html.indexOf("</table>"));
+    expect((train.match(/<tbody[\s\S]*/)![0].match(/<tr/g) ?? []).length).toBe(6);
+    expect(train).not.toContain("riga 6");
+    expect(train).toContain('<caption class="sr-only">');
+    expect((train.match(/<th scope="col"/g) ?? []).length).toBe(4);
+  });
+  it("configurazione: una sola etichetta per i campi sì/no, descrizione collegata", () => {
+    const html = view();
+    expect(html).toContain('aria-describedby="rdi-llm_topic_names-help"');
+    expect(html).toContain('id="rdi-llm_topic_names-help"');
+    expect(html).toContain('aria-describedby="rdi-sentiment_engine-help"');
+    expect((html.match(/<label[^>]*for="rdi-llm_topic_names"/g) ?? []).length).toBe(1);
+    const box = html.slice(html.indexOf('id="rdi-llm_topic_names"') - 200, html.indexOf('id="rdi-llm_topic_names-help"'));
+    expect(box).not.toMatch(/>(Sì|No)</);
   });
   it("colonna destra: configurazione, dati reali, distribuzione, kit di prova", () => {
     const html = view();
     expect(html).toContain("Configurazione del giro");
     expect(html).toContain('id="rdi-sentiment_engine"');
     expect(html).toContain('id="rdi-dati-reali"');
-    expect(html).toContain("negativo 1500 (50%)");
+    expect(html).toContain("Negativo 50% (1500)");
     expect(html).toContain("Carte (800)");
     expect(html).toContain("Usa un kit di prova");
     expect(html).toContain("Kit B (Excel)");
@@ -52,6 +76,7 @@ describe("passo Dati", () => {
     expect(blocked).toMatch(/role="alert"[^>]*>Giro con dati reali bloccato: deployment Global</);
     expect(view({ startError: "rete" })).toMatch(/role="alert"[^>]*>Errore: rete</);
     expect(view()).not.toContain("Errore:");
+    expect(blocked.indexOf("Giro con dati reali bloccato")).toBeLessThan(blocked.indexOf("Training (etichettato)"));
   });
   it("anteprima fallita: errore e «Rileggi»; senza anteprima né errore «Anteprima non disponibile»", () => {
     const failed = view({ preview: null, previewError: "Errore di rete" });
@@ -63,11 +88,14 @@ describe("passo Dati", () => {
   it("senza file: invito a caricarli", () => {
     const html = view({ draft: emptyDraft(), preview: null });
     expect(html).toContain("Carica training, test e tassonomia");
+    expect((html.match(/Nessun file/g) ?? []).length).toBe(4);
+    expect(html).not.toContain("✓");
   });
   it("giro già avviato: riepilogo in sola lettura", () => {
     const html = renderToStaticMarkup(<DataSummary run={run({ config: { sentiment_engine: "auto", topic_engine: "local", llm_model: "azure/gpt" } })} />);
     expect(html).toContain("training.xlsx");
     expect(html).toContain("azure/gpt");
-    expect(html).toContain("Dati reali");
+    expect(html).toMatch(/>Dati reali<\/dt><dd>sì: solo deployment in zona UE</);
+    expect(renderToStaticMarkup(<DataSummary run={run({ real_data: false })} />)).toMatch(/>Dati reali<\/dt><dd>no</);
   });
 });

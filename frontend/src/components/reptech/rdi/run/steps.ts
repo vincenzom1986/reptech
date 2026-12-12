@@ -70,14 +70,14 @@ export interface TaskRow { task: RdiTask; label: string; state: "todo" | "runnin
 export function taskRows(run: RdiRun): TaskRow[] {
   const done = run.status === "done";
   const f = done ? 1 : run.frac;
-  return TASKS.map((task) => {
+  return TASKS.map((task, i) => {
     const [a, b] = RANGES[task];
     const state: TaskRow["state"] = done || f >= b ? "done" : f >= a ? (ACTIVE.includes(run.status) ? "running" : "stopped") : "todo";
     const n = run.live?.incerti?.[task] ?? run.summary?.revisione?.[task];
     const err = (run.summary?.[SUMMARY_KEY[task]] as { errore?: string } | undefined)?.errore;
     const parts = [state === "running" ? run.stage ?? "" : "", n !== undefined ? `${n} casi incerti` : "",
       err ? `fallito: ${err}` : ""].filter(Boolean);
-    return { task, label: TASK_LABEL[task], state, frac: Math.min(1, Math.max(0, (f - a) / (b - a))), detail: parts.join(" · ") };
+    return { task, label: `Task ${i + 1} · ${TASK_LABEL[task]}`, state, frac: Math.min(1, Math.max(0, (f - a) / (b - a))), detail: parts.join(" · ") };
   });
 }
 /** Stima del tempo residuo in secondi (lineare sulla frazione); null finché non è attendibile. */

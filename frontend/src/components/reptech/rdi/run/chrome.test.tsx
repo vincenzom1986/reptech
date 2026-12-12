@@ -31,6 +31,7 @@ describe("intestazione del giro", () => {
 describe("stepper", () => {
   it("non si salta avanti: senza giro solo «Dati» è apribile", () => {
     const html = renderToStaticMarkup(<Stepper current={0} run={null} onStep={noop} />);
+    expect(html).toMatch(/^<nav aria-label="Passi del giro"><ol/);
     expect(html).not.toContain('disabled=""');
     expect((html.match(/aria-disabled="true"/g) ?? []).length).toBe(3);
     expect(html).toContain('title="Si apre a giro completato"');
