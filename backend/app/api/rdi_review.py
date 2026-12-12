@@ -71,3 +71,18 @@ def delete_decision(run_id: int, task: str, post_id: str, db: Session = Depends(
 @router.get("/corrections")
 def corrections(run_id: int, db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) -> list[dict]:
     return RR.corrections_log(db, _get_run(db, ctx, run_id, blobs=True))
+
+
+@router.get("/delivery")
+def delivery(run_id: int, version: str = Query("corrected", pattern=VERSION_RE), db: Session = Depends(get_db),
+             ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
+    """Controlli §7, contatori, golden e nomi dei topic della versione scelta, prima di scaricare."""
+    run = _get_run(db, ctx, run_id, blobs=True)
+    try:
+        d = RR.build_delivery(db, run, version)
+    except RR.ReviewError as exc:
+        raise _http(exc) from None
+    ok = RR.has_review(run)
+    return {"version": version, "available": ok, "message": None if ok else RR.OLD_RUN,
+            "validation": d.validation, "counts": RR.counts(db, run), "golden": d.golden,
+            "tm_names": RR._tm_names(run.predictions or {}), "files": sorted(d.files)}

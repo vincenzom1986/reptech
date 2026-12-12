@@ -93,7 +93,8 @@ def test_review_routes_are_for_supervisors_only(client, db, db_org_id):
                    email_verified=True)
     app.dependency_overrides[get_current_user] = lambda: AuthCtx(user=analyst, org_id=db_org_id, role="analyst")
     calls = [("get", f"/rdi/runs/{rid}/review", None), ("put", f"/rdi/runs/{rid}/review/sentiment/2", {"value": "neutro"}),
-             ("delete", f"/rdi/runs/{rid}/review/sentiment/2", None), ("get", f"/rdi/runs/{rid}/corrections", None)]
+             ("delete", f"/rdi/runs/{rid}/review/sentiment/2", None), ("get", f"/rdi/runs/{rid}/corrections", None),
+             ("get", f"/rdi/runs/{rid}/delivery", None), ("get", f"/rdi/runs/{rid}/download", None)]
     for method, url, body in calls:
         r = getattr(client, method)(url, **({"json": body} if body is not None else {}))
         assert r.status_code == 403, (method, url, r.status_code)
@@ -103,3 +104,53 @@ def test_review_routes_are_for_supervisors_only(client, db, db_org_id):
 def test_review_routes_need_login(raw_client):
     assert raw_client.get("/rdi/runs/1/review").status_code == 401
     assert raw_client.put("/rdi/runs/1/review/sentiment/2", json={"value": "neutro"}).status_code == 401
+
+
+def _real_done(client, db_engine) -> int:
+    pytest.importorskip("sklearn")
+    from app.reptech.worker import run_rdi_once
+    over = {**LOCAL_ONLY, "review_margin": 50}
+    rid = client.post("/rdi/runs", files=_files(), data={"overrides": json.dumps(over)}).json()["id"]
+    assert run_rdi_once(sessionmaker(bind=db_engine)) is True
+    assert client.get(f"/rdi/runs/{rid}").json()["status"] == "done"
+    return rid
+
+
+def test_delivery_and_download_by_version(client, db_engine):
+    rid = _real_done(client, db_engine)
+    case = client.get(f"/rdi/runs/{rid}/review", params={"task": "sentiment"}).json()["cases"][0]
+    new = "positivo" if case["model"] != "positivo" else "negativo"
+    assert client.put(f"/rdi/runs/{rid}/review/sentiment/{case['post_id']}", json={"value": new}).status_code == 200
+
+    d = client.get(f"/rdi/runs/{rid}/delivery", params={"version": "corrected"}).json()
+    assert d["version"] == "corrected" and d["available"] is True
+    assert all(v["ok"] for v in d["validation"]) and d["counts"]["sentiment"]["corrected"] == 1
+    assert isinstance(d["tm_names"], dict)
+    assert client.get(f"/rdi/runs/{rid}/delivery", params={"version": "boh"}).status_code == 422
+
+    corr = client.get(f"/rdi/runs/{rid}/download", params={"file": "predizioni_classificazione.csv"})
+    assert corr.headers["content-type"].startswith("text/csv")
+    assert 'filename="predizioni_classificazione.csv"' in corr.headers["content-disposition"]
+    corr = corr.content
+    model = client.get(f"/rdi/runs/{rid}/download",
+                       params={"file": "predizioni_classificazione.csv", "version": "model"}).content
+    assert f'"{case["post_id"]}";"{new}";'.encode() in corr and corr != model
+    z = client.get(f"/rdi/runs/{rid}/download", params={"version": "model"})
+    assert z.headers["content-type"] == "application/zip"
+    assert 'rdi_giro_' in z.headers["content-disposition"] and "_solo_modello.zip" in z.headers["content-disposition"]
+    with zipfile.ZipFile(io.BytesIO(z.content)) as zf:
+        assert zf.read("predizioni_classificazione.csv") == model
+        assert "solo modello" in zf.read("metodologia.md").decode()
+    zc = client.get(f"/rdi/runs/{rid}/download")                           # predefinita: con correzioni
+    assert "_solo_modello" not in zc.headers["content-disposition"]
+    with zipfile.ZipFile(io.BytesIO(zc.content)) as zf:
+        assert zf.read("predizioni_classificazione.csv") == corr
+        names = zf.namelist()
+    md = client.get(f"/rdi/runs/{rid}/download", params={"file": "metodologia.md"})
+    assert md.headers["content-type"].startswith("text/markdown") and 'filename="metodologia.md"' in md.headers["content-disposition"]
+    if "metodologia.pdf" in names:
+        pdf = client.get(f"/rdi/runs/{rid}/download", params={"file": "metodologia.pdf"})
+        assert pdf.headers["content-type"] == "application/pdf" and pdf.content.startswith(b"%PDF")
+        assert 'filename="metodologia.pdf"' in pdf.headers["content-disposition"]
+    assert client.get(f"/rdi/runs/{rid}/download", params={"version": "x"}).status_code == 422
+    assert client.get(f"/rdi/runs/{rid}/download", params={"file": "../x"}).status_code == 404

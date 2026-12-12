@@ -277,19 +277,25 @@ def list_files(run_id: int, db: Session = Depends(get_db), ctx: AuthCtx = Depend
 
 
 @router.get("/runs/{run_id}/download")
-def download(run_id: int, file: str | None = Query(None), db: Session = Depends(get_db),
-             ctx: AuthCtx = Depends(SUPERVISOR)) -> Response:
-    """Senza `file`: lo zip completo. Con `file`: un singolo file dello zip, byte per byte (i CSV
-    escono esattamente come validati)."""
-    run, blob = _zip(db, ctx, run_id)
+def download(run_id: int, file: str | None = Query(None),
+             version: str = Query("corrected", pattern="^(corrected|model)$"),
+             db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) -> Response:
+    """Senza `file`: lo zip completo della versione. Con `file`: un singolo file, byte per byte (i CSV escono
+    esattamente come validati). `version=corrected` (predefinita) applica le decisioni della revisione;
+    `model` dà gli output dei modelli senza interventi. I giri precedenti alla revisione escono com'erano."""
+    from app.reptech import rdi_review as RR
+    run, _ = _zip(db, ctx, run_id)
+    try:
+        files = RR.build_delivery(db, run, version).files
+    except RR.ReviewError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from None
     if file is None:
-        name = f"rdi_giro_{run.id}.zip"
-        return Response(blob, media_type="application/zip",
+        suffix = "_solo_modello" if version == "model" else ""
+        name = f"rdi_giro_{run.id}{suffix}.zip"
+        return Response(RR.zip_files(files), media_type="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="{name}"'})
-    with zipfile.ZipFile(io.BytesIO(blob)) as z:
-        if file not in z.namelist():
-            raise HTTPException(status_code=404, detail="File non presente nei risultati")
-        data = z.read(file)
+    if file not in files:
+        raise HTTPException(status_code=404, detail="File non presente nei risultati")
     ext = file[file.rfind("."):] if "." in file else ""
-    return Response(data, media_type=_MEDIA.get(ext, "application/octet-stream"),
+    return Response(files[file], media_type=_MEDIA.get(ext, "application/octet-stream"),
                     headers={"Content-Disposition": f'attachment; filename="{file}"'})
