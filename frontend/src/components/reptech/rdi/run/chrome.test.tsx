@@ -71,4 +71,8 @@ describe("barra in basso", () => {
     expect(html).toContain('tabindex="0"');
     expect(html).toContain('aria-label="Passo Dati"');
   });
+  it("area che scorre è il blocco di contenimento: gli sr-only non fanno scorrere la finestra", () => {
+    const html = renderToStaticMarkup(<StepScrollArea label="Passo Dati">x</StepScrollArea>);
+    expect(html).toMatch(/class="relative min-h-0 flex-1 overflow-y-auto/);
+  });
 });

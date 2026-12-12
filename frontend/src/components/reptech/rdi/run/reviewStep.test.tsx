@@ -95,6 +95,11 @@ describe("tastiera del passo Revisione", () => {
     expect(reviewKey("sentiment", ev("Enter"))).toEqual({ type: "confirm" });
     expect(reviewKey("topic", ev("ArrowDown", {}, { repeat: true }))).toEqual({ type: "move", delta: 1 });
   });
+  it("Invio su una casella o un radio delle opzioni conferma (il browser lì non fa nulla)", () => {
+    expect(reviewKey("topic", ev("Enter", { tag: "INPUT", type: "checkbox" }))).toEqual({ type: "confirm" });
+    expect(reviewKey("topic_modeling", ev("Enter", { tag: "INPUT", type: "radio" }))).toEqual({ type: "confirm" });
+    expect(reviewKey("topic", ev(" ", { tag: "INPUT", type: "checkbox" }))).toBeNull();   // Spazio resta al browser
+  });
   it("le frecce restano al browser su radio e select", () => {
     expect(reviewKey("topic_modeling", ev("ArrowDown", { tag: "INPUT", type: "radio" }))).toBeNull();
     expect(reviewKey("topic_modeling", ev("ArrowUp", { tag: "SELECT" }))).toBeNull();

@@ -170,8 +170,10 @@ export function reviewKey(task: RdiTask, e: KeyEventLike): KeyAction | null {
   const type = (t?.type ?? "").toLowerCase();
   const role = t?.getAttribute?.("role") ?? "";
   const inText = tag === "TEXTAREA" || !!t?.isContentEditable || (tag === "INPUT" && !CONTROL_INPUTS.includes(type));
-  const onControl = ["BUTTON", "A", "SUMMARY", "SELECT"].includes(tag) || (tag === "INPUT" && CONTROL_INPUTS.includes(type))
-    || CONTROL_ROLES.includes(role);
+  // Su caselle e radio Invio non ha un'azione nativa: lì conferma la decisione (Spazio resta al browser).
+  const enterOnChoice = e.key === "Enter" && tag === "INPUT" && (type === "checkbox" || type === "radio");
+  const onControl = !enterOnChoice && (["BUTTON", "A", "SUMMARY", "SELECT"].includes(tag)
+    || (tag === "INPUT" && CONTROL_INPUTS.includes(type)) || CONTROL_ROLES.includes(role));
   const nativeArrows = tag === "SELECT" || (tag === "INPUT" && (type === "radio" || type === "range"));
   if (nativeArrows && e.key.startsWith("Arrow")) return null;
   // Invio da un campo di testo conferma solo dalla motivazione (input su una riga), mai da una textarea.
