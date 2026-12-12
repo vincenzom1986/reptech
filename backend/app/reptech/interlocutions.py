@@ -286,8 +286,8 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
     l'autore come account di un ente.
 
     Le tre finestre (risposta per vicinanza, reiterazione, esito) sono i parametri del progetto
-    (`app/reptech/params.py`); a fine ricostruzione i valori usati vengono annotati sulla riga dei
-    parametri, se esiste."""
+    (`app/reptech/params.py`); a fine ricostruzione i valori usati e la versione delle regole vengono
+    annotati sulla riga dei parametri (creata se manca)."""
     par = rp.load(db, project_id)
     response_window = timedelta(days=par["response_window_days"])
     reiteration_window = timedelta(days=par["reiteration_window_days"])
@@ -379,7 +379,7 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
     db.flush()
     for cur, prev in reiter.items():
         by_mention[cur].reiteration_of = by_mention[prev].id
-    rp.mark_applied(db, project_id, par)
+    rp.mark_applied(db, project_id, par, stage="interlocutions")
     db.commit()
     if job is not None:
         job["done"] = job["total"] = len(ils)

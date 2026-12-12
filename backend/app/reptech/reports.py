@@ -229,6 +229,7 @@ def _info(db: Session, project_id: int, f, meta, names, extra: list | None = Non
     return [*(extra or []), ("Filtri", _filters_text(f, meta, names)),
             ("Finestre del motore (giorni)", f"risposta {w['response_window_days']}, reiterazione "
                                             f"{w['reiteration_window_days']}, esito {w['resolution_window_days']}"),
+            ("Stato dei dati", rp.pending_text(db, project_id)),
             ("Prodotto il", datetime.now(timezone.utc).replace(tzinfo=None).isoformat(timespec="seconds") + " UTC"),
             ("Modello di sentiment", model.version if model else None),
             ("Modello dei topic generali", run.model_version if run else None)]

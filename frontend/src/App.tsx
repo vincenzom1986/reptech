@@ -218,7 +218,7 @@ function AppInner() {
               <div className="space-y-4">
                 {isReptech && <EnrichCard projectId={projectId} reloadKey={reloadKey} onDone={onEnrichDone} />}
                 {isReptech && <EngineParamsCard projectId={projectId} reloadKey={reloadKey + enrichDoneKey} />}
-                {isReptech && <NonPrivateAccountsCard projectId={projectId} reloadKey={reloadKey} />}
+                {isReptech && <NonPrivateAccountsCard projectId={projectId} reloadKey={reloadKey + enrichDoneKey} />}
                 <UploadPanel projectId={projectId} onPreview={setPreview} />
                 <SourcesPanel projectId={projectId} onCollected={() => setReloadKey((k) => k + 1)} />
                 <DatasetList projectId={projectId} reloadKey={reloadKey} onChanged={() => setReloadKey((k) => k + 1)} />

@@ -154,6 +154,7 @@ def run_entities(db: Session, project_id: int, job: dict | None = None) -> int:
     versions = _Versions(db, project_id)
     # elenco degli account non privati e tipi «non privati» del progetto: letti una volta
     par = rp.load(db, project_id)
+    non_private_rev = rp.non_private_revision(db, project_id)     # prima di leggere l'elenco
     listed = non_private.index(db, project_id)
     non_private_types = frozenset(par["non_private_author_types"])
     base = (db.query(Mention.id, Mention.text, Mention.title, Mention.author_handle, Mention.channel,
@@ -227,6 +228,6 @@ def run_entities(db: Session, project_id: int, job: dict | None = None) -> int:
         done += len(chunk)
         if job is not None:
             job["done"] = done
-    rp.mark_applied(db, project_id, par, rp.ENTITY_STAGE_KEYS)
+    rp.mark_applied(db, project_id, par, rp.ENTITY_STAGE_KEYS, stage="entities", non_private_rev=non_private_rev)
     db.commit()
     return done

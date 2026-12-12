@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { NonPrivateAccounts, NonPrivateImport, addNonPrivateAccount, getNonPrivateAccounts, importNonPrivateAccounts, removeNonPrivateAccount } from "@/api";
 import { Button } from "@/components/ui/button";
 import { FieldMessage } from "./FieldMessage";
+import { PendingRecalcNotice } from "./PendingRecalcNotice";
 import { Panel } from "./widgets";
 
 const input = "h-8 w-full rounded-md border bg-background px-2 text-sm";
@@ -101,6 +102,7 @@ export function NonPrivateAccountsView({ data, draft, draftError, busy, msg, sum
 }) {
   return (
     <div className="space-y-3 text-sm">
+      {data.pending_recalc && <PendingRecalcNotice reasons={data.pending_reasons ?? []} />}
       <p className="rounded-md border border-border bg-muted/30 p-2 text-xs text-muted-foreground">
         Dopo una modifica serve «Ricalcola» (scheda «Arricchimento RepTech»): fino ad allora i dati restano quelli di prima.
         Inserire solo account con ruolo pubblico o professionale; lo stesso nome su un'altra fonte è un altro account.

@@ -238,7 +238,7 @@ restano vuote. I file degli indicatori prodotti di nuovo hanno tre colonne in pi
   delle attività come «Parametri del motore» (`config.reptech_params`), con i valori di prima e di dopo.
   **Serve «Ricalcola»**: il salvataggio non tocca i dati. Interlocuzioni, risposte, reiterazioni ed
   esiti cambiano solo quando si rilancia l'arricchimento con «Ricalcola»; fino ad allora il riquadro
-  avvisa che i valori salvati non sono applicati e mostra quelli in uso.
+  avvisa «dati da ricalcolare» con il motivo («parametri modificati») e mostra i valori in uso.
   **Valori riportati con i dati**: il file degli indicatori del flusso social riporta nel foglio
   «Informazioni» `finestra_risposta_giorni`, `finestra_reiterazione_giorni` e `finestra_esito_giorni`
   (i valori dell'ultimo ricalcolo, cioè quelli con cui i numeri del file sono stati calcolati, più una
@@ -336,8 +336,10 @@ aggiunte) cambia la definizione di «utente privato» (RF-SOCIAL-OBB-012, -013, 
   tipo di account: per averlo vanno ricaricati dalla fonte.
 - **serve «Ricalcola»**. Una modifica all'elenco o ai tipi non tocca i dati: chi è privato si decide
   quando si rilancia l'arricchimento con «Ricalcola» (un nuovo caricamento di dati lo rilancia da
-  sé). Togliendo una voce e ricalcolando l'autore torna privato. Il riquadro dell'elenco mostra un
-  avviso fisso; quello dei parametri segnala quando la lista dei tipi salvata non è ancora applicata.
+  sé). Togliendo una voce e ricalcolando l'autore torna privato. Dopo ogni modifica all'elenco
+  (aggiunta, rimozione, caricamento da CSV con almeno una riga aggiunta) il riquadro dell'elenco e
+  quello dei parametri avvisano «dati da ricalcolare» con il motivo «elenco account non privati
+  modificato», finché il ricalcolo non riesegue lo stadio degli enti.
 - **motivo riportato**. Per ogni post degli utenti resta scritto perché l'autore non è privato:
   `elenco:<categoria>` oppure `fonte:<tipo dichiarato>`; se valgono entrambi prevale l'elenco. Il
   lettore dei contenuti mostra «utente privato», «account non privato: <categoria>» oppure «account
@@ -392,3 +394,22 @@ l'arricchimento con «Ricalcola» e produrre di nuovo i file degli indicatori ch
   cinque lingue riconosciute anche i codici a tre lettere comuni (`ita`, `eng`, `fra`/`fre`,
   `deu`/`ger`, `spa`). Un valore non riconoscibile resta com'è, in minuscolo, con origine «fonte».
   Il filtro per lingua non mostra più varianti della stessa lingua.
+- **dati da ricalcolare segnalati**. Prima, dopo un aggiornamento del software i dati restavano
+  calcolati con le regole vecchie finché non si premeva «Ricalcola», senza alcun avviso, e una
+  modifica all'elenco degli account non privati non accendeva l'avviso. Ora il motore ha una versione
+  delle regole (`RULES_VERSION` in `app/reptech/params.py`, da cambiare a ogni rilascio che cambia una
+  regola di calcolo): ciascuno dei due stadi del ricalcolo (enti e interlocuzioni) la annota con i
+  valori usati nella riga dei parametri del progetto (chiave interna `_applied` del JSON; la riga si
+  crea se manca, senza valori salvati), e ogni modifica all'elenco degli account non privati annota
+  una revisione (chiave interna `_non_private_rev`) che lo stadio degli enti riporta come applicata.
+  I dati sono «da ricalcolare» se manca la versione o è diversa da quella corrente («regole del motore
+  aggiornate»), se i valori salvati non sono quelli applicati («parametri modificati») o se l'elenco
+  è cambiato dopo l'ultimo stadio degli enti («elenco account non privati modificato»). Lo mostrano,
+  con il motivo, il riquadro «Parametri del motore», il riquadro «Account non privati», il foglio
+  «Informazioni» del file degli indicatori (voce nuova `stato_dei_dati`) e le informazioni dei report
+  (riga «Stato dei dati»). Le API `GET /projects/{id}/reptech/params` e `.../non-private-accounts`
+  riportano `pending_recalc` e `pending_reasons`. Il secondo calcolo di conformità legge le finestre
+  e i tipi di account APPLICATI, non quelli salvati.
+
+**Dopo il rilascio** tutti i progetti esistenti mostrano «dati da ricalcolare» (motivo «regole del
+motore aggiornate») finché non si esegue «Ricalcola»: farlo per ogni progetto.

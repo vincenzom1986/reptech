@@ -10,7 +10,9 @@ const LIMITS = { response_window_days: { min: 1, max: 90 }, reiteration_window_d
   resolution_window_days: { min: 1, max: 90 },
   non_private_author_types: { type: "list" as const, max_items: 50, max_length: 64 } };
 const base: EngineParams = { params: DEFAULTS, defaults: DEFAULTS, limits: LIMITS, applied: DEFAULTS,
-  pending_recalc: false, updated_by: null, updated_at: null, editable: true };
+  pending_recalc: false, pending_reasons: [], updated_by: null, updated_at: null, editable: true };
+const PARAMETRI = { id: "parametri" as const, label: "parametri modificati" };
+const REGOLE = { id: "regole" as const, label: "regole del motore aggiornate" };
 const noop = () => {};
 
 function form(draft: EngineParamsDraft, data: EngineParams = base, msg: { ok: boolean; text: string } | null = null) {
@@ -69,7 +71,7 @@ describe("EngineParamsForm", () => {
   });
   it("lista salvata ma non ancora applicata: l'avviso riporta i tipi in uso", () => {
     const html = form({ ...OK, non_private_author_types: "brand" },
-      { ...base, params: { ...DEFAULTS, non_private_author_types: ["brand"] }, pending_recalc: true });
+      { ...base, params: { ...DEFAULTS, non_private_author_types: ["brand"] }, pending_recalc: true, pending_reasons: [PARAMETRI] });
     expect(html).toContain("non sono ancora applicati");
     expect(html).toContain("tipi di account non privati: business, media");
   });
@@ -99,13 +101,26 @@ describe("EngineParamsForm", () => {
   it("valori salvati ma non ancora applicati: avviso che serve «Ricalcola» con i valori in uso", () => {
     const saved = { ...DEFAULTS, reiteration_window_days: 3 };
     const html = form({ ...OK, reiteration_window_days: "3" },
-      { ...base, params: saved, pending_recalc: true, updated_by: "Anna", updated_at: "2026-12-12T10:00:00" });
+      { ...base, params: saved, pending_recalc: true, pending_reasons: [PARAMETRI], updated_by: "Anna", updated_at: "2026-12-12T10:00:00" });
     expect(html).toContain('role="status"');
     expect(html).toContain("non sono ancora applicati");
     expect(html).toContain("reiterazione 7 giorni");
     expect(html).toContain("Premi «Ricalcola»");
     expect(html).toContain('value="3"');
     expect(html).toContain("Ultima modifica di Anna");
+  });
+  it("dati da ricalcolare per le regole del motore: avviso con il motivo, senza parlare di valori salvati", () => {
+    const html = form(OK, { ...base, pending_recalc: true, pending_reasons: [REGOLE] });
+    expect(html).toContain('role="status"');
+    expect(html).toContain("Dati da ricalcolare: regole del motore aggiornate.");
+    expect(html).toContain("Premi «Ricalcola»");
+    expect(html).not.toContain("non sono ancora applicati");
+  });
+  it("più motivi insieme", () => {
+    const html = form(OK, { ...base, pending_recalc: true, pending_reasons: [REGOLE, PARAMETRI,
+      { id: "elenco", label: "elenco account non privati modificato" }] });
+    expect(html).toContain("Dati da ricalcolare: regole del motore aggiornate, parametri modificati, elenco account non privati modificato.");
+    expect(html).toContain("non sono ancora applicati");
   });
   it("esito del salvataggio annunciato", () => {
     expect(form(OK, base, { ok: true, text: "Parametri salvati." })).toContain('<span role="status" class="text-xs text-pos">Parametri salvati.</span>');

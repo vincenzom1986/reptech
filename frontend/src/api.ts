@@ -1311,14 +1311,17 @@ export const auditEventTypes = async () =>
 
 // --- Parametri del motore RepTech (finestre di tempo decise dal Supervisore) ---
 
+/** Motivo per cui i dati vanno ricalcolati («Ricalcola»). */
+export interface PendingRecalcReason { id: "regole" | "parametri" | "elenco"; label: string }
 export type EngineParamKey = "response_window_days" | "reiteration_window_days" | "resolution_window_days";
 /** Le tre finestre (interi) più i valori del «tipo di account» dichiarato dalla fonte che significano «non privato». */
 export type EngineParamValues = Record<EngineParamKey, number> & { non_private_author_types: string[] };
 export interface EngineParams {
   params: EngineParamValues; defaults: EngineParamValues;
   limits: Record<EngineParamKey, { min: number; max: number }> & { non_private_author_types: { type: "list"; max_items: number; max_length: number } };
-  /** Valori con cui i dati sono stati calcolati l'ultima volta; se diversi da `params` serve «Ricalcola». */
-  applied: EngineParamValues; pending_recalc: boolean;
+  /** Valori con cui i dati sono stati calcolati l'ultima volta. `pending_recalc`: i dati vanno ricalcolati
+   *  (regole del motore aggiornate, parametri modificati, elenco degli account non privati modificato). */
+  applied: EngineParamValues; pending_recalc: boolean; pending_reasons: PendingRecalcReason[];
   updated_by: string | null; updated_at: string | null; editable: boolean;
 }
 export const getEngineParams = async (pid: number) =>
@@ -1336,6 +1339,7 @@ export interface NonPrivateAccount {
 }
 export interface NonPrivateAccounts {
   items: NonPrivateAccount[]; categories: { id: NonPrivateCategory; label: string }[]; editable: boolean;
+  pending_recalc: boolean; pending_reasons: PendingRecalcReason[];
 }
 /** Esito del caricamento da CSV: righe aggiunte, doppioni ignorati, righe non valide con il motivo. */
 export interface NonPrivateImport extends NonPrivateAccounts {

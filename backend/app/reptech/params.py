@@ -14,6 +14,11 @@ Ogni stadio annota nella stessa riga, sotto la chiave riservata `_applied`, i va
 (`WINDOW_KEYS`), `run_entities` i tipi di account non privati con cui ha deciso chi è utente privato
 (`ENTITY_STAGE_KEYS`). Sono i valori riportati insieme ai dati (file degli indicatori, report).
 Senza riga, o senza `_applied`, i dati sono stati calcolati con i predefiniti.
+
+Dati da ricalcolare (`pending_reasons`): oltre ai valori salvati non applicati, contano la versione
+delle regole del motore (`RULES_VERSION`, annotata da ciascuno stadio: dopo un aggiornamento del
+software che cambia le regole i dati esistenti vanno ricalcolati) e le modifiche all'elenco degli
+account non privati (`NON_PRIVATE_REV_KEY`, azzerata dal ricalcolo dello stadio degli enti).
 """
 from __future__ import annotations
 
@@ -28,6 +33,18 @@ from sqlalchemy.orm.attributes import flag_modified
 from app.models import ReptechParams
 
 APPLIED_KEY = "_applied"
+# Versione delle regole di calcolo del motore (stadio degli enti e ricostruzione delle interlocuzioni):
+# va cambiata a ogni rilascio che cambia una regola. Ciascuno stadio la annota in `_applied` sotto
+# `RULES_KEY` ({stadio: versione}); dati calcolati con un'altra versione, o senza, vanno ricalcolati.
+RULES_VERSION = "2026-12-13"
+RULES_KEY = "_rules_version"
+STAGES = ("entities", "interlocutions")
+# Revisione dell'elenco degli account non privati: cresce a ogni modifica (chiave del JSON, fuori da
+# `_applied`); lo stadio degli enti annota in `_applied` quella letta all'inizio dell'esecuzione.
+NON_PRIVATE_REV_KEY = "_non_private_rev"
+# Motivi per cui i dati vanno ricalcolati, nell'ordine in cui si mostrano
+PENDING_REASONS = {"regole": "regole del motore aggiornate", "parametri": "parametri modificati",
+                   "elenco": "elenco account non privati modificato"}
 _ASCII_DIGITS = re.compile(r"[0-9]+")
 
 
@@ -149,9 +166,68 @@ def applied(db: Session, project_id: int) -> dict:
     return _clean((row.params or {}).get(APPLIED_KEY) if row else None)
 
 
+def pending_reasons(db: Session, project_id: int) -> list[str]:
+    """Motivi (chiavi di `PENDING_REASONS`, in quell'ordine) per cui i dati del progetto non sono
+    quelli che darebbe «Ricalcola» adesso: lista vuota se sono aggiornati.
+    - `regole`: almeno uno stadio non ha annotato la versione corrente delle regole (anche: progetto
+      mai ricalcolato, o ricalcolato prima che la versione esistesse);
+    - `parametri`: i valori salvati non sono quelli applicati;
+    - `elenco`: l'elenco degli account non privati è cambiato dopo l'ultimo stadio degli enti."""
+    row = get_row(db, project_id)
+    stored = (row.params or {}) if row is not None and isinstance(row.params, dict) else {}
+    used = stored.get(APPLIED_KEY) if isinstance(stored.get(APPLIED_KEY), dict) else {}
+    versions = used.get(RULES_KEY) if isinstance(used.get(RULES_KEY), dict) else {}
+    out = []
+    if any(versions.get(s) != RULES_VERSION for s in STAGES):
+        out.append("regole")
+    if _clean(stored) != _clean(used):
+        out.append("parametri")
+    if (stored.get(NON_PRIVATE_REV_KEY) or 0) != (used.get(NON_PRIVATE_REV_KEY) or 0):
+        out.append("elenco")
+    return out
+
+
 def pending(db: Session, project_id: int) -> bool:
-    """Vero se i valori salvati non sono ancora quelli dei dati: serve «Ricalcola»."""
-    return load(db, project_id) != applied(db, project_id)
+    """Vero se i dati vanno ricalcolati (vedi `pending_reasons`): serve «Ricalcola»."""
+    return bool(pending_reasons(db, project_id))
+
+
+def pending_out(db: Session, project_id: int) -> dict:
+    """Per le API: `pending_recalc` e i motivi con la loro etichetta."""
+    reasons = pending_reasons(db, project_id)
+    return {"pending_recalc": bool(reasons),
+            "pending_reasons": [{"id": r, "label": PENDING_REASONS[r]} for r in reasons]}
+
+
+def pending_text(db: Session, project_id: int) -> str:
+    """Stato dei dati per file e report."""
+    reasons = pending_reasons(db, project_id)
+    if not reasons:
+        return "aggiornati all'ultimo ricalcolo"
+    return f"dati da ricalcolare ({', '.join(PENDING_REASONS[r] for r in reasons)}): serve «Ricalcola»"
+
+
+def non_private_revision(db: Session, project_id: int) -> int:
+    row = get_row(db, project_id)
+    v = (row.params or {}).get(NON_PRIVATE_REV_KEY) if row is not None and isinstance(row.params, dict) else None
+    return v if isinstance(v, int) and not isinstance(v, bool) else 0
+
+
+def touch_non_private(db: Session, project_id: int) -> None:
+    """Annota che l'elenco degli account non privati è cambiato (senza commit: lo fa chi chiama, nella
+    stessa transazione della modifica). Crea la riga dei parametri se manca, senza valori salvati."""
+    row = _row_for_update(db, project_id)
+    row.params = {**(row.params or {}), NON_PRIVATE_REV_KEY: non_private_revision(db, project_id) + 1}
+    flag_modified(row, "params")
+
+
+def _row_for_update(db: Session, project_id: int) -> ReptechParams:
+    row = get_row(db, project_id)
+    if row is None:
+        row = ReptechParams(project_id=project_id, params={})
+        db.add(row)
+        db.flush()
+    return row
 
 
 def save(db: Session, project_id: int, values: dict, who: str | None) -> tuple[dict, dict]:
@@ -168,14 +244,21 @@ def save(db: Session, project_id: int, values: dict, who: str | None) -> tuple[d
     return before, _clean(row.params)
 
 
-def mark_applied(db: Session, project_id: int, values: dict, keys: tuple[str, ...] = WINDOW_KEYS) -> None:
-    """Annota i valori `keys` usati dallo stadio appena eseguito (senza commit: lo fa chi chiama);
-    quelli annotati dagli altri stadi restano. Non crea la riga: senza riga i valori usati sono i
-    predefiniti."""
-    row = get_row(db, project_id)
-    if row is None:
-        return
+def mark_applied(db: Session, project_id: int, values: dict, keys: tuple[str, ...] = WINDOW_KEYS,
+                 stage: str = "interlocutions", non_private_rev: int | None = None) -> None:
+    """Annota i valori `keys` usati dallo stadio `stage` appena eseguito e la versione delle regole con
+    cui ha calcolato (senza commit: lo fa chi chiama); quelli annotati dagli altri stadi restano. Lo
+    stadio degli enti annota anche la revisione dell'elenco degli account non privati che ha letto
+    (`non_private_rev`). Crea la riga se manca (senza valori salvati: solo `_applied`)."""
+    row = _row_for_update(db, project_id)
     before = (row.params or {}).get(APPLIED_KEY)
-    kept = {k: v for k, v in before.items() if k in SPECS and k not in keys} if isinstance(before, dict) else {}
-    row.params = {**(row.params or {}), APPLIED_KEY: {**kept, **{k: values[k] for k in keys if k in values}}}
+    before = before if isinstance(before, dict) else {}
+    kept = {k: v for k, v in before.items() if k in SPECS and k not in keys}
+    versions = dict(before.get(RULES_KEY)) if isinstance(before.get(RULES_KEY), dict) else {}
+    versions[stage] = RULES_VERSION
+    used = {**kept, **{k: values[k] for k in keys if k in values}, RULES_KEY: versions}
+    rev = non_private_rev if non_private_rev is not None else before.get(NON_PRIVATE_REV_KEY)
+    if rev:
+        used[NON_PRIVATE_REV_KEY] = rev
+    row.params = {**(row.params or {}), APPLIED_KEY: used}
     flag_modified(row, "params")

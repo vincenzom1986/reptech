@@ -163,8 +163,9 @@ def _params_out(db: Session, project_id: int, ctx: AuthCtx) -> dict:
     row = rp.get_row(db, project_id)
     saved, used = rp.load(db, project_id), rp.applied(db, project_id)
     return {"params": saved, "defaults": rp.defaults(), "limits": rp.limits(),
-            # valori con cui i dati sono stati calcolati l'ultima volta; se diversi serve «Ricalcola»
-            "applied": used, "pending_recalc": saved != used,
+            # valori con cui i dati sono stati calcolati l'ultima volta; se i dati vanno ricalcolati
+            # (regole del motore, parametri, elenco degli account non privati) serve «Ricalcola»
+            "applied": used, **rp.pending_out(db, project_id),
             "updated_by": row.updated_by if row else None,
             "updated_at": row.updated_at.replace(tzinfo=None).isoformat(timespec="seconds")
             if row and row.updated_at else None,
@@ -213,9 +214,10 @@ def _account_out(a) -> dict:
 
 def _accounts_out(db: Session, project_id: int, ctx: AuthCtx) -> dict:
     from app.reptech import non_private as npa
+    from app.reptech import params as rp
     return {"items": [_account_out(a) for a in npa.list_accounts(db, project_id)],
             "categories": [{"id": k, "label": v} for k, v in npa.CATEGORIES.items()],
-            "editable": ctx.role in ("admin", "owner")}
+            "editable": ctx.role in ("admin", "owner"), **rp.pending_out(db, project_id)}
 
 
 @router.get("/non-private-accounts")

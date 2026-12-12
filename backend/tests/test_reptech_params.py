@@ -34,7 +34,9 @@ def test_progetto_senza_riga_usa_i_predefiniti(db, db_org_id):
     pid, _ = make_project(db, db_org_id)
     assert rp.defaults() == PREDEFINITI
     assert rp.load(db, pid) == PREDEFINITI
-    assert rp.applied(db, pid) == PREDEFINITI and rp.pending(db, pid) is False
+    assert rp.applied(db, pid) == PREDEFINITI
+    # mai ricalcolato: i parametri coincidono, ma le regole del motore non risultano applicate
+    assert rp.pending_reasons(db, pid) == ["regole"]
     assert db.query(ReptechParams).count() == 0                       # leggere non crea la riga
 
 
@@ -83,10 +85,12 @@ def test_valore_salvato_non_valido_ricade_sul_predefinito(db, db_org_id):
 def test_valori_applicati_dallultimo_ricalcolo(db, db_org_id):
     """I valori «in uso» sono quelli con cui la tabella delle interlocuzioni è stata ricostruita
     l'ultima volta: dopo un salvataggio restano quelli di prima finché non si ricalcola."""
+    from app.reptech.enrich import run_entities
     from app.reptech.interlocutions import run_interlocutions
     pid, _ = make_project(db, db_org_id)
     rp.save(db, pid, {"reiteration_window_days": 3}, "Anna")
     assert rp.applied(db, pid) == PREDEFINITI and rp.pending(db, pid) is True
+    run_entities(db, pid)                     # i due stadi del «Ricalcola»: entrambi annotano le regole
     run_interlocutions(db, pid)
     assert rp.applied(db, pid)["reiteration_window_days"] == 3 and rp.pending(db, pid) is False
     assert rp.load(db, pid)["reiteration_window_days"] == 3            # il ricalcolo non tocca i valori salvati
@@ -95,11 +99,14 @@ def test_valori_applicati_dallultimo_ricalcolo(db, db_org_id):
     assert rp.applied(db, pid)["reiteration_window_days"] == 3 and rp.pending(db, pid) is True
 
 
-def test_ricalcolo_senza_riga_non_la_crea(db, db_org_id):
+def test_ricalcolo_senza_riga_la_crea_con_i_soli_valori_applicati(db, db_org_id):
+    # prima il ricalcolo non creava la riga; ora deve annotare la versione delle regole applicata
     from app.reptech.interlocutions import run_interlocutions
     pid, _ = make_project(db, db_org_id)
     run_interlocutions(db, pid)
-    assert db.query(ReptechParams).count() == 0 and rp.applied(db, pid) == PREDEFINITI
+    row = db.query(ReptechParams).one()
+    assert list(row.params) == [rp.APPLIED_KEY] and row.updated_by is None
+    assert rp.applied(db, pid) == PREDEFINITI and rp.load(db, pid) == PREDEFINITI
 
 
 # --- API ------------------------------------------------------------------------------------------
@@ -109,7 +116,9 @@ def test_api_lettura_scrittura_e_registro(client, db, db_org_id):
     base = f"/projects/{pid}/reptech/params"
     r = client.get(base).json()
     assert r["params"] == PREDEFINITI and r["defaults"] == PREDEFINITI and r["applied"] == PREDEFINITI
-    assert (r["updated_by"], r["updated_at"], r["editable"], r["pending_recalc"]) == (None, None, True, False)
+    # progetto mai ricalcolato: dati da ricalcolare per le regole del motore
+    assert (r["updated_by"], r["updated_at"], r["editable"], r["pending_recalc"]) == (None, None, True, True)
+    assert r["pending_reasons"] == [{"id": "regole", "label": "regole del motore aggiornate"}]
     assert r["limits"]["reiteration_window_days"] == {"min": 1, "max": 90}
     r = client.put(base, json={"reiteration_window_days": 3, "resolution_window_days": 2})
     assert r.status_code == 200
@@ -316,3 +325,129 @@ def test_api_lista_dei_tipi_non_privati(client, db, db_org_id):
     ev = _events(db, "config.reptech_params")
     assert len(ev) == 1 and ev[0].detail["params"]["non_private_author_types"] == ["media", "ong"]
     assert ev[0].detail["before"]["non_private_author_types"] == TIPI_NON_PRIVATI
+
+
+# --- dati da ricalcolare: regole del motore, parametri, elenco degli account non privati ------------
+
+REGOLE = {"id": "regole", "label": "regole del motore aggiornate"}
+PARAMETRI = {"id": "parametri", "label": "parametri modificati"}
+ELENCO = {"id": "elenco", "label": "elenco account non privati modificato"}
+
+
+def _ricalcola(db, pid):
+    from app.reptech.enrich import run_entities
+    from app.reptech.interlocutions import run_interlocutions
+    run_entities(db, pid)
+    run_interlocutions(db, pid)
+
+
+def _stato(client, pid):
+    p = client.get(f"/projects/{pid}/reptech/params").json()
+    a = client.get(f"/projects/{pid}/reptech/non-private-accounts").json()
+    assert (p["pending_recalc"], p["pending_reasons"]) == (a["pending_recalc"], a["pending_reasons"])
+    return p["pending_recalc"], [x["id"] for x in p["pending_reasons"]]
+
+
+def test_progetto_mai_ricalcolato_dati_da_ricalcolare_per_le_regole(client, db, db_org_id):
+    pid, _ = make_project(db, db_org_id)
+    assert rp.pending_reasons(db, pid) == ["regole"] and rp.pending(db, pid) is True
+    r = client.get(f"/projects/{pid}/reptech/params").json()
+    assert (r["pending_recalc"], r["pending_reasons"]) == (True, [REGOLE])
+    _ricalcola(db, pid)
+    assert _stato(client, pid) == (False, [])
+    v = db.query(ReptechParams).one().params[rp.APPLIED_KEY][rp.RULES_KEY]
+    assert v == {"entities": rp.RULES_VERSION, "interlocutions": rp.RULES_VERSION}
+
+
+def test_ricalcolo_parziale_o_con_regole_vecchie_resta_da_ricalcolare(db, db_org_id):
+    from app.reptech.interlocutions import run_interlocutions
+    pid, _ = make_project(db, db_org_id)
+    run_interlocutions(db, pid)                       # manca lo stadio degli enti
+    assert rp.pending_reasons(db, pid) == ["regole"]
+    _ricalcola(db, pid)
+    assert rp.pending_reasons(db, pid) == []
+    # dati calcolati con le regole di prima (senza versione, o con un'altra versione)
+    row = db.query(ReptechParams).one()
+    for vecchie in ({}, {"entities": "0", "interlocutions": "0"}, {"entities": rp.RULES_VERSION}):
+        row.params = {**row.params, rp.APPLIED_KEY: {**row.params[rp.APPLIED_KEY], rp.RULES_KEY: vecchie}}
+        db.commit()
+        assert rp.pending_reasons(db, pid) == ["regole"]
+
+
+def test_aggiunta_e_rimozione_di_un_account_non_privato_dati_da_ricalcolare(client, db, db_org_id):
+    pid, _ = make_project(db, db_org_id)
+    _ricalcola(db, pid)
+    assert _stato(client, pid) == (False, [])
+    base = f"/projects/{pid}/reptech/non-private-accounts"
+    voce = client.post(base, json={"channel": "Twitter", "handle": "corriere", "category": "testata"}).json()
+    assert _stato(client, pid) == (True, ["elenco"])
+    r = client.get(base).json()
+    assert r["pending_reasons"] == [ELENCO]
+    _ricalcola(db, pid)
+    assert _stato(client, pid) == (False, [])
+    assert client.delete(f"{base}/{voce['id']}").status_code == 204
+    assert _stato(client, pid) == (True, ["elenco"])
+    from app.reptech.enrich import run_entities
+    run_entities(db, pid)                              # lo stadio degli enti applica l'elenco
+    assert _stato(client, pid) == (False, [])
+
+
+def test_import_csv_segnala_solo_se_aggiunge_almeno_una_riga(client, db, db_org_id):
+    pid, _ = make_project(db, db_org_id)
+    base = f"/projects/{pid}/reptech/non-private-accounts"
+    client.post(base, json={"channel": "Twitter", "handle": "corriere", "category": "testata"})
+    _ricalcola(db, pid)
+
+    def importa(testo):
+        return client.post(f"{base}/import", files={"file": ("e.csv", testo.encode(), "text/csv")}).json()
+    assert importa("fonte;account;categoria\nTwitter;@Corriere;testata\nTwitter;x;sbagliata\n")["added"] == 0
+    assert _stato(client, pid) == (False, [])
+    assert importa("fonte;account;categoria\nTwitter;tg;testata\n")["added"] == 1
+    assert _stato(client, pid) == (True, ["elenco"])
+
+
+def test_aggiunta_senza_riga_dei_parametri_la_crea_senza_valori_salvati(client, db, db_org_id):
+    pid, _ = make_project(db, db_org_id)
+    _ricalcola(db, pid)
+    client.post(f"/projects/{pid}/reptech/non-private-accounts",
+                json={"channel": "Twitter", "handle": "corriere", "category": "testata"})
+    r = client.get(f"/projects/{pid}/reptech/params").json()
+    assert r["params"] == PREDEFINITI and r["updated_by"] is None
+
+
+def test_piu_motivi_insieme_nellordine_regole_parametri_elenco(client, db, db_org_id):
+    pid, _ = make_project(db, db_org_id)
+    client.put(f"/projects/{pid}/reptech/params", json={"reiteration_window_days": 3})
+    client.post(f"/projects/{pid}/reptech/non-private-accounts",
+                json={"channel": "Twitter", "handle": "corriere", "category": "testata"})
+    assert _stato(client, pid) == (True, ["regole", "parametri", "elenco"])
+    _ricalcola(db, pid)
+    assert _stato(client, pid) == (False, [])
+
+
+def test_file_e_report_dicono_dati_da_ricalcolare_con_il_motivo(db, db_org_id):
+    from app.reptech import indicators as ind
+    from app.reptech import reports
+    pid, _ = make_project(db, db_org_id)
+    upload(db, pid)
+    _, _, info = ind.build(db, pid, "social", "2026-05")
+    assert info["stato_dei_dati"] == "dati da ricalcolare (regole del motore aggiornate): serve «Ricalcola»"
+    assert dict(reports.build(db, pid, "periodico", reports.ra.ReptechFilters()).info)["Stato dei dati"] == \
+        "dati da ricalcolare (regole del motore aggiornate): serve «Ricalcola»"
+    _ricalcola(db, pid)
+    _, _, info = ind.build(db, pid, "social", "2026-05")
+    assert info["stato_dei_dati"] == "aggiornati all'ultimo ricalcolo"
+    assert dict(reports.build(db, pid, "periodico", reports.ra.ReptechFilters()).info)["Stato dei dati"] == \
+        "aggiornati all'ultimo ricalcolo"
+    rp.save(db, pid, {"resolution_window_days": 2}, "Anna")
+    _, _, info = ind.build(db, pid, "social", "2026-05")
+    assert info["stato_dei_dati"] == "dati da ricalcolare (parametri modificati): serve «Ricalcola»"
+
+
+def test_secondo_calcolo_legge_le_finestre_applicate(db, db_org_id):
+    from tests.conformita import ricalcolo
+    pid, _ = make_project(db, db_org_id)
+    rp.save(db, pid, {"reiteration_window_days": 3}, "Anna")
+    assert ricalcolo.finestre(db, pid)["reiteration_window_days"] == 7        # salvato, non applicato
+    _ricalcola(db, pid)
+    assert ricalcolo.finestre(db, pid)["reiteration_window_days"] == 3

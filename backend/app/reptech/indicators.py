@@ -135,7 +135,8 @@ def windows_info(db: Session, project_id: int) -> dict:
     return {"finestra_risposta_giorni": used["response_window_days"],
             "finestra_reiterazione_giorni": used["reiteration_window_days"],
             "finestra_esito_giorni": used["resolution_window_days"],
-            "parametri_del_motore": note}
+            "parametri_del_motore": note,
+            "stato_dei_dati": rp.pending_text(db, project_id)}
 
 
 NEWS_COLUMNS = [

@@ -12,7 +12,7 @@ const base: NonPrivateAccounts = { items: [
     note: "quotidiano nazionale", created_by: "Anna", created_at: "2026-12-12T10:00:00" },
   { id: 2, channel: "Facebook", handle: "comune", category: "istituzione", category_label: "Istituzione",
     note: null, created_by: null, created_at: null },
-], categories: CATEGORIES, editable: true };
+], categories: CATEGORIES, editable: true, pending_recalc: false, pending_reasons: [] };
 const noop = () => {};
 
 function view(data: NonPrivateAccounts = base, extra: Partial<{ draft: NonPrivateDraft; draftError: string | null;
@@ -105,5 +105,18 @@ describe("NonPrivateAccountsView", () => {
     expect(html).not.toContain('type="file"');
     expect(html).toContain("Solo il RepTech Supervisor può modificare l&#x27;elenco.");
     expect(html).toContain(">@Corriere</td>");
+  });
+});
+
+describe("NonPrivateAccountsView: dati da ricalcolare", () => {
+  it("nessun avviso quando i dati sono aggiornati", () => {
+    expect(view()).not.toContain("Dati da ricalcolare");
+  });
+  it("dopo una modifica all'elenco l'avviso dice il motivo", () => {
+    const html = view({ ...base, pending_recalc: true,
+      pending_reasons: [{ id: "elenco", label: "elenco account non privati modificato" }] });
+    expect(html).toContain('role="status"');
+    expect(html).toContain("Dati da ricalcolare: elenco account non privati modificato.");
+    expect(html).toContain("Premi «Ricalcola»");
   });
 });

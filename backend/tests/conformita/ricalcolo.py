@@ -4,8 +4,9 @@ Non importa nulla da analytics, indicators, annual, interlocutions: legge le rig
 con cicli semplici. Le chiavi del risultato sono i nomi delle colonne del file degli indicatori.
 Risposte ed esiti si leggono dalla tabella `interlocution` (la loro validità è verificata a parte
 da `controlla_risposte`); le reiterazioni si ricostruiscono dai post.
-Le finestre di tempo (reiterazione, risposta per vicinanza) sono quelle del progetto, lette dalla
-tabella `reptech_params`; i predefiniti sono scritti in questo file.
+Le finestre di tempo (reiterazione, risposta per vicinanza, esito) e i tipi di account «non privati»
+sono quelli con cui i dati sono stati calcolati: i valori APPLICATI (chiave `_applied` della tabella
+`reptech_params`), non quelli salvati dopo; i predefiniti sono scritti in questo file.
 Chi è «utente privato» si decide qui, senza leggere il campo `is_private_user` scritto dal motore:
 si leggono l'elenco degli account non privati del progetto (tabella `non_private_account`), i tipi
 di account «non privati» (tabella `reptech_params`, predefiniti scritti in questo file) e il tipo
@@ -121,12 +122,20 @@ def mesi(coppie):
     return sorted({m.published_at.strftime("%Y-%m") for m, _ in coppie if m.published_at})
 
 
-def finestre(db, pid):
-    """Finestre del progetto, in giorni: i valori salvati nella tabella `reptech_params` (interi tra
-    1 e 90), i predefiniti per ciò che manca o non è ammesso."""
-    out = dict(FINESTRE_PREDEFINITE)
+def _applicati(db, pid):
+    """Valori con cui i dati sono stati calcolati l'ultima volta: la chiave `_applied` della riga
+    della tabella `reptech_params` (non i valori salvati dopo, che valgono dal ricalcolo successivo)."""
     riga = db.query(ReptechParams).filter(ReptechParams.project_id == pid).first()
     salvati = riga.params if riga is not None and isinstance(riga.params, dict) else {}
+    applicati = salvati.get("_applied")
+    return applicati if isinstance(applicati, dict) else {}
+
+
+def finestre(db, pid):
+    """Finestre con cui i dati sono stati calcolati, in giorni: i valori APPLICATI (interi tra 1 e
+    90), i predefiniti per ciò che manca o non è ammesso."""
+    out = dict(FINESTRE_PREDEFINITE)
+    salvati = _applicati(db, pid)
     for chiave in out:
         v = salvati.get(chiave)
         if isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 90:
@@ -136,10 +145,8 @@ def finestre(db, pid):
 
 def tipi_non_privati(db, pid):
     """Valori del tipo di account dichiarato dalla fonte che significano «non privato»: la lista
-    salvata nella tabella `reptech_params` (anche vuota), altrimenti i predefiniti."""
-    riga = db.query(ReptechParams).filter(ReptechParams.project_id == pid).first()
-    salvati = riga.params if riga is not None and isinstance(riga.params, dict) else {}
-    v = salvati.get("non_private_author_types")
+    APPLICATA dall'ultimo ricalcolo (anche vuota), altrimenti i predefiniti."""
+    v = _applicati(db, pid).get("non_private_author_types")
     if not isinstance(v, list) or not all(isinstance(x, str) and x.strip() for x in v):
         v = TIPI_NON_PRIVATI_PREDEFINITI
     return {x.strip().lower() for x in v}

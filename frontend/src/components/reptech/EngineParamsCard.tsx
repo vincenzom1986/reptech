@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { EngineParamKey, EngineParams, getEngineParams, saveEngineParams } from "@/api";
 import { Button } from "@/components/ui/button";
 import { FieldMessage } from "./FieldMessage";
+import { PendingRecalcNotice } from "./PendingRecalcNotice";
 import { Panel } from "./widgets";
 
 const input = "h-8 w-full rounded-md border bg-background px-2 text-sm";
@@ -83,7 +84,7 @@ export function EngineParamsCard({ projectId, reloadKey = 0 }: { projectId: numb
         ENGINE_PARAM_FIELDS.map((f) => [f.key, Number(draft[f.key].trim())])), [TYPES_KEY]: types.value ?? [] });
       setData(p);
       setDraft(toDraft(p));
-      setMsg({ ok: true, text: p.pending_recalc
+      setMsg({ ok: true, text: p.pending_reasons.some((r) => r.id === "parametri")
         ? "Parametri salvati. I dati cambiano solo dopo «Ricalcola» (scheda «Arricchimento RepTech»)."
         : "Parametri salvati: coincidono con quelli già in uso." });
     } catch (err) { setMsg({ ok: false, text: (err as Error).message }); }
@@ -144,12 +145,13 @@ export function EngineParamsForm({ data, draft, errors, onChange, onSubmit, savi
         <FieldMessage id={`eng-${TYPES_KEY}-err`} message={errors[TYPES_KEY]} />
       </div>
       {data.pending_recalc ? (
-        <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
-          I valori salvati non sono ancora applicati: i dati sono calcolati con risposta {daysText(data.applied.response_window_days)},
-          reiterazione {daysText(data.applied.reiteration_window_days)}, esito {daysText(data.applied.resolution_window_days)},
-          tipi di account non privati: {typesText(data.applied[TYPES_KEY] ?? [])}.
-          Premi «Ricalcola» nella scheda «Arricchimento RepTech» per applicarli.
-        </p>
+        <PendingRecalcNotice reasons={data.pending_reasons ?? []}>
+          {(data.pending_reasons ?? []).some((r) => r.id === "parametri") && (
+            <>I valori salvati non sono ancora applicati: i dati sono calcolati con risposta {daysText(data.applied.response_window_days)},
+              reiterazione {daysText(data.applied.reiteration_window_days)}, esito {daysText(data.applied.resolution_window_days)},
+              tipi di account non privati: {typesText(data.applied[TYPES_KEY] ?? [])}. </>
+          )}
+        </PendingRecalcNotice>
       ) : (
         <p className="rounded-md border border-border bg-muted/30 p-2 text-xs text-muted-foreground">
           Dopo una modifica i dati (interlocuzioni, risposte, reiterazioni, esiti, evidenze degli utenti privati) cambiano solo con «Ricalcola», nella scheda «Arricchimento RepTech».

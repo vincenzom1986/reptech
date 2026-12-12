@@ -6,7 +6,9 @@ dichiara con un tipo di account «non privato» (regola in `enrich.private_statu
 né spazi ai bordi; account senza `@`, minuscolo), le stesse usate dal motore per reiterazioni e
 risposte. Ogni voce ha una categoria obbligatoria; «testata» comprende i giornalisti.
 
-Una modifica all'elenco non cambia i dati finché l'arricchimento non viene rilanciato («Ricalcola»).
+Una modifica all'elenco non cambia i dati finché l'arricchimento non viene rilanciato («Ricalcola»):
+ogni modifica lo annota (`params.touch_non_private`), così l'interfaccia, i file e i report dicono che
+i dati vanno ricalcolati finché lo stadio degli enti non viene rieseguito.
 """
 from __future__ import annotations
 
@@ -18,6 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import NonPrivateAccount
+from app.reptech import params as rp
 from app.reptech.enrich import norm_channel, norm_handle
 
 CATEGORIES: dict[str, str] = {
@@ -90,6 +93,7 @@ def add(db: Session, project_id: int, channel, handle, category, note, who: str 
     row = NonPrivateAccount(project_id=project_id, channel=channel, channel_key=ck, handle=handle, handle_key=hk,
                             category=category, note=note, created_by=who)
     db.add(row)
+    rp.touch_non_private(db, project_id)          # i dati vanno ricalcolati
     try:
         db.commit()
     except IntegrityError as exc:          # inserito nel frattempo da un'altra richiesta
@@ -105,6 +109,7 @@ def remove(db: Session, project_id: int, account_id: int) -> NonPrivateAccount |
     if row is None:
         return None
     db.delete(row)
+    rp.touch_non_private(db, project_id)
     db.commit()
     return row
 
@@ -160,5 +165,7 @@ def import_csv(db: Session, project_id: int, data: bytes, who: str | None) -> di
         db.add(NonPrivateAccount(project_id=project_id, channel=channel, channel_key=ck, handle=handle,
                                  handle_key=hk, category=category, note=note, created_by=who))
         added += 1
+    if added:
+        rp.touch_non_private(db, project_id)
     db.commit()
     return {"added": added, "duplicates": duplicates, "invalid": invalid}
