@@ -197,6 +197,93 @@ def put_params(project_id: int, body: dict, db: Session = Depends(get_db),
     return _params_out(db, project_id, ctx)
 
 
+# --- account non privati ----------------------------------------------------------------------
+
+def _who(ctx: AuthCtx) -> str | None:
+    return (ctx.user.name or ctx.user.email) if ctx.user else None
+
+
+def _account_out(a) -> dict:
+    from app.reptech import non_private as npa
+    return {"id": a.id, "channel": a.channel, "handle": a.handle, "category": a.category,
+            "category_label": npa.CATEGORIES.get(a.category, a.category), "note": a.note,
+            "created_by": a.created_by,
+            "created_at": a.created_at.replace(tzinfo=None).isoformat(timespec="seconds") if a.created_at else None}
+
+
+def _accounts_out(db: Session, project_id: int, ctx: AuthCtx) -> dict:
+    from app.reptech import non_private as npa
+    return {"items": [_account_out(a) for a in npa.list_accounts(db, project_id)],
+            "categories": [{"id": k, "label": v} for k, v in npa.CATEGORIES.items()],
+            "editable": ctx.role in ("admin", "owner")}
+
+
+@router.get("/non-private-accounts")
+def list_non_private_accounts(project_id: int, db: Session = Depends(get_db),
+                              ctx: AuthCtx = Depends(get_current_user)) -> dict:
+    """Account che il Supervisore ha dichiarato «non privati» per il progetto (fonte + account,
+    categoria). Li legge chiunque veda il progetto, come i parametri del motore."""
+    _reptech_project(db, project_id, ctx)
+    return _accounts_out(db, project_id, ctx)
+
+
+@router.post("/non-private-accounts", status_code=201)
+def add_non_private_account(project_id: int, body: dict, db: Session = Depends(get_db),
+                            ctx: AuthCtx = Depends(require_role("admin"))) -> dict:
+    """Aggiunta di una voce (solo RepTech Supervisor), evento `config.non_private_accounts`. I dati
+    cambiano al «Ricalcola» successivo."""
+    from app.reptech import non_private as npa
+    from app.security import audit
+    _reptech_project(db, project_id, ctx)
+    try:
+        a = npa.add(db, project_id, body.get("channel"), body.get("handle"), body.get("category"),
+                    body.get("note"), _who(ctx))
+    except npa.DuplicateAccount as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except npa.NonPrivateError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    out = _account_out(a)
+    audit.record(db, "config.non_private_accounts", user=ctx.user,
+                 detail={"project_id": project_id, "action": "add", "channel": out["channel"],
+                         "handle": out["handle"], "category": out["category"]})
+    return out
+
+
+@router.post("/non-private-accounts/import")
+async def import_non_private_accounts(project_id: int, file: UploadFile = File(...), db: Session = Depends(get_db),
+                                      ctx: AuthCtx = Depends(require_role("admin"))) -> dict:
+    """Caricamento da CSV (colonne fonte, account, categoria, nota). Le righe valide si aggiungono,
+    quelle non valide tornano con riga e motivo, i doppioni si ignorano e si contano."""
+    from app.reptech import non_private as npa
+    from app.security import audit
+    _reptech_project(db, project_id, ctx)
+    content = await file.read()
+    if len(content) > npa.MAX_CSV_BYTES:
+        raise HTTPException(status_code=413, detail="File troppo grande")
+    try:
+        res = npa.import_csv(db, project_id, content, _who(ctx))
+    except npa.NonPrivateError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    audit.record(db, "config.non_private_accounts", user=ctx.user,
+                 detail={"project_id": project_id, "action": "import", "file": file.filename,
+                         "added": res["added"], "duplicates": res["duplicates"], "invalid": len(res["invalid"])})
+    return {**res, **_accounts_out(db, project_id, ctx)}
+
+
+@router.delete("/non-private-accounts/{account_id}", status_code=204)
+def delete_non_private_account(project_id: int, account_id: int, db: Session = Depends(get_db),
+                               ctx: AuthCtx = Depends(require_role("admin"))) -> None:
+    from app.reptech import non_private as npa
+    from app.security import audit
+    _reptech_project(db, project_id, ctx)
+    a = npa.remove(db, project_id, account_id)
+    if a is None:
+        raise HTTPException(status_code=404, detail="Voce non trovata")
+    audit.record(db, "config.non_private_accounts", user=ctx.user,
+                 detail={"project_id": project_id, "action": "remove", "channel": a.channel, "handle": a.handle,
+                         "category": a.category})
+
+
 # --- sezioni della dashboard -----------------------------------------------------------------
 
 def filters_dep(
@@ -517,6 +604,11 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
             "entity": e.target_entity if e else None,
             "entity_name": meta.get(e.target_entity, {}).get("name") if e else None,
             "mention_kind": e.mention_kind if e else None, "author_role": e.author_role if e else None,
+            # autore di un post degli utenti: utente privato oppure no, e perché ("elenco:<categoria>" |
+            # "fonte:<tipo>"); per enti e articoli la distinzione non si applica (None)
+            "is_private_user": bool(e.is_private_user) if e and e.source_type == "post" and e.author_role == "utente"
+            else None,
+            "non_private_reason": e.non_private_reason if e else None,
             "sentiment_class": s.sentiment_class if s else None, "sentiment_score": s.sentiment_score if s else None,
             "sentiment_score_method": s.sentiment_score_method if s else None,
             "sentiment_rationale": s.sentiment_rationale if s else None,
