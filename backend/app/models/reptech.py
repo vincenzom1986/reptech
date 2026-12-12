@@ -6,7 +6,7 @@ non sono applicate; su Postgres le mention_* cascano anche su mention_id).
 from datetime import date, datetime
 
 from sqlalchemy import (JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text,
-                        UniqueConstraint, func)
+                        UniqueConstraint, false as sa_false, func)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -146,6 +146,8 @@ class Interlocution(Base):
     response_minutes: Mapped[float | None] = mapped_column(Float, default=None)
     match_method: Mapped[str] = mapped_column(String(16), default="none")   # metadata | heuristic | none
     reiteration_of: Mapped[int | None] = mapped_column(Integer, default=None)   # id interlocuzione precedente
+    # esiste, nella stessa finestra, una precedente con lo stesso argomento principale
+    reiteration_same_topic: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
     # esito (solo interlocuzioni con risposta): positivo | negativo | in_privato | non_determinato
     outcome: Mapped[str | None] = mapped_column(String(16), default=None)
     outcome_mention_id: Mapped[int | None] = mapped_column(

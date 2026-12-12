@@ -5,7 +5,7 @@ segnale decisivo stabilisce l'esito.
 - positivo: l'utente dichiara risolto/ringrazia (o scrive un post positivo verso l'ente), oppure
   l'ente conferma la risoluzione;
 - negativo: l'utente dichiara che il problema persiste (o scrive un post negativo verso l'ente),
-  oppure riapre l'interlocuzione sullo stesso tema (reiterazione);
+  oppure riapre l'interlocuzione sullo stesso argomento (una reiterazione su altro argomento non conta);
 - in privato: la risposta dell'ente sposta la conversazione in un canale privato (DM, messaggio
   privato, e-mail, numero verde) e non segue altro in pubblico → esito non osservabile;
 - non determinato: risposta senza seguito pubblico.

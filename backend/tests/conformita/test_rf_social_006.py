@@ -45,3 +45,33 @@ def test_stesso_istante_o_senza_data_o_senza_autore_non_contano():
     assert find_reiterations([il(1), il(2)]) == {}
     assert find_reiterations([il(1), il(2, quando=None)]) == {}
     assert find_reiterations([il(1, autore=""), il(2, autore="", quando=T0 + G)]) == {}
+
+
+def test_catena_completa_salva_entrambe_le_letture_e_lesito_segue_largomento(db, db_org_id):
+    from datetime import datetime, timezone
+    from app.models import Interlocution
+    from app.reptech.classifier import FakeReptechClassifier, run_classification
+    from app.reptech.enrich import run_entities
+    from app.reptech.interlocutions import run_interlocutions
+    from tests.reptech_helpers import TEMATICO, add, make_project, upload
+
+    U = timezone.utc
+    pid, ds = make_project(db, db_org_id)
+    upload(db, pid)
+    upload(db, pid, TEMATICO, kind="tematico")
+    q1 = add(db, pid, ds, "@bancaxyz conto bloccato, aiuto", author="anna", external_id="A1",
+             at=datetime(2026, 5, 4, 9, tzinfo=U))
+    add(db, pid, ds, "@anna verifichiamo subito", author="bancaxyz", parent_external_id="A1",
+        at=datetime(2026, 5, 4, 10, tzinfo=U))
+    q2 = add(db, pid, ds, "@bancaxyz ho ricevuto un sms falso, è una truffa?", author="anna",
+             at=datetime(2026, 5, 6, 9, tzinfo=U))                      # altro argomento
+    q3 = add(db, pid, ds, "@bancaxyz il conto bloccato è ancora lì", author="anna",
+             at=datetime(2026, 5, 20, 9, tzinfo=U))                     # oltre 7 giorni da q2
+    run_entities(db, pid)
+    run_classification(db, pid, FakeReptechClassifier(lambda it: ("neutro", (), True)))
+    assert run_interlocutions(db, pid) == 3
+    r = {x.mention_id: x for x in db.query(Interlocution)}
+    assert r[q2].reiteration_of == r[q1].id and r[q2].reiteration_same_topic is False
+    assert r[q1].reiteration_of is None and r[q3].reiteration_of is None
+    # q2 riapre verso lo stesso ente ma su un altro argomento: non è un esito negativo di q1
+    assert r[q1].outcome == "non_determinato"

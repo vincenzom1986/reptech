@@ -181,6 +181,7 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
             "published_at": _naive(r.published_at), "mentions": extract_mentions(r.text)} for r in posts]
     responses = match_responses(ils, eps)
     reiter = find_reiterations(ils)
+    reiter_topic = find_reiterations(ils, same_topic=True)
     post_at = {p["id"]: p["published_at"] for p in eps}
     handles = {r.author_handle for r in cand if r.id in responses and r.author_handle}
     ups = []
@@ -196,7 +197,7 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
                         "thread_id": (r.thread_id or "").strip() or None, "author": _handle(r.author_handle),
                         "channel": r.channel, "published_at": _naive(r.published_at), "text": r.text,
                         "target_entity": r.target_entity, "sentiment_class": r.sentiment_class})
-    outcomes = detect_outcomes(ils, responses, eps, ups, reiter)
+    outcomes = detect_outcomes(ils, responses, eps, ups, reiter_topic)   # negativo solo sullo stesso argomento
 
     db.query(Interlocution).filter(Interlocution.project_id == project_id).delete(synchronize_session=False)
     by_mention: dict[int, Interlocution] = {}
@@ -209,6 +210,7 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
             response_minutes=round((resp_at - il["published_at"]).total_seconds() / 60, 1)
             if resp and resp_at and il["published_at"] else None,
             match_method=resp[1] if resp else "none")
+        row.reiteration_same_topic = il["id"] in reiter_topic
         o = outcomes.get(il["id"])
         if o:
             row.outcome, row.outcome_mention_id, row.outcome_at = o["outcome"], o["mention_id"], o["at"]
