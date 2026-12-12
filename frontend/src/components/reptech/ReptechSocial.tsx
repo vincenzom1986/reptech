@@ -103,9 +103,9 @@ export function ReptechSocial({ projectId, filters, onFilters, data: given, show
           hint="Quota di interlocuzioni risolte sul totale di quelle che hanno ricevuto risposta: l'utente dichiara risolto o ringrazia (o scrive in positivo verso l'ente), oppure l'ente conferma la risoluzione, entro 14 giorni dalla risposta." />
         <Kpi label="Tempo medio di risoluzione" value={formatMinutes(i.avg_resolution_minutes)}
           hint="Dalla pubblicazione del post dell'utente al contenuto che attesta l'esito positivo." />
-        <Kpi label="Risposte che invitano al privato" value={n(i.private_handoff)}
-          sub={`${formatPct(i.answered ? (100 * i.private_handoff) / i.answered : null)} delle risposte · ${n(i.outcomes.in_privato)} senza seguito pubblico`}
-          hint="Risposte che spostano la conversazione in DM, messaggio privato, e-mail o numero verde. Se poi non segue altro in pubblico l'esito non è osservabile e resta 'in privato, senza seguito'." />
+        <Kpi label="Interlocuzioni passate in privato" value={n(i.private_handoff)}
+          sub={`${formatPct(i.answered ? (100 * i.private_handoff) / i.answered : null)} delle interlocuzioni con risposta · ${n(i.outcomes.in_privato)} senza seguito pubblico`}
+          hint="Interlocuzioni la cui risposta dell'ente invita a proseguire in DM, messaggio privato, e-mail o numero verde. Se poi non segue altro in pubblico l'esito non è osservabile e resta 'in privato, senza seguito'." />
         <Kpi label="Esito negativo" value={n(i.outcomes.negativo)}
           hint="Dopo la risposta l'utente dichiara che il problema persiste, scrive in negativo verso l'ente o riapre l'interlocuzione sullo stesso tema." />
       </div>

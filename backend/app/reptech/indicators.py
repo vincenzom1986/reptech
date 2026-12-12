@@ -57,7 +57,7 @@ SOCIAL_COLUMNS = [
     ("esito_negativo", "Interlocuzioni con esito negativo (problema persistente o riaperto), su tutte le interlocuzioni "
                        "(con o senza risposta dell'ente)"),
     ("esito_negativo_con_risposta", "di cui con risposta dell'ente"),
-    ("passate_in_privato", "Risposte che spostano la conversazione in privato (DM, e-mail, numero verde)"),
+    ("passate_in_privato", "Interlocuzioni passate in privato: la risposta dell'ente invita a proseguire in privato (DM, e-mail, numero verde)"),
     ("tempo_medio_risoluzione_min",
      "Tempo medio di risoluzione, sulle interlocuzioni con risposta (minuti, dall'apertura all'esito positivo)"),
     ("score_medio_interlocuzioni", "Score medio delle interlocuzioni"),

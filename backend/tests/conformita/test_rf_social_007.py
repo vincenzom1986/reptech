@@ -26,3 +26,10 @@ def test_risposte_pubbliche_non_sono_trasferimenti(testo):
 def test_trasferimento_senza_seguito_pubblico_da_esito_in_privato():
     o = detect_outcomes([il(1, ext="E1")], {1: (10, "metadata")}, [ep(10, testo="@anna ci scriva in DM")], [], {})
     assert o[1]["outcome"] == "in_privato" and o[1]["private_handoff"] is True
+
+
+def test_la_colonna_conta_interlocuzioni_non_risposte():
+    # una risposta dell'ente può valere per più interlocuzioni: l'indicatore conta le interlocuzioni
+    from app.reptech.indicators import SOCIAL_COLUMNS
+    descrizione = dict(SOCIAL_COLUMNS)["passate_in_privato"]
+    assert descrizione.startswith("Interlocuzioni") and "Risposte che" not in descrizione
