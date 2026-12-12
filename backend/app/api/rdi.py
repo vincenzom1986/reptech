@@ -6,6 +6,7 @@ lo stato.
 """
 from __future__ import annotations
 
+import base64
 import io
 import json
 import threading
@@ -223,6 +224,20 @@ def rehearsal(body: RehearsalIn, db: Session = Depends(get_db), ctx: AuthCtx = D
     if app_settings.rdi_inline:
         _spawn_inline()
     return {"runs": [_run_out(r) for r in runs]}
+
+
+@router.get("/kit/{variant}")
+def kit(variant: str, ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
+    """File di un kit finto (A: CSV «;», B: Excel, C: CSV «,» + JSON) per provare il passo «Dati»
+    senza materiale della Banca. I file si generano in memoria (nessuna lettura dal disco: si accettano
+    solo A, B o C) e viaggiano in base64: il browser li ricompone come File."""
+    from app.reptech.core.rdi.kit import kit_files
+    spec = next((r for r in J.REHEARSAL if r[0] == variant.upper()), None)
+    if spec is None:
+        raise HTTPException(status_code=404, detail="Kit sconosciuto: A, B o C")
+    files = kit_files(spec[0], seed=spec[1])
+    return {"variant": spec[0], "label": spec[2],
+            "files": {k: {"name": n, "data": base64.b64encode(b).decode("ascii")} for k, (n, b) in files.items()}}
 
 
 @router.get("/runs")

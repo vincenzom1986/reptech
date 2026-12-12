@@ -95,7 +95,7 @@ def test_review_routes_are_for_supervisors_only(client, db, db_org_id):
     calls = [("get", f"/rdi/runs/{rid}/review", None), ("put", f"/rdi/runs/{rid}/review/sentiment/2", {"value": "neutro"}),
              ("delete", f"/rdi/runs/{rid}/review/sentiment/2", None), ("get", f"/rdi/runs/{rid}/corrections", None),
              ("get", f"/rdi/runs/{rid}/delivery", None), ("get", f"/rdi/runs/{rid}/download", None),
-             ("post", f"/rdi/runs/{rid}/retry", None)]
+             ("post", f"/rdi/runs/{rid}/retry", None), ("get", "/rdi/kit/A", None)]
     for method, url, body in calls:
         r = getattr(client, method)(url, **({"json": body} if body is not None else {}))
         assert r.status_code == 403, (method, url, r.status_code)
@@ -105,6 +105,7 @@ def test_review_routes_are_for_supervisors_only(client, db, db_org_id):
 def test_review_routes_need_login(raw_client):
     assert raw_client.get("/rdi/runs/1/review").status_code == 401
     assert raw_client.put("/rdi/runs/1/review/sentiment/2", json={"value": "neutro"}).status_code == 401
+    assert raw_client.get("/rdi/kit/A").status_code == 401
 
 
 def _real_done(client, db_engine) -> int:
@@ -178,3 +179,15 @@ def test_run_out_has_profile_and_real_data(client, db, db_org_id):
     db.commit()
     d = client.post("/rdi/runs", files=_files(), data={"overrides": json.dumps(LOCAL_ONLY)}).json()
     assert d["profile"] == "Prova 17/12" and d["real_data"] is False
+
+
+def test_kit_files_as_base64(client):
+    r = client.get("/rdi/kit/B")
+    assert r.status_code == 200
+    files = r.json()["files"]
+    assert set(files) == {"train", "test", "taxonomy", "golden"}
+    assert files["train"]["name"].endswith(".xlsx")
+    assert base64.b64decode(files["taxonomy"]["data"]).strip().startswith((b"[", b"{"))
+    assert r.json()["label"] == "kit B (Excel)"
+    for bad in ("Z", "AB", "..", "%2e%2e", "..%2fapp"):
+        assert client.get(f"/rdi/kit/{bad}").status_code == 404, bad
