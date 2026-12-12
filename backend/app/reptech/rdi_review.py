@@ -7,7 +7,13 @@ funzione (senza `review`) restano scaricabili così com'erano.
 """
 from __future__ import annotations
 
+import io
+import json
+import tempfile
+import zipfile
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -229,3 +235,116 @@ def corrections_log(db: Session, run: RdiRun) -> list[dict]:
                     "note": r.note, "decided_by": r.decided_by,
                     "created_at": r.created_at.isoformat() if r.created_at else None})
     return out
+
+
+# --- consegna -----------------------------------------------------------------------------------
+
+@dataclass
+class Delivery:
+    files: dict[str, bytes]
+    validation: list[dict] = field(default_factory=list)
+    golden: dict | None = None
+
+
+def original_files(run: RdiRun) -> dict[str, bytes]:
+    if not run.result_zip:
+        raise ReviewConflict("Risultati non ancora disponibili")
+    with zipfile.ZipFile(io.BytesIO(run.result_zip)) as z:
+        return {n: z.read(n) for n in z.namelist()}
+
+
+def zip_files(files: dict[str, bytes]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name in sorted(files):
+            z.writestr(name, files[name])
+    return buf.getvalue()
+
+
+def decisions(db: Session, run: RdiRun) -> dict[tuple[str, str], object]:
+    return {(r.task, r.post_id): r.value for r in _rows(db, run)}
+
+
+def review_doc(db: Session, run: RdiRun, version: str) -> dict:
+    """Dati della sezione «Revisione umana» della metodologia."""
+    tasks = run.review["tasks"]
+    c = counts(db, run)
+    return {"version": version,
+            "tasks": {t: {"label": TASK_LABEL[t], "criterion": tasks.get(t, {}).get("criterion", ""),
+                          "found": tasks.get(t, {}).get("found", 0),
+                          "reviewed": c[t]["reviewed"] if version == "corrected" else 0,
+                          "corrected": c[t]["corrected"] if version == "corrected" else 0} for t in TASKS},
+            "rows": corrections_log(db, run) if version == "corrected" else []}
+
+
+_LLM_HEAD = "## Modello linguistico\n"
+_CHECKS_HEAD = "## Controlli preliminari (§7)\n"
+_REVIEW_HEAD = "## Revisione umana\n"
+
+
+def _with_llm_section(new_md: str, original_md: str) -> str:
+    """Rimette nella metodologia rigenerata la sezione «Modello linguistico» del giro (con le istruzioni date
+    all'LLM, che `predictions` non conserva). `new_md` è reso senza quella sezione; se il giro non l'aveva
+    resta com'è."""
+    start = original_md.find("\n" + _LLM_HEAD)
+    end = original_md.find("\n" + _CHECKS_HEAD, start + 1) if start >= 0 else -1
+    if start < 0 or end < 0:
+        return new_md
+    section = original_md[start + 1:end + 1]
+    at = new_md.find("\n" + _REVIEW_HEAD)
+    if at < 0:
+        at = new_md.find("\n" + _CHECKS_HEAD)
+    if at < 0:
+        return new_md
+    return new_md[:at + 1] + section + new_md[at + 1:]
+
+
+def _check_rows(checks) -> list[dict]:
+    return [{"file": c.name, "ok": c.ok, "errori": c.errors, "avvisi": c.warnings, "stat": c.stats} for c in checks]
+
+
+def build_delivery(db: Session, run: RdiRun, version: str) -> Delivery:
+    """File della versione chiesta. I CSV si riscrivono con lo stesso writer del giro (la versione «solo
+    modello» esce identica byte per byte), poi si rifanno i controlli §7, il golden e la metodologia."""
+    from app.reptech import rdi_jobs as J
+    from app.reptech.core.rdi import writer as W
+    from app.reptech.core.rdi.methodology import render
+    from app.reptech.core.rdi.runner import METHOD_FILE, METHOD_PDF, REPORT_FILE
+    from app.reptech.core.rdi.validate import check_all
+
+    if version not in VERSIONS:
+        raise ReviewError("Versione non valida: corrected oppure model")
+    files = original_files(run)
+    if not has_review(run):                            # giro precedente alla revisione: com'era
+        summary = run.summary or {}
+        return Delivery(files, [{"file": v["file"], "ok": v["ok"], "errori": v.get("errori", []), "avvisi": [],
+                                 "stat": {}} for v in summary.get("validazione", [])], summary.get("golden"))
+    pred = run.predictions
+    sent, top, tm = apply_corrections(pred, decisions(db, run) if version == "corrected" else {})
+    tax = load_taxonomy(run.taxonomy_data)
+    with tempfile.TemporaryDirectory(prefix="rdi_cons_") as tmp:
+        out = Path(tmp)
+        W.write_all(out,
+                    classification=(W.classification_rows(pred["ids"], sent, top)
+                                    if W.CLASSIFICATION_FILE in files else None),
+                    assignments=list(zip(pred["ids"], tm)) if W.ASSIGNMENTS_FILE in files else None,
+                    topics=[tuple(t) for t in pred["tm_topics"]] if W.TOPICS_FILE in files else None)
+        validation = _check_rows(check_all(out, pred["ids"], tax))
+        golden = (J._score_golden(out, (run.golden_name, run.golden_data), run.taxonomy_data)
+                  if run.golden_data else None)
+        for name in (W.CLASSIFICATION_FILE, W.ASSIGNMENTS_FILE, W.TOPICS_FILE):
+            if (out / name).exists():
+                files[name] = (out / name).read_bytes()
+    report = json.loads(files[REPORT_FILE].decode("utf-8"))
+    report["validation"] = validation                  # §7 della versione consegnata
+    original_md = files.get(METHOD_FILE, b"").decode("utf-8")
+    md = render(report, llm_info=None if original_md else pred.get("llm_info"),
+                review=review_doc(db, run, version))
+    md = _with_llm_section(md, original_md)
+    files[METHOD_FILE] = md.encode("utf-8")
+    try:
+        from app.reptech.core.rdi.pdf import markdown_to_pdf
+        files[METHOD_PDF] = markdown_to_pdf(md, title="Prova RDI - documentazione metodologica")
+    except Exception:                                  # noqa: BLE001 — senza PDF resta il .md aggiornato
+        files.pop(METHOD_PDF, None)
+    return Delivery(files, validation, golden)

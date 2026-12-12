@@ -1,7 +1,9 @@
 """Revisione dei casi incerti: modello dati, decisioni, registro, metodologia."""
 from __future__ import annotations
 
+import io
 import json
+import zipfile
 
 import pytest
 from sqlalchemy.exc import IntegrityError
@@ -222,3 +224,90 @@ def test_render_puts_review_before_section_7():
     md = render(rep, review=RV_DOC)
     assert md.index("## Revisione umana") < md.index("## Controlli preliminari (§7)")
     assert "## Revisione umana" not in render(rep)
+
+
+# --- consegna rigenerata -------------------------------------------------------------------------
+
+def _golden() -> bytes:
+    rows = ['"id";"sentiment";"topic"']
+    for i in range(30):
+        rows.append(f'"t{i}";"{["negativo", "positivo", "neutro"][i % 3]}";"{["Mutui|Surroga", "Carte", ""][i % 3]}"')
+    return ("\n".join(rows) + "\n").encode()
+
+
+def _real_run(db, db_engine, org_id):
+    """Giro vero con i motori locali (scikit-learn), soglie larghe per avere casi in tutti i task."""
+    pytest.importorskip("sklearn")
+    from sqlalchemy.orm import sessionmaker
+    from tests.test_rdi_product import LOCAL_ONLY, _test, _train
+    run = J.create_run(db, org_id, files={"train": ("train.csv", _train()), "test": ("test.csv", _test()),
+                                          "taxonomy": ("tassonomia.json", TAX), "golden": ("golden.csv", _golden())},
+                       overrides={**LOCAL_ONLY, "review_margin": 50, "review_band": 50, "review_tm_sim": 100},
+                       label=None, user=None)
+    J.claim_next(db)
+    assert J.process(sessionmaker(bind=db_engine), run.id) == "done"
+    db.refresh(run)
+    return run
+
+
+def test_delivery_model_is_byte_identical_and_corrected_applies_decisions(db, db_engine, db_org_id):
+    from app.reptech.core.rdi import writer as W
+    from app.reptech.core.rdi.methodology import review_section
+    run = _real_run(db, db_engine, db_org_id)
+    assert RR.has_review(run) and run.review["tasks"]["sentiment"]["found"] > 0
+    original = RR.original_files(run)
+    model = RR.build_delivery(db, run, "model")
+    for name in (W.CLASSIFICATION_FILE, W.ASSIGNMENTS_FILE, W.TOPICS_FILE):
+        assert model.files[name] == original[name], name
+    assert all(v["ok"] for v in model.validation)
+    md = model.files["metodologia.md"].decode()
+    assert "## Revisione umana" in md and "solo modello" in md
+    # la metodologia «solo modello» è quella del giro con in più la sezione della revisione
+    section = review_section(RR.review_doc(db, run, "model")) + "\n"
+    assert md.replace(section, "") == original["metodologia.md"].decode()
+
+    i0 = run.predictions["ids"].index("t0")
+    new = "positivo" if run.predictions["sentiment"][i0] != "positivo" else "negativo"
+    RR.save_decision(db, run, "sentiment", "t0", new, "verificato a mano", "a@b.it")
+    RR.save_decision(db, run, "topic_modeling", "t1", -1, None, "a@b.it")
+    RR.save_decision(db, run, "topic", "t2", ["Surroga"], None, "a@b.it")      # il genitore si aggiunge
+    i3 = run.predictions["ids"].index("t3")
+    RR.save_decision(db, run, "sentiment", "t3", run.predictions["sentiment"][i3], None, "a@b.it")   # conferma
+    corr = RR.build_delivery(db, run, "corrected")
+    csv = corr.files[W.CLASSIFICATION_FILE].decode()
+    assert f'"t0";"{new}";' in csv and csv != original[W.CLASSIFICATION_FILE].decode()
+    assert '"t2";' in csv and csv.split('"t2";', 1)[1].split("\n", 1)[0].endswith('"Mutui|Surroga"')
+    assert '"t1";"-1"' in corr.files[W.ASSIGNMENTS_FILE].decode()
+    assert corr.files[W.TOPICS_FILE] == original[W.TOPICS_FILE]
+    assert all(v["ok"] for v in corr.validation), corr.validation
+    md = corr.files["metodologia.md"].decode()
+    assert "con correzioni" in md and "verificato a mano" in md and "t0" in md
+    assert "| t3 |" not in md                                            # la conferma non è una correzione
+    assert corr.files["metodologia.pdf"].startswith(b"%PDF")
+    assert corr.golden is not None and "sentiment_punti" in corr.golden
+    assert corr.files["report.json"] == original["report.json"]          # il report del modello non cambia
+    assert RR.build_delivery(db, run, "model").files[W.CLASSIFICATION_FILE] == original[W.CLASSIFICATION_FILE]
+    names = zipfile.ZipFile(io.BytesIO(RR.zip_files(corr.files))).namelist()
+    assert names == sorted(corr.files)
+
+
+def test_delivery_of_an_old_run_is_the_original_zip(db, db_engine, db_org_id):
+    run = _real_run(db, db_engine, db_org_id)
+    run.review = run.predictions = None
+    db.commit()
+    d = RR.build_delivery(db, run, "corrected")
+    assert d.files == RR.original_files(run)
+    assert d.validation and all("file" in v for v in d.validation)
+    with pytest.raises(RR.ReviewError):
+        RR.build_delivery(db, run, "boh")
+
+
+def test_regenerated_methodology_keeps_the_llm_section_of_the_run():
+    """Le istruzioni dell'LLM non stanno in `predictions`: si riprendono dalla metodologia originale."""
+    orig = "# T\n\n## Task 3\n\nx\n\n## Modello linguistico\n\n- modello: m\n\nIstruzioni `s`:\n\n```\nP\n```\n\n" \
+           "## Controlli preliminari (§7)\n\nvecchi\n"
+    new = "# T\n\n## Task 3\n\nx\n\n## Revisione umana\n\nR\n\n## Controlli preliminari (§7)\n\nnuovi\n"
+    out = RR._with_llm_section(new, orig)
+    assert out.index("## Modello linguistico") < out.index("## Revisione umana") < out.index("nuovi")
+    assert "```\nP\n```" in out and "vecchi" not in out
+    assert RR._with_llm_section(new, "# T\n\n## Controlli preliminari (§7)\n") == new
