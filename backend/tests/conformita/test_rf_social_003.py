@@ -67,8 +67,6 @@ def test_il_post_dell_ente_non_e_mai_interlocuzione(db, db_org_id):
     assert s["entity_posts"]["total"] == 1 and s["posts"]["total"] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="differenza aperta: il post di un account diventato dell'ente con un "
-                                       "nuovo dizionario resta nella tabella delle interlocuzioni")
 def test_il_post_di_un_account_riconosciuto_dopo_come_dell_ente_non_resta_interlocuzione(db, db_org_id):
     """Un account scrive all'ente ed è etichettato come interlocuzione; una versione successiva del
     Dizionario Enti lo dichiara account dell'ente stesso. Rifatti gli stadi, quel post è dell'ente:

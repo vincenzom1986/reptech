@@ -169,7 +169,12 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
     """Ricostruisce la tabella `interlocution` del progetto (idempotente).
 
     Stesso perimetro degli indicatori (`analytics.fetch_rows`): fuori lo spam; fuori i duplicati dei
-    post degli utenti, non quelli degli enti (le risposte standard sono testi ripetuti ma vere)."""
+    post degli utenti, non quelli degli enti (le risposte standard sono testi ripetuti ma vere).
+
+    Un'interlocuzione è per definizione un post di un utente: sono candidate solo le righe con
+    `author_role == "utente"` e `source_type == "post"`. L'etichetta `is_interlocution` da sola non
+    basta: resta sul contenuto anche quando una versione successiva del Dizionario Enti riconosce
+    l'autore come account di un ente."""
     cand = (db.query(Mention.id, Mention.external_id, Mention.thread_id, Mention.author_handle,
                      Mention.channel, Mention.published_at, MentionEnrichment.target_entity,
                      MentionEnrichment.mention_kind, MentionEnrichment.topic_primary)
@@ -177,6 +182,7 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
             .filter(MentionEnrichment.project_id == project_id, MentionEnrichment.is_interlocution.is_(True),
                     MentionEnrichment.excluded_reason.is_(None),
                     MentionEnrichment.target_entity.isnot(None),
+                    MentionEnrichment.author_role == "utente", MentionEnrichment.source_type == "post",
                     Mention.spam.isnot(True), Mention.is_duplicate.isnot(True)).all())
     posts = (db.query(Mention.id, Mention.external_id, Mention.parent_external_id, Mention.thread_id, Mention.channel,
                       Mention.published_at, Mention.text, MentionEnrichment.author_entity)
