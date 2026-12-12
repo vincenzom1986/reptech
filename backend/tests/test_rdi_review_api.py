@@ -94,7 +94,8 @@ def test_review_routes_are_for_supervisors_only(client, db, db_org_id):
     app.dependency_overrides[get_current_user] = lambda: AuthCtx(user=analyst, org_id=db_org_id, role="analyst")
     calls = [("get", f"/rdi/runs/{rid}/review", None), ("put", f"/rdi/runs/{rid}/review/sentiment/2", {"value": "neutro"}),
              ("delete", f"/rdi/runs/{rid}/review/sentiment/2", None), ("get", f"/rdi/runs/{rid}/corrections", None),
-             ("get", f"/rdi/runs/{rid}/delivery", None), ("get", f"/rdi/runs/{rid}/download", None)]
+             ("get", f"/rdi/runs/{rid}/delivery", None), ("get", f"/rdi/runs/{rid}/download", None),
+             ("post", f"/rdi/runs/{rid}/retry", None)]
     for method, url, body in calls:
         r = getattr(client, method)(url, **({"json": body} if body is not None else {}))
         assert r.status_code == 403, (method, url, r.status_code)
@@ -154,3 +155,26 @@ def test_delivery_and_download_by_version(client, db_engine):
         assert 'filename="metodologia.pdf"' in pdf.headers["content-disposition"]
     assert client.get(f"/rdi/runs/{rid}/download", params={"version": "x"}).status_code == 422
     assert client.get(f"/rdi/runs/{rid}/download", params={"file": "../x"}).status_code == 404
+
+
+def test_retry_creates_a_new_run_with_same_files_and_config(client, db):
+    rid = client.post("/rdi/runs", files=_files(), data={"overrides": json.dumps(LOCAL_ONLY), "label": "Prova"}).json()["id"]
+    assert client.post(f"/rdi/runs/{rid}/retry").status_code == 409            # in coda: non si riprova
+    r = db.get(RdiRun, rid)
+    r.status = "failed"
+    db.commit()
+    n = client.post(f"/rdi/runs/{rid}/retry")
+    assert n.status_code == 202
+    new = db.get(RdiRun, n.json()["id"])
+    assert new.id != rid and new.status == "queued" and new.label == "Prova (riprova)"
+    assert new.train_data == r.train_data and new.config == r.config and new.test_name == r.test_name
+    assert client.get(f"/rdi/runs/{rid}").json()["status"] == "failed"        # il giro fallito resta
+    assert client.post("/rdi/runs/99999/retry").status_code == 404
+
+
+def test_run_out_has_profile_and_real_data(client, db, db_org_id):
+    from app.models import AiConfig
+    db.add(AiConfig(org_id=db_org_id, deployments=[], profiles=[], active_profile="Prova 17/12"))
+    db.commit()
+    d = client.post("/rdi/runs", files=_files(), data={"overrides": json.dumps(LOCAL_ONLY)}).json()
+    assert d["profile"] == "Prova 17/12" and d["real_data"] is False

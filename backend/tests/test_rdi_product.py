@@ -74,7 +74,7 @@ def test_preview_reports_columns_and_errors():
     assert p["ok"], p["errors"]
     assert p["taxonomy"]["topic"] == 3 and p["taxonomy"]["con_propagazione"] == 1
     assert p["train"]["colonne"]["sentiment"] == "sentiment" and p["train"]["righe"] == 60
-    assert p["test"]["righe"] == 30 and len(p["test"]["esempi"]) == 5
+    assert p["test"]["righe"] == 30 and len(p["test"]["esempi"]) == 6
     bad = J.preview(_train(), "train.csv", _test(), "test.csv", b"{non json", "t.json")
     assert not bad["ok"] and bad["errors"][0].startswith("Tassonomia") and bad["test"] is not None
 

@@ -22,7 +22,7 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from app.models import RdiRun, RdiSettings, WorkerHeartbeat
+from app.models import AiConfig, RdiRun, RdiSettings, WorkerHeartbeat
 
 logger = logging.getLogger("reptech.rdi")
 
@@ -265,7 +265,7 @@ def preview(train: bytes, train_name: str, test: bytes, test_name: str, taxonomy
                 "separatore": t.delimiter, "codifica": t.encoding, "intestazione": t.header,
                 "colonne": ds.columns, "righe": len(recs), "avvisi": ds.issues[:50], "avvisi_totali": len(ds.issues),
                 "esempi": [{"id": r.id, "testo": r.text[:300], "sentiment": r.sentiment,
-                            "topic": r.topics} for r in recs[:5]]}
+                            "topic": r.topics} for r in recs[:6]]}
         if kind == "train":
             info["sentiment"] = dict(Counter(r.sentiment for r in recs if r.sentiment))
             topics = Counter(t for r in recs for t in (r.topics or []))
@@ -309,6 +309,9 @@ def create_run(db: Session, org_id: int, *, files: dict[str, tuple[str, bytes]],
         if not cfg["llm_model"]:
             raise SettingsError("Motore «solo LLM» scelto ma nessun modello LLM impostato")
     run_config(cfg)                                              # verifica che sia costruibile
+    prof = db.query(AiConfig.active_profile).filter(AiConfig.org_id == org_id).scalar()
+    if prof:
+        cfg["profilo"] = prof                                    # solo descrittivo (intestazione del giro)
     run = RdiRun(org_id=org_id, label=(label or "").strip() or None, status="queued", config=cfg,
                  train_name=files["train"][0], train_data=files["train"][1],
                  test_name=files["test"][0], test_data=files["test"][1],
@@ -367,6 +370,23 @@ def cancel(db: Session, run: RdiRun) -> RdiRun:
         run.status = "cancel_requested"
     db.commit()
     return run
+
+
+RETRYABLE = ("failed", "cancelled")
+
+
+def retry_run(db: Session, run: RdiRun, user: str | None) -> RdiRun:
+    """Nuovo giro con gli stessi file e la stessa configurazione congelata; il giro di partenza resta."""
+    if run.status not in RETRYABLE:
+        raise SettingsError("Si può riprovare solo un giro fallito o annullato")
+    new = RdiRun(org_id=run.org_id, label=f"{run.label or f'Giro {run.id}'} (riprova)", status="queued",
+                 config=dict(run.config or {}), train_name=run.train_name, train_data=run.train_data,
+                 test_name=run.test_name, test_data=run.test_data, taxonomy_name=run.taxonomy_name,
+                 taxonomy_data=run.taxonomy_data, golden_name=run.golden_name, golden_data=run.golden_data,
+                 progress={"stage": "in coda", "frac": 0.0, "log": []}, requested_by=user)
+    db.add(new)
+    db.commit()
+    return new
 
 
 def _summary(rep) -> dict:

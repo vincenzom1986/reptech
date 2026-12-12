@@ -75,7 +75,8 @@ def _run_out(r: RdiRun, detail: bool = False) -> dict:
            "stage": (r.progress or {}).get("stage"), "frac": (r.progress or {}).get("frac", 0.0),
            "error": r.error, "summary": r.summary,
            "engines": {k: (r.config or {}).get(k) for k in ("sentiment_engine", "topic_engine", "llm_model",
-                                                             "embedding_model")}}
+                                                             "embedding_model")},
+           "profile": (r.config or {}).get("profilo"), "real_data": bool((r.config or {}).get("dati_reali"))}
     if detail:
         out["config"] = r.config
         out["log"] = (r.progress or {}).get("log", [])
@@ -243,6 +244,19 @@ def cancel_run(run_id: int, db: Session = Depends(get_db), ctx: AuthCtx = Depend
     if run.status not in ("queued", "running"):
         raise HTTPException(status_code=409, detail="Il giro non è in corso")
     return _run_out(J.cancel(db, run))
+
+
+@router.post("/runs/{run_id}/retry", status_code=202)
+def retry_run(run_id: int, db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
+    """«Riprova»: nuovo giro in coda con gli stessi file e la stessa configurazione (il giro fallito resta)."""
+    run = _get_run(db, ctx, run_id, blobs=True)
+    try:
+        new = J.retry_run(db, run, _user(ctx))
+    except J.SettingsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    if app_settings.rdi_inline:
+        _spawn_inline()
+    return _run_out(new)
 
 
 @router.delete("/runs/{run_id}", status_code=204)
