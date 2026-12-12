@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import tempfile
 import zipfile
 from dataclasses import dataclass, field
@@ -21,6 +22,8 @@ from sqlalchemy.orm import Session
 from app.models import RdiCorrection, RdiRun
 from app.reptech.core.rdi.dataset import SENTIMENT_LABELS, normalize_sentiment
 from app.reptech.core.rdi.taxonomy import MAX_LABELS, Taxonomy, load_taxonomy
+
+log = logging.getLogger(__name__)
 
 TASKS = ("sentiment", "topic", "topic_modeling")
 TASK_LABEL = {"sentiment": "Task 1 — sentiment", "topic": "Task 2 — topic analysis",
@@ -145,16 +148,18 @@ def save_decision(db: Session, run: RdiRun, task: str, post_id: str, value, note
     clean_note = (note or "").strip()[:1000] or None
     for _ in range(2):                                 # due persone sullo stesso caso: vince l'ultima
         row = db.query(RdiCorrection).filter_by(run_id=run.id, task=task, post_id=post_id).first()
-        if row is None:
-            row = RdiCorrection(run_id=run.id, task=task, post_id=post_id)
-            db.add(row)
-        row.value, row.confirmed_model, row.note = v, confirmed, clean_note
-        row.decided_by, row.created_at = decided_by, _now()
         try:
-            db.commit()
-            return row
+            with db.begin_nested():                    # savepoint: un conflitto annulla solo questa scrittura
+                if row is None:
+                    row = RdiCorrection(run_id=run.id, task=task, post_id=post_id)
+                    db.add(row)
+                row.value, row.confirmed_model, row.note = v, confirmed, clean_note
+                row.decided_by, row.created_at = decided_by, _now()
+                db.flush()
         except IntegrityError:
-            db.rollback()
+            continue
+        db.commit()
+        return row
     raise ReviewConflict("Decisione salvata nello stesso momento da un'altra persona: riprova")
 
 
@@ -342,5 +347,6 @@ def build_delivery(db: Session, run: RdiRun, version: str) -> Delivery:
         from app.reptech.core.rdi.pdf import markdown_to_pdf
         files[METHOD_PDF] = markdown_to_pdf(md, title="Prova RDI - documentazione metodologica")
     except Exception:                                  # noqa: BLE001 — senza PDF resta il .md aggiornato
+        log.exception("rdi: PDF della metodologia non generato (giro %s, versione %s)", run.id, version)
         files.pop(METHOD_PDF, None)
     return Delivery(files, validation, golden)

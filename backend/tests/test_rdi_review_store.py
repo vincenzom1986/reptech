@@ -373,3 +373,43 @@ def test_corrected_methodology_numbers_follow_the_corrections(db, db_engine, db_
     docs = {int(x["topic_id"]): x["documenti"] for x in report["tasks"]["topic_modeling"]["topic"]}
     row = re.search(rf"^\| {tid} \| [^|]* \| (\d+) \|", corr, re.M)
     assert int(row.group(1)) == docs[tid] - delta
+
+
+def test_concurrent_insert_of_the_same_decision_is_retried(db, db_org_id, monkeypatch):
+    """Un'altra persona salva lo stesso caso fra la lettura e la scrittura: si riprova e vince l'ultima."""
+    run = _reviewed_run(db, db_org_id)
+    RR.save_decision(db, run, "sentiment", "2", "negativo", None, "a@b.it")
+    real, seen = db.query, []
+
+    class _Missing:                                    # la prima lettura non vede la riga dell'altra persona
+        def filter_by(self, **_):
+            return self
+
+        def first(self):
+            return None
+
+    def query(*a, **k):
+        if a and a[0] is RdiCorrection and not seen:
+            seen.append(1)
+            return _Missing()
+        return real(*a, **k)
+    monkeypatch.setattr(db, "query", query)
+    c = RR.save_decision(db, run, "sentiment", "2", "positivo", None, "c@d.it")
+    assert seen and c.value == "positivo" and c.decided_by == "c@d.it"
+    monkeypatch.undo()
+    assert db.query(RdiCorrection).count() == 1 and run.status == "done"
+
+
+def test_pdf_failure_in_delivery_is_logged(db, db_engine, db_org_id, monkeypatch, caplog):
+    import logging
+    from app.reptech.core.rdi import pdf as P
+    run = _real_run(db, db_engine, db_org_id)
+
+    def boom(*a, **k):
+        raise RuntimeError("reportlab rotto")
+    monkeypatch.setattr(P, "markdown_to_pdf", boom)
+    with caplog.at_level(logging.ERROR, logger="app.reptech.rdi_review"):
+        d = RR.build_delivery(db, run, "model")
+    assert "metodologia.pdf" not in d.files and "metodologia.md" in d.files
+    rec = [r for r in caplog.records if r.name == "app.reptech.rdi_review"]
+    assert rec and rec[0].exc_info and "reportlab rotto" in str(rec[0].exc_info[1])
