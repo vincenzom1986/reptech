@@ -55,7 +55,7 @@ function SimilarCard({ items }: { items: RdiSimilar[] }) {
   );
 }
 
-function SentimentWhy({ e }: { e: RdiSentimentEvidence }) {
+function SentimentWhy({ e, llmModel }: { e: RdiSentimentEvidence; llmModel?: string | null }) {
   const probs = Object.entries(e.probabilities).sort((a, b) => b[1] - a[1]);
   const disagree = !!(e.llm && e.local && e.llm.label !== e.local.label);
   return <>
@@ -65,7 +65,7 @@ function SentimentWhy({ e }: { e: RdiSentimentEvidence }) {
       <Box title="Modello locale">
         {e.local ? <><strong className="text-sm">{cap(e.local.label)}</strong>{e.local.probability != null ? ` ${pct(e.local.probability)}` : ""}</> : "non disponibile"}
       </Box>
-      <Box title="LLM" tone={disagree ? "warn" : undefined}>
+      <Box title={llmModel ? `LLM ${llmModel}` : "LLM"} tone={disagree ? "warn" : undefined}>
         {e.llm ? <><strong className="text-sm">{cap(e.llm.label)}</strong>{disagree ? " · in disaccordo" : " · d'accordo"}</> : "Nessun verdetto dell'LLM per questo post"}
       </Box>
     </div>
@@ -137,9 +137,9 @@ function RepresentativesCard({ items }: { items: RdiTmEvidence["representatives"
 }
 
 /** Il post e gli elementi per valutarlo: perché è incerto (a sinistra) e gli esempi a confronto (a destra).
- *  `position` = [numero del caso, totale dei casi del task]. */
-export function EvidencePanel({ task, c, position, names }: {
-  task: RdiTask; c: RdiCase; position: [number, number]; names: Record<string, string>;
+ *  `position` = [numero del caso, totale dei casi del task]; `llmModel` = nome del modello linguistico del giro. */
+export function EvidencePanel({ task, c, position, names, llmModel }: {
+  task: RdiTask; c: RdiCase; position: [number, number]; names: Record<string, string>; llmModel?: string | null;
 }) {
   return (
     <div className="space-y-4">
@@ -157,7 +157,7 @@ export function EvidencePanel({ task, c, position, names }: {
         <Card>
           <CardHeader title="Perché è incerto" />
           <CardContent className="space-y-3">
-            {task === "sentiment" && <SentimentWhy e={c.evidence as RdiSentimentEvidence} />}
+            {task === "sentiment" && <SentimentWhy e={c.evidence as RdiSentimentEvidence} llmModel={llmModel} />}
             {task === "topic" && <TopicWhy e={c.evidence as RdiTopicEvidence} model={Array.isArray(c.model) ? c.model : []} />}
             {task === "topic_modeling" && <TmWhy e={c.evidence as RdiTmEvidence} />}
           </CardContent>

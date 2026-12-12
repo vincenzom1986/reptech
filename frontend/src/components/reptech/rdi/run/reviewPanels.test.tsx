@@ -93,6 +93,10 @@ describe("elementi per valutare", () => {
     expect(html).toContain("Che favola la banca");
     expect(html).toMatch(/<strong[^>]*>negativo<\/strong> · 0,81/);
   });
+  it("sentiment: il riquadro dell'LLM porta il nome del modello, se noto", () => {
+    const html = renderToStaticMarkup(<EvidencePanel task="sentiment" c={sentimentCase()} position={[1, 3]} names={{}} llmModel="gpt-6-sol" />);
+    expect(html).toContain(">LLM gpt-6-sol<");
+  });
   it("sentiment senza LLM né simili: lo dichiara", () => {
     const c = sentimentCase({ evidence: { ...sentimentCase().evidence, llm: null, rationale: null, similar: [] } as never });
     const html = renderToStaticMarkup(<EvidencePanel task="sentiment" c={c} position={[1, 1]} names={{}} />);
@@ -169,14 +173,15 @@ describe("decisione", () => {
   it("topic: padre obbligatorio spuntato e bloccato con il motivo; il contatore conta la chiusura", () => {
     const html = decide({ task: "topic", c: topicCase(), options: TOPIC_OPTS, value: ["Mutui", "Surroga"], highlight: 0 });
     expect(html).toContain("Decisione · 2/5 topic");
-    expect(html).toMatch(/<input type="checkbox"[^>]*disabled=""[^>]*aria-describedby="rdi-topic-note-0"[^>]*checked=""\/><span>Mutui<\/span>/);
+    expect(html).toMatch(/<input type="checkbox"[^>]*aria-disabled="true"[^>]*aria-describedby="rdi-topic-note-0"[^>]*checked=""\/><span>Mutui<\/span>/);
     expect(html).toMatch(/id="rdi-topic-note-0"[^>]*>aggiunto perché c&#x27;è Surroga</);
   });
-  it("topic al limite: le caselle che porterebbero oltre 5 sono disattivate e dicono perché", () => {
+  it("topic al limite: le caselle che porterebbero oltre 5 restano raggiungibili da tastiera (aria-disabled) e dicono perché", () => {
     const opts = ["A", "B", "C", "D", "E", "F"].map((t) => ({ value: t, label: t, parent: null }));
     const html = decide({ task: "topic", c: topicCase(), options: opts, value: ["A", "B", "C", "D", "E"], highlight: 0 });
-    expect((html.match(/disabled=""/g) ?? []).length).toBe(1);
-    expect(html).toMatch(/disabled=""[^>]*aria-describedby="rdi-topic-note-5"[^>]*\/><span>F<\/span>/);
+    expect(html).not.toMatch(/<input[^>]* disabled=""/);
+    expect((html.match(/aria-disabled="true"/g) ?? []).length).toBe(1);
+    expect(html).toMatch(/aria-disabled="true"[^>]*aria-describedby="rdi-topic-note-5"[^>]*\/><span>F<\/span>/);
     expect(html).toMatch(/id="rdi-topic-note-5"[^>]*>Massimo 5 topic: togline uno per sceglierne un altro</);
   });
   it("topic modeling: scelta singola con radio vere, -1 compreso; errore in evidenza", () => {

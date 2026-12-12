@@ -24,6 +24,8 @@ function Help({ task }: { task: RdiTask }) {
 }
 
 /** Scelta del valore e motivazione facoltativa; ogni conferma si salva subito (nessun «Salva»).
+ *  I topic bloccati (limite di 5, genitore obbligatorio) usano `aria-disabled`, non `disabled`: restano raggiungibili
+ *  da tastiera con il motivo collegato, e il clic non cambia nulla.
  *  `highlight` = opzione evidenziata (topic, topic modeling): coincide con il fuoco. Quando la tastiera la sposta,
  *  `focusRequest` cambia e il fuoco va sull'opzione; quando il fuoco arriva su un'opzione (Tab, frecce native dei radio,
  *  clic), `onHighlight` aggiorna l'evidenziazione. */
@@ -68,8 +70,9 @@ export function DecisionPanel({ task, c, options, value, highlight, note, names,
                   <li key={r.value} data-highlight={i === highlight ? "true" : undefined} className={cn(i === highlight && "ring-1 ring-inset ring-primary", r.checked && "bg-accent")}>
                     <label className={cn("flex cursor-pointer items-center gap-2 px-3 pt-1.5 text-sm", !noteId && "pb-1.5", r.child && "pl-8", r.disabled && "cursor-not-allowed")}>
                       <input ref={(el) => { inputs.current[i] = el; }} type="checkbox" className="h-4 w-4 accent-[hsl(var(--primary))]"
-                        checked={r.checked} disabled={r.disabled} aria-describedby={noteId}
-                        onFocus={() => onHighlight(i)} onChange={() => onValue(toggleClosed(options, selected, r.value))} />
+                        aria-disabled={r.disabled || undefined} aria-describedby={noteId} checked={r.checked}
+                        onFocus={() => onHighlight(i)} onClick={(e) => { if (r.disabled) e.preventDefault(); }}
+                        onChange={() => { if (!r.disabled) onValue(toggleClosed(options, selected, r.value)); }} />
                       <span>{r.label}</span>
                     </label>
                     {noteId && <p id={noteId} className={cn(typography.caption, "px-3 pb-1.5", r.child ? "pl-14" : "pl-9")}>{[r.reason, r.hint].filter(Boolean).join(" · ")}</p>}

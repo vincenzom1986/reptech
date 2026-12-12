@@ -60,6 +60,8 @@ export interface ReviewViewProps {
   refreshError: string | null; onRefresh: () => void;
   onHighlight: (i: number) => void; focusRequest: number;
   rootRef?: Ref<HTMLDivElement>;
+  /** Nome del modello linguistico del giro, accanto al verdetto dell'LLM. */
+  llmModel?: string | null;
   onValue: (v: RdiValue) => void; onNote: (s: string) => void; onConfirm: () => void; onSkip: () => void; onRestore: () => void;
 }
 
@@ -99,7 +101,7 @@ export function ReviewView(p: ReviewViewProps) {
             <h2 id="rdi-review-case-title" className="sr-only">Caso aperto</h2>
             {current && pos ? (
               <div className="space-y-4">
-                <EvidencePanel task={p.task} c={current} position={pos} names={names} />
+                <EvidencePanel task={p.task} c={current} position={pos} names={names} llmModel={p.llmModel} />
                 <DecisionPanel task={p.task} c={current} options={r.options} value={p.value} highlight={p.highlight} note={p.note} names={names}
                   busy={p.busy} error={p.error} onValue={p.onValue} onNote={p.onNote} onConfirm={p.onConfirm} onSkip={p.onSkip} onRestore={p.onRestore}
                   onHighlight={p.onHighlight} focusRequest={p.focusRequest} />
@@ -125,7 +127,9 @@ export function ReviewView(p: ReviewViewProps) {
 
 /** Passo 3: carica i casi del task, tiene caso corrente e scelta, salva subito ogni decisione, gestisce la tastiera.
  *  `initialTask`/`initialPost` servono a «Torna alla revisione» dalla Consegna (il post si apre alla prima riga con quell'id). */
-export function ReviewStep({ runId, initialTask, initialPost }: { runId: number; initialTask?: RdiTask; initialPost?: string }) {
+export function ReviewStep({ runId, initialTask, initialPost, llmModel }: {
+  runId: number; initialTask?: RdiTask; initialPost?: string; llmModel?: string | null;
+}) {
   const [task, setTask] = useState<RdiTask>(initialTask ?? "sentiment");
   const [review, setReview] = useState<RdiReview | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -238,7 +242,7 @@ export function ReviewStep({ runId, initialTask, initialPost }: { runId: number;
   });
 
   return (
-    <ReviewView rootRef={rootRef} task={task} onTask={(t) => { setTask(t); setSelected(null); setFilter("todo"); setAnnounce(""); }} review={review}
+    <ReviewView rootRef={rootRef} llmModel={llmModel} task={task} onTask={(t) => { setTask(t); setSelected(null); setFilter("todo"); setAnnounce(""); }} review={review}
       loadError={loadError} onRetry={() => setReload((x) => x + 1)} filter={filter} onFilter={setFilter} selectedIndex={selected}
       onSelect={setSelected} value={value} highlight={highlight} note={note} busy={busy} error={error} announce={announce}
       refreshError={refreshError} onRefresh={refreshList} onHighlight={setHighlight} focusRequest={focusRequest}

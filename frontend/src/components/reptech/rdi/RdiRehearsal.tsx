@@ -33,13 +33,13 @@ export function latestRehearsal(runs: RdiRun[]): RdiRun[] {
 /** Scaletta del giorno della prova (runbook): le spunte restano nel browser. */
 export const SCALETTA: { id: string; quando: string; cosa: string }[] = [
   { id: "semafori", quando: "Prima", cosa: "Semafori verdi: worker ML acceso, modello linguistico con chiave, embedding già nel worker" },
-  { id: "connessione", quando: "Prima", cosa: "«Prova connessione» riuscita nella Configurazione" },
+  { id: "connessione", quando: "Prima", cosa: "«Prova connessione» riuscita in Impostazioni › Modelli AI" },
   { id: "generale", quando: "Prima", cosa: "Prova generale superata: kit A, B, C e Foundry spento" },
-  { id: "file", quando: "Minuti 0-5", cosa: "Scaricare training, test e tassonomia dal Portale Gare; Nuova valutazione → Anteprima: colonne e tassonomia riconosciute" },
-  { id: "avvio", quando: "Minuti 5-20", cosa: "Avvio con LLM; in parallelo un secondo giro solo locale come riserva" },
-  { id: "controlli", quando: "Minuti 20-30", cosa: "Controlli §7 verdi; controllo a campione di 10 righe; lettura della metodologia" },
-  { id: "consegna", quando: "Minuti 30-45", cosa: "Firma digitale di metodologia.pdf; caricamento dei tre CSV e del PDF firmato; «Trasmetti Risposta»" },
-  { id: "margine", quando: "Minuti 45-60", cosa: "Margine. Se il giro non chiude: piano B dal worker (rerun --local-only, vedi runbook)" },
+  { id: "file", quando: "Minuti 0-5", cosa: "Scaricare training, test e tassonomia dal Portale Gare; Classificazione testi → Nuovo giro: colonne e tassonomia riconosciute nel passo Dati" },
+  { id: "avvio", quando: "Minuti 5-20", cosa: "«Avvia elaborazione» con LLM; in parallelo un secondo giro solo locale come riserva" },
+  { id: "controlli", quando: "Minuti 20-35", cosa: "Revisione dei casi incerti (facoltativa), prima i disaccordi: i casi non rivisti restano come deciso dal modello" },
+  { id: "consegna", quando: "Minuti 35-45", cosa: "Consegna: controlli §7 verdi sulla versione scelta; firma digitale di metodologia.pdf; caricamento dei tre CSV e del PDF firmato; «Trasmetti Risposta»" },
+  { id: "margine", quando: "Minuti 45-60", cosa: "Margine. Se il giro non chiude: «Solo modello» del giro di riserva, oppure piano B dal worker (rerun --local-only, vedi runbook)" },
   { id: "pulizia", quando: "Dopo", cosa: "Eliminare i giri con il materiale della Banca: non va conservato né condiviso" },
 ];
 const STORE = "rdi-scaletta";
