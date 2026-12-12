@@ -27,10 +27,13 @@ senza risposta, nei 14 giorni successivi all'interlocuzione, tra i contenuti col
 scambio: post dello stesso utente (stessa fonte e stesso account) in risposta alla risposta, nello stesso thread o verso lo stesso ente
 sullo stesso canale; post dell'ente che citano l'utente sulla stessa fonte dell'interlocuzione o
 stanno nello stesso thread.
-La reiterazione sullo stesso argomento è di per sé un esito negativo. Una reiterazione su altro
-argomento è un problema nuovo e non dice nulla sul precedente: non è collegata per il solo fatto di
-essere rivolta allo stesso ente sullo stesso canale; conta, valutata come ogni altro post dell'utente,
-solo se è una risposta diretta nello scambio o sta nello stesso thread.
+La reiterazione sullo stesso argomento è di per sé un esito negativo. Un'interlocuzione successiva
+dello stesso utente su altro argomento (o senza argomento) è un problema nuovo e non dice nulla sulla
+precedente, qualunque sia la distanza: non è collegata per il solo fatto di essere rivolta allo
+stesso ente sullo stesso canale; conta, valutata come ogni altro post dell'utente, solo se è una
+risposta diretta nello scambio o sta nello stesso thread. Un'interlocuzione successiva sullo stesso
+argomento oltre la finestra di reiterazione resta collegata e si valuta dal testo. Il confronto è per
+coppia (interlocuzione valutata, post successivo), non per post.
 Con risposta e senza segnali l'esito è «in privato» (la risposta sposta altrove la conversazione)
 o «non determinato»; senza risposta e senza segnali l'interlocuzione resta senza esito, e non
 esiste «in privato». Il tempo di risoluzione si valorizza solo dove c'è una risposta.
@@ -152,13 +155,18 @@ def find_reiterations(interlocutions: list[dict], same_topic: bool = False,
     return out
 
 
+def _same_topic(a: str | None, b: str | None) -> bool:
+    """Stesso argomento principale: presente in entrambi e uguale."""
+    return bool(a) and a == b
+
+
 def _handle(h: str | None) -> str:
     return (h or "").strip().lstrip("@").lower()
 
 
 def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, str]],
                     entity_posts: list[dict], user_posts: list[dict], reiterations: dict[int, int],
-                    off_topic: frozenset[int] | set[int] = frozenset(),
+                    interlocution_topics: dict[int, str | None] | None = None,
                     resolution_window: timedelta = RESOLUTION_WINDOW) -> dict[int, dict]:
     """Esito delle interlocuzioni → {id: {outcome, mention_id, at, private_handoff, intervention_id,
     intervention_at, entity_resolution_at, user_confirmation_at}}.
@@ -173,8 +181,12 @@ def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, 
     (resta senza esito) e non è mai «in privato».
 
     `reiterations`: reiterazioni sullo stesso argomento (esito negativo della precedente).
-    `off_topic`: id dei post dell'utente che sono reiterazioni su altro argomento; per questi non
-    vale il collegamento generico «stesso ente e stesso canale», restano la risposta diretta e il thread."""
+    `interlocution_topics`: {id: argomento principale} dei post dell'utente che sono a loro volta
+    interlocuzioni. Per questi il collegamento generico «stesso ente e stesso canale» vale solo se
+    l'argomento è presente e uguale a quello dell'interlocuzione valutata (come per la reiterazione
+    sullo stesso argomento); restano la risposta diretta e il thread. Gli altri post dell'utente sono
+    collegati come sempre."""
+    topics = interlocution_topics or {}
     ep = {p["id"]: p for p in entity_posts}
     by_author: dict[tuple[str, str], list[dict]] = defaultdict(list)     # utente = fonte + account
     for u in user_posts:
@@ -206,8 +218,8 @@ def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, 
             reit = u["id"] in children[il["id"]]
             linked = (reit or (u.get("parent_external_id") in refs)
                       or (il.get("thread_id") and u.get("thread_id") == il["thread_id"])
-                      or (u["id"] not in off_topic and u.get("target_entity") == il["entity_key"]
-                          and _ch(u["channel"]) == _ch(il["channel"])))
+                      or (u.get("target_entity") == il["entity_key"] and _ch(u["channel"]) == _ch(il["channel"])
+                          and (u["id"] not in topics or _same_topic(topics[u["id"]], il.get("topic")))))
             if not linked:
                 continue
             if u.get("external_id"):
@@ -313,7 +325,8 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
                         "channel": r.channel, "published_at": _naive(r.published_at), "text": r.text,
                         "target_entity": r.target_entity, "sentiment_class": r.sentiment_class})
     outcomes = detect_outcomes(ils, responses, eps, ups, reiter_topic,   # negativo solo sullo stesso argomento
-                               off_topic=set(reiter) - set(reiter_topic), resolution_window=resolution_window)
+                               interlocution_topics={il["id"]: il["topic"] for il in ils},
+                               resolution_window=resolution_window)
 
     db.query(Interlocution).filter(Interlocution.project_id == project_id).delete(synchronize_session=False)
     by_mention: dict[int, Interlocution] = {}

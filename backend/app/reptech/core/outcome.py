@@ -5,9 +5,9 @@ segnale decisivo stabilisce l'esito.
 - positivo: l'utente dichiara risolto/ringrazia (o scrive un post positivo verso l'ente), oppure
   l'ente conferma la risoluzione;
 - negativo: l'utente dichiara che il problema persiste (o scrive un post negativo verso l'ente),
-  oppure riapre l'interlocuzione sullo stesso argomento. Una reiterazione su altro argomento non è
-  un segnale per la precedente, salvo che sia una risposta diretta nello scambio o stia nello stesso
-  thread: in quel caso si valuta come ogni altro post dell'utente;
+  oppure riapre l'interlocuzione sullo stesso argomento. Un'interlocuzione successiva su altro
+  argomento non è un segnale per la precedente, salvo che sia una risposta diretta nello scambio o
+  stia nello stesso thread: in quel caso si valuta come ogni altro post dell'utente;
 - in privato: la risposta dell'ente sposta la conversazione in un canale privato (DM, messaggio
   privato, e-mail, numero verde) e non segue altro in pubblico → esito non osservabile;
 - non determinato: risposta senza seguito pubblico.

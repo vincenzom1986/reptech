@@ -340,3 +340,20 @@ aggiunte) cambia la definizione di «utente privato» (RF-SOCIAL-OBB-012, -013, 
   tra gli autori dell'export dimostrativo (due a cui un ente ha risposto, due no; categorie testata,
   azienda, istituzione, associazione), così la distinzione si vede. La copia in `demo/snapshot` è
   precedente e non li contiene.
+
+## Dopo l'aggiornamento sulle correzioni del motore delle interlocuzioni
+
+Nessuna migrazione. Le regole qui sotto cambiano il calcolo: dopo l'aggiornamento rilanciare
+l'arricchimento con «Ricalcola» e produrre di nuovo i file degli indicatori che servono.
+
+- **un'interlocuzione successiva su altro argomento non dà l'esito alla precedente**. Fra i post
+  successivi dello stesso utente, quelli che sono a loro volta interlocuzioni sono collegati
+  all'interlocuzione da valutare per il solo fatto di essere rivolti allo stesso ente sullo stesso
+  canale soltanto se hanno lo stesso argomento principale (presente e uguale in entrambe, come per la
+  reiterazione «sullo stesso argomento»), a qualunque distanza entro la finestra dell'esito. Prima
+  l'esclusione valeva solo per le reiterazioni su altro argomento e per post, non per coppia: con A
+  (conti), B (app) e C (conti) entro una settimana, C chiudeva in negativo B; e un'interlocuzione su
+  altro argomento oltre la finestra di reiterazione chiudeva la precedente. La risposta diretta
+  dichiarata dalla fonte e lo stesso thread restano collegamenti validi per qualunque argomento; i
+  post dell'utente che non sono interlocuzioni restano collegati come prima. Gli esiti negativi
+  possono diminuire.

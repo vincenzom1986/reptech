@@ -109,8 +109,8 @@ def test_senza_risposta_vale_il_primo_segnale_decisivo():
 
 
 def test_senza_risposta_reiterazione_su_altro_argomento_non_e_un_segnale():
-    assert _senza_risposta([up(20, **_LAMENTELA)], off_topic={20}) == {}
-    assert _senza_risposta([up(20, padre="E1", **_LAMENTELA)], off_topic={20})[1]["outcome"] == "negativo"
+    assert _senza_risposta([up(20, **_LAMENTELA)], interlocution_topics={20: "app"}) == {}
+    assert _senza_risposta([up(20, padre="E1", **_LAMENTELA)], interlocution_topics={20: "app"})[1]["outcome"] == "negativo"
 
 
 def test_senza_risposta_conferma_dellente_collegata_vale():
@@ -186,15 +186,108 @@ def _esito_altro_argomento(successivi, **kw):
 
 
 def test_interlocuzione_su_altro_argomento_non_e_un_segnale_di_esito():
-    assert _esito_altro_argomento([up(20, **_LAMENTELA)], off_topic={20})["outcome"] == "non_determinato"
+    assert _esito_altro_argomento([up(20, **_LAMENTELA)], interlocution_topics={20: "app"})["outcome"] == "non_determinato"
 
 
 def test_altro_argomento_ma_in_risposta_diretta_si_valuta_normalmente():
-    assert _esito_altro_argomento([up(20, padre="R10", **_LAMENTELA)], off_topic={20})["outcome"] == "negativo"
+    assert _esito_altro_argomento([up(20, padre="R10", **_LAMENTELA)], interlocution_topics={20: "app"})["outcome"] == "negativo"
 
 
 def test_senza_altro_argomento_il_post_negativo_verso_lente_resta_negativo():
     assert _esito_altro_argomento([up(20, **_LAMENTELA)])["outcome"] == "negativo"
+
+
+# --- un'interlocuzione successiva dell'utente è un segnale per la precedente solo sullo stesso
+# argomento (collegamento generico «stesso ente, stesso canale»); risposta diretta e thread restano ---
+
+def _catena_di_interlocuzioni(casi, risposte=None, post_ente=()):
+    """Come `run_interlocutions`: ogni interlocuzione è anche un post successivo dell'utente.
+    `casi`: (id, giorni da T0, argomento, testo, giudizio)."""
+    from app.reptech.interlocutions import find_reiterations
+    ils = [il(i, quando=T0 + g * G, argomento=a) for i, g, a, _, _ in casi]
+    ups = [up(i, quando=T0 + g * G, testo=t, giudizio=s) for i, g, _, t, s in casi]
+    stesso = find_reiterations(ils, same_topic=True)
+    return detect_outcomes(ils, risposte or {}, list(post_ente), ups, stesso,
+                           interlocution_topics={i: a for i, _, a, _, _ in casi})
+
+
+_APP_KO = ("l'app non funziona", "negativo")
+_CONTO_KO = ("conto ancora bloccato, vergogna", "negativo")
+
+
+def test_reiterazione_su_altro_argomento_non_chiude_in_negativo_linterlocuzione_intermedia():
+    # A conti (giorno 0), B app (giorno 3), C conti (giorno 5); nessuna risposta
+    o = _catena_di_interlocuzioni([(1, 0, "conti", "conto bloccato", "neutro"), (2, 3, "app", *_APP_KO),
+                                   (3, 5, "conti", *_CONTO_KO)])
+    assert (o[1]["outcome"], o[1]["mention_id"]) == ("negativo", 3)     # C riapre A sullo stesso argomento
+    assert 2 not in o                                                     # C è su un altro argomento di B
+    assert 3 not in o
+
+
+def test_interlocuzione_su_altro_argomento_oltre_la_reiterazione_non_chiude_la_precedente():
+    # giorno 10: fuori dalla finestra di reiterazione (7), dentro quella dell'esito (14)
+    o = _catena_di_interlocuzioni([(1, 0, "conti", "conto bloccato", "neutro"), (2, 10, "app", *_APP_KO)])
+    assert o == {}
+
+
+def test_interlocuzione_sullo_stesso_argomento_oltre_la_reiterazione_resta_un_segnale():
+    o = _catena_di_interlocuzioni([(1, 0, "conti", "conto bloccato", "neutro"), (2, 10, "conti", *_CONTO_KO)])
+    assert (o[1]["outcome"], o[1]["mention_id"]) == ("negativo", 2)
+    # con un segnale positivo, positivo
+    o = _catena_di_interlocuzioni([(1, 0, "conti", "conto bloccato", "neutro"),
+                                   (2, 10, "conti", "conto sbloccato, grazie", "positivo")])
+    assert (o[1]["outcome"], o[1]["mention_id"]) == ("positivo", 2)
+
+
+def test_interlocuzioni_senza_argomento_non_sono_sullo_stesso_argomento():
+    o = _catena_di_interlocuzioni([(1, 0, None, "non va", "neutro"), (2, 10, None, *_CONTO_KO)])
+    assert o == {}
+
+
+def test_interlocuzione_su_altro_argomento_con_risposta_dellente():
+    # A ha risposta (giorno 0, ore 11); B, app, al giorno 3 non dice nulla di A
+    o = _catena_di_interlocuzioni([(1, 0, "conti", "conto bloccato", "neutro"), (2, 3, "app", *_APP_KO)],
+                                  risposte={1: (10, "metadata")}, post_ente=[ep(10, ext="R10")])
+    assert o[1]["outcome"] == "non_determinato"
+
+
+def test_interlocuzione_su_altro_argomento_in_risposta_diretta_si_valuta():
+    ils = [il(1, ext="E1"), il(2, quando=T0 + 3 * G, argomento="app")]
+    o = detect_outcomes(ils, {}, [], [up(2, quando=T0 + 3 * G, padre="E1", **_LAMENTELA)], {},
+                        interlocution_topics={1: "conti", 2: "app"})
+    assert (o[1]["outcome"], o[1]["mention_id"]) == ("negativo", 2)
+
+
+def test_post_dellutente_che_non_e_uninterlocuzione_resta_collegato():
+    # stesso ente e stesso canale, ma non è un'interlocuzione: collegato come sempre
+    o = detect_outcomes([il(1)], {}, [], [up(20, **_LAMENTELA)], {}, interlocution_topics={1: "conti"})
+    assert (o[1]["outcome"], o[1]["mention_id"]) == ("negativo", 20)
+
+
+def test_catena_su_database_altro_argomento_non_chiude_lintermedia(db, db_org_id):
+    from datetime import datetime, timezone
+    from app.models import Interlocution
+    from app.reptech.classifier import FakeReptechClassifier, run_classification
+    from app.reptech.enrich import run_entities
+    from app.reptech.interlocutions import run_interlocutions
+    from tests.reptech_helpers import TEMATICO, add, make_project, upload
+
+    U = timezone.utc
+    pid, ds = make_project(db, db_org_id)
+    upload(db, pid)
+    upload(db, pid, TEMATICO, kind="tematico")
+    a = add(db, pid, ds, "@bancaxyz conto bloccato KO", author="anna", at=datetime(2026, 5, 4, 9, tzinfo=U))
+    b = add(db, pid, ds, "@bancaxyz l'app non funziona KO", author="anna", at=datetime(2026, 5, 7, 9, tzinfo=U))
+    c = add(db, pid, ds, "@bancaxyz conto ancora bloccato, vergogna KO", author="anna",
+            at=datetime(2026, 5, 9, 9, tzinfo=U))
+    run_entities(db, pid)
+    run_classification(db, pid, FakeReptechClassifier(
+        lambda it: ("negativo", (), True) if "KO" in it.text_masked else ("neutro", (), False)))
+    run_interlocutions(db, pid)
+    r = {x.mention_id: x for x in db.query(Interlocution).filter_by(project_id=pid)}
+    assert (r[a].outcome, r[a].outcome_mention_id) == ("negativo", c)
+    assert (r[b].outcome, r[b].outcome_mention_id) == (None, None)
+    assert r[c].outcome is None
 
 
 # --- l'utente è fonte + account anche quando è l'ente a citarlo ---
