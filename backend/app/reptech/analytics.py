@@ -309,6 +309,7 @@ def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | Non
     ex_ils = [r for r in ils if r.mention_kind == "explicit"]
     answered_ex = [r for r in ex_ils if r.id in inter and inter[r.id].response_mention_id]
     reiter = [il for il in il_rows if il.reiteration_of]
+    reiter_topic = [il for il in reiter if getattr(il, "reiteration_same_topic", False)]
     return {
         "posts": {
             "total": len(user), "private": len(private),
@@ -342,6 +343,7 @@ def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | Non
             "total": len(ils), "explicit": len(ex_ils), "implicit": len(ils) - len(ex_ils),
             "monthly": _monthly_by_kind(ils),
             "reiterations": len(reiter), "reiterations_pct": _pct(len(reiter), len(ils)),
+            "reiterations_same_topic": len(reiter_topic),
             "topics": _topics_breakdown(ils), "sentiment": _sentiment_split(ils),
             "general_topics": _general_breakdown(ils, general or {}),
             "tones": tone_breakdown(ils),

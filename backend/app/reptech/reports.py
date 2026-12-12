@@ -164,6 +164,7 @@ def _social_kv(s: dict) -> list[tuple[str, Any]]:
             ("Post dell'ente che citano un utente (@)", e["citing_users"]),
             ("Score medio dei post", p["avg_score"]), ("Giudizio medio dei post", _judgement(p["avg_score"])),
             ("Interlocuzioni", i["total"]), ("Reiterazioni", i["reiterations"]),
+            ("di cui sullo stesso argomento", i["reiterations_same_topic"]),
             ("Esplicite con risposta dell'ente (%)", i["explicit_answered_pct"]),
             ("Tempo medio di prima risposta (min)", _minutes(i["avg_first_response_minutes"])),
             ("Interlocuzioni con risposta", i["answered"]),
