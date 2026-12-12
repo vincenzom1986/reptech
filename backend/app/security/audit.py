@@ -30,7 +30,7 @@ EVENT_LABEL = {
     "config.help": "Help online", "config.field_rule": "Controllo sui campi", "config.index": "Configurazione indici",
     "config.dictionary": "Dizionario", "config.model": "Modello attivato", "config.source": "Fonte automatica",
     "config.ai_deployments": "Deployment AI dichiarati", "config.ai_profile": "Profilo AI",
-    "rdi.review": "Revisione di un caso (Classificazione testi)",
+    "rdi.review": "Revisione di un caso (Classificazione testi)", "rdi.retry": "Riprova di un giro (Classificazione testi)",
     "project.create": "Progetto creato", "project.delete": "Progetto eliminato", "audit.export": "Esportazione del registro",
     "data.retention_policy": "Tempi di conservazione dei dati", "data.retention_purge": "Cancellazione per scadenza dei termini",
     "data.export": "Estrazione dei dati su richiesta", "data.delete": "Cancellazione dei dati su richiesta",

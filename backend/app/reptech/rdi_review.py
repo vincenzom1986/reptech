@@ -134,7 +134,8 @@ def _check_open(run: RdiRun, task: str) -> None:
 def save_decision(db: Session, run: RdiRun, task: str, post_id: str, value, note: str | None,
                   decided_by: str | None) -> RdiCorrection:
     """Salva (o sostituisce) la decisione su un post del test. «Confermato» lo stabilisce il server:
-    valore normalizzato uguale all'output del modello."""
+    valore normalizzato uguale all'output del modello. Scrive senza confermare la transazione: il commit
+    spetta al chiamante (l'API lo fa insieme all'evento di audit, così una decisione non resta senza traccia)."""
     _check_open(run, task)
     pred = run.predictions
     try:
@@ -158,15 +159,15 @@ def save_decision(db: Session, run: RdiRun, task: str, post_id: str, value, note
                 db.flush()
         except IntegrityError:
             continue
-        db.commit()
         return row
     raise ReviewConflict("Decisione salvata nello stesso momento da un'altra persona: riprova")
 
 
 def delete_decision(db: Session, run: RdiRun, task: str, post_id: str) -> bool:
+    """Toglie la decisione (ripristino). Come `save_decision`, il commit spetta al chiamante."""
     _check_open(run, task)
     n = db.query(RdiCorrection).filter_by(run_id=run.id, task=task, post_id=post_id).delete()
-    db.commit()
+    db.flush()
     return bool(n)
 
 
@@ -175,10 +176,10 @@ def _rows(db: Session, run: RdiRun) -> list[RdiCorrection]:
             .order_by(RdiCorrection.created_at, RdiCorrection.id).all())
 
 
-def counts(db: Session, run: RdiRun) -> dict:
+def counts(db: Session, run: RdiRun, rows: list[RdiCorrection] | None = None) -> dict:
     tasks = (run.review or {}).get("tasks", {})
     out = {t: {"cases": len(tasks.get(t, {}).get("cases", [])), "reviewed": 0, "corrected": 0} for t in TASKS}
-    for r in _rows(db, run):
+    for r in _rows(db, run) if rows is None else rows:
         if r.task in out:
             out[r.task]["reviewed"] += 1
             out[r.task]["corrected"] += 0 if r.confirmed_model else 1
@@ -214,10 +215,11 @@ def review_payload(db: Session, run: RdiRun, task: str) -> dict:
         return {**base, "available": False, "message": OLD_RUN, "criterion": "", "found": 0, "cases": [],
                 "options": [], "counts": counts(db, run), "rationale": None}
     t = run.review["tasks"].get(task, {"criterion": "", "found": 0, "cases": []})
-    by_post = {r.post_id: r for r in _rows(db, run) if r.task == task}
+    rows = _rows(db, run)
+    by_post = {r.post_id: r for r in rows if r.task == task}
     return {**base, "available": True, "message": t.get("error"), "criterion": t["criterion"], "found": t["found"],
             "cases": [{**c, "decision": _decision_out(by_post.get(c["post_id"]))} for c in t["cases"]],
-            "options": options(run, task), "counts": counts(db, run),
+            "options": options(run, task), "counts": counts(db, run, rows),
             "rationale": run.review.get("rationale")}
 
 
@@ -306,9 +308,11 @@ def _refresh_test_stats(report: dict, top: list[list[str]], tm: list[int]) -> No
             x["documenti"] = sum(1 for a in tm if a == int(x["topic_id"]))
 
 
-def build_delivery(db: Session, run: RdiRun, version: str) -> Delivery:
+def build_delivery(db: Session, run: RdiRun, version: str, *, csv_only: bool = False) -> Delivery:
     """File della versione chiesta. I CSV si riscrivono con lo stesso writer del giro (la versione «solo
-    modello» esce identica byte per byte), poi si rifanno i controlli §7, il golden e la metodologia."""
+    modello» esce identica byte per byte), poi si rifanno i controlli §7, il golden e la metodologia.
+    `csv_only`: solo i CSV aggiornati (download di un singolo CSV); controlli, golden, metodologia e PDF
+    non si ricalcolano e gli altri file restano quelli del giro, quindi non vanno consegnati."""
     from app.reptech import rdi_jobs as J
     from app.reptech.core.rdi import writer as W
     from app.reptech.core.rdi.methodology import render
@@ -332,12 +336,14 @@ def build_delivery(db: Session, run: RdiRun, version: str) -> Delivery:
                                     if W.CLASSIFICATION_FILE in files else None),
                     assignments=list(zip(pred["ids"], tm)) if W.ASSIGNMENTS_FILE in files else None,
                     topics=[tuple(t) for t in pred["tm_topics"]] if W.TOPICS_FILE in files else None)
-        validation = _check_rows(check_all(out, pred["ids"], tax))
+        validation = [] if csv_only else _check_rows(check_all(out, pred["ids"], tax))
         golden = (J._score_golden(out, (run.golden_name, run.golden_data), run.taxonomy_data)
-                  if run.golden_data else None)
+                  if run.golden_data and not csv_only else None)
         for name in (W.CLASSIFICATION_FILE, W.ASSIGNMENTS_FILE, W.TOPICS_FILE):
             if (out / name).exists():
                 files[name] = (out / name).read_bytes()
+    if csv_only:
+        return Delivery(files)
     report = json.loads(files[REPORT_FILE].decode("utf-8"))
     report["validation"] = validation                  # §7 della versione consegnata
     _refresh_test_stats(report, top, tm)               # numeri sul test della versione consegnata

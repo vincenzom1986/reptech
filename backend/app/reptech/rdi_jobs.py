@@ -379,8 +379,16 @@ def retry_run(db: Session, run: RdiRun, user: str | None) -> RdiRun:
     """Nuovo giro con gli stessi file e la stessa configurazione congelata; il giro di partenza resta."""
     if run.status not in RETRYABLE:
         raise SettingsError("Si può riprovare solo un giro fallito o annullato")
+    cfg = dict(run.config or {})
+    if cfg.get("dati_reali"):                        # i deployment possono essere cambiati dal primo giro
+        from app.reptech.ai_config import check_real_data
+        check_real_data(db, run.org_id, cfg)
+    prof = db.query(AiConfig.active_profile).filter(AiConfig.org_id == run.org_id).scalar()
+    cfg.pop("profilo", None)
+    if prof:
+        cfg["profilo"] = prof
     new = RdiRun(org_id=run.org_id, label=f"{run.label or f'Giro {run.id}'} (riprova)", status="queued",
-                 config=dict(run.config or {}), train_name=run.train_name, train_data=run.train_data,
+                 config=cfg, train_name=run.train_name, train_data=run.train_data,
                  test_name=run.test_name, test_data=run.test_data, taxonomy_name=run.taxonomy_name,
                  taxonomy_data=run.taxonomy_data, golden_name=run.golden_name, golden_data=run.golden_data,
                  progress={"stage": "in coda", "frac": 0.0, "log": []}, requested_by=user)

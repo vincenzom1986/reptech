@@ -26,8 +26,11 @@ from app.reptech import rdi_jobs as J
 
 router = APIRouter(prefix="/rdi", tags=["rdi"])
 SUPERVISOR = require_role("admin")
-_BLOBS = (defer(RdiRun.train_data), defer(RdiRun.test_data), defer(RdiRun.taxonomy_data), defer(RdiRun.result_zip),
-          defer(RdiRun.golden_data), defer(RdiRun.review), defer(RdiRun.predictions))
+_BLOB_COLS = ("train_data", "test_data", "taxonomy_data", "result_zip", "golden_data", "review", "predictions")
+_BLOBS = tuple(defer(getattr(RdiRun, c)) for c in _BLOB_COLS)
+# colonne pesanti che servono davvero (le altre restano differite: training e test non si leggono mai qui)
+REVIEW_COLS = ("predictions", "review", "taxonomy_data")
+DELIVERY_COLS = REVIEW_COLS + ("result_zip", "golden_data")
 
 
 def _user(ctx: AuthCtx) -> str | None:
@@ -55,9 +58,12 @@ def _json_form(raw: str | None, what: str) -> dict:
     return v
 
 
-def _get_run(db: Session, ctx: AuthCtx, run_id: int, blobs: bool = False) -> RdiRun:
+def _get_run(db: Session, ctx: AuthCtx, run_id: int, blobs: bool = False, load: tuple[str, ...] = ()) -> RdiRun:
+    """`blobs=True` carica tutto; altrimenti le colonne pesanti restano differite, tranne quelle in `load`."""
     q = db.query(RdiRun).filter(RdiRun.id == run_id, RdiRun.org_id == ctx.org_id)
-    run = (q if blobs else q.options(*_BLOBS)).first()
+    if not blobs:
+        q = q.options(*(defer(getattr(RdiRun, c)) for c in _BLOB_COLS if c not in load))
+    run = q.first()
     if run is None:
         raise HTTPException(status_code=404, detail="Giro non trovato")
     return run
@@ -269,6 +275,8 @@ def retry_run(run_id: int, db: Session = Depends(get_db), ctx: AuthCtx = Depends
         new = J.retry_run(db, run, _user(ctx))
     except J.SettingsError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
+    from app.security import audit
+    audit.record(db, "rdi.retry", org_id=ctx.org_id, user=ctx.user, detail={"run": new.id, "from": run.id})
     if app_settings.rdi_inline:
         _spawn_inline()
     return _run_out(new)
@@ -287,8 +295,8 @@ def delete_run(run_id: int, db: Session = Depends(get_db), ctx: AuthCtx = Depend
     return Response(status_code=204)
 
 
-def _zip(db: Session, ctx: AuthCtx, run_id: int) -> tuple[RdiRun, bytes]:
-    run = _get_run(db, ctx, run_id, blobs=True)
+def _zip(db: Session, ctx: AuthCtx, run_id: int, load: tuple[str, ...] = ("result_zip",)) -> tuple[RdiRun, bytes]:
+    run = _get_run(db, ctx, run_id, load=load)
     if not run.result_zip:
         raise HTTPException(status_code=409, detail="Risultati non ancora disponibili")
     return run, run.result_zip
@@ -313,9 +321,10 @@ def download(run_id: int, file: str | None = Query(None),
     esattamente come validati). `version=corrected` (predefinita) applica le decisioni della revisione;
     `model` dà gli output dei modelli senza interventi. I giri precedenti alla revisione escono com'erano."""
     from app.reptech import rdi_review as RR
-    run, _ = _zip(db, ctx, run_id)
+    run, _ = _zip(db, ctx, run_id, load=DELIVERY_COLS)
+    csv_only = file is not None and file.lower().endswith(".csv")   # un CSV non richiede la metodologia
     try:
-        files = RR.build_delivery(db, run, version).files
+        files = RR.build_delivery(db, run, version, csv_only=csv_only).files
     except RR.ReviewError as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc)) from None
     if file is None:

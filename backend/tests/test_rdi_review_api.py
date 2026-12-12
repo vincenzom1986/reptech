@@ -118,7 +118,7 @@ def _real_done(client, db_engine) -> int:
     return rid
 
 
-def test_delivery_and_download_by_version(client, db_engine):
+def test_delivery_and_download_by_version(client, db_engine, monkeypatch):
     rid = _real_done(client, db_engine)
     case = client.get(f"/rdi/runs/{rid}/review", params={"task": "sentiment"}).json()["cases"][0]
     new = "positivo" if case["model"] != "positivo" else "negativo"
@@ -156,6 +156,14 @@ def test_delivery_and_download_by_version(client, db_engine):
         assert 'filename="metodologia.pdf"' in pdf.headers["content-disposition"]
     assert client.get(f"/rdi/runs/{rid}/download", params={"version": "x"}).status_code == 422
     assert client.get(f"/rdi/runs/{rid}/download", params={"file": "../x"}).status_code == 404
+    # un singolo CSV non rigenera metodologia e PDF
+    import app.reptech.core.rdi.methodology as M
+
+    def boom(*a, **k):
+        raise AssertionError("metodologia rigenerata per un CSV")
+    monkeypatch.setattr(M, "render", boom)
+    again = client.get(f"/rdi/runs/{rid}/download", params={"file": "predizioni_classificazione.csv"})
+    assert again.status_code == 200 and again.content == corr
 
 
 def test_retry_creates_a_new_run_with_same_files_and_config(client, db):
@@ -191,3 +199,116 @@ def test_kit_files_as_base64(client):
     assert r.json()["label"] == "kit B (Excel)"
     for bad in ("Z", "AB", "..", "%2e%2e", "..%2fapp"):
         assert client.get(f"/rdi/kit/{bad}").status_code == 404, bad
+
+
+def test_retry_rechecks_real_data_and_refreshes_profile(client, db, db_org_id):
+    from app.models import AiConfig
+    client.put("/rdi/settings", json={"values": {"llm_model": "azure/gpt-6-sol", "embedding_model": ""}})
+    client.put("/ai-config/deployments", json={"deployments": [{"name": "gpt-6-sol", "kind": "llm", "residency": "eu"}]})
+    over = {**LOCAL_ONLY, "dati_reali": True}
+    d = client.post("/rdi/runs", files=_files(), data={"overrides": json.dumps(over)})
+    assert d.status_code == 202 and d.json()["real_data"] is True
+    rid = d.json()["id"]
+    db.get(RdiRun, rid).status = "failed"
+    cfg = db.get(AiConfig, db_org_id)
+    cfg.active_profile = "Nuovo profilo"
+    db.commit()
+    ok = client.post(f"/rdi/runs/{rid}/retry")
+    assert ok.status_code == 202 and ok.json()["profile"] == "Nuovo profilo" and ok.json()["real_data"] is True
+    client.put("/ai-config/deployments", json={"deployments": [{"name": "gpt-6-sol", "kind": "llm", "residency": "global"}]})
+    n = db.query(RdiRun).count()
+    bad = client.post(f"/rdi/runs/{rid}/retry")
+    assert bad.status_code == 409 and "Global" in bad.json()["detail"]
+    assert db.query(RdiRun).count() == n
+
+
+def test_retry_is_audited(client, db):
+    rid = client.post("/rdi/runs", files=_files(), data={"overrides": json.dumps(LOCAL_ONLY)}).json()["id"]
+    db.get(RdiRun, rid).status = "cancelled"
+    db.commit()
+    new = client.post(f"/rdi/runs/{rid}/retry").json()["id"]
+    ev = db.query(AuditEvent).filter_by(event="rdi.retry").one()
+    assert ev.detail == {"run": new, "from": rid}
+
+
+def test_decision_is_not_saved_if_audit_fails(client, db, monkeypatch):
+    """Decisione ed evento di audit si confermano insieme: se il registro fallisce, la decisione non resta.
+    La PUT si verifica solo su Postgres: con pysqlite il RELEASE del savepoint (aperto senza BEGIN) conferma
+    da solo; che `save_decision` non faccia commit lo verifica test_review_store_functions_do_not_commit."""
+    from app.api import rdi_review as api
+    rid = _fake_done(client, db)
+
+    def broken(*a, **k):
+        raise RuntimeError("registro non disponibile")
+    if db.bind.dialect.name == "postgresql":
+        monkeypatch.setattr(api.audit, "record", broken)
+        with pytest.raises(RuntimeError):
+            client.put(f"/rdi/runs/{rid}/review/sentiment/2", json={"value": "negativo"})
+        db.expire_all()
+        assert db.query(RdiCorrection).filter_by(run_id=rid).count() == 0
+        monkeypatch.undo()
+    assert client.put(f"/rdi/runs/{rid}/review/sentiment/2", json={"value": "negativo"}).status_code == 200
+    monkeypatch.setattr(api.audit, "record", broken)
+    with pytest.raises(RuntimeError):
+        client.delete(f"/rdi/runs/{rid}/review/sentiment/2")
+    db.expire_all()
+    assert db.query(RdiCorrection).filter_by(run_id=rid).count() == 1
+
+
+def test_review_store_functions_do_not_commit(client, db, monkeypatch):
+    from app.reptech import rdi_review as RR
+    rid = _fake_done(client, db)
+    run = db.get(RdiRun, rid)
+    commits = []
+    monkeypatch.setattr(db, "commit", lambda: commits.append(1))
+    RR.save_decision(db, run, "sentiment", "2", "negativo", None, "a@b.it")
+    assert RR.delete_decision(db, run, "sentiment", "2") is True
+    assert commits == []
+
+
+def test_unknown_task_in_path_is_422(client, db):
+    rid = _fake_done(client, db)
+    r = db.get(RdiRun, rid)
+    r.review = None                                    # giro vecchio: il task si controlla comunque prima
+    db.commit()
+    assert client.put(f"/rdi/runs/{rid}/review/boh/2", json={"value": "neutro"}).status_code == 422
+    assert client.delete(f"/rdi/runs/{rid}/review/boh/2").status_code == 422
+
+
+def test_review_loads_only_the_columns_it_needs(client, db, db_org_id):
+    from sqlalchemy import inspect
+
+    from app.api.deps import AuthCtx
+    from app.api.rdi import DELIVERY_COLS, REVIEW_COLS, _get_run
+    rid = _fake_done(client, db)
+    ctx = AuthCtx(user=None, org_id=db_org_id, role="owner")
+    for cols in (REVIEW_COLS, DELIVERY_COLS):
+        db.expunge_all()
+        run = _get_run(db, ctx, rid, load=cols)
+        unloaded = inspect(run).unloaded
+        assert {"train_data", "test_data"} <= unloaded, cols
+        assert not ({"predictions", "review"} & unloaded), cols
+    assert "result_zip" not in inspect(run).unloaded
+
+
+def test_other_org_runs_are_invisible(client, db):
+    from app.models import Organization
+    other = Organization(name="Altra")
+    db.add(other)
+    db.flush()
+    run = RdiRun(org_id=other.id, status="failed", config=dict(LOCAL_ONLY), train_name="a", train_data=b"x",
+                 test_name="b", test_data=b"y", taxonomy_name="t.json", taxonomy_data=b"[]",
+                 progress={}, predictions=dict(PRED), review=json.loads(json.dumps(REVIEW)), result_zip=b"PK")
+    db.add(run)
+    db.commit()
+    rid = run.id
+    for method, url, body in [("get", f"/rdi/runs/{rid}/review", None),
+                              ("put", f"/rdi/runs/{rid}/review/sentiment/2", {"value": "neutro"}),
+                              ("delete", f"/rdi/runs/{rid}/review/sentiment/2", None),
+                              ("get", f"/rdi/runs/{rid}/corrections", None),
+                              ("get", f"/rdi/runs/{rid}/delivery", None),
+                              ("get", f"/rdi/runs/{rid}/download", None),
+                              ("post", f"/rdi/runs/{rid}/retry", None)]:
+        r = getattr(client, method)(url, **({"json": body} if body is not None else {}))
+        assert r.status_code == 404, (method, url, r.status_code)
+    assert db.query(RdiRun).count() == 1 and db.query(RdiCorrection).count() == 0
