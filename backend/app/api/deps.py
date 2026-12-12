@@ -10,6 +10,9 @@ from app.models import Session as DbSession, User
 from app.security.tokens import hash_token
 
 
+_PASSWORD_FREE = ("/auth/", "/branding")   # rotte ammesse anche con la password da cambiare
+
+
 @dataclass
 class AuthCtx:
     user: User
@@ -32,8 +35,15 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> AuthCtx
     if expires < now:
         raise HTTPException(status_code=401, detail="Sessione scaduta: effettua di nuovo il login")
     user = db.get(User, sess.user_id)
-    if user is None:
+    if user is None or user.active is False or user.role == "none":
         raise HTTPException(status_code=401, detail="Accesso richiesto: effettua il login")
+    if not request.url.path.startswith(_PASSWORD_FREE):
+        from app.security import password_policy
+        if password_policy.status(user)["must_change"]:
+            # password assegnata o scaduta (RNF-SEC-OBB-003): finché non la cambia l'utente non opera
+            raise HTTPException(status_code=403, detail="La password è scaduta o va cambiata al primo accesso: "
+                                                        "cambiala per continuare.",
+                                headers={"X-Password-Change": "required"})
     return AuthCtx(user=user, org_id=user.org_id, role=user.role)
 
 

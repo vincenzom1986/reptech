@@ -89,8 +89,8 @@ def test_ready_503_when_db_ping_fails(client):
 def test_branding_is_public_and_configurable(raw_client, monkeypatch):
     from app.config import settings
     monkeypatch.setattr(settings, "feature_listening", False)
-    assert raw_client.get("/branding").json() == {"name": "Research.Insight", "tagline": "social & web listening", "listening": False, "demo": True}
+    assert raw_client.get("/branding").json() == {"name": "Research.Insight", "tagline": "social & web listening", "listening": False, "demo": True, "saml": False}
     monkeypatch.setattr(settings, "brand_name", "RepTech")
     monkeypatch.setattr(settings, "brand_tagline", "vigilanza di tutela")
     monkeypatch.setattr(settings, "feature_listening", True)
-    assert raw_client.get("/branding").json() == {"name": "RepTech", "tagline": "vigilanza di tutela", "listening": True, "demo": True}
+    assert raw_client.get("/branding").json() == {"name": "RepTech", "tagline": "vigilanza di tutela", "listening": True, "demo": True, "saml": False}

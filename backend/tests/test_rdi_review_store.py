@@ -30,10 +30,10 @@ def test_run_has_review_columns_and_corrections_are_unique(db, db_org_id):
     assert c.value == "negativo" and c.confirmed_model is False and c.created_at is not None
 
 
-def test_alembic_single_head_is_the_review_migration():
+def test_alembic_has_a_single_head():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
-    assert ScriptDirectory.from_config(Config("alembic.ini")).get_heads() == ["d0e1f2a3b4c5"]
+    assert ScriptDirectory.from_config(Config("alembic.ini")).get_heads() == ["e1f2a3b4c5d6"]   # requisiti di servizio, sopra la revisione
 
 
 def test_correction_records_who_decided(db, db_org_id):

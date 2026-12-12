@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 
 /** `listening`: FEATURE_LISTENING del backend (selettore dei progetti e sezioni del vecchio prodotto).
+ *  `saml`: accesso federato configurato (pulsante «Accedi con l'account della Banca»).
  *  `demo`: ambiente non di produzione (mostra le scorciatoie da demo). */
-export interface Branding { name: string; tagline: string; listening: boolean; demo: boolean }
-export const DEFAULT_BRANDING: Branding = { name: "Research.Insight", tagline: "social & web listening", listening: false, demo: false };
+export interface Branding { name: string; tagline: string; listening: boolean; demo: boolean; saml: boolean }
+export const DEFAULT_BRANDING: Branding = { name: "Research.Insight", tagline: "social & web listening", listening: false, demo: false, saml: false };
 
 /** "Research.Insight" → ["Research", ".Insight"] (la seconda parte prende il colore d'accento); senza punto → [nome, ""]. */
 export function splitBrand(name: string): [string, string] {
@@ -17,7 +18,7 @@ let cached: Promise<Branding> | null = null;
 export function loadBranding(): Promise<Branding> {
   cached ??= fetch("/api/branding")
     .then((r) => (r.ok ? r.json() : DEFAULT_BRANDING))
-    .then((b) => ({ name: b?.name || DEFAULT_BRANDING.name, tagline: b?.tagline ?? DEFAULT_BRANDING.tagline, listening: b?.listening === true, demo: b?.demo === true }))
+    .then((b) => ({ name: b?.name || DEFAULT_BRANDING.name, tagline: b?.tagline ?? DEFAULT_BRANDING.tagline, listening: b?.listening === true, demo: b?.demo === true, saml: b?.saml === true }))
     .catch(() => DEFAULT_BRANDING);
   return cached;
 }

@@ -28,6 +28,7 @@ from app.api import retention as retention_routes
 from app.api import ai_config as ai_config_routes
 from app.api import rdi as rdi_routes
 from app.api import rdi_review as rdi_review_routes
+from app.api import service as service_routes
 
 validate_runtime_config(settings)
 configure_logging(settings)
@@ -102,6 +103,7 @@ app.include_router(retention_routes.router)
 app.include_router(rdi_routes.router)
 app.include_router(rdi_review_routes.router)
 app.include_router(ai_config_routes.router)
+app.include_router(service_routes.router)
 
 install_exception_handlers(app)
 
@@ -141,14 +143,20 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+def _saml_enabled() -> bool:
+    from app.security import saml
+    return saml.enabled()
+
+
 @app.get("/branding")
 def branding() -> dict:
     """Nome e sottotitolo del prodotto (pubblico: servono già nella schermata di accesso).
     Configurabili per installazione con BRAND_NAME / BRAND_TAGLINE, senza ricompilare il frontend.
     `listening` (FEATURE_LISTENING) dice all'interfaccia se mostrare il vecchio prodotto listening;
+    `saml` dice se mostrare «Accedi con l'account della Banca»;
     `demo` è falso in produzione (nasconde le scorciatoie da demo, come «Applica subito» sui dizionari)."""
     return {"name": settings.brand_name, "tagline": settings.brand_tagline, "listening": settings.feature_listening,
-            "demo": not settings.is_prod}
+            "demo": not settings.is_prod, "saml": _saml_enabled()}
 
 
 @app.get("/login-notice")

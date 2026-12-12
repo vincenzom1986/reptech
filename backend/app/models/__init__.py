@@ -20,8 +20,11 @@ from app.models.rdi import AiConfig, RdiCorrection, RdiRun, RdiSettings, WorkerH
 from app.models.reptech import (DictionaryUpload, EntityStats, GeneralTopic, Interlocution, MentionEnrichment,
                                 MentionEntity, MentionPrediction, ReptechModel, SupervisedEntity,
                                 TopicModelRun)
+from app.models.service import (DirectoryImport, MaintenanceNotice, PasswordHistory, SamlRequest,
+                                ServiceConfig, SupportRequest)
 
-__all__ = ["Organization", "User", "Session", "AuthToken", "Invitation",
+__all__ = ["ServiceConfig", "MaintenanceNotice", "SupportRequest", "PasswordHistory", "DirectoryImport", "SamlRequest",
+           "Organization", "User", "Session", "AuthToken", "Invitation",
            "Project", "Dataset", "Mention", "MappingTemplate", "IndexConfig",
            "AiInsight", "ProjectThemes", "ProviderKey", "MentionTheme", "MentionBrand",
            "MetricsDaily", "DictionaryUpload", "SupervisedEntity", "EntityStats", "MentionEntity",

@@ -24,3 +24,8 @@ class PasswordResetRequestRequest(BaseModel):
 class PasswordResetConfirmRequest(BaseModel):
     token: str
     new_password: str
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str
+    new_password: str

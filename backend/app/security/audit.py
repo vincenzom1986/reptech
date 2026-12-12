@@ -23,6 +23,9 @@ _LOCK_KEY = 726100   # pg_advisory_xact_lock: una catena, scritture serializzate
 EVENT_LABEL = {
     "auth.login": "Accesso", "auth.logout": "Uscita", "auth.locked": "Account bloccato (troppi tentativi)",
     "auth.register": "Registrazione", "auth.verify": "Verifica e-mail", "auth.password_reset": "Reimpostazione password",
+    "auth.password_change": "Cambio password", "auth.saml": "Accesso federato (SAML)",
+    "service.notice": "Avviso di manutenzione", "service.config": "Configurazione del servizio",
+    "service.support": "Richiesta all'Help Desk", "directory.import": "Flusso anagrafica/ruoli",
     "auth.accept_invite": "Accettazione invito", "auth.notice": "Condizioni d'uso accettate",
     "access.denied": "Accesso negato (ruolo)", "access.other_org": "Accesso negato (risorsa di altra organizzazione)",
     "org.invite": "Invito utente", "org.invite_revoke": "Invito revocato", "org.member_role": "Modifica ruolo",

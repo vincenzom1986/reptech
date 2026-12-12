@@ -589,16 +589,19 @@ export async function getThemeMentions(projectId: number, themeId: string, filte
 }
 
 export interface Me {
-  user: { id: number; email: string; name: string | null; role: "owner" | "admin" | "member" };
+  user: { id: number; email: string; name: string | null; role: "owner" | "admin" | "member"; source?: "local" | "bank" };
   org: { id: number; name: string };
+  password?: import("@/lib/service").PasswordStatus;
 }
 
 export interface Member {
   id: number;
   email: string;
   name: string | null;
-  role: "owner" | "admin" | "member";
+  role: "owner" | "admin" | "member" | "none";
   email_verified: boolean;
+  source?: "local" | "bank";
+  active?: boolean;
 }
 
 export interface Invitation {
@@ -1537,3 +1540,58 @@ export async function deleteAiProfile(name: string): Promise<void> {
 export const activateAiProfile = async (name: string) =>
   jsonOrError<{ values: RdiValues; active_profile: string }>(await apiFetch(
     `/ai-config/profiles/${encodeURIComponent(name)}/activate`, { method: "POST" }), "attivazione profilo");
+
+
+// --- Requisiti di servizio: avvisi di manutenzione, Help Desk, manuali, flussi anagrafica/ruoli, password ---
+import type { ImportKind, ImportResult, Notice, NoticeCreated, PasswordStatus } from "@/lib/service";
+
+const svcBody = (method: string, body: unknown): RequestInit =>
+  ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+export const getCurrentNotices = async () => jsonOrError<Notice[]>(await apiFetch("/service/notices/current"), "avvisi");
+export const listNotices = async () => jsonOrError<Notice[]>(await apiFetch("/service/notices"), "avvisi");
+export const createNotice = async (starts_at: string, ends_at: string, message: string) =>
+  jsonOrError<NoticeCreated>(await apiFetch("/service/notices", svcBody("POST", { starts_at, ends_at, message })), "avviso");
+export const cancelNotice = async (id: number) =>
+  jsonOrError<{ ok: boolean }>(await apiFetch(`/service/notices/${id}`, { method: "DELETE" }), "avviso");
+
+export interface HelpdeskInfo { tollfree: string; international: string; hours: string; languages: string }
+export interface SupportRequest {
+  reference: string; kind: "assistenza" | "malfunzionamento"; lang: "it" | "en"; subject: string; body: string;
+  section: string | null; email: string; created_at: string | null; forwarded: boolean;
+}
+export const getHelpdesk = async () => jsonOrError<HelpdeskInfo>(await apiFetch("/service/helpdesk"), "help desk");
+export const listSupport = async (scope: "mine" | "all" = "mine") =>
+  jsonOrError<SupportRequest[]>(await apiFetch(`/service/support?scope=${scope}`), "richieste");
+export const createSupport = async (r: Pick<SupportRequest, "kind" | "lang" | "subject" | "body"> & { section?: string }) =>
+  jsonOrError<SupportRequest>(await apiFetch("/service/support", svcBody("POST", r)), "richiesta");
+
+export interface DirectoryFormat {
+  format: "csv" | "json" | "xml"; delimiter: string; encoding: string; email_field: string; records: string; record: string;
+  name_fields?: string[]; role_field?: string; user_codes?: string[]; supervisor_codes?: string[];
+}
+export interface ServiceConfig {
+  helpdesk: HelpdeskInfo & { email: string };
+  maintenance: { contacts: string[] };
+  directory: { users: DirectoryFormat; roles: DirectoryFormat; max_removal_pct: number };
+}
+export const getServiceConfig = async () => jsonOrError<ServiceConfig>(await apiFetch("/service/config"), "configurazione");
+export const saveServiceConfig = async (patch: unknown) =>
+  jsonOrError<ServiceConfig>(await apiFetch("/service/config", svcBody("PUT", patch)), "configurazione");
+
+export interface Manual { key: string; title: string; filename: string }
+export const listManuals = async () => jsonOrError<Manual[]>(await apiFetch("/service/manuals"), "manuali");
+export const manualUrl = (key: string) => `${BASE}/service/manuals/${key}.pdf`;
+
+export const listDirectoryImports = async () => jsonOrError<ImportResult[]>(await apiFetch("/service/directory/imports"), "flussi");
+export async function uploadDirectoryFile(kind: ImportKind, file: File, dryRun: boolean): Promise<ImportResult> {
+  const f = new FormData();
+  f.append("file", file);
+  return jsonOrError<ImportResult>(await apiFetch(`/service/directory/${kind}?dry_run=${dryRun}`, { method: "POST", body: f }), "file");
+}
+
+export const changePassword = async (current_password: string, new_password: string) =>
+  jsonOrError<{ ok: boolean; password: PasswordStatus }>(
+    await apiFetch("/auth/password-change", svcBody("POST", { current_password, new_password })), "password");
+export const samlLoginUrl = (noticeVersion?: string) =>
+  `${BASE}/auth/saml/login${noticeVersion ? `?notice_version=${encodeURIComponent(noticeVersion)}` : ""}`;

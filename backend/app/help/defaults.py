@@ -15,7 +15,7 @@ AUDIENCE_LABEL = {"tutti": "Tutti gli utenti", "utente": "RepTech User", "superv
 
 SECTION_LABEL = {
     "rt-home": "Home", "rt-social": "Social e interazioni", "rt-news": "News", "rt-comp": "Comparativa",
-    "rt-enti": "Enti vigilati", "rt-annual": "Vista annuale", "rt-report": "Report", "dati": "Acquisizione dati",
+    "rt-enti": "Enti vigilati", "rt-annual": "Vista annuale", "rt-report": "Report", "rt-support": "Assistenza", "dati": "Acquisizione dati",
     "rt-monitor": "Monitoraggio dei modelli", "rt-inter": "Interscambio Flussi", "rt-config": "Amministrazione",
     "settings": "Impostazioni", "dashboard": "Dashboard", "temi": "Temi", "ask": "Chiedi ai dati", "report": "Report (ascolto)",
 }
@@ -59,6 +59,12 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
         "Quattro report, in PDF, Excel o CSV, con i filtri impostati in alto:\n\n"
         "- annuale per singolo ente vigilato;\n- tematico (tutti i fenomeni o un ambito);\n"
         "- periodico sull'andamento degli indicatori;\n- elenco degli enti per interlocuzioni e articoli negativi.")},
+    ("rt-support", "tutti"): {"title": "Assistenza", "body": (
+        "Da qui si chiede aiuto all'Help Desk e si scaricano i manuali utente.\n\n"
+        "- Richiesta online: per ricevere supporto sull'uso o segnalare un malfunzionamento. Ogni richiesta riceve un riferimento univoco, da citare nelle comunicazioni successive.\n"
+        "- Telefono: numero verde dall'Italia e numero tradizionale dall'estero, negli orari di presidio indicati.\n"
+        "- Il supporto è in italiano e in inglese.\n"
+        "- Manuali utente: in PDF, per il proprio profilo.")},
     ("dati", "tutti"): {"title": "Acquisizione dati", "body": (
         "Caricamento degli export (Brandwatch, Sprinklr: CSV, Excel, ZIP) con mappatura guidata delle colonne. "
         "Dopo la conferma parte l'arricchimento automatico: enti, esclusioni, sentiment, tono, topic e interlocuzioni.")},
@@ -88,7 +94,13 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
         "contenuti più vecchi del termine vengono cancellati insieme alle analisi collegate; prima di salvare "
         "si vede quanti contenuti verrebbero cancellati. Nella stessa scheda si estraggono in CSV o si "
         "cancellano su richiesta i contenuti di un periodo, di un tipo o di un ente: la cancellazione è "
-        "irreversibile e resta traccia nel registro di sicurezza.")},
+        "irreversibile e resta traccia nel registro di sicurezza.\n"
+        "- Anagrafica e ruoli da file: esito dei flussi giornalieri con cui la Banca trasmette utenti e ruoli, "
+        "caricamento manuale di un file con anteprima, tracciato dei file. I ruoli degli utenti della Banca non "
+        "si modificano a mano.\n"
+        "- Avvisi di manutenzione: l'avviso di indisponibilità compare a tutti in cima alla pagina, con data e ora "
+        "di inizio e di fine, e parte via e-mail ai referenti indicati; va pubblicato almeno 24 ore prima.\n"
+        "- Help Desk: numeri, orari e casella mostrati agli utenti in «Assistenza» e richieste ricevute dal form.")},
     ("settings", "tutti"): {"title": "Impostazioni", "body": (
         "Profilo e preferenze. Il Supervisor gestisce anche membri, inviti e chiavi dei modelli linguistici dell'organizzazione.")},
     ("dashboard", "tutti"): {"title": "Dashboard", "body": "Indicatori di ascolto del progetto: volumi, sentiment, canali, temi e picchi."},

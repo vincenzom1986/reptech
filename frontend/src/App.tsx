@@ -17,6 +17,8 @@ import { AuthGate } from "@/components/auth/AuthGate";
 import { useAuthContext } from "@/auth";
 import { Button } from "@/components/ui/button";
 import { setNavIntent } from "@/lib/navIntent";
+import { MaintenanceBanner } from "@/components/service/MaintenanceBanner";
+import { expiryText } from "@/lib/service";
 
 const Dashboard = lazy(() => import("@/components/dashboard/Dashboard").then((m) => ({ default: m.Dashboard })));
 const ThemesPanel = lazy(() => import("@/components/themes/ThemesPanel").then((m) => ({ default: m.ThemesPanel })));
@@ -40,6 +42,11 @@ const HelpPanel = lazy(() => import("@/components/help/HelpPanel").then((m) => (
 const AiSettings = lazy(() => import("@/components/settings/ai/AiSettings").then((m) => ({ default: m.AiSettings })));
 const SettingsPanel = lazy(() => import("@/components/settings/SettingsPanel").then((m) => ({ default: m.SettingsPanel })));
 
+const SupportPage = lazy(() => import("@/components/service/SupportPage").then((m) => ({ default: m.SupportPage })));
+const NoticesAdmin = lazy(() => import("@/components/service/NoticesAdmin").then((m) => ({ default: m.NoticesAdmin })));
+const HelpdeskAdmin = lazy(() => import("@/components/service/HelpdeskAdmin").then((m) => ({ default: m.HelpdeskAdmin })));
+const DirectoryAdmin = lazy(() => import("@/components/service/DirectoryAdmin").then((m) => ({ default: m.DirectoryAdmin })));
+
 const MONITOR_TAB = { "rt-mon-play": "playground", "rt-mon-bias": "bias", "rt-mon-models": "models" } as const;
 const CONFIG_TAB = { "rt-cfg-help": "help", "rt-cfg-rules": "rules", "rt-cfg-audit": "audit", "rt-cfg-retention": "retention" } as const;
 
@@ -59,6 +66,7 @@ function AppInner() {
   const [reloadKey, setReloadKey] = useState(0);
   const [filters, setFilters] = useState<AnalyticsFilters>({});
   const [rtFilters, setRtFilters] = useState<ReptechFilters>({});
+  const [noticesKey, setNoticesKey] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpTarget, setHelpTarget] = useState<string | undefined>(undefined);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
@@ -140,6 +148,13 @@ function AppInner() {
           </div>
         )}
       </Topbar>
+      <MaintenanceBanner reloadKey={noticesKey} />
+      {me?.password?.warn && (
+        <div role="status" className="flex flex-wrap items-center gap-3 border-b border-border bg-muted px-6 py-2 text-sm">
+          <span>{expiryText(me.password)} Cambiala prima della scadenza per non restare bloccato.</span>
+          <Button size="sm" variant="outline" onClick={() => setSection("rt-support")}>Cambia password</Button>
+        </div>
+      )}
       {(section === "ai" && canManage) || section === "rt-rdi" ? (
         // pagine a tutta altezza: scorre solo il contenuto, le barre dei pulsanti restano fuori
         <div className="flex min-h-0 flex-1 flex-col">
@@ -157,6 +172,14 @@ function AppInner() {
         <Suspense fallback={<SectionFallback />}>
           {section === "settings" || section === "ai" ? (
             <SettingsPanel title={mode === "reptech" ? "Utenti e ruoli" : undefined} />
+          ) : section === "rt-support" ? (
+            <SupportPage section={wanted} />
+          ) : section === "rt-cfg-notices" ? (
+            <NoticesAdmin onChanged={() => setNoticesKey((k) => k + 1)} />
+          ) : section === "rt-cfg-helpdesk" ? (
+            <HelpdeskAdmin />
+          ) : section === "rt-cfg-directory" ? (
+            <DirectoryAdmin />
           ) : !loaded ? (
             <SectionFallback />
           ) : projectId === null ? (

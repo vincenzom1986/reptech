@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GROUPS, allowed, groupOf, helpKey, landing, nextWorkspace, roleLabel, sectionTitle, visibleGroups } from "./nav";
+import { GROUPS, allowed, groupOf, helpKey, isOrgSection, landing, nextWorkspace, roleLabel, sectionTitle, visibleGroups } from "./nav";
 
 describe("menu RepTech", () => {
   it("ha le tre sezioni del capitolato più Amministrazione, con i nomi fissati", () => {
@@ -23,7 +23,21 @@ describe("menu RepTech", () => {
     const dash = GROUPS[0].items;
     expect(dash.filter((i) => i.sub === "Analisi").map((i) => i.label))
       .toEqual(["Social e interazioni", "News", "Confronto social/news", "Vista annuale"]);
-    expect(dash.map((i) => i.label)).toEqual(["Home", "Social e interazioni", "News", "Confronto social/news", "Vista annuale", "Enti vigilati", "Report"]);
+    expect(dash.map((i) => i.label)).toEqual(["Home", "Social e interazioni", "News", "Confronto social/news", "Vista annuale", "Enti vigilati", "Report", "Assistenza"]);
+  });
+
+  it("Assistenza è per tutti; flussi, avvisi e Help Desk stanno in Amministrazione e non dipendono dallo spazio di lavoro", () => {
+    expect(allowed("rt-support", false, "reptech")).toBe(true);
+    for (const s of ["rt-cfg-directory", "rt-cfg-notices", "rt-cfg-helpdesk"] as const) {
+      expect(groupOf(s)?.id).toBe("admin");
+      expect(allowed(s, false, "reptech")).toBe(false);
+      expect(allowed(s, true, "reptech")).toBe(true);
+      expect(isOrgSection(s)).toBe(true);
+      expect(helpKey(s)).toBe("rt-config");
+    }
+    expect(isOrgSection("rt-support")).toBe(true);
+    expect(isOrgSection("rt-home")).toBe(false);
+    expect(sectionTitle("rt-cfg-notices", "reptech")).toBe("Amministrazione › Avvisi di manutenzione");
   });
 });
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { getLoginNotice, login, LoginNotice } from "@/api";
+import { getLoginNotice, login, LoginNotice, samlLoginUrl } from "@/api";
+import { samlErrorMessage } from "@/lib/service";
 import { parseHelpBody } from "@/lib/helpText";
 import { AuthState } from "@/auth";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,8 @@ export function LoginForm({ refresh }: { refresh: AuthState["refresh"] }) {
   const brand = useBranding();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() => samlErrorMessage(new URLSearchParams(window.location.search).get("saml_error")));
+  const [local, setLocal] = useState(false);
   const [loading, setLoading] = useState(false);
   const [view, setView] = useState<"login" | "register" | "reset">("login");
   const [notice, setNotice] = useState<LoginNotice | null>(null);
@@ -63,6 +65,27 @@ export function LoginForm({ refresh }: { refresh: AuthState["refresh"] }) {
               </div>
             </section>
           )}
+          {brand.saml && !local && (
+            <div className="space-y-4">
+              {notice?.require_accept && (
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" className="mt-1" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} aria-required="true" />
+                  <span>Ho letto e accetto {notice.title ? `«${notice.title}»` : "le condizioni d'uso"}.</span>
+                </label>
+              )}
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+              <Button className="w-full" onClick={() => {
+                if (notice?.require_accept && !accepted) { setError("Per accedere occorre accettare le condizioni d'uso."); return; }
+                window.location.assign(samlLoginUrl(notice?.require_accept ? notice.version : undefined));
+              }}>Accedi con l'account della Banca</Button>
+              <p className="text-center text-sm">
+                <button onClick={() => { setLocal(true); setError(null); }} className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+                  Accesso per gli amministratori del servizio
+                </button>
+              </p>
+            </div>
+          )}
+          {(!brand.saml || local) && <>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1">
               <Label htmlFor="email">Email</Label>
@@ -87,10 +110,18 @@ export function LoginForm({ refresh }: { refresh: AuthState["refresh"] }) {
             <button onClick={() => setView("reset")} className="text-muted-foreground hover:text-foreground underline-offset-2 hover:underline">
               Password dimenticata?
             </button>
-            <button onClick={() => setView("register")} className="text-primary hover:underline">
-              Crea un account
-            </button>
+            {!brand.saml && (
+              <button onClick={() => setView("register")} className="text-primary hover:underline">
+                Crea un account
+              </button>
+            )}
+            {brand.saml && (
+              <button onClick={() => { setLocal(false); setError(null); }} className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+                Torna all'accesso con l'account della Banca
+              </button>
+            )}
           </div>
+          </>}
         </CardContent>
       </Card>
     </div>

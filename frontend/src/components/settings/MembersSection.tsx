@@ -73,6 +73,7 @@ export function MembersSection({ me }: { me: Me }) {
   }
 
   const roleLabel: Record<string, string> = { owner: "Titolare", admin: "Amministratore", member: "Membro" };
+  const bankRole: Record<string, string> = { admin: "RepTech Supervisor", member: "RepTech User", none: "Nessun ruolo" };
 
   return (
     <Card>
@@ -88,7 +89,12 @@ export function MembersSection({ me }: { me: Me }) {
                 <p className="truncate font-medium">{m.name || m.email}</p>
                 <p className="truncate text-xs text-muted-foreground">{m.email}</p>
               </div>
-              {m.id === me.user.id ? (
+              {m.source === "bank" ? (
+                // RNF-ID-OBB-004: ruolo e presenza degli utenti della Banca arrivano dai file, non si cambiano qui
+                <span className="text-right text-xs text-muted-foreground" title="Definito dai file di anagrafica e ruoli trasmessi dalla Banca">
+                  {m.active === false ? "Non più in anagrafica" : bankRole[m.role] ?? m.role} · utente della Banca
+                </span>
+              ) : m.id === me.user.id ? (
                 <span className="text-xs text-muted-foreground">{roleLabel[m.role] ?? m.role} (tu)</span>
               ) : (
                 <>

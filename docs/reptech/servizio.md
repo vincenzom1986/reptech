@@ -1,0 +1,102 @@
+# Requisiti di servizio: accesso federato, utenti e ruoli da file, password, avvisi, Help Desk, manuali
+
+Guida operativa per chi installa e gestisce RepTech. Tutto ciò che la Banca definirà nella fase di impianto (tracciati dei file, numeri dell'Help Desk, referenti, parametri dell'Identity Provider) si imposta da configurazione, senza modifiche al programma.
+
+## 1. Cosa c'è e dove
+
+| Requisito | Dove si usa | Dove si configura |
+|---|---|---|
+| Accesso federato SAML 2.0 (RNF-ID-OBB-001/002) | Pagina di accesso: «Accedi con l'account della Banca» | Variabili `SAML_*` |
+| Anagrafica e ruoli da file (RNF-INT-OBB-004/005, RNF-ID-OBB-004) | Amministrazione › Anagrafica e ruoli da file | Stessa pagina, «Tracciato dei file»; job giornaliero |
+| Password delle utenze di amministrazione (RNF-SEC-OBB-003) | Cambio obbligato all'accesso; Dashboard › Assistenza | Variabili `PASSWORD_*`, `LOGIN_*` |
+| Avvisi di manutenzione (RNF-LIV-OBB-002) | Fascia in cima a ogni pagina | Amministrazione › Avvisi di manutenzione |
+| Pagina di cortesia (RNF-LIV-OBB-004) | Automatica quando il servizio non risponde | `frontend/public/cortesia.html` per il front door |
+| Help Desk (RNF-LIV-OBB-006) | Dashboard › Assistenza | Amministrazione › Help Desk |
+| Manuali utente (RNF-DOC-OBB-001) | Dashboard › Assistenza | Testi in `backend/app/service/manuals/` |
+
+## 2. Accesso federato SAML 2.0
+
+RepTech è il Service Provider, la Banca l'Identity Provider. Il flusso parte da RepTech (SP-initiated): richiesta con binding HTTP-Redirect, risposta con binding HTTP-POST. L'identificativo dell'utente è l'e-mail aziendale, confrontata in minuscolo.
+
+**Da consegnare alla Banca**: i metadati del Service Provider, all'indirizzo `<APP_BASE_URL>/api/auth/saml/metadata` (disponibili anche prima di configurare l'IdP).
+
+**Da ricevere dalla Banca** e impostare come variabili d'ambiente:
+
+| Variabile | Contenuto |
+|---|---|
+| `SAML_IDP_SSO_URL` | Indirizzo di Single Sign-On dell'IdP. Con questa e con il certificato l'accesso federato si attiva |
+| `SAML_IDP_CERT` | Certificato di firma dell'IdP, in PEM (va bene anche il solo contenuto base64) |
+| `SAML_IDP_ENTITY_ID` | entityID dell'IdP: se impostato, le risposte di altri emittenti sono rifiutate |
+| `SAML_EMAIL_ATTRIBUTE` | Nome dell'attributo che porta l'e-mail. Vuoto: si usa il NameID |
+| `SAML_SP_ENTITY_ID`, `SAML_ACS_URL` | Solo se diversi dai default `<APP_BASE_URL>/saml` e `<APP_BASE_URL>/api/auth/saml/acs` |
+
+**Chi entra**: solo chi è presente nell'anagrafica trasmessa dalla Banca, è attivo e ha un ruolo nel file dei ruoli. Nessun utente viene creato al momento dell'accesso. Gli utenti della Banca non possono entrare con una password.
+
+**Controlli sulla risposta**: firma obbligatoria (sulla risposta o sull'asserzione) verificata con il solo certificato configurato; destinatario, emittente, pubblico e scadenze; risposta collegata a una richiesta emessa da RepTech e usata una sola volta. Le risposte non sollecitate (IdP-initiated) sono rifiutate. Ogni accesso, riuscito o no, è nel registro di sicurezza (evento «Accesso federato»).
+
+**Limiti da conoscere prima del collaudo**:
+
+- La verifica della firma XML è scritta nel programma (`backend/app/security/saml.py`) perché nell'immagine non c'è una libreria dedicata. Ha test contro firma mancante, chiave sbagliata, contenuto alterato e «signature wrapping», ma va sottoposta a revisione di sicurezza oppure sostituita con una libreria XML-DSig (richiede di aggiungere una dipendenza).
+- Non sono gestiti: asserzioni cifrate, richieste firmate, Single Logout, chiavi non RSA. Se la Banca li richiede vanno aggiunti.
+- Il flusso non è stato provato con un Identity Provider reale: i test usano un IdP di prova con chiave generata al momento.
+
+## 3. Anagrafica utenti e ruoli da file
+
+Due file completi (non a variazioni), elaborati ogni giorno: prima l'anagrafica, poi i ruoli.
+
+- **Anagrafica**: crea i nuovi utenti (senza ruolo), recepisce le variazioni, disattiva chi non è più nel file. Gli utenti non sono cancellati. I campi diversi da e-mail e nome sono conservati come dati di anagrafica.
+- **Ruoli**: una riga per utente e ruolo. Chi ha un codice di RepTech Supervisor diventa Supervisor, chi ha solo un codice di RepTech User diventa User, chi non compare resta senza ruolo e non entra.
+- Le utenze locali del Fornitore non sono mai toccate dai file.
+- Quando un utente perde il ruolo o l'accesso, le sue sessioni aperte vengono chiuse.
+
+**Controlli**: file illeggibile, vuoto o senza i campi obbligatori → respinto per intero. Righe sbagliate (e-mail non valida, duplicati, ruolo sconosciuto, utente non in anagrafica) → scartate, esito «parziale». File che toglierebbe l'accesso o il ruolo a più della soglia configurata di utenti (default 50%) → respinto, perché probabilmente incompleto.
+
+**Tracciato** (Amministrazione › Anagrafica e ruoli da file): formato CSV, JSON o XML, separatore, codifica, nome del campo dell'e-mail, campi del nome, campo del ruolo, codici che valgono User e Supervisor.
+
+**Job giornaliero**. Il trasferimento dalla piattaforma MFT della Banca non è incluso: le specifiche (HTTPS o SFTP, credenziali, nomi dei file) arrivano nella fase di impianto. Il client MFT deposita i file in una cartella e lo scheduler lancia:
+
+```
+python -m app.service_cli inbox /percorso/della/cartella
+```
+
+Il comando elabora i file il cui nome contiene `utenti`/`anagrafica` e poi quelli con `ruoli`, li sposta in `elaborati/` e termina con 0 (riuscito), 1 (parziale) o 2 (respinto). Per un file singolo: `import-users <file>` e `import-roles <file>`. Con più organizzazioni va indicato `--org <id>`.
+
+## 4. Password delle utenze di amministrazione
+
+Valgono per le utenze locali (quelle del Fornitore); gli utenti della Banca non hanno password in RepTech.
+
+| Regola | Variabile | Default |
+|---|---|---|
+| Lunghezza minima, con minuscole, maiuscole, cifre e caratteri speciali | `PASSWORD_MIN_LENGTH` | 15 |
+| Ultime password non riutilizzabili | `PASSWORD_HISTORY` | 15 |
+| Validità massima in giorni | `PASSWORD_MAX_AGE_DAYS` | 60 |
+| Giorni di preavviso della scadenza | `PASSWORD_EXPIRY_NOTICE_DAYS` | 10 |
+| Tentativi errati prima del blocco | `LOGIN_MAX_ATTEMPTS` | 5 |
+| Durata del blocco in minuti | `LOGIN_LOCK_MINUTES` | 15 |
+| Attiva o disattiva le regole (solo sviluppo) | `PASSWORD_POLICY_STRICT` | attive |
+
+- Il capitolato ammette 20 tentativi: il default è più severo (5). Per allinearsi alla lettera impostare `LOGIN_MAX_ATTEMPTS=20`. La durata del blocco va concordata con la Banca.
+- Alla scadenza, o con una password assegnata, l'utente può solo cambiarla: ogni altra operazione è rifiutata.
+- Preavviso: fascia nell'applicazione negli ultimi giorni e, con lo scheduler, e-mail una volta per password: `python -m app.service_cli password-notices`.
+- Le password sono conservate solo come impronta bcrypt e non compaiono mai nei messaggi né nei log.
+- Le password già esistenti al rilascio contano come cambiate quel giorno. La password iniziale indicata in `ADMIN_PASSWORD` non è controllata dalle regole: va cambiata al primo accesso.
+
+## 5. Avvisi di manutenzione e pagina di cortesia
+
+Il Supervisor pubblica l'avviso con inizio, fine e testo facoltativo. L'avviso compare subito a tutti gli utenti in cima a ogni pagina, fino alla fine della manutenzione, e parte via e-mail ai referenti indicati nella stessa pagina. Se l'inizio è a meno di 24 ore l'applicazione lo segnala ma non lo impedisce (manutenzione indifferibile autorizzata dalla Banca).
+
+L'e-mail parte solo con la posta in uscita configurata (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`). Senza, l'avviso è pubblicato e l'applicazione dice che l'e-mail non è partita.
+
+Pagina di cortesia: se il backend non risponde, l'interfaccia mostra da sola una pagina di cortesia e riprova ogni 30 secondi. Per il caso in cui è giù anche l'interfaccia, `frontend/public/cortesia.html` è una pagina statica in italiano e inglese da pubblicare sul front door (non configurato qui).
+
+## 6. Help Desk e manuali
+
+- **Form online**: Dashboard › Assistenza. Ogni richiesta riceve un riferimento univoco `HD-<anno>-<numero>`, resta nell'elenco dell'utente e in Amministrazione › Help Desk, ed è inoltrata alla casella dell'Help Desk se configurata.
+- **Numeri e orari**: numero verde, numero per l'estero, orario di presidio e lingue si impostano in Amministrazione › Help Desk e compaiono in Assistenza e nei manuali.
+- RepTech non è un sistema di ticketing: registra e inoltra la richiesta, la lavorazione avviene nello strumento dell'Help Desk.
+- **Manuali**: uno per RepTech User e uno per RepTech Supervisor, in italiano, PDF generato al momento. Lo User vede solo il proprio. I testi sono in `backend/app/service/manuals/user.md` e `supervisor.md` e vanno aggiornati a ogni modifica dell'interfaccia.
+
+## 7. Rilascio
+
+- Migrazione `e1f2a3b4c5d6`: solo aggiunte (sei tabelle, sei colonne su `users`). Provata su PostgreSQL in salita, discesa e di nuovo salita.
+- Con le regole delle password attive, un'utenza locale con password scaduta deve cambiarla al primo accesso dopo 60 giorni dal rilascio.

@@ -47,6 +47,20 @@ class Settings(BaseSettings):
     # sicurezza degli accessi (RNF-SEC-OBB-012): blocco dopo N tentativi errati consecutivi
     login_max_attempts: int = 5                    # env LOGIN_MAX_ATTEMPTS
     login_lock_minutes: int = 15                   # env LOGIN_LOCK_MINUTES
+    # regole delle password delle utenze locali di amministrazione (RNF-SEC-OBB-003). Con le regole attive
+    # il capitolato ammette 20 tentativi: LOGIN_MAX_ATTEMPTS=20; la durata del blocco va concordata con la Banca.
+    password_policy_strict: bool = True            # env PASSWORD_POLICY_STRICT
+    password_min_length: int = 15                  # env PASSWORD_MIN_LENGTH
+    password_history: int = 15                     # env PASSWORD_HISTORY: ultime N password non riutilizzabili
+    password_max_age_days: int = 60                # env PASSWORD_MAX_AGE_DAYS
+    password_expiry_notice_days: int = 10          # env PASSWORD_EXPIRY_NOTICE_DAYS: preavviso della scadenza
+    # accesso federato SAML 2.0 degli utenti della Banca (RNF-ID-OBB-001/002): vedi docs/reptech/servizio.md
+    saml_idp_sso_url: str = ""                     # env SAML_IDP_SSO_URL: attiva il login federato
+    saml_idp_entity_id: str = ""                   # env SAML_IDP_ENTITY_ID
+    saml_idp_cert: str = ""                        # env SAML_IDP_CERT: certificato di firma dell'IdP (PEM)
+    saml_sp_entity_id: str = ""                    # env SAML_SP_ENTITY_ID (default: <APP_BASE_URL>/saml)
+    saml_acs_url: str = ""                         # env SAML_ACS_URL (default: <APP_BASE_URL>/api/auth/saml/acs)
+    saml_email_attribute: str = ""                 # env SAML_EMAIL_ATTRIBUTE: vuoto = NameID
     # banner informativo nella pagina di accesso (RNF-PRIV-OBB-003)
     login_notice_title: str = ""                   # env LOGIN_NOTICE_TITLE
     login_notice_text: str = ""                    # env LOGIN_NOTICE_TEXT (paragrafi separati da riga vuota)

@@ -4,7 +4,7 @@
 import {
   ArrowDownToLine, ArrowUpFromLine, BarChart3, BookOpen, BrainCircuit, Building2, CalendarRange, ClipboardCheck,
   Database, FileText, FlaskConical, GitCompare, History, Home, MessageCircleQuestion, MessagesSquare,
-  Newspaper, Scale, ScrollText, Tags, Users, Boxes, Archive,
+  Newspaper, Scale, ScrollText, Tags, Users, Boxes, Archive, LifeBuoy, Wrench, Headset, IdCard,
 } from "lucide-react";
 
 export type Section =
@@ -19,7 +19,9 @@ export type Section =
   // Interscambio Flussi
   | "rt-inter-up" | "rt-inter-down"
   // Amministrazione (ex Configurazione)
-  | "rt-cfg-help" | "rt-cfg-rules" | "rt-cfg-audit" | "rt-cfg-retention";
+  | "rt-cfg-help" | "rt-cfg-rules" | "rt-cfg-audit" | "rt-cfg-retention"
+  // Requisiti di servizio: assistenza (tutti), flussi anagrafica/ruoli, avvisi di manutenzione, Help Desk
+  | "rt-support" | "rt-cfg-directory" | "rt-cfg-notices" | "rt-cfg-helpdesk";
 
 export type Mode = "reptech" | "listening";
 export type Icon = typeof Database;
@@ -42,6 +44,7 @@ export const GROUPS: NavGroupDef[] = [
     { id: "rt-annual", label: "Vista annuale", icon: CalendarRange, sub: "Analisi" },
     { id: "rt-enti", label: "Enti vigilati", icon: Building2 },
     { id: "rt-report", label: "Report", icon: FileText },
+    { id: "rt-support", label: "Assistenza", icon: LifeBuoy, org: true },
   ] },
   { id: "monitor", label: "Monitoraggio dei modelli", supervisor: true, items: [
     { id: "rt-mon-play", label: "Playground", icon: FlaskConical },
@@ -57,9 +60,12 @@ export const GROUPS: NavGroupDef[] = [
   { id: "admin", label: "Amministrazione", supervisor: true, items: [
     { id: "dati", label: "Acquisizione dati", icon: Database },
     { id: "settings", label: "Utenti e ruoli", icon: Users, org: true },
+    { id: "rt-cfg-directory", label: "Anagrafica e ruoli da file", icon: IdCard, org: true },
     { id: "ai", label: "Modelli AI", icon: BrainCircuit, org: true },
     { id: "rt-cfg-help", label: "Help online", icon: BookOpen },
     { id: "rt-cfg-rules", label: "Controlli sui campi", icon: ScrollText },
+    { id: "rt-cfg-notices", label: "Avvisi di manutenzione", icon: Wrench, org: true },
+    { id: "rt-cfg-helpdesk", label: "Help Desk", icon: Headset, org: true },
     { id: "rt-cfg-audit", label: "Registro di sicurezza", icon: History },
     { id: "rt-cfg-retention", label: "Conservazione dei dati", icon: Archive },
   ] },
@@ -88,7 +94,7 @@ function itemOf(section: Section): NavItem | undefined {
 
 /** Sezioni che non dipendono da uno spazio di lavoro. */
 export function isOrgSection(section: Section): boolean {
-  return section === "settings" || section === "ai" || section === "rt-rdi";
+  return itemOf(section)?.org === true || section === "settings" || section === "ai" || section === "rt-rdi";
 }
 
 /** La sezione si può aprire con questo ruolo e in questo spazio? (il backend applica comunque i permessi) */
@@ -118,6 +124,7 @@ const DASHBOARD_TITLES: Partial<Record<Section, string>> = {
   "rt-enti": "Enti vigilati",
   "rt-annual": "Vista annuale",
   "rt-report": "Reportistica",
+  "rt-support": "Assistenza",
 };
 const LISTENING_TITLES: Partial<Record<Section, string>> = {
   dati: "Dati", dashboard: "Dashboard", temi: "Temi", ask: "Chiedi ai dati", report: "Report",

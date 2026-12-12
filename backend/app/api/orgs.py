@@ -139,6 +139,8 @@ def list_members(
             "name": u.name,
             "role": u.role,
             "email_verified": u.email_verified,
+            "source": u.source or "local",
+            "active": u.active is not False,
         }
         for u in users
     ]
@@ -162,6 +164,11 @@ def patch_member(
     )
     if user is None:
         raise HTTPException(status_code=404, detail="Utente non trovato")
+
+    if user.source == "bank":
+        # RNF-ID-OBB-004: i ruoli degli utenti della Banca arrivano solo dal file dei ruoli
+        raise HTTPException(status_code=400, detail="Il ruolo degli utenti della Banca è definito dal file dei "
+                                                    "ruoli trasmesso dalla Banca e non si modifica da qui.")
 
     # Last-owner guard: cannot demote the only owner to a non-owner role
     if user.role == "owner" and body.role != "owner":
