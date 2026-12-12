@@ -1334,7 +1334,7 @@ export const deleteContents = async (pid: number, f: ContentFilters, expected_to
     body: JSON.stringify({ kind: f.kind, date_from: f.date_from || null, date_to: f.date_to || null,
       entity: f.entity || null, confirm: true, expected_total }) }), "cancellazione");
 
-// --- Valutazione su dataset (prova RDI) ---------------------------------------------------------
+// --- Classificazione testi (prova RDI) ----------------------------------------------------------
 export type RdiFieldType = "text" | "number" | "select" | "bool" | "model";
 export interface RdiField {
   key: string; group: string; type: RdiFieldType; label: string; description: string;
@@ -1372,6 +1372,8 @@ export interface RdiSummary {
   dati: { train?: number; test?: number }; tassonomia: Record<string, number>;
   /** Solo se il giro aveva un golden (prove interne / prova generale). */
   golden?: RdiGoldenScore;
+  /** Casi incerti segnati per la revisione, per task (giri con revisione). */
+  revisione?: Partial<Record<RdiTask, number>>;
 }
 export interface RdiGoldenScore {
   sentiment_punti?: number; topic_punti?: number; topic_punti_ur_letterale?: number; post_confrontati?: number;
@@ -1383,7 +1385,51 @@ export interface RdiRun {
   files: { train: string; test: string; taxonomy: string; golden?: string | null }; has_golden?: boolean;
   stage: string | null; frac: number; error: string | null; summary: RdiSummary | null;
   engines: Record<string, string | null>; config?: RdiValues; log?: string[];
+  /** Solo nel dettaglio: avanzamento dal vivo (casi incerti trovati finora, chiamate LLM). */
+  live?: { incerti: Partial<Record<RdiTask, number>>; llm: RdiLlmStats | null };
+  profile?: string | null; real_data?: boolean;
 }
+export type RdiTask = "sentiment" | "topic" | "topic_modeling";
+export type RdiVersion = "corrected" | "model";
+/** Valore di una decisione: etichetta di sentiment, lista di topic o id del topic modeling (-1 = outlier). */
+export type RdiValue = string | string[] | number;
+export interface RdiLlmStats { chiamate: number; errori: number; secondi_medi: number | null }
+export interface RdiSimilar { text: string; label: string | string[]; similarity: number }
+export interface RdiSentimentEvidence {
+  probabilities: Record<string, number>; margin: number | null;
+  local: { label: string; probability: number | null } | null; llm: { label: string } | null;
+  rationale: string | null; similar: RdiSimilar[];
+}
+export interface RdiTopicEvidence {
+  candidates: { topic: string; probability: number | null; threshold: number | null }[];
+  llm_topics: string[] | null; inherited: string[]; rationale: string | null; similar: RdiSimilar[];
+}
+export interface RdiTmRef { id: number; name: string; keywords: string[]; similarity: number | null }
+export interface RdiTmEvidence { topic: RdiTmRef; nearest: RdiTmRef[]; representatives: { post_id: string; text: string }[] }
+export interface RdiDecision { value: RdiValue; confirmed_model: boolean; note: string | null; decided_by: string | null; created_at: string | null }
+export interface RdiCase {
+  index: number; post_id: string; text: string; model: RdiValue; uncertainty: number; disagreement: boolean;
+  reasons: string[]; evidence: RdiSentimentEvidence | RdiTopicEvidence | RdiTmEvidence; decision: RdiDecision | null;
+}
+export interface RdiTaskCounts { cases: number; reviewed: number; corrected: number }
+export type RdiCounts = Record<RdiTask, RdiTaskCounts>;
+export interface RdiOption { value: string | number; label: string; parent?: string | null; propagate?: boolean }
+export interface RdiReview {
+  task: RdiTask; label: string; available: boolean; message: string | null; criterion: string; found: number;
+  cases: RdiCase[]; options: RdiOption[]; counts: RdiCounts;
+  rationale: { status: string; requested?: number; received?: number } | null;
+}
+export interface RdiCorrectionRow {
+  task: RdiTask; task_label: string; post_id: string; text: string; model: RdiValue; value: RdiValue;
+  model_label: string; value_label: string; note: string | null; decided_by: string | null; created_at: string | null;
+}
+export interface RdiCheck { file: string; ok: boolean; errori: string[]; avvisi?: string[]; stat?: Record<string, unknown> }
+export interface RdiDelivery {
+  version: RdiVersion; available: boolean; message: string | null; validation: RdiCheck[]; counts: RdiCounts;
+  golden: RdiGoldenScore | null; tm_names: Record<string, string>; files: string[];
+}
+export interface RdiKitFile { name: string; data: string }
+export interface RdiKit { variant: string; label: string; files: Partial<Record<"train" | "test" | "taxonomy" | "golden", RdiKitFile>> }
 export interface RdiFiles { train: File; test: File; taxonomy: File; golden?: File | null }
 
 function rdiForm(files: RdiFiles, fields: Record<string, string | undefined> = {}): FormData {
@@ -1422,12 +1468,39 @@ export async function deleteRdiRun(id: number): Promise<void> {
   const r = await apiFetch(`/rdi/runs/${id}`, { method: "DELETE" });
   if (!r.ok) await jsonOrError(r, "eliminazione");
 }
-export async function downloadRdi(id: number, file?: string): Promise<{ blob: Blob; name: string }> {
-  const q = file ? `?file=${encodeURIComponent(file)}` : "";
+export async function downloadRdi(id: number, file?: string, version?: RdiVersion): Promise<{ blob: Blob; name: string }> {
+  const p = new URLSearchParams();
+  if (file) p.set("file", file);
+  if (version) p.set("version", version);
+  const q = p.toString() ? `?${p.toString()}` : "";
   const r = await apiFetch(`/rdi/runs/${id}/download${q}`);
   if (!r.ok) await jsonOrError(r, "download");
   const name = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? file ?? `rdi_giro_${id}.zip`;
   return { blob: await r.blob(), name };
+}
+export const retryRdiRun = async (id: number) =>
+  jsonOrError<RdiRun>(await apiFetch(`/rdi/runs/${id}/retry`, { method: "POST" }), "riprova");
+export const getRdiReview = async (id: number, task: RdiTask) =>
+  jsonOrError<RdiReview>(await apiFetch(`/rdi/runs/${id}/review?task=${task}`), "revisione");
+const reviewUrl = (id: number, task: RdiTask, postId: string) => `/rdi/runs/${id}/review/${task}/${encodeURIComponent(postId)}`;
+export const saveRdiDecision = async (id: number, task: RdiTask, postId: string, value: RdiValue, note?: string | null) =>
+  jsonOrError<{ decision: RdiDecision; counts: RdiCounts }>(await apiFetch(reviewUrl(id, task, postId),
+    { ...rdiJson, method: "PUT", body: JSON.stringify({ value, note: note?.trim() || null }) }), "decisione");
+export async function deleteRdiDecision(id: number, task: RdiTask, postId: string): Promise<void> {
+  const r = await apiFetch(reviewUrl(id, task, postId), { method: "DELETE" });
+  if (!r.ok) await jsonOrError(r, "ripristino");
+}
+export const listRdiCorrections = async (id: number) =>
+  jsonOrError<RdiCorrectionRow[]>(await apiFetch(`/rdi/runs/${id}/corrections`), "registro");
+export const getRdiDelivery = async (id: number, version: RdiVersion) =>
+  jsonOrError<RdiDelivery>(await apiFetch(`/rdi/runs/${id}/delivery?version=${version}`), "consegna");
+export const getRdiKit = async (variant: string) => jsonOrError<RdiKit>(await apiFetch(`/rdi/kit/${variant}`), "kit di prova");
+/** File di un kit (base64) come `File` del browser, da usare come un file scelto a mano. */
+export function kitFile(f: RdiKitFile): File {
+  const bin = atob(f.data);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new File([bytes], f.name);
 }
 
 // --- Modelli AI (solo amministratori) ------------------------------
