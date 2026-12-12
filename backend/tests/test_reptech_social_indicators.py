@@ -76,3 +76,28 @@ def test_replies_fallback_without_db(db, db_org_id):
     pid, rows, inter = _data(db, db_org_id)
     e = social(rows, inter)["entity_posts"]
     assert e["replies_to_private"] == 1
+
+
+def test_risposte_a_privati_interrogate_a_blocchi_di_500(db, db_org_id):
+    """Con molti post dell'ente le liste `IN (...)` vanno a blocchi di 500 (limite dei parametri dei
+    database), senza cambiare il risultato: i post veri stanno dopo i primi 1200."""
+    from types import SimpleNamespace
+
+    from sqlalchemy import event
+
+    pid, rows, inter = _data(db, db_org_id)
+    finti = [SimpleNamespace(id=10_000_000 + i, author_role="ente", parent_external_id=f"X{i}", is_private_user=False)
+             for i in range(1200)]
+    attesi = entity_replies_to_private(db, pid, rows, inter)
+    assert len(attesi) == 1
+    parametri = []
+
+    def conta(conn, cursor, statement, params, context, executemany):
+        parametri.append(len(params) if isinstance(params, (list, tuple, dict)) else 0)
+    engine = db.get_bind()
+    event.listen(engine, "before_cursor_execute", conta)
+    try:
+        assert entity_replies_to_private(db, pid, finti + list(rows), {}) == attesi
+    finally:
+        event.remove(engine, "before_cursor_execute", conta)
+    assert parametri and max(parametri) <= 502

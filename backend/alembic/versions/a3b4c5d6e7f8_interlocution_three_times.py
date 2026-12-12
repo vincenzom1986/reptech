@@ -22,9 +22,12 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.add_column("interlocution", sa.Column("intervention_mention_id", sa.Integer(), nullable=True))
-    op.create_foreign_key("fk_interlocution_intervention_mention", "interlocution", "mentions",
-                          ["intervention_mention_id"], ["id"], ondelete="SET NULL")
+    # dentro batch_alter_table: su PostgreSQL le stesse ALTER TABLE, su SQLite (che non altera i
+    # vincoli) la tabella si ricrea con il vincolo
+    with op.batch_alter_table("interlocution") as batch:
+        batch.add_column(sa.Column("intervention_mention_id", sa.Integer(), nullable=True))
+        batch.create_foreign_key("fk_interlocution_intervention_mention", "mentions",
+                                 ["intervention_mention_id"], ["id"], ondelete="SET NULL")
     op.add_column("interlocution", sa.Column("intervention_at", sa.DateTime(timezone=True), nullable=True))
     op.add_column("interlocution", sa.Column("intervention_minutes", sa.Float(), nullable=True))
     op.add_column("interlocution", sa.Column("entity_resolution_minutes", sa.Float(), nullable=True))
@@ -36,5 +39,6 @@ def downgrade() -> None:
     op.drop_column("interlocution", "entity_resolution_minutes")
     op.drop_column("interlocution", "intervention_minutes")
     op.drop_column("interlocution", "intervention_at")
-    op.drop_constraint("fk_interlocution_intervention_mention", "interlocution", type_="foreignkey")
-    op.drop_column("interlocution", "intervention_mention_id")
+    with op.batch_alter_table("interlocution") as batch:
+        batch.drop_constraint("fk_interlocution_intervention_mention", type_="foreignkey")
+        batch.drop_column("intervention_mention_id")

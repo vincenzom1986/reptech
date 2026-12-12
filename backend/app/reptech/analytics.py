@@ -17,6 +17,7 @@ from app.reptech.core import outcome as oc
 from app.reptech.core.labels import NEGATIVE_CLASSES, SENTIMENT_CLASSES
 
 TOP_N = 10
+_IN_CHUNK = 500               # id per istruzione IN (limite dei parametri: SQLite 999)
 MIN_VOLUME_FOR_PCT = 5        # classifiche "% negativi": solo enti con almeno N contenuti
 
 
@@ -257,18 +258,19 @@ def entity_replies_to_private(db: Session, project_id: int, rows, inter: dict[in
     by_id = {r.id: r for r in rows}
     out = {il.response_mention_id for mid, il in inter.items()
            if il.response_mention_id and getattr(by_id.get(mid), "is_private_user", False)}
-    ente_ids = {r.id for r in rows if r.author_role == "ente"}
-    if ente_ids:
-        E, I = MentionEnrichment, Interlocution
+    ente_ids = sorted({r.id for r in rows if r.author_role == "ente"})
+    E, I, M = MentionEnrichment, Interlocution, Mention
+    for i in range(0, len(ente_ids), _IN_CHUNK):          # a blocchi: limite dei parametri dei database
         out |= {rid for (rid,) in db.query(I.response_mention_id).join(E, E.mention_id == I.mention_id)
-                .filter(I.project_id == project_id, I.response_mention_id.in_(ente_ids),
+                .filter(I.project_id == project_id, I.response_mention_id.in_(ente_ids[i:i + _IN_CHUNK]),
                         E.is_private_user.is_(True))}
-    parents = {r.parent_external_id for r in rows if r.author_role == "ente" and r.parent_external_id}
-    if parents:
-        E, M = MentionEnrichment, Mention
-        private_ext = {ext for (ext,) in db.query(M.external_id).join(E, E.mention_id == M.id)
-                       .filter(M.project_id == project_id, M.external_id.in_(parents), E.is_private_user.is_(True))}
-        out |= {r.id for r in rows if r.author_role == "ente" and r.parent_external_id in private_ext}
+    parents = sorted({r.parent_external_id for r in rows if r.author_role == "ente" and r.parent_external_id})
+    private_ext: set = set()
+    for i in range(0, len(parents), _IN_CHUNK):
+        private_ext |= {ext for (ext,) in db.query(M.external_id).join(E, E.mention_id == M.id)
+                        .filter(M.project_id == project_id, M.external_id.in_(parents[i:i + _IN_CHUNK]),
+                                E.is_private_user.is_(True))}
+    out |= {r.id for r in rows if r.author_role == "ente" and r.parent_external_id in private_ext}
     return out
 
 

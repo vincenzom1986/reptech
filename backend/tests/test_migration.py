@@ -162,3 +162,66 @@ def test_non_private_accounts_model_matches_the_migration():
     assert unici == [["channel_key", "handle_key", "project_id"]]
     assert Mention.__table__.c.author_type.nullable
     assert MentionEnrichment.__table__.c.non_private_reason.nullable
+
+
+def test_reiteration_same_topic_migration_up_and_down():
+    """Salita e discesa su un database in memoria: le reiterazioni già registrate (regola precedente,
+    tutte sullo stesso argomento) sono marcate come tali, le altre interlocuzioni no."""
+    import sqlalchemy as sa
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    mod = _migrazione("f2a3b4c5d6e7")
+    assert mod.down_revision == "e1f2a3b4c5d6"
+    engine = sa.create_engine("sqlite://")
+    with engine.begin() as conn:
+        conn.execute(sa.text("CREATE TABLE interlocution (id INTEGER PRIMARY KEY, reiteration_of INTEGER)"))
+        conn.execute(sa.text("INSERT INTO interlocution (id, reiteration_of) VALUES (1, NULL), (2, 1), (3, 2), (4, NULL)"))
+        with Operations.context(MigrationContext.configure(conn)):
+            mod.upgrade()
+        righe = dict(conn.execute(sa.text("SELECT id, reiteration_same_topic FROM interlocution")).all())
+        assert righe == {1: 0, 2: 1, 3: 1, 4: 0}
+        conn.execute(sa.text("INSERT INTO interlocution (id) VALUES (5)"))             # predefinito: falso
+        assert conn.execute(sa.text("SELECT reiteration_same_topic FROM interlocution WHERE id = 5")).scalar() == 0
+        with Operations.context(MigrationContext.configure(conn)):
+            mod.downgrade()
+        assert [c["name"] for c in sa.inspect(conn).get_columns("interlocution")] == ["id", "reiteration_of"]
+        assert conn.execute(sa.text("SELECT COUNT(*) FROM interlocution WHERE reiteration_of IS NOT NULL")).scalar() == 2
+
+
+def test_interlocution_three_times_migration_up_and_down():
+    """Salita e discesa su un database in memoria (SQLite: il vincolo si aggiunge e si toglie dentro
+    `batch_alter_table`): cinque colonne vuote, chiave esterna verso `mentions` con ON DELETE SET NULL."""
+    import sqlalchemy as sa
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    mod = _migrazione("a3b4c5d6e7f8")
+    assert mod.down_revision == "f2a3b4c5d6e7"
+    engine = sa.create_engine("sqlite://")
+    with engine.begin() as conn:
+        conn.execute(sa.text("PRAGMA foreign_keys = ON"))
+        conn.execute(sa.text("CREATE TABLE mentions (id INTEGER PRIMARY KEY)"))
+        conn.execute(sa.text("CREATE TABLE interlocution (id INTEGER PRIMARY KEY, mention_id INTEGER REFERENCES mentions(id), "
+                             "resolution_minutes FLOAT)"))
+        conn.execute(sa.text("INSERT INTO mentions (id) VALUES (1), (2)"))
+        conn.execute(sa.text("INSERT INTO interlocution (id, mention_id, resolution_minutes) VALUES (1, 1, 30.0)"))
+        with Operations.context(MigrationContext.configure(conn)):
+            mod.upgrade()
+        nuove = ["intervention_mention_id", "intervention_at", "intervention_minutes", "entity_resolution_minutes",
+                 "user_confirmation_minutes"]
+        cols = {c["name"]: c for c in sa.inspect(conn).get_columns("interlocution")}
+        assert list(cols) == ["id", "mention_id", "resolution_minutes", *nuove]
+        assert all(cols[c]["nullable"] for c in nuove)
+        assert conn.execute(sa.text("SELECT " + ", ".join(nuove) + " FROM interlocution")).one() == (None,) * 5
+        assert conn.execute(sa.text("SELECT resolution_minutes FROM interlocution")).scalar() == 30.0   # invariato
+        fk = [f for f in sa.inspect(conn).get_foreign_keys("interlocution")
+              if f["constrained_columns"] == ["intervention_mention_id"]]
+        assert len(fk) == 1 and fk[0]["referred_table"] == "mentions" and fk[0]["options"].get("ondelete") == "SET NULL"
+        conn.execute(sa.text("UPDATE interlocution SET intervention_mention_id = 2"))
+        conn.execute(sa.text("DELETE FROM mentions WHERE id = 2"))
+        assert conn.execute(sa.text("SELECT intervention_mention_id FROM interlocution")).scalar() is None
+        with Operations.context(MigrationContext.configure(conn)):
+            mod.downgrade()
+        assert [c["name"] for c in sa.inspect(conn).get_columns("interlocution")] == ["id", "mention_id", "resolution_minutes"]
+        assert conn.execute(sa.text("SELECT mention_id, resolution_minutes FROM interlocution")).one() == (1, 30.0)
