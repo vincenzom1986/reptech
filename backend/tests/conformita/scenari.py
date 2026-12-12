@@ -47,10 +47,13 @@ def riga(i, ruolo="utente", tipo="post", ente="xyz", menzione="explicit", privat
 
 
 def interloc(mention_id, risposta=None, minuti=None, reiterazione_di=None, stesso_argomento=False, esito=None,
-             minuti_risoluzione=None, privato=False, metodo="none"):
+             minuti_risoluzione=None, privato=False, metodo="none", minuti_intervento=None,
+             minuti_risoluzione_ente=None, minuti_conferma_utente=None):
     """Riga della tabella `interlocution`."""
     return SimpleNamespace(
         mention_id=mention_id, response_mention_id=risposta, response_minutes=minuti,
         reiteration_of=reiterazione_di, reiteration_same_topic=stesso_argomento, outcome=esito,
         resolution_minutes=minuti_risoluzione, private_handoff=privato,
+        intervention_minutes=minuti_intervento, entity_resolution_minutes=minuti_risoluzione_ente,
+        user_confirmation_minutes=minuti_conferma_utente,
         match_method=metodo if risposta is None else ("metadata" if metodo == "none" else metodo))

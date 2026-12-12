@@ -302,6 +302,10 @@ def outcome_stats(il_rows) -> dict:
         "resolved": c.get(oc.POSITIVE, 0), "resolved_pct": _pct(c.get(oc.POSITIVE, 0), len(answered)),
         "private_handoff": sum(bool(il.private_handoff) for il in answered),
         "avg_resolution_minutes": _avg(il.resolution_minutes for il in answered if il.outcome == oc.POSITIVE),
+        # tre tempi: intervento e le due componenti della risoluzione, sulle interlocuzioni che hanno il valore
+        "avg_intervention_minutes": _avg(il.intervention_minutes for il in answered),
+        "avg_entity_resolution_minutes": _avg(il.entity_resolution_minutes for il in answered),
+        "avg_user_confirmation_minutes": _avg(il.user_confirmation_minutes for il in answered),
     }
 
 

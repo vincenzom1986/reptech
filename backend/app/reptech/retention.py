@@ -190,12 +190,19 @@ def _chunks(ids: list[int], n: int = CHUNK) -> Iterator[list[int]]:
         yield ids[i:i + n]
 
 
+# tempi di intervento, di risoluzione dichiarata dall'ente e di conferma dell'utente: derivano da risposta,
+# esito e intervento; se uno di quei contenuti è cancellato si azzerano tutti (li ricalcola `after_purge`)
+_NO_TIMES = {Interlocution.intervention_mention_id: None, Interlocution.intervention_at: None,
+             Interlocution.intervention_minutes: None, Interlocution.entity_resolution_minutes: None,
+             Interlocution.user_confirmation_minutes: None}
+
+
 def purge_ids(db: Session, project_id: int, ids: Iterable[int]) -> dict[str, int]:
     """Cancella le mention `ids` del progetto e le righe che ne dipendono, in UNA transazione.
 
     Interlocuzioni: quelle aperte da un contenuto cancellato si eliminano (e le reiterazioni che le
-    citano perdono il riferimento); quelle la cui risposta o esito è cancellato restano, senza
-    risposta/esito, finché `after_purge` non ricostruisce la tabella. Ordine figli → padri: valido su
+    citano perdono il riferimento); quelle la cui risposta, esito o intervento è cancellato restano, senza
+    risposta/esito e senza i tre tempi, finché `after_purge` non ricostruisce la tabella. Ordine figli → padri: valido su
     Postgres (FK applicate) e su SQLite (FK non applicate, nessuna riga orfana)."""
     ids = sorted({int(i) for i in ids})
     counts = {"mentions": 0, "interlocutions": 0, "enrichments": 0, "entities": 0, "predictions": 0,
@@ -218,12 +225,14 @@ def purge_ids(db: Session, project_id: int, ids: Iterable[int]) -> dict[str, int
                 {Interlocution.response_mention_id: None, Interlocution.response_at: None,
                  Interlocution.response_minutes: None, Interlocution.match_method: "none",
                  Interlocution.outcome: None, Interlocution.outcome_mention_id: None, Interlocution.outcome_at: None,
-                 Interlocution.resolution_minutes: None, Interlocution.private_handoff: False},
+                 Interlocution.resolution_minutes: None, Interlocution.private_handoff: False, **_NO_TIMES},
                 synchronize_session=False)
             db.query(Interlocution).filter(Interlocution.outcome_mention_id.in_(part)).update(
                 {Interlocution.outcome: None, Interlocution.outcome_mention_id: None, Interlocution.outcome_at: None,
-                 Interlocution.resolution_minutes: None, Interlocution.private_handoff: False},
+                 Interlocution.resolution_minutes: None, Interlocution.private_handoff: False, **_NO_TIMES},
                 synchronize_session=False)
+            db.query(Interlocution).filter(Interlocution.intervention_mention_id.in_(part)).update(
+                _NO_TIMES, synchronize_session=False)
             for key, model in (("predictions", MentionPrediction), ("enrichments", MentionEnrichment),
                                ("entities", MentionEntity), ("themes", MentionTheme), ("brands", MentionBrand)):
                 counts[key] += db.query(model).filter(model.mention_id.in_(part)).delete(synchronize_session=False)

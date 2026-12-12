@@ -66,6 +66,10 @@ def test_mentions_reader(client, pid):
     assert m["text"].startswith("@bancaxyz") and m["url"] == "https://x.com/anna/1"
     assert m["interlocution"]["response_text"] == "@anna ci scriva in DM"
     assert m["interlocution"]["match_method"] == "metadata" and m["interlocution"]["response_minutes"] == 45.0
+    # la risposta invita in privato: è già l'intervento (45 minuti); nessuna risoluzione dichiarata né conferma
+    i = m["interlocution"]
+    assert (i["intervention_minutes"], i["intervention_at"]) == (45.0, "2026-05-04T09:45:00")
+    assert (i["entity_resolution_minutes"], i["user_confirmation_minutes"]) == (None, None)
     art = client.get(f"/projects/{pid}/reptech/mentions", params={"kind": "articles"}).json()
     assert art[0]["title"] == "XYZ multata" and art[0]["published_at"] == "2026-06-02T09:00:00"
     page = client.get(f"/projects/{pid}/reptech/mentions", params={"kind": "all", "limit": 2, "offset": 2})
@@ -97,6 +101,8 @@ def test_mentions_reader_esito_senza_risposta(client, db_engine):
     assert (i["response_text"], i["response_at"], i["response_minutes"], i["match_method"]) == (None, None, None, "none")
     assert (i["outcome"], i["outcome_text"]) == ("positivo", "@bancaxyz grazie, ora è tutto risolto")
     assert (i["resolution_minutes"], i["private_handoff"]) == (None, False)
+    assert (i["intervention_minutes"], i["intervention_at"], i["entity_resolution_minutes"],
+            i["user_confirmation_minutes"]) == (None, None, None, None)      # senza risposta, nessun tempo
     # la quota della dashboard conta solo le interlocuzioni con risposta: qui nessuna
     s = client.get(f"/projects/{pid}/reptech/social", params={"period": "2026-05"}).json()["interlocutions"]
     assert (s["answered"], s["resolved"], s["resolved_pct"], s["avg_resolution_minutes"]) == (0, 0, None, None)

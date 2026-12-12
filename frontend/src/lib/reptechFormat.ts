@@ -11,6 +11,18 @@ export function formatMinutes(min: number | null | undefined): string {
   return h % 24 ? `${d} g ${h % 24} h` : `${d} g`;
 }
 
+/** Tempi presenti su un'interlocuzione oltre alla prima risposta (RF-SOCIAL-OBB-005), dall'interlocuzione:
+ *  intervento dell'ente, risoluzione dichiarata dall'ente, conferma dell'utente. Solo quelli valorizzati. */
+export function interlocutionTimes(i: {
+  intervention_minutes?: number | null; entity_resolution_minutes?: number | null; user_confirmation_minutes?: number | null;
+}): string[] {
+  const out: string[] = [];
+  if (i.intervention_minutes != null) out.push(`intervento dopo ${formatMinutes(i.intervention_minutes)}`);
+  if (i.entity_resolution_minutes != null) out.push(`risoluzione dichiarata dall'ente dopo ${formatMinutes(i.entity_resolution_minutes)}`);
+  if (i.user_confirmation_minutes != null) out.push(`conferma dell'utente dopo ${formatMinutes(i.user_confirmation_minutes)}`);
+  return out;
+}
+
 export function formatPct(v: number | null | undefined): string {
   return v === null || v === undefined ? "—" : `${v.toLocaleString("it-IT", { maximumFractionDigits: 1 })}%`;
 }

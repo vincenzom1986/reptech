@@ -70,7 +70,10 @@ def _senza_risposta(successivi, post_ente=(), reiterazioni=None, **kw):
 def test_senza_risposta_lutente_ringrazia_esito_positivo():
     o = _senza_risposta([up(20)])                                   # «grazie, risolto» cinque ore dopo
     assert o == {1: {"outcome": "positivo", "mention_id": 20, "at": T0 + timedelta(hours=5),
-                     "private_handoff": False}}
+                     "private_handoff": False,
+                     # i tre tempi esistono solo dove c'è una risposta dell'ente
+                     "intervention_id": None, "intervention_at": None, "entity_resolution_at": None,
+                     "user_confirmation_at": None}}
 
 
 def test_senza_risposta_il_problema_persiste_esito_negativo():

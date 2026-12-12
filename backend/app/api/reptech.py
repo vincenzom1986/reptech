@@ -491,6 +491,9 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
                 "outcome_text": responses[il.outcome_mention_id].text
                 if il.outcome_mention_id in responses else None,
                 "resolution_minutes": il.resolution_minutes,
+                "intervention_at": iso(il.intervention_at), "intervention_minutes": il.intervention_minutes,
+                "entity_resolution_minutes": il.entity_resolution_minutes,
+                "user_confirmation_minutes": il.user_confirmation_minutes,
                 "reiteration": il.reiteration_of is not None,
                 "reiteration_same_topic": bool(il.reiteration_same_topic)},
         })

@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "vitest";
-import { anomalyText, base64ToBlob, correlationLabel, formatAmount, formatRate, exclusionSummary, formatMinutes, formatPct, formatScore, periodLabel, setTopicNames, topicLabel, topicSeriesLabel } from "./reptechFormat";
+import { anomalyText, base64ToBlob, correlationLabel, formatAmount, formatRate, exclusionSummary, formatMinutes, formatPct, interlocutionTimes, formatScore, periodLabel, setTopicNames, topicLabel, topicSeriesLabel } from "./reptechFormat";
 
 test("formatMinutes", () => {
   expect(formatMinutes(null)).toBe("—");
@@ -88,4 +88,17 @@ test("confidenceText e toni", async () => {
   expect(confidenceText(0.45)).toBe("bassa (0,45)");
   expect(confidenceText(null)).toBe("—");
   expect(Object.keys(TONE_LABEL).sort()).toEqual(Object.keys(TONE_COLOR).sort());
+});
+
+describe("interlocutionTimes (RF-SOCIAL-OBB-005)", () => {
+  it("elenca solo i tempi presenti, nell'ordine intervento, ente, utente", () => {
+    expect(interlocutionTimes({ intervention_minutes: 180, entity_resolution_minutes: 1500, user_confirmation_minutes: 2940 }))
+      .toEqual(["intervento dopo 3 h", "risoluzione dichiarata dall'ente dopo 1 g 1 h", "conferma dell'utente dopo 2 g 1 h"]);
+    expect(interlocutionTimes({ intervention_minutes: 60, entity_resolution_minutes: null, user_confirmation_minutes: null }))
+      .toEqual(["intervento dopo 1 h"]);
+  });
+  it("nessun tempo, nessuna riga (anche con risposte di versioni precedenti senza i campi)", () => {
+    expect(interlocutionTimes({ intervention_minutes: null, entity_resolution_minutes: null, user_confirmation_minutes: null })).toEqual([]);
+    expect(interlocutionTimes({})).toEqual([]);
+  });
 });

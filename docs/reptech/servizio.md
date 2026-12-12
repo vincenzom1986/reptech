@@ -167,3 +167,29 @@ con «Ricalcola», come sopra, e produrre di nuovo i file degli indicatori che s
   esiti (che si cercano dopo la risposta). I post dell'ente si contano una volta sola: «risposte a
   post di utenti privati» non raddoppia. «Passate in privato» conta le interlocuzioni la cui
   risposta invita al privato: una stessa risposta condivisa conta per ciascuna.
+
+## Dopo l'aggiornamento sui tre tempi dell'interlocuzione e sulla lingua dedotta
+
+Due regole nuove, ciascuna con una migrazione che aggiunge solo colonne. Dopo l'aggiornamento
+rilanciare l'arricchimento con «Ricalcola», come sopra: finché non viene fatto le colonne nuove
+restano vuote. I file degli indicatori prodotti di nuovo hanno tre colonne in più.
+
+- **tre tempi: prima risposta, intervento, risoluzione** (migrazione `a3b4c5d6e7f8`, cinque colonne
+  su `interlocution`). Tutti in minuti dall'interlocuzione e solo dove c'è una risposta dell'ente.
+  L'**intervento** è il primo post dell'ente collegato all'interlocuzione che mostra una presa in
+  carico concreta: invita a proseguire in privato oppure dichiara la risoluzione. Può essere la
+  risposta stessa o un post successivo dell'ente, collegato con gli stessi criteri dell'esito ed
+  entro gli stessi 14 giorni dalla risposta. La **risoluzione** è divisa in due: **dichiarata
+  dall'ente** (primo post dell'ente collegato, risposta compresa, che dichiara la risoluzione; il
+  solo invito in privato non conta) e **confermata dall'utente** (primo post successivo dello stesso
+  utente, collegato, che conferma o ringrazia). Ciascuna delle due si valorizza se l'evento esiste,
+  qualunque delle due abbia dato l'esito. Il tempo di risoluzione già esistente non cambia: resta il
+  tempo fino al contenuto che dà l'esito positivo. Nel file degli indicatori, dopo
+  `tempo_medio_risoluzione_min`, ci sono `tempo_medio_intervento_min`,
+  `tempo_medio_risoluzione_ente_min` e `tempo_medio_conferma_utente_min` (media sulle interlocuzioni
+  con risposta che hanno il valore); i report hanno tre righe accanto al tempo di risoluzione e il
+  lettore dei contenuti mostra i tempi presenti su ciascuna interlocuzione. Limite dichiarato:
+  l'intento risolutivo dell'ente si riconosce dalle stesse formule di conferma già usate per l'esito
+  («risolto», «sistemato», «rimborsato», «ora funziona»…); una presa in carico espressa in altro
+  modo («ce ne occupiamo») non è un intervento, quindi intervento e risoluzione dichiarata dall'ente
+  differiscono solo quando l'ente prima invita in privato.

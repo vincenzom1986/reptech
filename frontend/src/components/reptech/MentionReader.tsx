@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ExternalLink, Reply } from "lucide-react";
 import { MentionQuery, ReptechFilters, ReptechMentionKind, listReptechMentions } from "@/api";
 import { Button } from "@/components/ui/button";
-import { formatMinutes, formatScore, MATCH_METHOD_LABEL, OUTCOME_COLOR, OUTCOME_LABEL, OUTCOME_TEXT, TONE_COLOR, TONE_LABEL, TONE_TEXT, chipStyle, confidenceText, SENTIMENT_COLORS, SENTIMENT_SHORT, topicLabel } from "@/lib/reptechFormat";
+import { formatMinutes, formatScore, interlocutionTimes, MATCH_METHOD_LABEL, OUTCOME_COLOR, OUTCOME_LABEL, OUTCOME_TEXT, TONE_COLOR, TONE_LABEL, TONE_TEXT, chipStyle, confidenceText, SENTIMENT_COLORS, SENTIMENT_SHORT, topicLabel } from "@/lib/reptechFormat";
 import { Panel } from "./widgets";
 import { useReptech } from "./useReptech";
 import { FieldMessage } from "./FieldMessage";
@@ -117,6 +117,11 @@ export function MentionReader({ projectId, filters, initialKind = "interlocution
                     <span className="rounded px-1.5 font-medium" style={chipStyle(OUTCOME_COLOR[m.interlocution.outcome], OUTCOME_TEXT[m.interlocution.outcome])}>{OUTCOME_LABEL[m.interlocution.outcome] ?? m.interlocution.outcome}</span>
                     {m.interlocution.resolution_minutes != null && <span className="ml-1 text-muted-foreground">risolta in {formatMinutes(m.interlocution.resolution_minutes)}</span>}
                     {m.interlocution.outcome_text && <span className="ml-1 italic text-muted-foreground">«{m.interlocution.outcome_text}»</span>}
+                  </p>
+                )}
+                {interlocutionTimes(m.interlocution).length > 0 && (
+                  <p className="mt-1 text-muted-foreground" title="Tempi misurati dall'interlocuzione: intervento = primo post dell'ente che invita in privato o dichiara la risoluzione">
+                    Tempi dall'interlocuzione: {interlocutionTimes(m.interlocution).join(" · ")}
                   </p>
                 )}
                 {m.interlocution.reiteration && <p className="mt-1 font-medium text-neg">{m.interlocution.reiteration_same_topic

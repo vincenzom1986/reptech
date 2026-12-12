@@ -22,6 +22,9 @@ Definizioni dichiarate (scritte dalla descrizione delle colonne, non copiate dal
   risposta dell'ente; «di cui con risposta» le sole che hanno una risposta abbinata. La quota di
   esito positivo e il tempo medio di risoluzione restano sulle sole interlocuzioni con risposta
   (positive con risposta su interlocuzioni con risposta);
+- tempi medi di intervento, di risoluzione dichiarata dall'ente e di conferma dell'utente: media dei
+  minuti scritti in tabella, sulle interlocuzioni del mese con risposta che hanno il valore (i tre
+  campi si leggono dalla tabella, come risposte ed esiti);
 - repost e like: un valore mancante (la fonte non lo fornisce) non è uno zero. Il totale somma i
   valori presenti; la media è il totale diviso il numero di post del gruppo che hanno il valore
   (due decimali), vuota se nessuno lo ha; lo zero dichiarato è un valore presente. «Post con repost
@@ -213,6 +216,9 @@ def social(db, pid, mese, ente=None):
         "esito_positivo_con_risposta": len(positivi),
         "esito_positivo_pct": _quota(len(positivi), len(con_risp)),
         "tempo_medio_risoluzione_min": _media(i.resolution_minutes for i in positivi),
+        "tempo_medio_intervento_min": _media(i.intervention_minutes for i in con_risp),
+        "tempo_medio_risoluzione_ente_min": _media(i.entity_resolution_minutes for i in con_risp),
+        "tempo_medio_conferma_utente_min": _media(i.user_confirmation_minutes for i in con_risp),
         "score_medio_interlocuzioni": _media(e.sentiment_score for _, e in ils),
         "repost_totali": sum(m.shares or 0 for m, _ in utenti),
         "like_totali": sum(m.likes or 0 for m, _ in utenti),

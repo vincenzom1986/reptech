@@ -60,6 +60,16 @@ SOCIAL_COLUMNS = [
     ("passate_in_privato", "Interlocuzioni passate in privato: la risposta dell'ente invita a proseguire in privato (DM, e-mail, numero verde)"),
     ("tempo_medio_risoluzione_min",
      "Tempo medio di risoluzione, sulle interlocuzioni con risposta (minuti, dall'apertura all'esito positivo)"),
+    ("tempo_medio_intervento_min",
+     "Tempo medio di intervento (minuti, dall'interlocuzione al primo post dell'ente che invita a proseguire in "
+     "privato o dichiara la risoluzione: la risposta stessa o un post successivo), sulle interlocuzioni con "
+     "risposta in cui c'è un intervento"),
+    ("tempo_medio_risoluzione_ente_min",
+     "Tempo medio di risoluzione dichiarata dall'ente (minuti, dall'interlocuzione al primo post dell'ente che "
+     "dichiara la risoluzione; l'invito in privato non conta), sulle interlocuzioni con risposta in cui c'è"),
+    ("tempo_medio_conferma_utente_min",
+     "Tempo medio di conferma dell'utente (minuti, dall'interlocuzione al primo post successivo dell'utente che "
+     "conferma la risoluzione o ringrazia), sulle interlocuzioni con risposta in cui c'è"),
     ("score_medio_interlocuzioni", "Score medio delle interlocuzioni"),
     ("repost_totali", "Repost dei post degli utenti"),
     ("repost_medi", "Repost medi per post, sui post per cui il dato è disponibile"),
@@ -156,6 +166,9 @@ def social_row(rows, inter, key, meta, names, anomalies=(), replies_to_private=N
         "esito_positivo_pct": i["resolved_pct"],
         "esito_negativo": i["outcomes_all"]["negativo"], "esito_negativo_con_risposta": i["outcomes"]["negativo"],
         "passate_in_privato": i["private_handoff"], "tempo_medio_risoluzione_min": i["avg_resolution_minutes"],
+        "tempo_medio_intervento_min": i["avg_intervention_minutes"],
+        "tempo_medio_risoluzione_ente_min": i["avg_entity_resolution_minutes"],
+        "tempo_medio_conferma_utente_min": i["avg_user_confirmation_minutes"],
         "score_medio_interlocuzioni": i["avg_score"],
         "repost_totali": p["popularity"]["all"]["reposts"]["total"], "repost_medi": p["popularity"]["all"]["reposts"]["avg"],
         "post_con_repost_disponibili": p["popularity"]["all"]["reposts"]["available"],

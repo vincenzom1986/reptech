@@ -34,6 +34,19 @@ solo se è una risposta diretta nello scambio o sta nello stesso thread.
 Con risposta e senza segnali l'esito è «in privato» (la risposta sposta altrove la conversazione)
 o «non determinato»; senza risposta e senza segnali l'interlocuzione resta senza esito, e non
 esiste «in privato». Il tempo di risoluzione si valorizza solo dove c'è una risposta.
+
+Tre tempi (RF-SOCIAL-OBB-005), in minuti dall'interlocuzione e solo dove c'è una risposta:
+- prima risposta (`response_minutes`);
+- intervento (`intervention_*`): il primo post dell'ente collegato all'interlocuzione, cioè la
+  risposta stessa oppure un post successivo dell'ente collegato con gli stessi criteri dell'esito ed
+  entro la stessa finestra, che mostra una presa in carico concreta: invita a proseguire in
+  privato oppure dichiara la risoluzione (`entity_signal` positivo);
+- risoluzione, divisa in due: dichiarata dall'ente (`entity_resolution_minutes`: primo post dell'ente
+  collegato, risposta compresa, con `entity_signal` positivo; il solo invito in privato non conta) e
+  confermata dall'utente (`user_confirmation_minutes`: primo post successivo dello stesso utente,
+  collegato, con segnale positivo). Ciascuna si valorizza se l'evento esiste nella finestra,
+  qualunque dei due abbia dato l'esito e anche se l'esito è negativo.
+`resolution_minutes` resta il tempo fino al contenuto che dà l'esito positivo.
 """
 from __future__ import annotations
 
@@ -133,7 +146,11 @@ def _handle(h: str | None) -> str:
 def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, str]],
                     entity_posts: list[dict], user_posts: list[dict], reiterations: dict[int, int],
                     off_topic: frozenset[int] | set[int] = frozenset()) -> dict[int, dict]:
-    """Esito delle interlocuzioni → {id: {outcome, mention_id, at, private_handoff}}.
+    """Esito delle interlocuzioni → {id: {outcome, mention_id, at, private_handoff, intervention_id,
+    intervention_at, entity_resolution_at, user_confirmation_at}}.
+
+    Le ultime quattro chiavi (intervento, risoluzione dichiarata dall'ente, conferma dell'utente) sono
+    valorizzate solo per le interlocuzioni con risposta, quando l'evento esiste.
 
     Con risposta: finestra di 14 giorni dalla risposta; senza segnali decisivi l'esito è «in privato»
     o «non determinato». Senza risposta: finestra di 14 giorni dall'interlocuzione, stessi criteri di
@@ -166,6 +183,7 @@ def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, 
         t1 = t0 + RESOLUTION_WINDOW
         refs = {x for x in ((r or {}).get("external_id"), il.get("external_id")) if x}
         events: list[tuple] = []
+        entity_events: list[tuple] = []      # (quando, id, segnale, testo) dei post dell'ente collegati
         mine = set()
         for u in by_author.get(_user(il), []):
             if u["id"] == il["id"] or not (t0 < u["published_at"] <= t1):
@@ -181,6 +199,7 @@ def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, 
                 mine.add(u["external_id"])
             sig = oc.NEGATIVE if reit else oc.user_signal(u.get("text"), u.get("sentiment_class"))
             events.append((u["published_at"], u["id"], sig))
+        user_events = list(events)
         for p in entity_posts:
             if ((r is not None and p["id"] == r["id"]) or p["entity_key"] != il["entity_key"]
                     or p["published_at"] is None
@@ -189,7 +208,9 @@ def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, 
             cited = _ch(p["channel"]) == _ch(il["channel"]) and il["author"] in p["mentions"]   # fonte + account
             if (cited or (il.get("thread_id") and p.get("thread_id") == il["thread_id"])
                     or (p.get("parent_external_id") and p["parent_external_id"] in mine)):
-                events.append((p["published_at"], p["id"], oc.entity_signal(p.get("text"))))
+                sig = oc.entity_signal(p.get("text"))
+                events.append((p["published_at"], p["id"], sig))
+                entity_events.append((p["published_at"], p["id"], sig, p.get("text")))
         private = r is not None and oc.is_private_handoff(r.get("text"))
         hit = next((e for e in sorted(events, key=lambda e: (e[0], e[1])) if e[2]), None)
         if hit:
@@ -197,6 +218,21 @@ def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, 
         elif r is not None:
             out[il["id"]] = {"outcome": oc.PRIVATE if private else oc.UNKNOWN, "mention_id": None, "at": None,
                              "private_handoff": private}
+        if il["id"] in out:
+            times = {"intervention_id": None, "intervention_at": None, "entity_resolution_at": None,
+                     "user_confirmation_at": None}
+            if r is not None:
+                # post dell'ente collegati, risposta compresa: (quando, id, invita in privato, dichiara risolto)
+                ents = sorted([(r["published_at"], r["id"], private, oc.entity_signal(r.get("text")) == oc.POSITIVE)]
+                              + [(at, pid, oc.is_private_handoff(text), sig == oc.POSITIVE)
+                                 for at, pid, sig, text in entity_events])
+                first = next((e for e in ents if e[2] or e[3]), None)
+                if first:
+                    times["intervention_id"], times["intervention_at"] = first[1], first[0]
+                times["entity_resolution_at"] = next((e[0] for e in ents if e[3]), None)
+                times["user_confirmation_at"] = min((at for at, _, sig in user_events if sig == oc.POSITIVE),
+                                                    default=None)
+            out[il["id"]].update(times)
     return out
 
 
@@ -274,6 +310,14 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
             row.private_handoff = o["private_handoff"]
             if resp and o["outcome"] == oc.POSITIVE and o["at"] and il["published_at"]:   # solo con risposta
                 row.resolution_minutes = round((o["at"] - il["published_at"]).total_seconds() / 60, 1)
+            if resp and il["published_at"]:                                               # solo con risposta
+                def minutes(at):
+                    return round((at - il["published_at"]).total_seconds() / 60, 1) if at else None
+                if o.get("intervention_at"):
+                    row.intervention_mention_id, row.intervention_at = o["intervention_id"], o["intervention_at"]
+                    row.intervention_minutes = minutes(o["intervention_at"])
+                row.entity_resolution_minutes = minutes(o.get("entity_resolution_at"))
+                row.user_confirmation_minutes = minutes(o.get("user_confirmation_at"))
         db.add(row)
         by_mention[il["id"]] = row
     db.flush()

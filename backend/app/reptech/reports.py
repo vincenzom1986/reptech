@@ -175,7 +175,10 @@ def _social_kv(s: dict) -> list[tuple[str, Any]]:
             ("di cui con risposta dell'ente", i["resolved"]),
             ("Esito positivo sulle interlocuzioni con risposta (%)", i["resolved_pct"]),
             ("Interlocuzioni passate in privato (DM, e-mail, numero verde)", i["private_handoff"]),
-            ("Tempo medio di risoluzione (min)", _minutes(i["avg_resolution_minutes"]))]
+            ("Tempo medio di risoluzione (min)", _minutes(i["avg_resolution_minutes"])),
+            ("Tempo medio di intervento (min)", _minutes(i["avg_intervention_minutes"])),
+            ("Tempo medio di risoluzione dichiarata dall'ente (min)", _minutes(i["avg_entity_resolution_minutes"])),
+            ("Tempo medio di conferma dell'utente (min)", _minutes(i["avg_user_confirmation_minutes"]))]
 
 
 def _tone_section(s: dict) -> Section:

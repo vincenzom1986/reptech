@@ -916,6 +916,8 @@ export interface ReptechSocial {
     answered_pct?: number | null; avg_first_response_minutes_all?: number | null;
     response_methods: Record<string, number>; answered: number; outcomes: Record<"positivo" | "negativo" | "in_privato" | "non_determinato", number>;
     resolved: number; resolved_pct: number | null; private_handoff: number; avg_resolution_minutes: number | null;
+    /** tre tempi (RF-SOCIAL-OBB-005): medie sulle interlocuzioni con risposta che hanno il valore */
+    avg_intervention_minutes?: number | null; avg_entity_resolution_minutes?: number | null; avg_user_confirmation_minutes?: number | null;
   };
   anomalies?: SocialAnomaly[];
 }
@@ -964,7 +966,9 @@ export interface ReptechMention extends ToneFields {
   sentiment_class: SentimentClass | null; sentiment_score: number | null; sentiment_rationale: string | null;
   topic: string | null; topics: string[]; topic_evidence: string[]; topic_general?: number | null;
   interlocution: null | { response_text: string | null; response_at: string | null; response_minutes: number | null; match_method: string; reiteration: boolean; reiteration_same_topic?: boolean;
-    outcome: string | null; private_handoff: boolean; resolution_minutes: number | null; outcome_text: string | null };
+    outcome: string | null; private_handoff: boolean; resolution_minutes: number | null; outcome_text: string | null;
+    /** tempi dall'interlocuzione: intervento dell'ente, risoluzione dichiarata dall'ente, conferma dell'utente */
+    intervention_at?: string | null; intervention_minutes?: number | null; entity_resolution_minutes?: number | null; user_confirmation_minutes?: number | null };
 }
 
 export interface Anomaly {

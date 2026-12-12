@@ -156,6 +156,16 @@ class Interlocution(Base):
     outcome_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     resolution_minutes: Mapped[float | None] = mapped_column(Float, default=None)   # apertura → esito positivo
     private_handoff: Mapped[bool] = mapped_column(Boolean, default=False)
+    # tre tempi (RF-SOCIAL-OBB-005), minuti dall'interlocuzione, solo dove c'è una risposta.
+    # intervento: primo post dell'ente collegato (la risposta o uno successivo) che invita in privato
+    # o dichiara la risoluzione
+    intervention_mention_id: Mapped[int | None] = mapped_column(
+        ForeignKey("mentions.id", ondelete="SET NULL"), default=None)
+    intervention_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    intervention_minutes: Mapped[float | None] = mapped_column(Float, default=None)
+    # le due componenti della risoluzione: dichiarata dall'ente, confermata dall'utente
+    entity_resolution_minutes: Mapped[float | None] = mapped_column(Float, default=None)
+    user_confirmation_minutes: Mapped[float | None] = mapped_column(Float, default=None)
 
 
 class TopicModelRun(Base):
