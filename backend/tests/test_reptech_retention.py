@@ -164,6 +164,17 @@ def test_purge_keeps_interlocution_whose_response_is_deleted(db, seeded):
     assert _orphans(db)["interlocution"] == 0
 
 
+def test_purge_clears_both_reiteration_fields_of_the_following_interlocution(db, seeded):
+    s = seeded
+    before = db.query(Interlocution).filter_by(mention_id=s["q_new"]).one()
+    assert before.reiteration_of is not None and before.reiteration_same_topic is True
+    # purge_ids direttamente: senza la ricostruzione di `after_purge`, che ricalcolerebbe i due campi
+    assert rt.purge_ids(db, s["pid"], [s["q_old"]])["interlocutions"] == 1
+    db.expire_all()
+    after = db.query(Interlocution).filter_by(mention_id=s["q_new"]).one()
+    assert after.reiteration_of is None and after.reiteration_same_topic is False
+
+
 def test_purge_invalidates_panel_cache(client, db, seeded):
     pid = seeded["pid"]
     before = client.get(f"/projects/{pid}/reptech/entities").json()

@@ -209,7 +209,8 @@ def purge_ids(db: Session, project_id: int, ids: Iterable[int]) -> dict[str, int
             for il_part in _chunks(il_ids):
                 db.query(Interlocution).filter(Interlocution.project_id == project_id,
                                                Interlocution.reiteration_of.in_(il_part)
-                                               ).update({Interlocution.reiteration_of: None},
+                                               ).update({Interlocution.reiteration_of: None,
+                                                         Interlocution.reiteration_same_topic: False},
                                                         synchronize_session=False)
                 counts["interlocutions"] += db.query(Interlocution).filter(Interlocution.id.in_(il_part)).delete(
                     synchronize_session=False)
