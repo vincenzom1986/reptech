@@ -77,3 +77,11 @@ def test_methodology_tables_survive_pipes_in_cells():
     md = _table([{"topic_id": 0, "parole chiave": "conto | mutuo | banca"}])
     rows = next(b for b in _blocks(md) if b[0] == "table")[1]
     assert all(len(r) == 2 for r in rows), rows
+
+
+def test_third_level_headings_and_stray_hash_lines_do_not_hang():
+    from app.reptech.core.rdi.pdf import _blocks, markdown_to_pdf
+    md = "## A\n\n### Registro delle correzioni\n\ntesto\n#senza spazio\n"
+    assert ("h3", "Registro delle correzioni") in _blocks(md)
+    assert any(k == "p" and "#senza spazio" in v for k, v in _blocks(md))
+    assert markdown_to_pdf(md).startswith(b"%PDF")

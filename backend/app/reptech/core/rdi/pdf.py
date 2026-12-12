@@ -57,6 +57,8 @@ def _blocks(md: str) -> list[tuple[str, object]]:
                 j += 1
             out.append(("code", "\n".join(lines[i + 1:j])))
             i = j + 1
+        elif st.startswith("### "):
+            out.append(("h3", st[4:])); i += 1
         elif st.startswith("## "):
             out.append(("h2", st[3:])); i += 1
         elif st.startswith("# "):
@@ -79,7 +81,8 @@ def _blocks(md: str) -> list[tuple[str, object]]:
                 q.append(lines[i].strip().lstrip(">").strip()); i += 1
             out.append(("quote", " ".join(q)))
         else:
-            p = []
+            p = [st]                               # la prima riga sempre (anche «#…» non titolo): niente cicli a vuoto
+            i += 1
             while i < len(lines) and lines[i].strip() and not re.match(r"\s*(#|\||- |>|```)", lines[i]):
                 p.append(lines[i].strip()); i += 1
             out.append(("p", " ".join(p)))
@@ -129,6 +132,8 @@ def markdown_to_pdf(md: str, title: str = "Documentazione metodologica") -> byte
             flow += [Paragraph(_inline(val), ss["Title"]), Spacer(1, 2 * mm)]
         elif kind == "h2":
             flow += [Spacer(1, 2 * mm), Paragraph(_inline(val), ss["Heading2"])]
+        elif kind == "h3":
+            flow += [Spacer(1, 1.5 * mm), Paragraph(_inline(val), ss["Heading3"])]
         elif kind == "p":
             flow += [Paragraph(_inline(val), body), Spacer(1, 1.5 * mm)]
         elif kind == "quote":
