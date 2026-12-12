@@ -157,3 +157,13 @@ con «Ricalcola», come sopra, e produrre di nuovo i file degli indicatori che s
   `like_medi_privati`) possono salire e ci sono due colonne nuove, `post_con_repost_disponibili`
   (dopo `repost_medi`) e `post_con_like_disponibili` (dopo `like_medi`), riferite ai post degli
   utenti verso l'ente. I totali non cambiano.
+- **una risposta dell'ente vale per più interlocuzioni**. Ogni interlocuzione ha al più una prima
+  risposta, la più vicina nel tempo (prima il collegamento dichiarato dalla fonte, poi la
+  vicinanza), ma lo stesso post dell'ente non è più riservato a una sola interlocuzione: vale per
+  tutti gli utenti che cita e, per lo stesso utente, per tutte le sue interlocuzioni precedenti
+  verso quell'ente entro 7 giorni sulla stessa fonte. Il tempo di prima risposta si misura da
+  ciascuna interlocuzione; un post pubblicato prima dell'interlocuzione non è mai una sua risposta.
+  Interlocuzioni con risposta, quote e tempi medi di prima risposta possono salire, e con essi gli
+  esiti (che si cercano dopo la risposta). I post dell'ente si contano una volta sola: «risposte a
+  post di utenti privati» non raddoppia. «Passate in privato» conta le interlocuzioni la cui
+  risposta invita al privato: una stessa risposta condivisa conta per ciascuna.

@@ -1,4 +1,4 @@
-"""Ricostruzione univoca della coppia domanda/risposta."""
+"""Ricostruzione della coppia domanda/risposta: al più una prima risposta per interlocuzione."""
 from datetime import timedelta
 
 import pytest
@@ -10,9 +10,10 @@ pytestmark = pytest.mark.requisito("RF-SOCIAL-OBB-004")
 H = timedelta(hours=1)
 
 
-def test_una_risposta_non_vale_per_due_interlocuzioni():
+def test_una_risposta_vale_per_le_interlocuzioni_precedenti_dello_stesso_utente():
+    # RF-SOCIAL-OBB-015: il post dell'ente non è riservato a una sola interlocuzione
     casi = [il(1), il(2, quando=T0 + 3 * H)]
-    assert match_responses(casi, [ep(10, quando=T0 + 4 * H)]) == {2: (10, "heuristic")}
+    assert match_responses(casi, [ep(10, quando=T0 + 4 * H)]) == {1: (10, "heuristic"), 2: (10, "heuristic")}
 
 
 def test_due_risposte_alla_stessa_interlocuzione_vale_la_prima():

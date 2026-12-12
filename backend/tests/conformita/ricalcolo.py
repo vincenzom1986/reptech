@@ -11,7 +11,8 @@ Definizioni dichiarate (scritte dalla descrizione delle colonne, non copiate dal
   un'interlocuzione di un utente privato;
 - risposte dell'ente a post di utenti privati: post dell'ente che è la risposta abbinata a
   un'interlocuzione di un utente privato, oppure il cui post padre (cercato per `external_id` tra
-  tutti i contenuti del progetto) è di un utente privato;
+  tutti i contenuti del progetto) è di un utente privato. Si contano i post dell'ente: un post che
+  risponde a più interlocuzioni conta una volta;
 - quota e tempo di prima risposta «su tutte le interlocuzioni»: interlocuzioni del mese (esplicite
   e implicite) con una risposta abbinata, sul totale delle interlocuzioni del mese; media dei minuti
   di prima risposta di quelle con risposta. Le colonne «sulle esplicite» restano ristrette alle sole
@@ -235,7 +236,7 @@ def controlla_risposte(db, pid):
               .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
               .filter(Mention.project_id == pid)}
     righe = db.query(Interlocution).filter(Interlocution.project_id == pid).all()
-    problemi, usate = [], {}
+    problemi = []       # lo stesso post dell'ente può rispondere a più interlocuzioni: non è un'anomalia
     for i in righe:
         if not i.response_mention_id:
             continue
@@ -244,9 +245,6 @@ def controlla_risposte(db, pid):
             problemi.append((i.mention_id, "contenuto mancante"))
             continue
         (dm, _), (rm, re_) = dom, risp
-        if i.response_mention_id in usate:
-            problemi.append((i.mention_id, f"risposta già usata da {usate[i.response_mention_id]}"))
-        usate[i.response_mention_id] = i.mention_id
         if re_.author_role != "ente" or re_.author_entity != i.entity_key:
             problemi.append((i.mention_id, "la risposta non è dell'ente interpellato"))
         td, tr = _utc(dm.published_at), _utc(rm.published_at)

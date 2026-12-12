@@ -215,7 +215,10 @@ def entity_replies_to_private(db: Session, project_id: int, rows, inter: dict[in
 
     Il periodo che conta è quello della risposta: l'interlocuzione abbinata si cerca nel database per
     `response_mention_id`, anche se è fuori da `rows` (domanda di fine mese, risposta del mese dopo).
-    `inter` resta come ripiego per le interlocuzioni già caricate."""
+    `inter` resta come ripiego per le interlocuzioni già caricate.
+
+    Il risultato è un insieme di post dell'ente: un post che è la risposta di più interlocuzioni
+    (RF-SOCIAL-OBB-015) vi compare una volta e conta una volta."""
     by_id = {r.id: r for r in rows}
     out = {il.response_mention_id for mid, il in inter.items()
            if il.response_mention_id and getattr(by_id.get(mid), "is_private_user", False)}

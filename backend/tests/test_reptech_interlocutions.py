@@ -44,7 +44,8 @@ def test_heuristic_window_order_channel_entity():
 def test_one_response_per_interlocution_nearest_pairs():
     ils = [il(1, at=T0), il(2, at=T0 + timedelta(hours=3))]
     posts = [ep(10, at=T0 + timedelta(hours=4))]
-    assert match_responses(ils, posts) == {2: (10, "heuristic")}          # la più vicina, una sola volta
+    # la stessa risposta vale per entrambe le interlocuzioni precedenti dell'utente (RF-SOCIAL-OBB-015)
+    assert match_responses(ils, posts) == {1: (10, "heuristic"), 2: (10, "heuristic")}
     posts.append(ep(11, at=T0 + timedelta(hours=1)))
     assert match_responses(ils, posts) == {1: (11, "heuristic"), 2: (10, "heuristic")}
 

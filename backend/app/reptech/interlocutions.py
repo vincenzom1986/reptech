@@ -1,13 +1,16 @@
 """Arricchimento RepTech — stadio C: prima risposta dell'ente e reiterazioni (RF-SOCIAL-OBB-004…006).
 
-Abbinamento interlocuzione → risposta dell'ente (una risposta per interlocuzione e viceversa):
+Abbinamento interlocuzione → prima risposta dell'ente (al più una per interlocuzione):
 1. metadati: post dell'account dell'ente con `parent_external_id` = id del post dell'utente,
    oppure stesso `thread_id` e menzione dell'utente sulla stessa fonte;
 2. euristica: post dell'account dell'ente, stessa fonte, che menziona @utente entro 7 giorni.
 La menzione `@nome` indica l'utente solo sulla fonte del post che la contiene (l'utente è fonte + account).
-Le coppie si assegnano in ordine di distanza temporale crescente (metadati prima dell'euristica):
-ogni interlocuzione prende la risposta più vicina ancora libera. Il metodo è salvato
-(`match_method`) per la spiegabilità.
+Ogni interlocuzione prende, tra i post candidati, il più vicino nel tempo (metadati prima
+dell'euristica); un post dell'ente pubblicato prima dell'interlocuzione non è mai una sua risposta.
+Lo stesso post dell'ente può essere la prima risposta di più interlocuzioni (RF-SOCIAL-OBB-015): di
+utenti diversi tutti citati nel post, e dello stesso utente per tutte le sue interlocuzioni
+precedenti che ricadono nei criteri. Il tempo di prima risposta si misura da ciascuna
+interlocuzione. Il metodo è salvato (`match_method`) per la spiegabilità.
 
 Reiterazione (RF-SOCIAL-OBB-006): stesso utente → stesso ente entro 7 giorni dall'interlocuzione
 precedente; ognuna punta alla precedente (catena). L'utente è la coppia fonte + account: la fonte
@@ -69,9 +72,15 @@ def _user(d: dict) -> tuple[str, str]:
 
 
 def match_responses(interlocutions: list[dict], entity_posts: list[dict]) -> dict[int, tuple[int, str]]:
-    pairs: list[tuple[int, float, int, int, str]] = []    # (priorità, secondi, il, post, metodo)
+    """{id dell'interlocuzione: (id del post dell'ente, metodo)}: la prima risposta di ciascuna.
+
+    Per ogni interlocuzione vale il candidato migliore per (priorità, distanza nel tempo): prima il
+    collegamento dichiarato dalla fonte, poi la vicinanza. Un post dell'ente non è riservato a una
+    sola interlocuzione: può comparire come risposta di più d'una."""
+    out: dict[int, tuple[int, str]] = {}
     for il in interlocutions:
         t0 = il["published_at"]
+        best: tuple[int, float, int, str] | None = None    # (priorità, secondi, post, metodo)
         for p in entity_posts:
             if p["entity_key"] != il["entity_key"] or p["published_at"] is None or t0 is None:
                 continue
@@ -82,17 +91,15 @@ def match_responses(interlocutions: list[dict], entity_posts: list[dict]) -> dic
             cited = _ch(p["channel"]) == _ch(il["channel"]) and il["author"] in p["mentions"]   # fonte + account
             by_thread = bool(il.get("thread_id")) and p.get("thread_id") == il["thread_id"] and cited
             if by_parent or by_thread:
-                pairs.append((0, dt, il["id"], p["id"], "metadata"))
+                cand = (0, dt, p["id"], "metadata")
             elif dt <= RESPONSE_WINDOW.total_seconds() and cited:
-                pairs.append((1, dt, il["id"], p["id"], "heuristic"))
-    pairs.sort()
-    used_il, used_post, out = set(), set(), {}
-    for _, _, il_id, post_id, method in pairs:
-        if il_id in used_il or post_id in used_post:
-            continue
-        used_il.add(il_id)
-        used_post.add(post_id)
-        out[il_id] = (post_id, method)
+                cand = (1, dt, p["id"], "heuristic")
+            else:
+                continue
+            if best is None or cand < best:
+                best = cand
+        if best is not None:
+            out[il["id"]] = (best[2], best[3])
     return out
 
 
