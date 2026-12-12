@@ -14,16 +14,7 @@ pytestmark = pytest.mark.requisito("RF-SOCIAL-OBB-015")
 
 # Colonne in cui il motore fa una cosa diversa da ciò che la descrizione della colonna dice: sono
 # escluse dal confronto finché non si decide chi ha ragione (vedi `test_differenze_aperte_documentate`).
-DIFFERENZE_APERTE = {
-    "post_ente_risposte_privati":
-        "Descrizione: «Risposte dell'ente a post di utenti privati». Il motore conta la risposta abbinata a "
-        "un'interlocuzione di un utente privato solo se anche l'interlocuzione cade nel mese del file: "
-        "`indicators.build` carica le interlocuzioni dei soli contenuti del mese e "
-        "`analytics.entity_replies_to_private` cerca il post dell'utente tra quelle righe. Una risposta data "
-        "il mese dopo la domanda, abbinata per vicinanza (senza `parent_external_id`), non è contata. "
-        "Dati dimostrativi: 2026-08, paylampo, motore 2 e ricalcolo 3 (SISTEMA 5 e 6): risposta del "
-        "2026-08-01 a un post di un utente privato del 2026-07-31.",
-}
+DIFFERENZE_APERTE: dict[str, str] = {}
 
 
 @pytest.fixture
@@ -56,7 +47,9 @@ def test_file_degli_indicatori_coincide_con_il_ricalcolo(demo, db):
 
 def test_dashboard_coincide_con_il_file_degli_indicatori(demo, db, client):
     from app.reptech import indicators
-    mese = ricalcolo.mesi(ricalcolo.contenuti(db, demo))[-2]
+    mesi = ricalcolo.mesi(ricalcolo.contenuti(db, demo))
+    # 2026-08: una risposta dell'ente a un'interlocuzione del 31 luglio (caso a cavallo di periodo)
+    mese = "2026-08" if "2026-08" in mesi else mesi[-2]
     _, righe, _ = indicators.build(db, demo, "social", mese)
     sistema = next(r for r in righe if r["ente"] == indicators.SYSTEM_KEY)
     s = client.get(f"/projects/{demo}/reptech/social", params={"period": mese}).json()
@@ -66,6 +59,8 @@ def test_dashboard_coincide_con_il_file_degli_indicatori(demo, db, client):
     assert s["interlocutions"]["reiterations_same_topic"] == sistema["reiterazioni_stesso_argomento"]
     assert s["interlocutions"]["explicit_answered"] == sistema["esplicite_con_risposta"]
     assert s["interlocutions"]["resolved"] == sistema["esito_positivo"]
+    assert s["entity_posts"]["replies_to_private"] == sistema["post_ente_risposte_privati"]
+    assert s["entity_posts"]["to_users"] == sistema["post_ente_verso_utenti"]
 
 
 def test_abbinamento_delle_risposte_coerente(demo, db):
@@ -77,6 +72,5 @@ def test_i_dati_dimostrativi_esercitano_i_casi_che_contano(demo, db):
     assert tutte and stesso and stesso <= tutte
 
 
-@pytest.mark.xfail(strict=True, reason="differenze aperte da decidere")
 def test_differenze_aperte_documentate():
     assert not DIFFERENZE_APERTE

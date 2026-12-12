@@ -197,10 +197,20 @@ def _authors(rows, top_n: int = 10) -> dict:
 
 def entity_replies_to_private(db: Session, project_id: int, rows, inter: dict[int, Interlocution]) -> set[int]:
     """Post degli enti che rispondono a un post di un utente privato: il post padre (per id) è di un
-    utente privato, oppure il post è la risposta abbinata a un'interlocuzione di un utente privato."""
+    utente privato, oppure il post è la risposta abbinata a un'interlocuzione di un utente privato.
+
+    Il periodo che conta è quello della risposta: l'interlocuzione abbinata si cerca nel database per
+    `response_mention_id`, anche se è fuori da `rows` (domanda di fine mese, risposta del mese dopo).
+    `inter` resta come ripiego per le interlocuzioni già caricate."""
     by_id = {r.id: r for r in rows}
     out = {il.response_mention_id for mid, il in inter.items()
            if il.response_mention_id and getattr(by_id.get(mid), "is_private_user", False)}
+    ente_ids = {r.id for r in rows if r.author_role == "ente"}
+    if ente_ids:
+        E, I = MentionEnrichment, Interlocution
+        out |= {rid for (rid,) in db.query(I.response_mention_id).join(E, E.mention_id == I.mention_id)
+                .filter(I.project_id == project_id, I.response_mention_id.in_(ente_ids),
+                        E.is_private_user.is_(True))}
     parents = {r.parent_external_id for r in rows if r.author_role == "ente" and r.parent_external_id}
     if parents:
         E, M = MentionEnrichment, Mention
@@ -289,8 +299,10 @@ def tone_breakdown(rows) -> list[dict]:
 
 def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | None = None,
            anomalies: list[dict] | None = None, replies_to_private: set[int] | None = None) -> dict:
-    """`replies_to_private`: da `entity_replies_to_private` (serve il DB per i post padre); se
-    assente si usano le sole risposte abbinate alle interlocuzioni."""
+    """`replies_to_private`: da `entity_replies_to_private` (serve il DB per i post padre e per le
+    interlocuzioni fuori periodo). Se assente, il ripiego è limitato alle interlocuzioni passate in
+    `inter` il cui post è tra `rows`: una risposta a un'interlocuzione di un altro periodo non è
+    riconosciuta. Chi ha il database deve passare `replies_to_private`."""
     user = [r for r in rows if _is_user_post(r)]
     private = [r for r in user if r.is_private_user]
     explicit = [r for r in user if r.mention_kind == "explicit"]
