@@ -3,7 +3,7 @@ import { CheckCircle2, CircleDashed, Play, XCircle } from "lucide-react";
 import { RdiRun, listRdiRuns, startRdiRehearsal } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Panel } from "../widgets";
-import { STATUS_LABEL, elapsed } from "./RdiRunView";
+import { STATUS_LABEL, elapsed } from "./run/format";
 
 const PREFIX = "Prova generale";
 const ACTIVE = ["queued", "running", "cancel_requested"];
