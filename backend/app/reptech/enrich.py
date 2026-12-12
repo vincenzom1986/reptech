@@ -49,7 +49,7 @@ class EntityResult:
     source_type: str
     author_role: str
     author_entity: str | None
-    is_private_user: bool
+    is_private_user: bool       # prima dell'elenco e del tipo dichiarato: decide `private_status`
 
 
 def handle_index(entities: list[Entity]) -> dict[str, str]:

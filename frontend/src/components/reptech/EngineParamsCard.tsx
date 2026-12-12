@@ -15,7 +15,10 @@ export const ENGINE_PARAM_FIELDS: { key: EngineParamKey; label: string; hint: st
   { key: "resolution_window_days", label: "Finestra dell'esito – giorni",
     hint: "Per quanti giorni dopo la risposta dell'ente (o dopo l'interlocuzione, se non c'è risposta) si cerca l'esito." },
 ];
-export type EngineParamsDraft = Record<EngineParamKey, string>;
+const TYPES_KEY = "non_private_author_types";
+const TYPES_LABEL = "Tipi di account non privati";
+export type EngineParamsDraft = Record<EngineParamKey, string> & { non_private_author_types: string };
+type ParamErrors = Record<EngineParamKey | typeof TYPES_KEY, string | null>;
 
 /** Stessa regola del server (`backend/app/reptech/params.py`), che ricontrolla: intero tra min e max. */
 export function parseDays(label: string, raw: string, min: number, max: number): { value: number | null; error: string | null } {
@@ -25,10 +28,21 @@ export function parseDays(label: string, raw: string, min: number, max: number):
     : { value: null, error: `«${label}»: inserire un numero intero tra ${min} e ${max}.` };
 }
 
-const daysText = (n: number) => (n === 1 ? "1 giorno" : `${n} giorni`);
+/** Lista dei tipi di account: un valore per riga o separati da virgola; come il server, senza maiuscole,
+ *  spazi ai bordi né ripetizioni. La lista vuota è ammessa (la dichiarazione della fonte non conta). */
+export function parseAuthorTypes(raw: string, maxItems: number, maxLength: number): { value: string[] | null; error: string | null } {
+  const value = [...new Set(raw.split(/[\n,;]/).map((v) => v.trim().toLowerCase()).filter(Boolean))];
+  const ok = value.length <= maxItems && value.every((v) => v.length <= maxLength);
+  return ok ? { value, error: null }
+    : { value: null, error: `«${TYPES_LABEL}»: al massimo ${maxItems} valori, ciascuno di al massimo ${maxLength} caratteri.` };
+}
 
-/** Parametri del motore RepTech: le tre finestre di tempo del progetto. Tutti le leggono, solo il
- *  RepTech Supervisor le modifica; i dati cambiano al «Ricalcola» successivo. */
+const daysText = (n: number) => (n === 1 ? "1 giorno" : `${n} giorni`);
+const typesText = (v: string[]) => (v.length ? v.join(", ") : "nessuno");
+
+/** Parametri del motore RepTech: le tre finestre di tempo del progetto e i tipi di account che la fonte
+ *  dichiara e che significano «non privato». Tutti li leggono, solo il RepTech Supervisor li modifica;
+ *  i dati cambiano al «Ricalcola» successivo. */
 export function EngineParamsCard({ projectId, reloadKey = 0 }: { projectId: number; reloadKey?: number }) {
   const [data, setData] = useState<EngineParams | null>(null);
   const [draft, setDraft] = useState<EngineParamsDraft | null>(null);
@@ -36,8 +50,9 @@ export function EngineParamsCard({ projectId, reloadKey = 0 }: { projectId: numb
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const toDraft = (p: EngineParams): EngineParamsDraft => Object.fromEntries(
-    ENGINE_PARAM_FIELDS.map((f) => [f.key, String(p.params[f.key])])) as EngineParamsDraft;
+  const toDraft = (p: EngineParams): EngineParamsDraft => ({ ...Object.fromEntries(
+    ENGINE_PARAM_FIELDS.map((f) => [f.key, String(p.params[f.key])])),
+    [TYPES_KEY]: (p.params[TYPES_KEY] ?? []).join("\n") }) as EngineParamsDraft;
 
   useEffect(() => {
     let alive = true;
@@ -51,10 +66,12 @@ export function EngineParamsCard({ projectId, reloadKey = 0 }: { projectId: numb
   }, [projectId, reloadKey]);
   useEffect(() => { setDraft(null); setMsg(null); }, [projectId]);
 
-  const errors = Object.fromEntries(ENGINE_PARAM_FIELDS.map((f) => [f.key,
+  const typesLimit = data?.limits[TYPES_KEY] ?? { max_items: 50, max_length: 64 };
+  const types = draft ? parseAuthorTypes(draft[TYPES_KEY], typesLimit.max_items, typesLimit.max_length) : { value: [], error: null };
+  const errors = { ...Object.fromEntries(ENGINE_PARAM_FIELDS.map((f) => [f.key,
     data && draft ? parseDays(f.label, draft[f.key], data.limits[f.key].min, data.limits[f.key].max).error : null,
-  ])) as Record<EngineParamKey, string | null>;
-  const valid = ENGINE_PARAM_FIELDS.every((f) => !errors[f.key]);
+  ])), [TYPES_KEY]: types.error } as ParamErrors;
+  const valid = ENGINE_PARAM_FIELDS.every((f) => !errors[f.key]) && !types.error;
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -62,8 +79,8 @@ export function EngineParamsCard({ projectId, reloadKey = 0 }: { projectId: numb
     if (!valid) { setMsg({ ok: false, text: "Correggi i campi evidenziati prima di salvare." }); return; }
     setSaving(true);
     try {
-      const p = await saveEngineParams(projectId, Object.fromEntries(
-        ENGINE_PARAM_FIELDS.map((f) => [f.key, Number(draft[f.key].trim())])));
+      const p = await saveEngineParams(projectId, { ...Object.fromEntries(
+        ENGINE_PARAM_FIELDS.map((f) => [f.key, Number(draft[f.key].trim())])), [TYPES_KEY]: types.value ?? [] });
       setData(p);
       setDraft(toDraft(p));
       setMsg({ ok: true, text: p.pending_recalc
@@ -75,7 +92,7 @@ export function EngineParamsCard({ projectId, reloadKey = 0 }: { projectId: numb
 
   return (
     <Panel title="Parametri del motore"
-      hint="Finestre di tempo usate per ricostruire le interlocuzioni: prima risposta per vicinanza, reiterazione, ricerca dell'esito. Valgono per questo progetto. Dopo una modifica serve «Ricalcola» perché i dati cambino.">
+      hint="Finestre di tempo usate per ricostruire le interlocuzioni (prima risposta per vicinanza, reiterazione, ricerca dell'esito) e tipi di account che la fonte dichiara e che non sono utenti privati. Valgono per questo progetto. Dopo una modifica serve «Ricalcola» perché i dati cambino.">
       {loadError && <p role="alert" className="text-sm text-destructive">{loadError}</p>}
       {!data && !loadError && <p className="text-sm text-muted-foreground">Caricamento…</p>}
       {data && draft && (
@@ -86,10 +103,10 @@ export function EngineParamsCard({ projectId, reloadKey = 0 }: { projectId: numb
   );
 }
 
-/** Modulo delle tre finestre (presentazionale: testato senza DOM). */
+/** Modulo delle tre finestre e della lista dei tipi di account (presentazionale: testato senza DOM). */
 export function EngineParamsForm({ data, draft, errors, onChange, onSubmit, saving, msg }: {
-  data: EngineParams; draft: EngineParamsDraft; errors: Record<EngineParamKey, string | null>;
-  onChange: (key: EngineParamKey, value: string) => void; onSubmit: (e: React.FormEvent) => void;
+  data: EngineParams; draft: EngineParamsDraft; errors: ParamErrors;
+  onChange: (key: keyof EngineParamsDraft, value: string) => void; onSubmit: (e: React.FormEvent) => void;
   saving: boolean; msg: { ok: boolean; text: string } | null;
 }) {
   return (
@@ -113,15 +130,29 @@ export function EngineParamsForm({ data, draft, errors, onChange, onSubmit, savi
           );
         })}
       </div>
+      <div>
+        <label htmlFor={`eng-${TYPES_KEY}`} className="block text-xs text-muted-foreground">{TYPES_LABEL} – dichiarati dalla fonte</label>
+        <textarea id={`eng-${TYPES_KEY}`} name={TYPES_KEY} rows={4} className="w-full rounded-md border bg-background px-2 py-1 text-sm sm:w-1/2"
+          value={draft[TYPES_KEY]} disabled={!data.editable} aria-invalid={!!errors[TYPES_KEY]}
+          aria-describedby={`eng-${TYPES_KEY}-hint${errors[TYPES_KEY] ? ` eng-${TYPES_KEY}-err` : ""}`}
+          onChange={(e) => onChange(TYPES_KEY, e.target.value)} />
+        <p id={`eng-${TYPES_KEY}-hint`} className="mt-0.5 text-xs text-muted-foreground">
+          Valori del «tipo di account» indicato dalla fonte che significano account non privato: un valore per riga (o separati da virgola),
+          senza distinzione tra maiuscole e minuscole. Chi ha uno di questi tipi resta nei totali ma non tra gli utenti privati.
+          Lista vuota: la dichiarazione della fonte non conta. In uso nei dati: {typesText(data.applied[TYPES_KEY] ?? [])}.
+        </p>
+        <FieldMessage id={`eng-${TYPES_KEY}-err`} message={errors[TYPES_KEY]} />
+      </div>
       {data.pending_recalc ? (
         <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
           I valori salvati non sono ancora applicati: i dati sono calcolati con risposta {daysText(data.applied.response_window_days)},
-          reiterazione {daysText(data.applied.reiteration_window_days)}, esito {daysText(data.applied.resolution_window_days)}.
+          reiterazione {daysText(data.applied.reiteration_window_days)}, esito {daysText(data.applied.resolution_window_days)},
+          tipi di account non privati: {typesText(data.applied[TYPES_KEY] ?? [])}.
           Premi «Ricalcola» nella scheda «Arricchimento RepTech» per applicarli.
         </p>
       ) : (
         <p className="rounded-md border border-border bg-muted/30 p-2 text-xs text-muted-foreground">
-          Dopo una modifica i dati (interlocuzioni, risposte, reiterazioni, esiti) cambiano solo con «Ricalcola», nella scheda «Arricchimento RepTech».
+          Dopo una modifica i dati (interlocuzioni, risposte, reiterazioni, esiti, evidenze degli utenti privati) cambiano solo con «Ricalcola», nella scheda «Arricchimento RepTech».
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">

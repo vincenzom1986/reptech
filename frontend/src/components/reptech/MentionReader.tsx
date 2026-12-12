@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ExternalLink, Reply } from "lucide-react";
 import { MentionQuery, ReptechFilters, ReptechMentionKind, listReptechMentions } from "@/api";
 import { Button } from "@/components/ui/button";
-import { formatMinutes, formatScore, interlocutionTimes, languageText, scoreMethodText, SCORE_METHOD_HINT, MATCH_METHOD_LABEL, OUTCOME_COLOR, OUTCOME_LABEL, OUTCOME_TEXT, TONE_COLOR, TONE_LABEL, TONE_TEXT, chipStyle, confidenceText, SENTIMENT_COLORS, SENTIMENT_SHORT, topicLabel } from "@/lib/reptechFormat";
+import { authorStatusText, formatMinutes, formatScore, interlocutionTimes, languageText, scoreMethodText, SCORE_METHOD_HINT, MATCH_METHOD_LABEL, OUTCOME_COLOR, OUTCOME_LABEL, OUTCOME_TEXT, TONE_COLOR, TONE_LABEL, TONE_TEXT, chipStyle, confidenceText, SENTIMENT_COLORS, SENTIMENT_SHORT, topicLabel } from "@/lib/reptechFormat";
 import { Panel } from "./widgets";
 import { useReptech } from "./useReptech";
 import { FieldMessage } from "./FieldMessage";
@@ -77,6 +77,14 @@ export function MentionReader({ projectId, filters, initialKind = "interlocution
           <li key={m.id} className="space-y-1.5 py-3 text-sm">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
               <span className="font-medium text-foreground">{m.author ?? "—"}</span>
+              {authorStatusText(m) && (
+                <span className="rounded border px-1.5"
+                  title={m.is_private_user
+                    ? "Autore di un post che non è un ente, non è nell'elenco degli account non privati e che la fonte non dichiara come account non privato"
+                    : "I post di questo account restano nei totali ma non tra le evidenze degli utenti privati"}>
+                  {authorStatusText(m)}
+                </span>
+              )}
               <span>{m.channel ?? "—"}</span>
               <span>{m.published_at ? new Date(m.published_at).toLocaleString("it-IT") : "—"}</span>
               {languageText(m.language, m.language_origin) && (

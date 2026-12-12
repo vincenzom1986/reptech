@@ -37,6 +37,7 @@ const ReptechEntities = lazy(() => import("@/components/reptech/ReptechEntities"
 const ReptechFiltersBar = lazy(() => import("@/components/reptech/ReptechFiltersBar").then((m) => ({ default: m.ReptechFiltersBar })));
 const EnrichCard = lazy(() => import("@/components/reptech/EnrichCard").then((m) => ({ default: m.EnrichCard })));
 const EngineParamsCard = lazy(() => import("@/components/reptech/EngineParamsCard").then((m) => ({ default: m.EngineParamsCard })));
+const NonPrivateAccountsCard = lazy(() => import("@/components/reptech/NonPrivateAccountsCard").then((m) => ({ default: m.NonPrivateAccountsCard })));
 const RdiSection = lazy(() => import("@/components/reptech/rdi/RdiSection").then((m) => ({ default: m.RdiSection })));
 const ReptechConfig = lazy(() => import("@/components/reptech/ReptechConfig").then((m) => ({ default: m.ReptechConfig })));
 const HelpPanel = lazy(() => import("@/components/help/HelpPanel").then((m) => ({ default: m.HelpPanel })));
@@ -217,6 +218,7 @@ function AppInner() {
               <div className="space-y-4">
                 {isReptech && <EnrichCard projectId={projectId} reloadKey={reloadKey} onDone={onEnrichDone} />}
                 {isReptech && <EngineParamsCard projectId={projectId} reloadKey={reloadKey + enrichDoneKey} />}
+                {isReptech && <NonPrivateAccountsCard projectId={projectId} reloadKey={reloadKey} />}
                 <UploadPanel projectId={projectId} onPreview={setPreview} />
                 <SourcesPanel projectId={projectId} onCollected={() => setReloadKey((k) => k + 1)} />
                 <DatasetList projectId={projectId} reloadKey={reloadKey} onChanged={() => setReloadKey((k) => k + 1)} />

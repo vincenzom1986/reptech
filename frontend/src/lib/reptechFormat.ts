@@ -22,6 +22,25 @@ export function languageText(code: string | null | undefined, origin: string | n
   return `lingua: ${languageLabel(code)}${origin === "dedotta" && code !== "und" ? " (dedotta dal testo)" : ""}`;
 }
 
+/** Categorie degli account non privati (come in `backend/app/reptech/non_private.py`). */
+export const NON_PRIVATE_CATEGORY_LABEL: Record<string, string> = {
+  testata: "Testata o giornalista", azienda: "Azienda", istituzione: "Istituzione", associazione: "Associazione", altro: "Altro",
+};
+
+/** Dicitura dell'autore di un post degli utenti nel lettore: «utente privato», oppure perché non lo è
+ *  (è nell'elenco degli account non privati, o la fonte lo dichiara). Enti e articoli: nulla. */
+export function authorStatusText(m: { is_private_user?: boolean | null; non_private_reason?: string | null }): string | null {
+  if (m.is_private_user == null) return null;
+  if (m.is_private_user) return "utente privato";
+  const reason = m.non_private_reason ?? "";
+  const cut = reason.indexOf(":");
+  const kind = cut < 0 ? "" : reason.slice(0, cut);
+  const value = cut < 0 ? "" : reason.slice(cut + 1);
+  if (kind === "elenco") return `account non privato: ${(NON_PRIVATE_CATEGORY_LABEL[value] ?? value).toLowerCase()}`;
+  if (kind === "fonte") return `account non privato (dichiarato dalla fonte: ${value})`;
+  return "account non privato";
+}
+
 /** Tempi presenti su un'interlocuzione oltre alla prima risposta (RF-SOCIAL-OBB-005), dall'interlocuzione:
  *  intervento dell'ente, risoluzione dichiarata dall'ente, conferma dell'utente. Solo quelli valorizzati. */
 export function interlocutionTimes(i: {

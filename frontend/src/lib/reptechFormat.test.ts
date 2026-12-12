@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "vitest";
-import { anomalyText, base64ToBlob, correlationLabel, formatAmount, formatRate, exclusionSummary, formatMinutes, formatPct, interlocutionTimes, languageLabel, languageText, formatScore, periodLabel, setTopicNames, topicLabel, topicSeriesLabel, scoreMethodText } from "./reptechFormat";
+import { anomalyText, base64ToBlob, correlationLabel, formatAmount, formatRate, exclusionSummary, formatMinutes, formatPct, interlocutionTimes, languageLabel, languageText, authorStatusText, formatScore, periodLabel, setTopicNames, topicLabel, topicSeriesLabel, scoreMethodText } from "./reptechFormat";
 
 test("formatMinutes", () => {
   expect(formatMinutes(null)).toBe("—");
@@ -124,4 +124,17 @@ test("scoreMethodText: dicitura breve del metodo dello score", () => {
   expect(scoreMethodText(null)).toBeNull();
   expect(scoreMethodText(undefined)).toBeNull();
   expect(scoreMethodText("altro")).toBeNull();
+});
+
+test("authorStatusText: utente privato o account non privato, con il motivo", () => {
+  expect(authorStatusText({ is_private_user: true, non_private_reason: null })).toBe("utente privato");
+  expect(authorStatusText({ is_private_user: false, non_private_reason: "elenco:testata" })).toBe("account non privato: testata o giornalista");
+  expect(authorStatusText({ is_private_user: false, non_private_reason: "elenco:istituzione" })).toBe("account non privato: istituzione");
+  expect(authorStatusText({ is_private_user: false, non_private_reason: "elenco:nuova" })).toBe("account non privato: nuova");
+  expect(authorStatusText({ is_private_user: false, non_private_reason: "fonte:Business" })).toBe("account non privato (dichiarato dalla fonte: Business)");
+  expect(authorStatusText({ is_private_user: false, non_private_reason: "fonte:a:b" })).toBe("account non privato (dichiarato dalla fonte: a:b)");
+  expect(authorStatusText({ is_private_user: false, non_private_reason: null })).toBe("account non privato");
+  // enti e articoli: la distinzione non si applica
+  expect(authorStatusText({ is_private_user: null, non_private_reason: null })).toBeNull();
+  expect(authorStatusText({})).toBeNull();
 });

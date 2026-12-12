@@ -963,6 +963,8 @@ export interface ReptechMention extends ToneFields {
   id: number; text: string | null; title: string | null; url: string | null; channel: string | null;
   language: string | null; language_origin?: "fonte" | "dedotta" | null; author: string | null; published_at: string | null; likes: number | null; reposts: number | null;
   entity: string | null; entity_name: string | null; mention_kind: string | null; author_role: string | null;
+  /** solo per i post degli utenti: utente privato o no, e perché ("elenco:<categoria>" | "fonte:<tipo dichiarato>") */
+  is_private_user?: boolean | null; non_private_reason?: string | null;
   sentiment_class: SentimentClass | null; sentiment_score: number | null; sentiment_rationale: string | null;
   /** come è stato ottenuto lo score: proposto dal modello, valore atteso sulle probabilità, valore fisso della classe */
   sentiment_score_method?: "modello" | "valore_atteso" | "classe" | null;
@@ -1310,9 +1312,11 @@ export const auditEventTypes = async () =>
 // --- Parametri del motore RepTech (finestre di tempo decise dal Supervisore) ---
 
 export type EngineParamKey = "response_window_days" | "reiteration_window_days" | "resolution_window_days";
-export type EngineParamValues = Record<EngineParamKey, number>;
+/** Le tre finestre (interi) più i valori del «tipo di account» dichiarato dalla fonte che significano «non privato». */
+export type EngineParamValues = Record<EngineParamKey, number> & { non_private_author_types: string[] };
 export interface EngineParams {
-  params: EngineParamValues; defaults: EngineParamValues; limits: Record<EngineParamKey, { min: number; max: number }>;
+  params: EngineParamValues; defaults: EngineParamValues;
+  limits: Record<EngineParamKey, { min: number; max: number }> & { non_private_author_types: { type: "list"; max_items: number; max_length: number } };
   /** Valori con cui i dati sono stati calcolati l'ultima volta; se diversi da `params` serve «Ricalcola». */
   applied: EngineParamValues; pending_recalc: boolean;
   updated_by: string | null; updated_at: string | null; editable: boolean;
@@ -1322,6 +1326,39 @@ export const getEngineParams = async (pid: number) =>
 export const saveEngineParams = async (pid: number, values: Partial<EngineParamValues>) =>
   jsonOrError<EngineParams>(await apiFetch(`/projects/${pid}/reptech/params`, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) }), "parametri del motore");
+
+// --- Account non privati del progetto (testate, aziende, istituzioni…): gestiti dal Supervisore ---
+
+export type NonPrivateCategory = "testata" | "azienda" | "istituzione" | "associazione" | "altro";
+export interface NonPrivateAccount {
+  id: number; channel: string; handle: string; category: NonPrivateCategory; category_label: string;
+  note: string | null; created_by: string | null; created_at: string | null;
+}
+export interface NonPrivateAccounts {
+  items: NonPrivateAccount[]; categories: { id: NonPrivateCategory; label: string }[]; editable: boolean;
+}
+/** Esito del caricamento da CSV: righe aggiunte, doppioni ignorati, righe non valide con il motivo. */
+export interface NonPrivateImport extends NonPrivateAccounts {
+  added: number; duplicates: number; invalid: { line: number; error: string }[];
+}
+export const getNonPrivateAccounts = async (pid: number) =>
+  jsonOrError<NonPrivateAccounts>(await apiFetch(`/projects/${pid}/reptech/non-private-accounts`), "account non privati");
+export const addNonPrivateAccount = async (pid: number, body: { channel: string; handle: string; category: string; note?: string }) =>
+  jsonOrError<NonPrivateAccount>(await apiFetch(`/projects/${pid}/reptech/non-private-accounts`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), "account non privati");
+export async function removeNonPrivateAccount(pid: number, id: number): Promise<void> {
+  const r = await apiFetch(`/projects/${pid}/reptech/non-private-accounts/${id}`, { method: "DELETE" });
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw new Error(typeof detail.detail === "string" ? detail.detail : `account non privati: ${r.status}`);
+  }
+}
+export async function importNonPrivateAccounts(pid: number, file: File): Promise<NonPrivateImport> {
+  const f = new FormData();
+  f.append("file", file);
+  return jsonOrError<NonPrivateImport>(
+    await apiFetch(`/projects/${pid}/reptech/non-private-accounts/import`, { method: "POST", body: f }), "account non privati");
+}
 
 // --- Conservazione, estrazione e cancellazione dei dati (RNF-PRIV-OBB-004) ---
 
