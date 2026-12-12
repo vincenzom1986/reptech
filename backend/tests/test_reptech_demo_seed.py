@@ -36,3 +36,43 @@ def test_seed_end_to_end_and_reset(client, inline_jobs):
     names = [p["name"] for p in client.get("/projects").json()]
     assert names.count("Demo T") == 1 and out2["rows"] < out["rows"]          # dati del nuovo progetto
     assert any("eliminato" in x for x in logs)
+
+
+def test_elenco_dimostrativo_degli_account_non_privati(tmp_path):
+    """Scelta deterministica tra autori che il generatore produce davvero: i primi due che hanno
+    ricevuto una risposta dell'ente e i primi due tra gli altri, con quattro categorie diverse."""
+    import csv
+
+    from reptech_ml.demo_seed import ENTI, demo_non_private_accounts
+    from reptech_ml.dictionaries import load_entities
+    from reptech_ml.synthetic import synthetic_reptech_export
+
+    enti = load_entities(ENTI)
+    percorso = synthetic_reptech_export(tmp_path / "demo.csv", enti, 120, months=6, seed=7)
+    voci = demo_non_private_accounts(percorso, enti)
+    assert voci == demo_non_private_accounts(percorso, enti)             # stesso file, stesse voci
+    assert [v["category"] for v in voci] == ["testata", "azienda", "istituzione", "associazione"]
+    assert len({(v["channel"].lower(), v["handle"].lower()) for v in voci}) == 4
+    assert all(v["note"] == "dato dimostrativo" for v in voci)
+    with percorso.open(newline="", encoding="utf-8") as f:
+        righe = list(csv.DictReader(f))
+    account_enti = {h.lower() for e in enti for hs in e.accounts.values() for h in hs}
+    autori = {(r["Channel"], r["Author"]) for r in righe if r["Channel"] != "News"}
+    per_id = {r["Id"]: r for r in righe}
+    con_risposta = {(per_id[r["Parent Post Id"]]["Channel"], per_id[r["Parent Post Id"]]["Author"])
+                    for r in righe if r["Parent Post Id"] and r["Author"].lower() in account_enti}
+    for v in voci:
+        assert (v["channel"], v["handle"]) in autori and v["handle"].lower() not in account_enti
+    assert all((v["channel"], v["handle"]) in con_risposta for v in voci[:2])
+    assert all((v["channel"], v["handle"]) not in con_risposta for v in voci[2:])
+
+
+def test_seed_carica_lelenco_dimostrativo_prima_dellarricchimento(client, inline_jobs, db):
+    from app.models import MentionEnrichment, NonPrivateAccount
+    out = seed(client, name="Demo elenco", users=120, months=6, wait=True, timeout=60, log=lambda *_: None)
+    pid = out["project_id"]
+    voci = db.query(NonPrivateAccount).filter_by(project_id=pid).all()
+    assert len(voci) == 4 and out["non_private_accounts"] == 4
+    motivi = {e.non_private_reason for e in db.query(MentionEnrichment).filter_by(project_id=pid)
+              if e.non_private_reason}
+    assert motivi == {f"elenco:{v.category}" for v in voci}              # già applicato dal primo arricchimento

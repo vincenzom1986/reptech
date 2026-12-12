@@ -2,7 +2,9 @@
 
 Crea (o ricrea con `--reset`) un progetto RepTech su un'istanza in esecuzione, usando gli stessi
 percorsi dell'interfaccia: caricamento dei dizionari (Enti demo + Tematico proxy, "Applica subito"),
-export sintetico con thread, risposte, seguiti, ondata negativa e rassegne → preview → confirm →
+piccolo elenco dimostrativo di account non privati (scelti tra gli autori dell'export, così la
+distinzione tra utenti privati e non privati si vede nei dati), export sintetico con thread,
+risposte, seguiti, ondata negativa e rassegne → preview → confirm →
 arricchimento (enti, esclusioni, sentiment, topic, interlocuzioni ed esiti) → run dei topic generali
 accodata per il worker ML.
 
@@ -16,6 +18,7 @@ altrimenti il classificatore lessicale di ripiego (dichiarato nell'interfaccia).
 from __future__ import annotations
 
 import argparse
+import csv
 import getpass
 import os
 import sys
@@ -32,8 +35,45 @@ TEMATICO = DATA / "dizionario_tematico_proxy.json"
 DEFAULT_NAME = "RepTech demo"
 
 
+# categorie dell'elenco dimostrativo degli account non privati: le prime due ad autori a cui l'ente ha
+# risposto (così cambia anche «risposte a utenti privati»), le altre due ad autori senza risposta
+DEMO_NON_PRIVATE_CATEGORIES = ("testata", "azienda", "istituzione", "associazione")
+
+
 class SeedError(RuntimeError):
     pass
+
+
+def demo_non_private_accounts(csv_path, entities) -> list[dict]:
+    """Elenco dimostrativo degli account non privati, scelto tra gli autori che l'export contiene
+    davvero e sempre allo stesso modo (stesso file → stesse voci). Si scorrono le righe nell'ordine
+    del file: i primi due autori di post a cui un ente ha risposto in modo diretto (Parent Post Id)
+    e i primi due tra gli altri. Mai account degli enti né testate degli articoli. L'export non
+    viene toccato."""
+    with Path(csv_path).open(newline="", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    entity_handles = {h.strip().lstrip("@").lower() for e in entities for hs in e.accounts.values() for h in hs}
+
+    def is_entity(r):
+        return r["Author"].strip().lstrip("@").lower() in entity_handles
+
+    answered_ids = {r["Parent Post Id"] for r in rows if r["Parent Post Id"] and is_entity(r)}
+    answered, others = [], []          # (fonte, account) nell'ordine di prima comparsa
+    for r in rows:
+        key = (r["Channel"], r["Author"])
+        if r["Channel"] == "News" or is_entity(r) or not r["Author"].strip():
+            continue
+        if r["Id"] in answered_ids and key not in answered:
+            answered.append(key)
+    for r in rows:
+        key = (r["Channel"], r["Author"])
+        if r["Channel"] == "News" or is_entity(r) or not r["Author"].strip():
+            continue
+        if key not in answered and key not in others:
+            others.append(key)
+    picked = answered[:2] + others[:2]
+    return [{"channel": ch, "handle": author, "category": cat, "note": "dato dimostrativo"}
+            for (ch, author), cat in zip(picked, DEMO_NON_PRIVATE_CATEGORIES)]
 
 
 def _ok(r, what: str):
@@ -62,8 +102,15 @@ def seed(client, *, name: str = DEFAULT_NAME, users: int = 1500, months: int = 1
             raise SeedError(f"dizionario {kind} non valido: {r}")
         log(f"dizionario {kind}: valido")
     with tempfile.TemporaryDirectory() as tmp:
-        csv_path = synthetic_reptech_export(Path(tmp) / "reptech_demo.csv", load_entities(ENTI), users,
+        entities = load_entities(ENTI)
+        csv_path = synthetic_reptech_export(Path(tmp) / "reptech_demo.csv", entities, users,
                                             months=months, seed=seed_value)
+        # prima dell'import: l'arricchimento che parte con la conferma trova già l'elenco
+        accounts = demo_non_private_accounts(csv_path, entities)
+        for a in accounts:
+            _ok(client.post(f"/projects/{pid}/reptech/non-private-accounts", json=a), "account non privato")
+        log("account non privati (dimostrativi): "
+            + ", ".join(f"{a['handle']} su {a['channel']} ({a['category']})" for a in accounts))
         with csv_path.open("rb") as fh:
             prev = _ok(client.post(f"/projects/{pid}/ingest/preview",
                                    files={"files": ("reptech_demo.csv", fh, "text/csv")}), "preview").json()
@@ -74,7 +121,7 @@ def seed(client, *, name: str = DEFAULT_NAME, users: int = 1500, months: int = 1
               "confirm").json()
     rows = res["results"][0]["rows_ok"]
     log(f"import: {rows} righe")
-    out = {"project_id": pid, "rows": rows, "enrich": None}
+    out = {"project_id": pid, "rows": rows, "enrich": None, "non_private_accounts": len(accounts)}
     if wait:
         t0 = time.time()
         while True:

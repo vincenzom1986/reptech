@@ -44,6 +44,7 @@ Riassume, per il periodo scelto, i numeri principali su post degli utenti, inter
 Indicatori sui post degli utenti verso gli enti e sulle interlocuzioni, cioè i post in cui l'utente manifesta un problema.
 
 - **Esplicita**: l'utente si rivolge all'account dell'ente. **Implicita**: l'ente è solo nominato.
+- **Utente privato**: l'autore di un post che non è un ente, che non è tra gli account non privati indicati dal RepTech Supervisor (testate e giornalisti, aziende, istituzioni, associazioni) e che la fonte non dichiara come account non privato. I post degli account non privati restano nei totali; le voci «di cui utenti privati» e le risposte dell'ente a utenti privati non li contano. Nel lettore, accanto all'autore, è indicato «utente privato» oppure «account non privato» con il motivo.
 - **Reiterazione**: lo stesso utente (stesso account sulla stessa fonte) si rivolge di nuovo allo stesso ente entro la finestra di reiterazione dall'invio precedente (7 giorni, se il RepTech Supervisor non l'ha modificata). Il dato «di cui sullo stesso argomento» conta le reiterazioni che riprendono lo stesso ambito di tutela.
 - **Esito positivo**: quota delle interlocuzioni con risposta che risultano risolte entro la finestra dell'esito (14 giorni dalla risposta, se il RepTech Supervisor non l'ha modificata).
 - **Tono**: come l'utente si rivolge all'ente (frustrazione, rabbia, ironia, minaccia di reclamo); passando il mouse sull'etichetta si vedono confidenza ed evidenze.

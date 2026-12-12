@@ -271,3 +271,72 @@ restano vuote. I file degli indicatori prodotti di nuovo hanno tre colonne in pi
   probabilità», «valore della classe»). Limite dichiarato: se l'affinamento del tono viene poi
   annullato da una regola cambiata, lo score torna nell'intervallo della classe originale partendo
   dal valore salvato (già vincolato), non da quello proposto in origine, che non è conservato a parte.
+
+## Dopo l'aggiornamento sugli utenti privati e gli account non privati
+
+Con il rilascio che porta la migrazione `e7f8a9b0c1d2` (tabella nuova `non_private_account`, colonna
+nuova `author_type` su `mentions`, colonna nuova `non_private_reason` su `mention_enrichment`; solo
+aggiunte) cambia la definizione di «utente privato» (RF-SOCIAL-OBB-012, -013, -014):
+
+- **regola**. Un autore è «utente privato» se è l'autore di un post, non è l'account di un ente del
+  Dizionario Enti e non ricade in nessuno di questi due casi:
+  1. è nell'**elenco degli account non privati** del progetto. Lo stesso account è la coppia fonte +
+     account, come per reiterazioni e risposte: il confronto è sulla fonte senza maiuscole né spazi
+     ai bordi e sull'account senza `@` e in minuscolo. Lo stesso nome su un'altra fonte è un altro
+     account e resta privato;
+  2. la fonte dichiara un **tipo di account** che rientra tra i valori «non privati» del progetto
+     (confronto senza maiuscole né spazi ai bordi).
+  Con elenco vuoto e nessun tipo dichiarato tutti restano privati, come prima: dopo il rilascio i
+  numeri non cambiano finché non si compila l'elenco o non si caricano dati con il tipo di account.
+  Enti e articoli non cambiano.
+- **che cosa cambia nei numeri**. I totali restano gli stessi (post, espliciti e impliciti, score,
+  repost, like, interlocuzioni, post degli enti). Cambiano solo le «separate evidenze» dei privati
+  (`post_utenti_privati`, `post_espliciti_privati`, `post_impliciti_privati`, `score_medio_privati`,
+  repost e like dei privati, `topic_principali_privati`) e le risposte dell'ente a utenti privati
+  (`post_ente_risposte_privati`): una risposta a un account non privato non è più contata lì.
+- **dove si gestisce l'elenco**. Amministrazione › Acquisizione dati, riquadro «Account non privati»,
+  sotto «Parametri del motore»: tabella (fonte, account, categoria, nota, inserito da, data),
+  aggiunta, rimozione, caricamento da CSV. La categoria è obbligatoria: `testata` (comprende i
+  giornalisti), `azienda`, `istituzione`, `associazione`, `altro`. La pagina è del RepTech
+  Supervisor, il solo che può modificare l'elenco (in lettura l'API risponde a chi vede il progetto,
+  come per i parametri del motore); ogni modifica è nel registro delle attività (evento «Account non
+  privati», `config.non_private_accounts`, con azione, fonte, account e categoria). L'elenco è del
+  progetto e viene cancellato con il progetto.
+  API: `GET` e `POST /projects/{id}/reptech/non-private-accounts`, `DELETE
+  /projects/{id}/reptech/non-private-accounts/{voce}`, `POST
+  /projects/{id}/reptech/non-private-accounts/import`.
+- **formato del CSV**. Prima riga con le colonne `fonte`, `account`, `categoria`, `nota` (in
+  qualsiasi ordine; la nota può mancare), separatore `;` oppure `,`, codifica UTF-8. Esempio:
+
+  ```
+  fonte;account;categoria;nota
+  Twitter;@testata_esempio;testata;quotidiano nazionale
+  Facebook;Comune di Esempio;istituzione;
+  ```
+
+  Le righe valide si aggiungono anche se altre non lo sono. Le righe non valide (fonte o account
+  mancanti, categoria non ammessa, troppe colonne) tornano nel riepilogo con numero di riga e motivo.
+  I doppioni, cioè le righe già presenti in elenco o ripetute nel file, si ignorano e si contano.
+  Un file senza le tre colonne richieste viene rifiutato per intero.
+- **tipo di account dichiarato dalla fonte**. Al caricamento dei dati la colonna con il tipo di
+  account («Author Type», «Account Type», «User Type», «Tipo account», «Tipo autore» e simili) è
+  riconosciuta come campo `author_type`. I valori che significano «non privato» sono un parametro
+  del motore (`non_private_author_types`, riquadro «Parametri del motore», un valore per riga);
+  predefiniti: business, company, organization, brand, media, government, azienda, organizzazione,
+  istituzione, testata. La lista vuota spegne questo criterio. I contenuti già caricati non hanno il
+  tipo di account: per averlo vanno ricaricati dalla fonte.
+- **serve «Ricalcola»**. Una modifica all'elenco o ai tipi non tocca i dati: chi è privato si decide
+  quando si rilancia l'arricchimento con «Ricalcola» (un nuovo caricamento di dati lo rilancia da
+  sé). Togliendo una voce e ricalcolando l'autore torna privato. Il riquadro dell'elenco mostra un
+  avviso fisso; quello dei parametri segnala quando la lista dei tipi salvata non è ancora applicata.
+- **motivo riportato**. Per ogni post degli utenti resta scritto perché l'autore non è privato:
+  `elenco:<categoria>` oppure `fonte:<tipo dichiarato>`; se valgono entrambi prevale l'elenco. Il
+  lettore dei contenuti mostra «utente privato», «account non privato: <categoria>» oppure «account
+  non privato (dichiarato dalla fonte: <valore>)».
+- **raccomandazione**. Inserire nell'elenco solo account con un ruolo pubblico o professionale
+  (testate e giornalisti che scrivono in quella veste, aziende, istituzioni, associazioni). Nel
+  dubbio l'account resta privato: la nota serve a motivare la scelta per chi rilegge l'elenco.
+- **dati dimostrativi**. `python -m reptech_ml.demo_seed` carica quattro account non privati scelti
+  tra gli autori dell'export dimostrativo (due a cui un ente ha risposto, due no; categorie testata,
+  azienda, istituzione, associazione), così la distinzione si vede. La copia in `demo/snapshot` è
+  precedente e non li contiene.

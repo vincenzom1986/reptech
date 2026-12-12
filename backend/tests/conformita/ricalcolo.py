@@ -6,8 +6,16 @@ Risposte ed esiti si leggono dalla tabella `interlocution` (la loro validità è
 da `controlla_risposte`); le reiterazioni si ricostruiscono dai post.
 Le finestre di tempo (reiterazione, risposta per vicinanza) sono quelle del progetto, lette dalla
 tabella `reptech_params`; i predefiniti sono scritti in questo file.
+Chi è «utente privato» si decide qui, senza leggere il campo `is_private_user` scritto dal motore:
+si leggono l'elenco degli account non privati del progetto (tabella `non_private_account`), i tipi
+di account «non privati» (tabella `reptech_params`, predefiniti scritti in questo file) e il tipo
+di account dichiarato dalla fonte sul contenuto.
 
 Definizioni dichiarate (scritte dalla descrizione delle colonne, non copiate dal motore):
+- utente privato: autore di un post che non è un ente, che non è nell'elenco degli account non
+  privati del progetto (stessa fonte e stesso nome di account, senza maiuscole, spazi ai bordi né
+  `@` iniziale) e il cui tipo di account dichiarato dalla fonte, se c'è, non è tra i valori «non
+  privati» del progetto (confronto senza maiuscole né spazi ai bordi);
 - post dell'ente verso utenti specifici: post dell'ente che è una risposta a un altro post (ha
   `parent_external_id`), oppure cita un utente (`mentions_user`), oppure è la risposta abbinata a
   un'interlocuzione di un utente privato;
@@ -41,10 +49,13 @@ from __future__ import annotations
 
 from datetime import timedelta, timezone
 
-from app.models import Interlocution, Mention, MentionEnrichment, ReptechParams
+from app.models import Interlocution, Mention, MentionEnrichment, NonPrivateAccount, ReptechParams
 
 # Finestre predefinite, scritte qui a mano (non importate dal motore): giorni
 FINESTRE_PREDEFINITE = {"response_window_days": 7, "reiteration_window_days": 7, "resolution_window_days": 14}
+# Tipi di account che significano «non privato», scritti qui a mano (non importati dal motore)
+TIPI_NON_PRIVATI_PREDEFINITI = ["business", "company", "organization", "brand", "media", "government", "azienda",
+                                "organizzazione", "istituzione", "testata"]
 CLASSI = ["fortemente negativo", "negativo", "neutro", "positivo", "fortemente positivo"]
 
 
@@ -123,6 +134,34 @@ def finestre(db, pid):
     return out
 
 
+def tipi_non_privati(db, pid):
+    """Valori del tipo di account dichiarato dalla fonte che significano «non privato»: la lista
+    salvata nella tabella `reptech_params` (anche vuota), altrimenti i predefiniti."""
+    riga = db.query(ReptechParams).filter(ReptechParams.project_id == pid).first()
+    salvati = riga.params if riga is not None and isinstance(riga.params, dict) else {}
+    v = salvati.get("non_private_author_types")
+    if not isinstance(v, list) or not all(isinstance(x, str) and x.strip() for x in v):
+        v = TIPI_NON_PRIVATI_PREDEFINITI
+    return {x.strip().lower() for x in v}
+
+
+def account_non_privati(db, pid):
+    """Elenco del progetto: insieme di (fonte, account) nelle forme confrontabili, ricavate dalle
+    voci come sono state scritte."""
+    return {((a.channel or "").strip().lower(), _nome(a.handle))
+            for a in db.query(NonPrivateAccount).filter(NonPrivateAccount.project_id == pid)}
+
+
+def e_privato(m, e, elenco, tipi):
+    """Vero se l'autore del contenuto è un utente privato (vedi le definizioni in testa al file)."""
+    if e.source_type != "post" or e.author_role != "utente":
+        return False
+    if ((m.channel or "").strip().lower(), _nome(m.author_handle)) in elenco:
+        return False
+    dichiarato = (m.author_type or "").strip().lower()
+    return not (dichiarato and dichiarato in tipi)
+
+
 def reiterazioni(coppie, giorni=7):
     """(tutte, stesso argomento): id dei post che riaprono verso lo stesso ente entro `giorni`;
     stesso argomento solo se l'argomento c'è in entrambi ed è uguale.
@@ -171,11 +210,12 @@ def social(db, pid, mese, ente=None):
     giorni_reiterazione = finestre(db, pid)["reiteration_window_days"]
     reit, reit_arg = reiterazioni(tutti, giorni_reiterazione)
     tab = {i.mention_id: i for i in db.query(Interlocution).filter(Interlocution.project_id == pid)}
+    elenco, tipi = account_non_privati(db, pid), tipi_non_privati(db, pid)
     nel_mese = [(m, e) for m, e in tutti
                 if m.published_at is not None and m.published_at.strftime("%Y-%m") == mese
                 and (ente is None or e.target_entity == ente)]
     utenti = [(m, e) for m, e in nel_mese if e.source_type == "post" and e.author_role == "utente"]
-    privati = [(m, e) for m, e in utenti if e.is_private_user]
+    privati = [(m, e) for m, e in utenti if e_privato(m, e, elenco, tipi)]
     espl = [(m, e) for m, e in utenti if e.mention_kind == "explicit"]
     impl = [(m, e) for m, e in utenti if e.mention_kind == "implicit"]
     ils = [(m, e) for m, e in utenti if e.is_interlocution]
@@ -186,8 +226,8 @@ def social(db, pid, mese, ente=None):
     in_tabella = [tab[m.id] for m, _ in ils if m.id in tab]
     dopo_reit = positivi_dopo_reiterazione(tutti, tab, giorni_reiterazione)
     dell_ente = [(m, e) for m, e in nel_mese if e.source_type == "post" and e.author_role == "ente"]
-    espl_priv = [(m, e) for m, e in espl if e.is_private_user]
-    impl_priv = [(m, e) for m, e in impl if e.is_private_user]
+    espl_priv = [(m, e) for m, e in espl if e_privato(m, e, elenco, tipi)]
+    impl_priv = [(m, e) for m, e in impl if e_privato(m, e, elenco, tipi)]
 
     # post dell'ente: a chi sono rivolti. Si guarda tutto il progetto, non solo il mese né solo il
     # dataset di interesse: la domanda può essere del mese prima.
@@ -196,9 +236,9 @@ def social(db, pid, mese, ente=None):
                     .filter(Mention.project_id == pid))
     privato_per_id, privato_per_esterno = {}, {}
     for m, e in progetto:
-        privato_per_id[m.id] = bool(e.is_private_user)
+        privato_per_id[m.id] = e_privato(m, e, elenco, tipi)
         if _testo(m.external_id):
-            privato_per_esterno[_testo(m.external_id)] = bool(e.is_private_user)
+            privato_per_esterno[_testo(m.external_id)] = e_privato(m, e, elenco, tipi)
     risposte_a_privati = set()
     for i in tab.values():
         if i.response_mention_id and privato_per_id.get(i.mention_id):
@@ -240,8 +280,8 @@ def social(db, pid, mese, ente=None):
                                   if ente is None else None),
         "post_utenti": len(utenti), "post_utenti_privati": len(privati),
         "post_espliciti": len(espl), "post_impliciti": len(impl),
-        "post_espliciti_privati": sum(1 for _, e in espl if e.is_private_user),
-        "post_impliciti_privati": sum(1 for _, e in impl if e.is_private_user),
+        "post_espliciti_privati": len(espl_priv),
+        "post_impliciti_privati": len(impl_priv),
         "quota_impliciti_pct": _quota(len(impl), len(utenti)),
         "score_medio_post": _media(e.sentiment_score for _, e in utenti),
         "score_medio_privati": _media(e.sentiment_score for _, e in privati),

@@ -86,5 +86,44 @@ def test_i_dati_dimostrativi_esercitano_i_casi_che_contano(demo, db):
                and not i.private_handoff for i in senza)
 
 
+@pytest.mark.requisito("RF-SOCIAL-OBB-012")
+def test_i_dati_dimostrativi_esercitano_la_distinzione_tra_privati_e_non_privati(demo, db):
+    """L'elenco dimostrativo degli account non privati tocca autori che esistono davvero: i privati
+    sono meno del totale, i totali restano gli stessi e alcune risposte dell'ente non sono più
+    «risposte a utenti privati»."""
+    from app.models import MentionEnrichment, NonPrivateAccount
+    from app.reptech import indicators
+    elenco = db.query(NonPrivateAccount).filter(NonPrivateAccount.project_id == demo).all()
+    assert len(elenco) == 4 and len({a.category for a in elenco}) == 4
+    tutti = ricalcolo.contenuti(db, demo)
+    non_privati, tipi = ricalcolo.account_non_privati(db, demo), ricalcolo.tipi_non_privati(db, demo)
+    post = [(m, e) for m, e in tutti if e.source_type == "post" and e.author_role == "utente"]
+    privati = [(m, e) for m, e in post if ricalcolo.e_privato(m, e, non_privati, tipi)]
+    assert 0 < len(privati) < len(post)
+    # ogni voce dell'elenco ha almeno un post nel dataset, e tutti i suoi post sono non privati
+    for a in elenco:
+        suoi = [(m, e) for m, e in post
+                if ((m.channel or "").strip().lower(), ricalcolo._nome(m.author_handle)) == (a.channel_key, a.handle_key)]
+        assert suoi and all(not e.is_private_user and e.non_private_reason == f"elenco:{a.category}" for _, e in suoi)
+    # il motore e il secondo calcolo decidono allo stesso modo, contenuto per contenuto
+    diversi = [m.id for m, e in db.query(ricalcolo.Mention, MentionEnrichment)
+               .join(MentionEnrichment, MentionEnrichment.mention_id == ricalcolo.Mention.id)
+               .filter(ricalcolo.Mention.project_id == demo)
+               if bool(e.is_private_user) != ricalcolo.e_privato(m, e, non_privati, tipi)]
+    assert diversi == []
+    # nel file degli indicatori: privati < totale, e risposte a privati < risposte a post di utenti
+    totale = {"post_utenti": 0, "post_utenti_privati": 0, "post_ente_risposte_privati": 0}
+    for mese in ricalcolo.mesi(tutti):
+        _, righe, _ = indicators.build(db, demo, "social", mese)
+        sistema = next(r for r in righe if r["ente"] == indicators.SYSTEM_KEY)
+        for k in totale:
+            totale[k] += sistema[k]
+    assert totale["post_utenti"] == len(post) and totale["post_utenti_privati"] == len(privati)
+    assert totale["post_utenti_privati"] < totale["post_utenti"]
+    risposte = {(m.external_id or "").strip() for m, e in post if not ricalcolo.e_privato(m, e, non_privati, tipi)}
+    a_non_privati = [m for m, e in tutti if e.author_role == "ente" and (m.parent_external_id or "").strip() in risposte]
+    assert a_non_privati                                      # l'ente ha risposto ad almeno un account in elenco
+
+
 def test_differenze_aperte_documentate():
     assert not DIFFERENZE_APERTE

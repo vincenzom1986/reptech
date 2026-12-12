@@ -31,7 +31,7 @@ Elenco delle versioni dei modelli, con metriche e data. Da qui si avvia il riadd
 
 | Voce | A cosa serve |
 |---|---|
-| Acquisizione dati | Caricamento degli export, mappatura guidata delle colonne, fonti automatiche, righe importate, parametri del motore (finestre di tempo per risposta, reiterazione ed esito: dopo una modifica serve «Ricalcola») |
+| Acquisizione dati | Caricamento degli export, mappatura guidata delle colonne, fonti automatiche, righe importate, parametri del motore (finestre di tempo per risposta, reiterazione ed esito; tipi di account che la fonte dichiara e che non sono utenti privati), elenco degli account non privati (fonte e account, categoria obbligatoria, nota; aggiunta, rimozione, caricamento da CSV con le colonne fonte, account, categoria, nota). Dopo ogni modifica serve «Ricalcola». Inserire nell'elenco solo account con ruolo pubblico o professionale |
 | Utenti e ruoli | Elenco degli utenti. I ruoli degli utenti della Banca arrivano dal file dei ruoli e non si modificano a mano |
 | Anagrafica e ruoli da file | Esito dei flussi giornalieri di anagrafica e ruoli; caricamento manuale di un file; tracciato dei file |
 | Modelli AI | Deployment e profili dei modelli linguistici |

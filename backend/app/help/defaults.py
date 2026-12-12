@@ -32,6 +32,9 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
     ("rt-social", "tutti"): {"title": "Social media e interazioni digitali", "body": (
         "Indicatori sui post degli utenti verso gli enti e sulle interlocuzioni (post in cui l'utente manifesta un problema).\n\n"
         "- Esplicita: l'utente si rivolge all'account dell'ente; implicita: l'ente è solo nominato.\n"
+        "- Utente privato: l'autore di un post che non è un ente, non è tra gli account non privati indicati dal RepTech Supervisor "
+        "(testate e giornalisti, aziende, istituzioni, associazioni) e che la fonte non dichiara come account non privato. "
+        "I post degli account non privati restano nei totali, non nelle voci «di cui utenti privati».\n"
         "- Reiterazione: lo stesso utente (stesso account sulla stessa fonte) si rivolge di nuovo allo stesso ente entro la finestra di reiterazione dall'invio precedente (7 giorni, se il RepTech Supervisor non l'ha modificata). Il dato «di cui sullo stesso argomento» conta le reiterazioni che riprendono lo stesso ambito di tutela.\n"
         "- Esito positivo: quota delle interlocuzioni con risposta che risultano risolte entro la finestra dell'esito (14 giorni dalla risposta, se il RepTech Supervisor non l'ha modificata).\n"
         "- Tono: come l'utente si rivolge all'ente (es. frustrazione, rabbia, ironia, minaccia di reclamo); passando il mouse sull'etichetta si vedono confidenza ed evidenze.\n"
@@ -39,7 +42,8 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
         "- Post degli enti: pubblicati, esclusi i repost, inviati a utenti specifici, risposte a utenti privati, citazioni @.\n"
         "- Utenti: quanti scrivono agli enti, quanti più volte e quanti a più enti.\n\n"
         "In fondo alla pagina il lettore mostra i singoli contenuti con risposta dell'ente ed esito. Accanto al giudizio c'è lo score "
-        "di sentiment e come è stato ottenuto: «dal modello», «valore atteso sulle probabilità» oppure «valore della classe».")},
+        "di sentiment e come è stato ottenuto: «dal modello», «valore atteso sulle probabilità» oppure «valore della classe». "
+        "Per i post degli utenti il lettore indica anche «utente privato» oppure «account non privato» con il motivo.")},
     ("rt-news", "tutti"): {"title": "News database", "body": (
         "Articoli di stampa che citano gli enti vigilati. Sono esclusi rassegne, quotazioni, articoli con più di 4 enti e duplicati.\n\n"
         "- Articoli su tematiche di tutela: con almeno un ambito del Dizionario Tematico.\n"
@@ -72,7 +76,12 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
     ("dati", "supervisor"): {"title": "Acquisizione dati — funzioni del Supervisor", "body": (
         "Il Supervisor configura anche le fonti automatiche (feed RSS delle testate, GDELT) e può rilanciare l'arricchimento.\n\n"
         "- Parametri del motore: le finestre di tempo per la risposta per vicinanza, la reiterazione e l'esito "
-        "(giorni interi tra 1 e 90; predefiniti 7, 7 e 14). Dopo una modifica i dati cambiano solo con «Ricalcola».")},
+        "(giorni interi tra 1 e 90; predefiniti 7, 7 e 14) e i tipi di account che la fonte dichiara e che non sono utenti privati "
+        "(un valore per riga). Dopo una modifica i dati cambiano solo con «Ricalcola».\n"
+        "- Account non privati: elenco per fonte e account (testate e giornalisti, aziende, istituzioni, associazioni, altro) "
+        "con categoria obbligatoria e nota; aggiunta, rimozione e caricamento da CSV (colonne fonte, account, categoria, nota). "
+        "I loro post restano nei totali ma non tra gli utenti privati. Inserire solo account con ruolo pubblico o professionale. "
+        "Dopo una modifica serve «Ricalcola».")},
     ("rt-monitor", "supervisor"): {"title": "Monitoraggio dei modelli", "body": (
         "- Playground: analisi di un testo o di un file Excel con spiegazione (testo mascherato, motivazione, tono, parole chiave).\n"
         "- Valutazione su dataset, scheda «Classificazione testi»: giro in 4 passi su training, test e tassonomia, "
