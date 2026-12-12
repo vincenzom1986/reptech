@@ -518,6 +518,7 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
             "entity_name": meta.get(e.target_entity, {}).get("name") if e else None,
             "mention_kind": e.mention_kind if e else None, "author_role": e.author_role if e else None,
             "sentiment_class": s.sentiment_class if s else None, "sentiment_score": s.sentiment_score if s else None,
+            "sentiment_score_method": s.sentiment_score_method if s else None,
             "sentiment_rationale": s.sentiment_rationale if s else None,
             "topic": e.topic_primary if e else None, "topics": (e.topics or []) if e else [],
             "topic_evidence": (e.topic_evidence or []) if e else [],

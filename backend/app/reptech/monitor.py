@@ -23,7 +23,7 @@ from app.reptech.core import metrics as M
 from app.reptech.core import tone as tn
 from app.reptech.core import points as P
 from app.reptech.core.entities import EntityMatcher, target_of
-from app.reptech.core.labels import CLASS_VALUES, SENTIMENT_CLASSES, coherent_score, normalize_label
+from app.reptech.core.labels import CLASS_VALUES, SENTIMENT_CLASSES, normalize_label
 from app.reptech.core.llm_labeler import LabelItem
 from app.reptech.core.sources import NEWS_CHANNELS
 from app.reptech.core.topics_rules import NONE_TOPIC
@@ -165,9 +165,11 @@ def analyze(db: Session, project_id: int, rows: list[dict], classifier, *, analy
             out.append(res)
             continue
         if analysis in ("all", "sentiment", "interlocution"):
+            from app.reptech.classifier import _score
+            score, method = _score(lbl, st) if ok else (None, None)
             res.update({
                 "sentiment_class": lbl.sentiment if ok else None,
-                "sentiment_score": coherent_score(lbl.sentiment, CLASS_VALUES[SENTIMENT_CLASSES.index(lbl.sentiment)], st) if ok else None,
+                "sentiment_score": score, "sentiment_score_method": method,
                 "rationale": lbl.rationale if ok else None,
                 "interlocution": (bool(lbl.interlocution) if st == "post" else None) if ok else None,
                 "error": None if ok else "classificazione non riuscita (riprovare o cambiare modello)",

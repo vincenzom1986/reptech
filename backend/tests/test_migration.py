@@ -79,3 +79,29 @@ def test_reptech_params_model_matches_the_migration():
     t = ReptechParams.__table__
     assert [c.name for c in t.columns] == ["id", "project_id", "params", "updated_by", "updated_at"]
     assert t.c.project_id.unique and not t.c.params.nullable and not t.c.updated_at.nullable
+
+
+def test_score_method_migration_marks_existing_scores_as_class_value():
+    """Salita e discesa su un database in memoria con le sole colonne che la migrazione tocca: le
+    righe che hanno già uno score ricevono «classe», le altre restano vuote."""
+    import sqlalchemy as sa
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    mod = _migrazione("d6e7f8a9b0c1")
+    assert mod.down_revision == "c5d6e7f8a9b0"
+    engine = sa.create_engine("sqlite://")
+    with engine.begin() as conn:
+        for tabella, chiave in (("mention_enrichment", "mention_id"), ("mention_prediction", "id")):
+            conn.execute(sa.text(f"CREATE TABLE {tabella} ({chiave} INTEGER PRIMARY KEY, sentiment_score FLOAT)"))
+            conn.execute(sa.text(f"INSERT INTO {tabella} ({chiave}, sentiment_score) VALUES (1, 0.5), (2, NULL), (3, 0.0), (4, -1.0)"))
+        with Operations.context(MigrationContext.configure(conn)):
+            mod.upgrade()
+        for tabella, chiave in (("mention_enrichment", "mention_id"), ("mention_prediction", "id")):
+            righe = dict(conn.execute(sa.text(f"SELECT {chiave}, sentiment_score_method FROM {tabella}")).all())
+            assert righe == {1: "classe", 2: None, 3: "classe", 4: "classe"}, tabella
+        with Operations.context(MigrationContext.configure(conn)):
+            mod.downgrade()
+        for tabella, chiave in (("mention_enrichment", "mention_id"), ("mention_prediction", "id")):
+            assert [c["name"] for c in sa.inspect(conn).get_columns(tabella)] == [chiave, "sentiment_score"]
+            assert conn.execute(sa.text(f"SELECT COUNT(*) FROM {tabella} WHERE sentiment_score IS NOT NULL")).scalar() == 3

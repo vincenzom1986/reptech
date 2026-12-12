@@ -42,6 +42,19 @@ export function formatScore(v: number | null | undefined): string {
   return v === null || v === undefined ? "—" : v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/** Dicitura breve del metodo con cui è stato ottenuto lo score di sentiment (accanto allo score). */
+export const SCORE_METHOD_TEXT: Record<string, string> = {
+  modello: "dal modello", valore_atteso: "valore atteso sulle probabilità", classe: "valore della classe",
+};
+export const SCORE_METHOD_HINT: Record<string, string> = {
+  modello: "Score proposto dal modello linguistico insieme alla classe, riportato nell'intervallo della classe",
+  valore_atteso: "Score ricavato come valore atteso sulle probabilità delle cinque classi, riportato nell'intervallo della classe",
+  classe: "Score pari al valore fisso della classe: il contenuto è stato classificato prima dello score continuo, oppure il modello non ha proposto uno score valido",
+};
+export function scoreMethodText(method: string | null | undefined): string | null {
+  return method ? SCORE_METHOD_TEXT[method] ?? null : null;
+}
+
 /** Colori delle 5 classi (token --neg/--neu/--pos, intensità per le classi "fortemente"). */
 /** Colore del testo leggibile (contrasto ≥ 4,5:1, WCAG 1.4.3) sopra un'etichetta colorata:
  *  scuro sui colori chiari/medi, bianco sui colori scuri. */

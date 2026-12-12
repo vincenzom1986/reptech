@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ExternalLink, Reply } from "lucide-react";
 import { MentionQuery, ReptechFilters, ReptechMentionKind, listReptechMentions } from "@/api";
 import { Button } from "@/components/ui/button";
-import { formatMinutes, formatScore, interlocutionTimes, languageText, MATCH_METHOD_LABEL, OUTCOME_COLOR, OUTCOME_LABEL, OUTCOME_TEXT, TONE_COLOR, TONE_LABEL, TONE_TEXT, chipStyle, confidenceText, SENTIMENT_COLORS, SENTIMENT_SHORT, topicLabel } from "@/lib/reptechFormat";
+import { formatMinutes, formatScore, interlocutionTimes, languageText, scoreMethodText, SCORE_METHOD_HINT, MATCH_METHOD_LABEL, OUTCOME_COLOR, OUTCOME_LABEL, OUTCOME_TEXT, TONE_COLOR, TONE_LABEL, TONE_TEXT, chipStyle, confidenceText, SENTIMENT_COLORS, SENTIMENT_SHORT, topicLabel } from "@/lib/reptechFormat";
 import { Panel } from "./widgets";
 import { useReptech } from "./useReptech";
 import { FieldMessage } from "./FieldMessage";
@@ -89,6 +89,11 @@ export function MentionReader({ projectId, filters, initialKind = "interlocution
                 <span className="rounded px-1.5" style={chipStyle(SENTIMENT_COLORS[m.sentiment_class])}
                   title={m.sentiment_rationale ?? undefined}>
                   {SENTIMENT_SHORT[m.sentiment_class]} {formatScore(m.sentiment_score)}
+                </span>
+              )}
+              {m.sentiment_class && scoreMethodText(m.sentiment_score_method) && (
+                <span className="text-muted-foreground" title={SCORE_METHOD_HINT[m.sentiment_score_method ?? ""]}>
+                  score: {scoreMethodText(m.sentiment_score_method)}
                 </span>
               )}
               {m.tone && (

@@ -126,6 +126,7 @@ def ensure_registry(db: Session, project_id: int, batch: int = 2000) -> int:
             used[version] = used.get(version, 0) + 1
             db.add(MentionPrediction(project_id=project_id, mention_id=e.mention_id, model_id=m.id,
                                      sentiment_class=e.sentiment_class, sentiment_score=e.sentiment_score,
+                                     sentiment_score_method=e.sentiment_score_method,
                                      sentiment_rationale=e.sentiment_rationale, is_interlocution=e.is_interlocution,
                                      llm_topics=list(mv.get("llm_topics") or [])))
             created += 1
@@ -158,6 +159,7 @@ def activate(db: Session, project_id: int, model_id: int, job: dict | None = Non
         last_id = chunk[-1][0].mention_id
         for e, p in chunk:
             e.sentiment_class, e.sentiment_score = p.sentiment_class, p.sentiment_score
+            e.sentiment_score_method = p.sentiment_score_method
             e.sentiment_rationale, e.is_interlocution = p.sentiment_rationale, p.is_interlocution
             for f in TONE_FIELDS:                      # il tono segue il modello (None → regole dopo)
                 setattr(e, f, getattr(p, f))

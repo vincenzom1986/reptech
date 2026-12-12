@@ -38,7 +38,8 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
         "- Anomalie: crescite repentine di interlocuzioni, repost o like rispetto ai mesi precedenti.\n"
         "- Post degli enti: pubblicati, esclusi i repost, inviati a utenti specifici, risposte a utenti privati, citazioni @.\n"
         "- Utenti: quanti scrivono agli enti, quanti più volte e quanti a più enti.\n\n"
-        "In fondo alla pagina il lettore mostra i singoli contenuti con risposta dell'ente ed esito.")},
+        "In fondo alla pagina il lettore mostra i singoli contenuti con risposta dell'ente ed esito. Accanto al giudizio c'è lo score "
+        "di sentiment e come è stato ottenuto: «dal modello», «valore atteso sulle probabilità» oppure «valore della classe».")},
     ("rt-news", "tutti"): {"title": "News database", "body": (
         "Articoli di stampa che citano gli enti vigilati. Sono esclusi rassegne, quotazioni, articoli con più di 4 enti e duplicati.\n\n"
         "- Articoli su tematiche di tutela: con almeno un ambito del Dizionario Tematico.\n"

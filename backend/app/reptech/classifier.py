@@ -20,7 +20,7 @@ from dataclasses import replace
 
 from app.reptech.core import tone as tn
 from app.reptech.core.dictionaries import Topic
-from app.reptech.core.labels import CLASS_VALUES, SENTIMENT_CLASSES, coherent_score
+from app.reptech.core.labels import SENTIMENT_CLASSES, keep_score, resolve_score
 from app.reptech.core.sources import content_of
 from app.reptech.core.llm_labeler import PROMPT_VERSION, Label, LabelItem, build_messages, parse_response
 from app.reptech.core.topics_rules import NONE_TOPIC, RulesTopicClassifier
@@ -51,7 +51,8 @@ class LiteLLMReptechClassifier:
 
 
 class FakeReptechClassifier:
-    """Deterministico per i test: `fn(item) -> (sentiment, topics, interlocution)` oppure None (fallito)."""
+    """Deterministico per i test: `fn(item) -> (sentiment, topics, interlocution)` oppure None (fallito).
+    Facoltativi, in coda: lo score proposto e le probabilità delle cinque classi."""
 
     backend = "fake"
 
@@ -65,8 +66,10 @@ class FakeReptechClassifier:
         out = []
         for it in items:
             r = self.fn(it)
-            out.append(None if r is None else Label(it.uid, self.version, PROMPT_VERSION, r[0], None,
-                                                    tuple(r[1]), r[2] if it.source_type == "post" else None))
+            out.append(None if r is None else Label(
+                it.uid, self.version, PROMPT_VERSION, r[0], None, tuple(r[1]),
+                r[2] if it.source_type == "post" else None, score=r[3] if len(r) > 3 else None,
+                probs=tuple(r[4]) if len(r) > 4 and r[4] is not None else None))
         return out
 
 
@@ -147,7 +150,8 @@ def apply_tone(db: Session, project_id: int, batch: int = 1000) -> int:
     """Ricalcola tono e affinamento del sentiment su TUTTI i post degli utenti già classificati
     (come i topic a regole): una regola nuova o corretta si applica anche allo storico, senza costo
     LLM. Si parte sempre dal sentiment ORIGINALE del modello (`sentiment_refined_from` se c'è); il
-    tono proposto dall'LLM si conserva, il resto si ricalcola con le regole. Ritorna le righe cambiate."""
+    tono proposto dall'LLM si conserva, il resto si ricalcola con le regole. Lo score già salvato
+    resta e viene riportato nell'intervallo della classe (`keep_score`). Ritorna le righe cambiate."""
     ents = _Versions(db, project_id)
     base = (db.query(MentionEnrichment, Mention.text, Mention.published_at, Mention.title)
             .join(Mention, Mention.id == MentionEnrichment.mention_id)
@@ -174,7 +178,9 @@ def apply_tone(db: Session, project_id: int, batch: int = 1000) -> int:
             if reason:
                 rationale = f"{rationale}{_REFINED_MARK}{reason}" if rationale else f"affinato dal tono: {reason}"
             enr.sentiment_class = new
-            enr.sentiment_score = coherent_score(new, CLASS_VALUES[SENTIMENT_CLASSES.index(new)], enr.source_type)
+            # lo score salvato segue la classe corretta senza perdere il metodo d'origine
+            enr.sentiment_score, enr.sentiment_score_method = keep_score(
+                new, enr.source_type, enr.sentiment_score, enr.sentiment_score_method)
             enr.sentiment_rationale = rationale or None
             _set_tone(enr, tone, original if reason else None)
             if before != (enr.tone, enr.tone_confidence, enr.tone_source, enr.sentiment_class, enr.sentiment_refined_from):
@@ -217,12 +223,18 @@ def _classify_chunk(db, chunk, classifier, ents, topic_versions, org_id):
     return items, labels
 
 
-def _score(lbl: Label, source_type: str) -> float:
-    return coherent_score(lbl.sentiment, CLASS_VALUES[SENTIMENT_CLASSES.index(lbl.sentiment)], source_type)
+def _score(lbl: Label, source_type: str) -> tuple[float, str]:
+    """(score, metodo) dell'etichetta: valore atteso sulle probabilità, score proposto dal modello o
+    valore fisso della classe, sempre dentro l'intervallo della classe (RF-SOCIAL-OBB-010)."""
+    return resolve_score(lbl.sentiment, source_type, proposed=getattr(lbl, "score", None),
+                         probs=getattr(lbl, "probs", None))
 
 
 def refine_with_tone(lbl: Label, masked: str | None, source_type: str, version: str | None):
-    """(label col sentiment affinato dal tono, ToneResult|None, sentiment originale se cambiato)."""
+    """(label col sentiment affinato dal tono, ToneResult|None, sentiment originale se cambiato).
+
+    Score proposto e probabilità restano sull'etichetta: `_score` li riporta nell'intervallo della
+    classe corretta, con il metodo d'origine."""
     tone = tn.tone_for(lbl, masked, source_type, version)
     new, reason = tn.refine_sentiment(lbl.sentiment, tone)
     if reason is None:
@@ -254,7 +266,8 @@ def _upsert_predictions(db: Session, project_id: int, model_id: int, rows: list[
         if p is None:
             p = MentionPrediction(project_id=project_id, mention_id=enr.mention_id, model_id=model_id)
             db.add(p)
-        p.sentiment_class, p.sentiment_score = lbl.sentiment, _score(lbl, enr.source_type)
+        p.sentiment_class = lbl.sentiment
+        p.sentiment_score, p.sentiment_score_method = _score(lbl, enr.source_type)
         p.sentiment_rationale = lbl.rationale
         p.is_interlocution = bool(lbl.interlocution) if enr.source_type == "post" else None
         p.llm_topics = list(lbl.topics)
@@ -295,7 +308,7 @@ def run_classification(db: Session, project_id: int, classifier: ReptechClassifi
                                                        classifier.version)
             _set_tone(enr, tone, refined_from)
             enr.sentiment_class = lbl.sentiment
-            enr.sentiment_score = _score(lbl, enr.source_type)
+            enr.sentiment_score, enr.sentiment_score_method = _score(lbl, enr.source_type)
             enr.sentiment_rationale = lbl.rationale
             enr.is_interlocution = bool(lbl.interlocution) if enr.source_type == "post" else None
             enr.model_versions = {"sentiment": classifier.version, "llm_topics": list(lbl.topics)}

@@ -208,7 +208,7 @@ restano vuote. I file degli indicatori prodotti di nuovo hanno tre colonne in pi
   sparivano appena si filtrava per lingua, ora compaiono sotto la lingua dedotta. Limite dichiarato:
   la regola riconosce cinque lingue e i testi brevi restano spesso «non determinata».
 
-## Dopo l'aggiornamento su esito positivo dopo reiterazione e parametri del motore
+## Dopo l'aggiornamento su esito positivo dopo reiterazione, parametri del motore e score continuo
 
 - **esiti positivi dopo reiterazione** (nessuna migrazione, nessun «Ricalcola»: il dato si ricava
   dalla tabella delle interlocuzioni già presente). Conta le interlocuzioni che si chiudono con esito
@@ -243,3 +243,31 @@ restano vuote. I file degli indicatori prodotti di nuovo hanno tre colonne in pi
   `reiterazioni` cita la finestra in uso; i report hanno la riga «Finestre del motore (giorni)» tra le
   informazioni. Il CSV degli indicatori contiene solo i dati, come già per modello e data di
   produzione: chi ha bisogno delle finestre usi il formato Excel. Le colonne dei file non cambiano.
+- **score di sentiment continuo** (RF-SOCIAL-OBB-010; migrazione `d6e7f8a9b0c1`, colonna nuova
+  `sentiment_score_method` su `mention_enrichment` e su `mention_prediction`; solo aggiunte). Lo score
+  non è più soltanto il valore fisso della classe (-1, -0,5, 0, 0,5, 1):
+  - il modello linguistico restituisce, nella stessa risposta, la classe e uno score tra -1 e 1 (le
+    istruzioni spiegano l'intervallo di ciascuna classe; versione delle istruzioni `v3`). Se lo score
+    è un numero tra -1 e 1 lo si usa: metodo **«modello»**;
+  - se un classificatore fornisce le probabilità delle cinque classi, lo score è il loro valore
+    atteso: metodo **«valore_atteso»** (oggi nessun classificatore installato le fornisce: la regola
+    è pronta per il modello addestrato);
+  - se lo score manca, non è un numero o è fuori da [-1, 1] vale il valore fisso della classe:
+    metodo **«classe»**. Vale anche per il classificatore lessicale di ripiego.
+  In tutti i casi comanda la classe: lo score è riportato dentro il suo intervallo (fortemente
+  negativo da -1 a -0,6; negativo oltre -0,6 fino a -0,2; neutro tra -0,2 e 0,2 esclusi; positivo da
+  0,2 a 0,6 escluso; fortemente positivo da 0,6 a 1) e arrotondato a due decimali per i post, uno
+  per le news. Quando l'affinamento del tono corregge la classe, lo score proposto (o già salvato)
+  resta e viene riportato nell'intervallo della nuova classe, con il metodo d'origine; uno score
+  «valore della classe» prende il valore fisso della nuova classe.
+  **Contenuti già classificati**: la migrazione marca «classe» tutte le righe che hanno uno score, e
+  quelle restano «valore della classe», con lo score di prima, finché non vengono riclassificate.
+  «Ricalcola» classifica solo i contenuti nuovi: non riclassifica lo storico e non cambia gli score
+  esistenti. Per avere lo score continuo sullo storico serve una nuova classificazione con un
+  modello linguistico (Monitoraggio modelli → classificazione con un modello, poi attivazione), che
+  ha un costo: va decisa a parte. Gli score medi della dashboard e dei file degli indicatori cambiano
+  quindi solo man mano che arrivano contenuti nuovi o dopo una riclassificazione.
+  Il lettore dei contenuti mostra il metodo accanto allo score («dal modello», «valore atteso sulle
+  probabilità», «valore della classe»). Limite dichiarato: se l'affinamento del tono viene poi
+  annullato da una regola cambiata, lo score torna nell'intervallo della classe originale partendo
+  dal valore salvato (già vincolato), non da quello proposto in origine, che non è conservato a parte.

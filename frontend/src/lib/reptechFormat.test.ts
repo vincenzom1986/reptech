@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "vitest";
-import { anomalyText, base64ToBlob, correlationLabel, formatAmount, formatRate, exclusionSummary, formatMinutes, formatPct, interlocutionTimes, languageLabel, languageText, formatScore, periodLabel, setTopicNames, topicLabel, topicSeriesLabel } from "./reptechFormat";
+import { anomalyText, base64ToBlob, correlationLabel, formatAmount, formatRate, exclusionSummary, formatMinutes, formatPct, interlocutionTimes, languageLabel, languageText, formatScore, periodLabel, setTopicNames, topicLabel, topicSeriesLabel, scoreMethodText } from "./reptechFormat";
 
 test("formatMinutes", () => {
   expect(formatMinutes(null)).toBe("—");
@@ -115,4 +115,13 @@ describe("lingua del contenuto (RF-SOCIAL-OBB-011)", () => {
     expect(languageText("it", null)).toBe("lingua: it");
     expect(languageText(null, null)).toBeNull();
   });
+});
+
+test("scoreMethodText: dicitura breve del metodo dello score", () => {
+  expect(scoreMethodText("modello")).toBe("dal modello");
+  expect(scoreMethodText("valore_atteso")).toBe("valore atteso sulle probabilità");
+  expect(scoreMethodText("classe")).toBe("valore della classe");
+  expect(scoreMethodText(null)).toBeNull();
+  expect(scoreMethodText(undefined)).toBeNull();
+  expect(scoreMethodText("altro")).toBeNull();
 });

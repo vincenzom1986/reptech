@@ -964,6 +964,8 @@ export interface ReptechMention extends ToneFields {
   language: string | null; language_origin?: "fonte" | "dedotta" | null; author: string | null; published_at: string | null; likes: number | null; reposts: number | null;
   entity: string | null; entity_name: string | null; mention_kind: string | null; author_role: string | null;
   sentiment_class: SentimentClass | null; sentiment_score: number | null; sentiment_rationale: string | null;
+  /** come è stato ottenuto lo score: proposto dal modello, valore atteso sulle probabilità, valore fisso della classe */
+  sentiment_score_method?: "modello" | "valore_atteso" | "classe" | null;
   topic: string | null; topics: string[]; topic_evidence: string[]; topic_general?: number | null;
   interlocution: null | { response_text: string | null; response_at: string | null; response_minutes: number | null; match_method: string; reiteration: boolean; reiteration_same_topic?: boolean;
     outcome: string | null; private_handoff: boolean; resolution_minutes: number | null; outcome_text: string | null;

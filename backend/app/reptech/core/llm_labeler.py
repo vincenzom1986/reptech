@@ -1,7 +1,8 @@
 """Prompt e parsing dell'etichettatore LLM RepTech (sorgente unica per distillazione in ml/ e per
 il backend `llm` dell'applicazione).
 
-Il prompt include alla lettera le linee guida degli annotatori (`guidelines`). Lavora sul testo
+Il prompt include alla lettera le linee guida degli annotatori (`guidelines`) e chiede, nella stessa
+risposta, la classe di sentiment e uno score tra -1 e 1 dentro l'intervallo della classe. Lavora sul testo
 MASCHERATO: il modello vede [ENTE_TARGET]/[ENTE_ALTRO], mai i nomi reali. Cambiare il testo del prompt
 ⇒ incrementare PROMPT_VERSION.
 
@@ -16,10 +17,25 @@ from dataclasses import dataclass
 from app.reptech.core import guidelines as g
 from app.reptech.core.dictionaries import Topic
 from app.reptech.core import tone as tn
-from app.reptech.core.labels import SENTIMENT_CLASSES, normalize_label
+from app.reptech.core.labels import CLASS_BOUNDS, SENTIMENT_CLASSES, normalize_label, valid_probs, valid_score
 
-PROMPT_VERSION = "v2"   # v2: tono con citazione e confidenza (RF-SOCIAL-QUAL-001)
+# v2: tono con citazione e confidenza (RF-SOCIAL-QUAL-001)
+# v3: score continuo tra -1 e 1 insieme alla classe (RF-SOCIAL-OBB-010)
+PROMPT_VERSION = "v3"
 MAX_TEXT_CHARS = 1500
+
+
+def _num(x: float) -> str:
+    return f"{x:g}"
+
+
+def score_ranges() -> str:
+    """Intervalli di score delle cinque classi, da `CLASS_BOUNDS`, uno per riga."""
+    rows = []
+    for c in SENTIMENT_CLASSES:
+        lo, hi, lo_inc, hi_inc = CLASS_BOUNDS[c]
+        rows.append(f"- \"{c}\": da {_num(lo)}{'' if lo_inc else ' (escluso)'} a {_num(hi)}{'' if hi_inc else ' (escluso)'}")
+    return "\n".join(rows)
 
 
 def system_prompt(topics: list[Topic]) -> str:
@@ -33,6 +49,12 @@ def system_prompt(topics: list[Topic]) -> str:
         "(post social, recensioni, articoli) che riguardano intermediari finanziari.\n\n"
         f"PRINCIPI:\n{principles}\n\n"
         f"SENTIMENT VERSO [ENTE_TARGET] (una di 5 classi):\n{classes}\n\n"
+        "SCORE: oltre alla classe indica uno score numerico tra -1 (massimamente negativo) e 1 "
+        "(massimamente positivo) che gradua l'intensità DENTRO la classe scelta. Lo score deve cadere "
+        f"nell'intervallo della classe:\n{score_ranges()}\n"
+        "Scegli prima la classe, poi lo score nel suo intervallo: più il giudizio è netto, più lo score si "
+        "allontana da 0; un testo al limite tra due classi ha uno score vicino al bordo. Usa due decimali "
+        "per i post (fonte=post) e un decimale per gli articoli (fonte=news).\n\n"
         f"INTERLOCUZIONE: {g.INTERLOCUTION_DEFINITION['definizione']} "
         "Per gli articoli di stampa (fonte=news) usa null.\n\n"
         f"TOPIC (dal dizionario; primo = primario, max 3):\n{topic_rules}\n{topic_list}\n\n"
@@ -40,7 +62,7 @@ def system_prompt(topics: list[Topic]) -> str:
         "tone_evidence = la parola o frase del testo, copiata ALLA LETTERA, che più giustifica il tono; "
         "tone_confidence = quanto sei sicuro del tono, da 0 a 1.\n\n"
         "Rispondi SOLO con un array JSON, un oggetto per testo, nell'ordine dei testi:\n"
-        '[{"i": 1, "sentiment": "<classe>", "rationale": "<max 20 parole>", '
+        '[{"i": 1, "sentiment": "<classe>", "score": 0.0, "rationale": "<max 20 parole>", '
         '"topics": ["<id>", ...], "interlocution": true|false|null, '
         '"tone": "<id tono>"|null, "tone_evidence": "<citazione>", "tone_confidence": 0.0}]'
     )
@@ -81,7 +103,10 @@ class Label:
     tone: str | None = None
     tone_evidence: str | None = None
     tone_confidence: float | None = None
-
+    # score proposto dal modello insieme alla classe (None se assente o non valido) e, per i
+    # classificatori che le hanno, probabilità delle cinque classi nell'ordine di SENTIMENT_CLASSES
+    score: float | None = None
+    probs: tuple[float, ...] | None = None
 
 
 
@@ -134,5 +159,7 @@ def parse_response(out: str, batch: list, topics: list[Topic],
                             sentiment=sentiment, rationale=str(rationale)[:300] if rationale else None,
                             topics=tps[:3], interlocution=inter, tone=tone,
                             tone_evidence=str(obj.get("tone_evidence"))[:200] if tone and obj.get("tone_evidence") else None,
-                            tone_confidence=conf if tone and isinstance(conf, (int, float)) else None))
+                            tone_confidence=conf if tone and isinstance(conf, (int, float)) else None,
+                            # score assente, non numerico o fuori da [-1, 1]: resta la classe, senza score
+                            score=valid_score(obj.get("score")), probs=valid_probs(obj.get("probs"))))
     return labels
