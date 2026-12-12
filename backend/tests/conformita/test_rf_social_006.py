@@ -75,3 +75,32 @@ def test_catena_completa_salva_entrambe_le_letture_e_lesito_segue_largomento(db,
     assert r[q1].reiteration_of is None and r[q3].reiteration_of is None
     # q2 riapre verso lo stesso ente ma su un altro argomento: non è un esito negativo di q1
     assert r[q1].outcome == "non_determinato"
+
+
+def test_catena_su_database_la_reiterazione_sullo_stesso_argomento_e_marcata_e_chiude_in_negativo(db, db_org_id):
+    from datetime import datetime, timezone
+    from app.models import Interlocution
+    from app.reptech.classifier import FakeReptechClassifier, run_classification
+    from app.reptech.enrich import run_entities
+    from app.reptech.interlocutions import run_interlocutions
+    from tests.reptech_helpers import TEMATICO, add, make_project, upload
+
+    U = timezone.utc
+    pid, ds = make_project(db, db_org_id)
+    upload(db, pid)
+    upload(db, pid, TEMATICO, kind="tematico")
+    q1 = add(db, pid, ds, "@bancaxyz conto bloccato, aiuto", author="anna", external_id="A1",
+             at=datetime(2026, 5, 4, 9, tzinfo=U))
+    add(db, pid, ds, "@anna verifichiamo subito", author="bancaxyz", parent_external_id="A1",
+        at=datetime(2026, 5, 4, 10, tzinfo=U))
+    q2 = add(db, pid, ds, "@bancaxyz ho ricevuto un sms falso, è una truffa?", author="anna",
+             at=datetime(2026, 5, 6, 9, tzinfo=U))                      # altro argomento
+    q3 = add(db, pid, ds, "@bancaxyz il conto bloccato è sempre lì", author="anna",
+             at=datetime(2026, 5, 8, 9, tzinfo=U))                      # di nuovo l'argomento di q1
+    run_entities(db, pid)
+    run_classification(db, pid, FakeReptechClassifier(lambda it: ("neutro", (), True)))
+    assert run_interlocutions(db, pid) == 3
+    r = {x.mention_id: x for x in db.query(Interlocution)}
+    assert r[q2].reiteration_of == r[q1].id and r[q2].reiteration_same_topic is False
+    assert r[q3].reiteration_of == r[q2].id and r[q3].reiteration_same_topic is True   # la più recente precedente
+    assert r[q1].outcome == "negativo" and r[q1].outcome_mention_id == q3
