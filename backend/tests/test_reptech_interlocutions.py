@@ -155,8 +155,11 @@ def test_detect_outcomes_linking_and_window():
     assert detect_outcomes(ils, resp, eps, [up(20, entity="abc", channel="Facebook")], {})[1]["outcome"] == "non_determinato"
     # stesso ente e canale (euristica) o stesso thread: collegati
     assert detect_outcomes(ils, resp, eps, [up(20)], {})[1]["outcome"] == "positivo"
-    assert detect_outcomes([il(1, thread="T")], resp, eps, [up(20, thread="T", entity="abc", channel="X")],
+    assert detect_outcomes([il(1, thread="T")], resp, eps, [up(20, thread="T", entity="abc")],
                            {})[1]["outcome"] == "positivo"
+    # l'utente è fonte + account: lo stesso nome su un'altra fonte non è collegato, nemmeno per thread
+    assert detect_outcomes([il(1, thread="T")], resp, eps, [up(20, thread="T", entity="abc", channel="X")],
+                           {})[1]["outcome"] == "non_determinato"
     # la reiterazione conta come esito negativo anche con testo neutro
     assert detect_outcomes(ils, resp, eps, [up(20, text="conto", sentiment="neutro")], {20: 1})[1]["outcome"] == "negativo"
     # vince il primo segnale decisivo (i neutri si saltano)

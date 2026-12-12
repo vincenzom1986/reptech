@@ -44,7 +44,7 @@ Riassume, per il periodo scelto, i numeri principali su post degli utenti, inter
 Indicatori sui post degli utenti verso gli enti e sulle interlocuzioni, cioè i post in cui l'utente manifesta un problema.
 
 - **Esplicita**: l'utente si rivolge all'account dell'ente. **Implicita**: l'ente è solo nominato.
-- **Reiterazione**: lo stesso utente si rivolge di nuovo allo stesso ente entro 7 giorni dall'invio precedente. Il dato «di cui sullo stesso argomento» conta le reiterazioni che riprendono lo stesso ambito di tutela.
+- **Reiterazione**: lo stesso utente (stesso account sulla stessa fonte) si rivolge di nuovo allo stesso ente entro 7 giorni dall'invio precedente. Il dato «di cui sullo stesso argomento» conta le reiterazioni che riprendono lo stesso ambito di tutela.
 - **Esito positivo**: quota delle interlocuzioni con risposta che risultano risolte nei 14 giorni successivi.
 - **Tono**: come l'utente si rivolge all'ente (frustrazione, rabbia, ironia, minaccia di reclamo); passando il mouse sull'etichetta si vedono confidenza ed evidenze.
 - **Anomalie**: crescite repentine di interlocuzioni, repost o like rispetto ai mesi precedenti.

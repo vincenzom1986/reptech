@@ -1,5 +1,6 @@
-"""Reiterazioni: stesso utente, stesso ente, entro 7 giorni da ciascun invio. L'argomento non entra
-nella regola; a parte si conta quante reiterazioni sono sullo stesso argomento."""
+"""Reiterazioni: stesso utente, stesso ente, entro 7 giorni da ciascun invio. L'utente è la coppia
+fonte + account: lo stesso nome su due fonti diverse sono due utenti. L'argomento non entra nella
+regola; a parte si conta quante reiterazioni sono sullo stesso argomento."""
 import pytest
 
 from app.reptech.interlocutions import find_reiterations
@@ -27,6 +28,26 @@ def test_la_finestra_riparte_da_ciascun_invio():
 def test_altro_utente_o_altro_ente_non_contano():
     casi = [il(1), il(2, quando=T0 + G, ente="abc"), il(3, quando=T0 + G, autore="bruno")]
     assert find_reiterations(casi) == {}
+
+
+def test_stesso_nome_su_due_fonti_non_e_lo_stesso_utente():
+    casi = [il(1, canale="Twitter"), il(2, quando=T0 + G, canale="Facebook")]
+    assert find_reiterations(casi) == {}
+    assert find_reiterations(casi, same_topic=True) == {}
+
+
+def test_stesso_nome_sulla_stessa_fonte_e_lo_stesso_utente():
+    casi = [il(1, canale="Twitter"), il(2, quando=T0 + G, canale="Twitter")]
+    assert find_reiterations(casi) == {2: 1}
+    assert find_reiterations(casi, same_topic=True) == {2: 1}
+    # la fonte si confronta senza badare a maiuscole e spazi
+    assert find_reiterations([il(1, canale="Twitter"), il(2, quando=T0 + G, canale=" twitter ")]) == {2: 1}
+
+
+def test_la_catena_non_attraversa_le_fonti():
+    # 1 e 3 su Twitter, 2 su Facebook: 3 riapre 1 (stessa fonte), non 2 che è più recente
+    casi = [il(1, canale="Twitter"), il(2, quando=T0 + G, canale="Facebook"), il(3, quando=T0 + 2 * G)]
+    assert find_reiterations(casi) == {3: 1}
 
 
 def test_ogni_reiterazione_punta_alla_piu_recente_precedente():

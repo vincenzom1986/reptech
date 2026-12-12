@@ -48,6 +48,18 @@ def test_riapertura_sullo_stesso_argomento_e_negativa():
     assert _esito([up(20, testo="conto", giudizio="neutro")], reiterazioni={20: 1})["outcome"] == "negativo"
 
 
+def test_grazie_dello_stesso_nome_su_unaltra_fonte_non_da_esito():
+    # l'utente è fonte + account: «anna» su Facebook non è «anna» di Twitter, nemmeno se il suo post
+    # porta lo stesso identificativo di padre o di thread (gli identificativi valgono dentro la fonte)
+    assert _esito([up(20, canale="Facebook")])["outcome"] == "non_determinato"
+    assert _esito([up(20, canale="Facebook", padre="R10")])["outcome"] == "non_determinato"
+    o = detect_outcomes([il(1, ext="E1", thread="T1")], {1: (10, "metadata")}, [ep(10, ext="R10")],
+                        [up(20, canale="Facebook", thread="T1")], {})
+    assert o[1]["outcome"] == "non_determinato"
+    # sulla stessa fonte lo stesso post chiude in positivo
+    assert _esito([up(20, canale="twitter", padre="R10")])["outcome"] == "positivo"
+
+
 def test_senza_risposta_non_ce_esito():
     assert detect_outcomes([il(1)], {}, [ep(10)], [up(20)], {}) == {}
 

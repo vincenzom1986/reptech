@@ -85,13 +85,15 @@ def mesi(coppie):
 
 
 def reiterazioni(coppie):
-    """(tutte, stesso argomento): id dei post che riaprono verso lo stesso ente entro 7 giorni."""
-    cand = [(m.id, _nome(m.author_handle), e.target_entity, _utc(m.published_at), e.topic_primary)
+    """(tutte, stesso argomento): id dei post che riaprono verso lo stesso ente entro 7 giorni.
+    Lo stesso utente è lo stesso nome di account sulla stessa fonte (piattaforma)."""
+    cand = [(m.id, ((m.channel or "").strip().lower(), _nome(m.author_handle)), e.target_entity,
+             _utc(m.published_at), e.topic_primary)
             for m, e in coppie
             if e.source_type == "post" and e.author_role == "utente" and e.is_interlocution]
     tutte, stesso = set(), set()
     for ida, ua, ea, ta, aa in cand:
-        if not ua or ta is None:
+        if not ua[1] or ta is None:
             continue
         for idb, ub, eb, tb, ab in cand:
             if idb == ida or ub != ua or eb != ea or tb is None:

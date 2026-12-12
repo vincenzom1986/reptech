@@ -9,13 +9,15 @@ ogni interlocuzione prende la risposta più vicina ancora libera. Il metodo è s
 (`match_method`) per la spiegabilità.
 
 Reiterazione (RF-SOCIAL-OBB-006): stesso utente → stesso ente entro 7 giorni dall'interlocuzione
-precedente; ognuna punta alla precedente (catena). L'argomento non entra nella regola; a parte si
+precedente; ognuna punta alla precedente (catena). L'utente è la coppia fonte + account: la fonte
+è la piattaforma su cui vive l'account (`Mention.channel`, confrontata senza maiuscole né spazi),
+quindi lo stesso nome su due fonti diverse sono due utenti. L'argomento non entra nella regola; a parte si
 registra se esiste, nella stessa finestra, una precedente con lo stesso argomento principale
 (`reiteration_same_topic`).
 
 Esito (RF-WEB-DASH-SOC-OBB-009): per le interlocuzioni con risposta, il primo segnale decisivo nei
 14 giorni successivi alla risposta (regole in `core/outcome.py`) tra i contenuti collegati allo
-scambio: post dell'utente in risposta alla risposta, nello stesso thread o verso lo stesso ente
+scambio: post dello stesso utente (stessa fonte e stesso account) in risposta alla risposta, nello stesso thread o verso lo stesso ente
 sullo stesso canale; post dell'ente che citano l'utente o stanno nello stesso thread.
 La reiterazione sullo stesso argomento è di per sé un esito negativo. Una reiterazione su altro
 argomento è un problema nuovo e non dice nulla sul precedente: non è collegata per il solo fatto di
@@ -53,6 +55,11 @@ def _ch(c: str | None) -> str:
     return (c or "").strip().lower()
 
 
+def _user(d: dict) -> tuple[str, str]:
+    """Chiave dell'utente: fonte (piattaforma dell'account) + nome dell'account."""
+    return (_ch(d.get("channel")), d["author"])
+
+
 def match_responses(interlocutions: list[dict], entity_posts: list[dict]) -> dict[int, tuple[int, str]]:
     pairs: list[tuple[int, float, int, int, str]] = []    # (priorità, secondi, il, post, metodo)
     for il in interlocutions:
@@ -84,12 +91,12 @@ def match_responses(interlocutions: list[dict], entity_posts: list[dict]) -> dic
 
 def find_reiterations(interlocutions: list[dict], same_topic: bool = False) -> dict[int, int]:
     """{id: id dell'interlocuzione precedente}. Senza `same_topic` la precedente è la più recente
-    dello stesso utente verso lo stesso ente entro 7 giorni (RF-SOCIAL-OBB-006); con `same_topic`
+    dello stesso utente (fonte + account) verso lo stesso ente entro 7 giorni (RF-SOCIAL-OBB-006); con `same_topic`
     è la più recente che ha anche lo stesso argomento principale."""
     groups: dict[tuple, list[dict]] = {}
     for il in interlocutions:
         if il["published_at"] is not None and il["author"]:
-            groups.setdefault((il["author"], il["entity_key"]), []).append(il)
+            groups.setdefault((_user(il), il["entity_key"]), []).append(il)
     out: dict[int, int] = {}
     for items in groups.values():
         items.sort(key=lambda x: (x["published_at"], x["id"]))
@@ -117,10 +124,10 @@ def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, 
     `off_topic`: id dei post dell'utente che sono reiterazioni su altro argomento; per questi non
     vale il collegamento generico «stesso ente e stesso canale», restano la risposta diretta e il thread."""
     ep = {p["id"]: p for p in entity_posts}
-    by_author: dict[str, list[dict]] = defaultdict(list)
+    by_author: dict[tuple[str, str], list[dict]] = defaultdict(list)     # utente = fonte + account
     for u in user_posts:
         if u["published_at"] is not None:
-            by_author[u["author"]].append(u)
+            by_author[_user(u)].append(u)
     children: dict[int, set[int]] = defaultdict(set)
     for cur, prev in reiterations.items():
         children[prev].add(cur)
@@ -134,7 +141,7 @@ def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, 
         refs = {x for x in (r.get("external_id"), il.get("external_id")) if x}
         events: list[tuple] = []
         mine = set()
-        for u in by_author.get(il["author"], []):
+        for u in by_author.get(_user(il), []):
             if u["id"] == il["id"] or not (t0 < u["published_at"] <= t1):
                 continue
             reit = u["id"] in children[il["id"]]
