@@ -15,7 +15,9 @@ azzerati e ricalcolati dallo stadio B; se non cambia si conservano (niente costo
 
 Lingua (RF-SOCIAL-OBB-011): questo stadio scorre già tutti i contenuti del progetto e crea la riga di
 arricchimento, quindi fissa qui anche la lingua. Se la fonte la indica resta quella (origine
-«fonte»); se manca si deduce dal testo con la regola di `core/language.py` e si scrive in
+«fonte»), portata al codice a due lettere minuscolo quando è riconoscibile (`IT`, `ita`, `it-IT`,
+`it_IT` → `it`; un valore non riconoscibile resta com'è, in minuscolo); se manca, o vale `und`, si
+deduce dal testo con la regola di `core/language.py` e si scrive in
 `Mention.language` (origine «dedotta»; `und` quando il testo non basta). A ogni esecuzione le lingue
 dedotte si ricalcolano, quelle della fonte non si toccano.
 """
@@ -166,7 +168,7 @@ def run_entities(db: Session, project_id: int, job: dict | None = None) -> int:
         existing = {e.mention_id: e for e in
                     db.query(MentionEnrichment).filter(MentionEnrichment.mention_id.in_(ids))}
         db.query(MentionEntity).filter(MentionEntity.mention_id.in_(ids)).delete(synchronize_session=False)
-        deduced = []
+        lang_updates = []          # lingue da scrivere su Mention (dedotte o normalizzate)
         for r in chunk:
             day = r.published_at.date() if r.published_at else None
             up, matcher, handles = versions.for_date(day)
@@ -199,15 +201,20 @@ def run_entities(db: Session, project_id: int, job: dict | None = None) -> int:
                 enr.is_repost, enr.mentions_user = None, None
             # lingua (RF-SOCIAL-OBB-011): quella della fonte non si tocca; se manca si deduce dal testo, e
             # una lingua già dedotta si ricalcola a ogni esecuzione
-            if (r.language or "").strip() and enr.language_origin != lg.DEDUCED:
+            # Una lingua indicata dalla fonte si porta alla forma dei dati (`lg.normalize_source`: `IT`,
+            # `ita`, `it-IT` → `it`); `und` o vuota vale «non indicata»
+            source_lang = lg.normalize_source(r.language) if enr.language_origin != lg.DEDUCED else None
+            if source_lang is not None:
                 enr.language_origin = lg.SOURCE
+                if source_lang != r.language:
+                    lang_updates.append({"id": r.id, "language": source_lang})
             else:
                 lang = lg.detect(content_of(r.title, r.text, source_type_of(r.channel))) or lg.UNDETERMINED
                 enr.language_origin = lg.DEDUCED
                 if lang != r.language:
-                    deduced.append({"id": r.id, "language": lang})
-        if deduced:
-            db.bulk_update_mappings(Mention, deduced)
+                    lang_updates.append({"id": r.id, "language": lang})
+        if lang_updates:
+            db.bulk_update_mappings(Mention, lang_updates)
         db.commit()
 
     last_id = 0

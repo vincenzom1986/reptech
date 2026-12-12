@@ -57,3 +57,27 @@ def detect(text: str | None) -> str | None:
     if best < MIN_HITS or best == second:
         return None
     return lang
+
+
+# codici a tre lettere (ISO 639-2/3, anche nella variante bibliografica) delle cinque lingue riconosciute
+_THREE_LETTERS = {"ita": "it", "eng": "en", "fra": "fr", "fre": "fr", "deu": "de", "ger": "de", "spa": "es"}
+_TWO_LETTERS_RE = re.compile(r"[a-z]{2}")
+
+
+def normalize_source(value: str | None) -> str | None:
+    """Lingua indicata dalla fonte nella forma usata nei dati, oppure None se la fonte non la indica.
+
+    - vuota, fatta di spazi o `und` (anche `und-…`): non indicata → None (si deduce dal testo);
+    - codice con regione o variante (`it-IT`, `it_IT`): conta la lingua, prima di `-` o `_`;
+    - codice a due lettere (`IT`, ` it `): in minuscolo; codice a tre lettere di una delle cinque
+      lingue riconosciute (`ita`, `eng`, `fra`/`fre`, `deu`/`ger`, `spa`): il corrispondente a due;
+    - qualunque altro valore resta com'è, senza spazi ai bordi e in minuscolo."""
+    v = (value or "").strip().lower()
+    if not v:
+        return None
+    primary = re.split(r"[-_]", v, maxsplit=1)[0].strip()
+    if primary == UNDETERMINED:
+        return None
+    if _TWO_LETTERS_RE.fullmatch(primary):
+        return primary
+    return _THREE_LETTERS.get(primary, v)

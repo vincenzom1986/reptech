@@ -140,3 +140,42 @@ def test_il_lettore_espone_lingua_e_origine(client, db, db_org_id):
     letti = {m["id"]: (m["language"], m["language_origin"])
              for m in client.get(f"/projects/{pid}/reptech/mentions", params={"kind": "posts"}).json()}
     assert letti == {dedotta.id: ("it", "dedotta"), fonte.id: ("it", "fonte")}
+
+
+# --- lingua indicata dalla fonte in forme diverse ---
+
+_IT = "@bancaxyz il conto è bloccato da ieri e non ho ancora una risposta"
+_EN = "@bancaxyz the app is not working and I have no access to my account"
+
+
+@pytest.mark.parametrize("dalla_fonte", ["und", "UND", "", "   "])
+def test_lingua_della_fonte_und_o_vuota_vale_non_indicata_e_si_deduce(db, db_org_id, dalla_fonte):
+    pid, (r,) = _righe(db, db_org_id, [(_IT, False, {"language": dalla_fonte})])
+    assert _lingue(db, pid) == {r.id: ("it", "dedotta")}
+
+
+@pytest.mark.parametrize("dalla_fonte, attesa", [
+    ("IT", "it"), (" it ", "it"), ("ita", "it"), ("it-IT", "it"), ("it_IT", "it"), ("ITA", "it"),
+    ("eng", "en"), ("en-GB", "en"), ("fra", "fr"), ("fre", "fr"), ("deu", "de"), ("ger", "de"), ("spa", "es"),
+    ("es_ES", "es"), ("pt-BR", "pt"),
+])
+def test_lingua_della_fonte_normalizzata_al_codice_a_due_lettere(db, db_org_id, dalla_fonte, attesa):
+    # il testo è inglese: se la lingua si deducesse verrebbe «en»; quella della fonte prevale
+    pid, (r,) = _righe(db, db_org_id, [(_EN + " today", False, {"language": dalla_fonte})])
+    assert _lingue(db, pid) == {r.id: (attesa, "fonte")}
+
+
+@pytest.mark.parametrize("dalla_fonte, attesa", [("Klingon", "klingon"), (" Italiano ", "italiano"),
+                                                 ("por", "por")])
+def test_lingua_della_fonte_non_riconoscibile_resta_com_e_in_minuscolo(db, db_org_id, dalla_fonte, attesa):
+    pid, (r,) = _righe(db, db_org_id, [(_IT, False, {"language": dalla_fonte})])
+    assert _lingue(db, pid) == {r.id: (attesa, "fonte")}
+
+
+def test_lingua_della_fonte_normalizzata_resta_alla_riesecuzione(db, db_org_id):
+    from app.reptech.enrich import run_entities
+    pid, (a, b) = _righe(db, db_org_id, [(_EN, False, {"language": "it_IT"}), (_IT, False, {"language": "und"})])
+    prima = _lingue(db, pid)
+    assert prima == {a.id: ("it", "fonte"), b.id: ("it", "dedotta")}
+    run_entities(db, pid)
+    assert _lingue(db, pid) == prima

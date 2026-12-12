@@ -196,7 +196,9 @@ restano vuote. I file degli indicatori prodotti di nuovo hanno tre colonne in pi
   differiscono solo quando l'ente prima invita in privato.
 - **lingua dedotta quando la fonte non la indica** (migrazione `b4c5d6e7f8a9`, colonna
   `language_origin` su `mention_enrichment`). Se la fonte indica la lingua resta quella, con origine
-  «fonte»; la migrazione marca così tutti i contenuti che hanno già una lingua. Se manca, il primo
+  «fonte»; la migrazione marca così tutti i contenuti che hanno già una lingua (dopo le correzioni
+  descritte più avanti il valore della fonte si porta al codice a due lettere, e `und` vale «non
+  indicata»). Se manca, il primo
   stadio dell'arricchimento (quello che riconosce gli enti e scorre tutti i contenuti del progetto)
   la deduce dal testo con una regola interna, senza servizi esterni: conta le parole più frequenti
   di italiano, inglese, francese, tedesco e spagnolo e sceglie la lingua che ne ha di più, nello
@@ -378,3 +380,9 @@ l'arricchimento con «Ricalcola» e produrre di nuovo i file degli indicatori ch
   è la prima smentita (anche se prima aveva ringraziato). Un «grazie» successivo non cambia nulla.
   Una risposta che non dichiara la risoluzione si tratta come prima. Esiti positivi e tempo medio di
   risoluzione possono cambiare (meno «non determinato», tempi più brevi).
+- **lingua della fonte normalizzata**. Al ricalcolo, una lingua indicata dalla fonte come `und`,
+  vuota o fatta di spazi vale «non indicata»: si deduce dal testo, con origine «dedotta». Le altre si
+  portano al codice a due lettere minuscolo: `IT`, ` it `, `it-IT`, `it_IT` diventano `it`; per le
+  cinque lingue riconosciute anche i codici a tre lettere comuni (`ita`, `eng`, `fra`/`fre`,
+  `deu`/`ger`, `spa`). Un valore non riconoscibile resta com'è, in minuscolo, con origine «fonte».
+  Il filtro per lingua non mostra più varianti della stessa lingua.
