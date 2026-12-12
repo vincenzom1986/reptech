@@ -315,3 +315,25 @@ def tm_cases(ids: Sequence[str], texts: Sequence[str], assignments: Sequence[int
                                                               "similarity": None},
                          "nearest": [ref(t, i) for t in order if t != a][:2], "representatives": reps}})
     return _finish("topic_modeling", p, cases)
+
+
+# --- motivazioni dell'LLM (task 1 e 2) --------------------------------------------------------
+
+def add_rationales(tasks: dict, llm, timeout: float) -> dict:
+    """Riempie `evidence.rationale` dei casi di sentiment e topic. Non solleva mai: lo stato dice com'è andata."""
+    cases = [c for t in ("sentiment", "topic") for c in (tasks.get(t) or {}).get("cases", [])]
+    if llm is None or not cases or timeout <= 0:
+        return {"status": "off", "requested": len(cases) if llm is not None else 0, "received": 0}
+    items = [{"i": k, "testo": str(c["text"])[:800],
+              "esito": c["model"] if isinstance(c["model"], str) else ", ".join(c["model"]) or "nessun topic"}
+             for k, c in enumerate(cases)]
+    try:
+        got = llm.rationales(items, timeout)
+    except Exception:                                  # noqa: BLE001
+        got = {}
+    for k, c in enumerate(cases):
+        if k in got:
+            c["evidence"]["rationale"] = got[k]
+    n = len(got)
+    return {"status": "ok" if n == len(cases) else "partial" if n else "failed",
+            "requested": len(cases), "received": n}

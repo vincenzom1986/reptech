@@ -18,7 +18,7 @@ import json
 import re
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from typing import Callable, Sequence
 
@@ -85,6 +85,18 @@ NAMES_SYSTEM = (
     "riassuma le parole chiave senza aggiungere concetti che non vi compaiono. Denominazioni tutte diverse.\n"
     'Rispondi SOLO con un oggetto JSON {"<topic_id>": "<denominazione>", ...}.'
 )
+
+RATIONALE_SYSTEM = (
+    "Sei un analista di una banca. Per ogni post ricevi il testo e l'esito proposto dal modello "
+    "(sentiment o topic). Spiega in al più 30 parole, in italiano, perché il caso è dubbio o perché "
+    "l'esito è plausibile. Rispondi solo con un array JSON di oggetti {\"i\": <numero>, \"motivazione\": <testo>}."
+)
+
+
+def _short(text, words: int = 30) -> str | None:
+    if not isinstance(text, str) or not text.strip():
+        return None
+    return " ".join(text.split()[:words])
 
 
 def _clip(t: str) -> str:
@@ -417,6 +429,32 @@ class LLMEngine:
                 else:
                     return names
         return None
+
+    # --- revisione: motivazioni brevi ----------------------------------------------------
+    def rationales(self, items: list[dict], timeout: float) -> dict[int, str]:
+        """`items` = [{"i": chiave, "testo": ..., "esito": ...}]. Motivazioni brevi; ciò che non arriva entro
+        `timeout` secondi si abbandona (le chiamate in corso finiscono da sole, i lotti in coda si annullano)."""
+        if not items or self.disabled_reason:
+            return {}
+        self.prompts["motivazioni_revisione"] = RATIONALE_SYSTEM
+        batches = [items[k:k + self.batch_size] for k in range(0, len(items), self.batch_size)]
+
+        def one(batch: list[dict]) -> dict[int, str]:
+            # numerazione 1..n dentro il lotto, come gli altri prompt; poi si torna alle chiavi del chiamante
+            msg = [{"i": k, "testo": it["testo"], "esito": it["esito"]} for k, it in enumerate(batch, 1)]
+            raw = self._call(RATIONALE_SYSTEM, json.dumps(msg, ensure_ascii=False))
+            vals = self._parse_by_i(raw, len(batch), "motivazione", _short) or []
+            return {it["i"]: v for it, v in zip(batch, vals) if v}
+
+        pool = ThreadPoolExecutor(max_workers=max(1, self.concurrency))
+        futures = [pool.submit(one, b) for b in batches]
+        done, _ = wait(futures, timeout=timeout)
+        pool.shutdown(wait=False, cancel_futures=True)
+        out: dict[int, str] = {}
+        for f in done:
+            if not f.cancelled() and f.exception() is None:
+                out.update(f.result())
+        return out
 
 
 def _keep(m: dict, keys: Sequence[str] | None = None) -> dict:

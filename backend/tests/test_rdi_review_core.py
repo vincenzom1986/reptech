@@ -370,3 +370,38 @@ def test_topic_band_looks_only_at_the_two_decisions():
     assert [x["topic"] for x in a["evidence"]["candidates"] if x["in_bilico"]] == ["Surroga"]
     assert by["c"]["uncertainty"] == pytest.approx(0.4)
     assert [c["post_id"] for c in res["cases"]] == ["c", "a"]
+
+
+# --- motivazioni dell'LLM ---------------------------------------------------------------------------
+
+def _task(n: int) -> dict:
+    return {"criterion": "x", "found": n, "cases": [
+        {"index": i, "post_id": f"p{i}", "text": f"testo {i}", "model": "neutro", "uncertainty": 0.9,
+         "disagreement": False, "reasons": ["margine"], "evidence": {"rationale": None}} for i in range(n)]}
+
+
+def test_rationales_fill_cases_and_report_status():
+    from app.reptech.core.rdi.llm import LLMEngine
+    eng = LLMEngine("fake/m", EchoLLM(), batch_size=10, concurrency=2)
+    tasks = {"sentiment": _task(3), "topic": _task(2), "topic_modeling": _task(4)}
+    st = RV.add_rationales(tasks, eng, timeout=10)
+    assert st == {"status": "ok", "requested": 5, "received": 5}
+    assert tasks["sentiment"]["cases"][1]["evidence"]["rationale"] == "caso dubbio 2"   # numerazione 1..n nel lotto
+    assert all(c["evidence"]["rationale"] is None for c in tasks["topic_modeling"]["cases"])   # il task 3 non ne ha
+    assert any('"motivazione"' in s for s in eng.complete.systems)
+
+
+def test_rationales_timeout_is_partial_and_never_raises():
+    from app.reptech.core.rdi.llm import LLMEngine
+    eng = LLMEngine("fake/m", EchoLLM(delay=1.0), batch_size=1, concurrency=1)
+    tasks = {"sentiment": _task(4), "topic": _task(0), "topic_modeling": _task(0)}
+    st = RV.add_rationales(tasks, eng, timeout=0.3)
+    assert st["status"] in ("partial", "failed") and st["requested"] == 4 and st["received"] < 4
+    assert RV.add_rationales(tasks, None, timeout=10)["status"] == "off"
+    assert RV.add_rationales(tasks, eng, timeout=0) == {"status": "off", "requested": 4, "received": 0}
+
+
+def test_short_caps_words():
+    from app.reptech.core.rdi.llm import _short
+    assert _short(" ".join(["parola"] * 50)).count("parola") == 30
+    assert _short(None) is None and _short("  ") is None

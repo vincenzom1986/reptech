@@ -345,9 +345,11 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
         step(f"task 3 FALLITO ({exc}): ripiego tutti -1", 0.9)
 
     # --- revisione: casi incerti e output completi (vanno in colonne JSON del giro, non in report.json) --
-    # TODO Task 7 (passata delle motivazioni dell'LLM): qui, entro cfg.review_rationale_timeout, riempire
-    # evidence["rationale"] dei casi tenuti e aggiornare `rationale` (status/requested/received).
     rationale = {"status": "off", "requested": 0, "received": 0}
+    if llm is not None and cfg.review_rationale_timeout > 0:
+        step("Motivazioni dell'LLM per i casi incerti", 0.90)
+        rationale = RV.add_rationales(review_tasks, llm, cfg.review_rationale_timeout)
+        step(f"Motivazioni ricevute: {rationale['received']} su {rationale['requested']}", 0.92)
     try:
         rep.review = {"version": 1, "params": asdict(params), "tasks": review_tasks, "rationale": rationale}
         json.dumps(rep.review, allow_nan=False)        # deve andare in una colonna JSON
