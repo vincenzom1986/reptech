@@ -53,6 +53,8 @@ class Mention(Base):
     author_handle: Mapped[str | None] = mapped_column(Text, default=None)
     author_name: Mapped[str | None] = mapped_column(Text, default=None)
     author_followers: Mapped[int | None] = mapped_column(Integer, default=None)
+    # RepTech: tipo di account dichiarato dalla fonte (es. "business", "personal"), come arriva
+    author_type: Mapped[str | None] = mapped_column(Text, default=None)
 
     likes: Mapped[int | None] = mapped_column(Integer, default=None)
     comments: Mapped[int | None] = mapped_column(Integer, default=None)

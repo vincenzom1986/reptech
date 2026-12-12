@@ -5,13 +5,15 @@ valori che il Supervisore ha salvato. Chi non ha una riga, o non ha un valore, u
 
 Per aggiungere un parametro basta una voce in `SPECS`: un oggetto con `default`, `label`,
 `describe()` e `validate(name, value)` (che restituisce il valore normalizzato o solleva
-`ParamError`). Lettura, salvataggio, API e registro delle attività non cambiano.
+`ParamError`). Lettura, salvataggio, API e registro delle attività non cambiano. I tipi previsti
+sono il numero intero (`IntParam`, le finestre di tempo) e la lista di testi (`StrListParam`).
 
 I valori salvati non cambiano i dati finché l'arricchimento non viene rilanciato («Ricalcola»).
-`run_interlocutions` annota nella stessa riga, sotto la chiave riservata `_applied`, i valori con
-cui ha ricostruito la tabella delle interlocuzioni: sono quelli riportati insieme ai dati (file
-degli indicatori, report). Senza riga, o senza `_applied`, la tabella è stata costruita con i
-predefiniti.
+Ogni stadio annota nella stessa riga, sotto la chiave riservata `_applied`, i valori che ha usato:
+`run_interlocutions` le finestre con cui ha ricostruito la tabella delle interlocuzioni
+(`WINDOW_KEYS`), `run_entities` i tipi di account non privati con cui ha deciso chi è utente privato
+(`ENTITY_STAGE_KEYS`). Sono i valori riportati insieme ai dati (file degli indicatori, report).
+Senza riga, o senza `_applied`, i dati sono stati calcolati con i predefiniti.
 """
 from __future__ import annotations
 
@@ -58,15 +60,50 @@ class IntParam:
         return value
 
 
-SPECS: dict[str, IntParam] = {
+@dataclass(frozen=True)
+class StrListParam:
+    """Lista di testi brevi, confrontati senza maiuscole né spazi ai bordi: si salvano già in quella
+    forma, senza ripetizioni e nell'ordine dato. La lista vuota è ammessa."""
+    default: tuple[str, ...]
+    label: str
+    max_items: int = 50
+    max_length: int = 64
+
+    def describe(self) -> dict:
+        return {"type": "list", "max_items": self.max_items, "max_length": self.max_length}
+
+    def validate(self, name: str, value: Any) -> list[str]:
+        err = ParamError(f"«{self.label}»: inserire un elenco di al massimo {self.max_items} valori di testo "
+                         f"non vuoti, ciascuno di al massimo {self.max_length} caratteri.")
+        if not isinstance(value, (list, tuple)) or len(value) > self.max_items:
+            raise err
+        out: list[str] = []
+        for v in value:
+            if not isinstance(v, str) or not v.strip() or len(v.strip()) > self.max_length:
+                raise err
+            v = v.strip().lower()
+            if v not in out:
+                out.append(v)
+        return out
+
+
+# Tipi di account che le fonti dichiarano per gli account che non sono di persone private
+NON_PRIVATE_AUTHOR_TYPES = ("business", "company", "organization", "brand", "media", "government", "azienda",
+                            "organizzazione", "istituzione", "testata")
+
+SPECS: dict[str, IntParam | StrListParam] = {
     "response_window_days": IntParam(7, 1, 90, "Finestra di risposta (giorni)"),
     "reiteration_window_days": IntParam(7, 1, 90, "Finestra di reiterazione (giorni)"),
     "resolution_window_days": IntParam(14, 1, 90, "Finestra dell'esito (giorni)"),
+    "non_private_author_types": StrListParam(NON_PRIVATE_AUTHOR_TYPES, "Tipi di account non privati"),
 }
+# chi applica che cosa: le finestre la ricostruzione delle interlocuzioni, il resto lo stadio degli enti
+WINDOW_KEYS = ("response_window_days", "reiteration_window_days", "resolution_window_days")
+ENTITY_STAGE_KEYS = ("non_private_author_types",)
 
 
 def defaults() -> dict:
-    return {k: s.default for k, s in SPECS.items()}
+    return {k: list(s.default) if isinstance(s.default, tuple) else s.default for k, s in SPECS.items()}
 
 
 def limits() -> dict:
@@ -105,7 +142,7 @@ def load(db: Session, project_id: int) -> dict:
 
 
 def applied(db: Session, project_id: int) -> dict:
-    """Valori con cui la tabella delle interlocuzioni è stata ricostruita l'ultima volta."""
+    """Valori con cui i dati sono stati calcolati l'ultima volta (da ciascuno stadio per i suoi)."""
     row = get_row(db, project_id)
     return _clean((row.params or {}).get(APPLIED_KEY) if row else None)
 
@@ -129,11 +166,14 @@ def save(db: Session, project_id: int, values: dict, who: str | None) -> tuple[d
     return before, _clean(row.params)
 
 
-def mark_applied(db: Session, project_id: int, values: dict) -> None:
-    """Annota i valori usati dalla ricostruzione appena fatta (senza commit: lo fa chi chiama).
-    Non crea la riga: senza riga i valori usati sono i predefiniti."""
+def mark_applied(db: Session, project_id: int, values: dict, keys: tuple[str, ...] = WINDOW_KEYS) -> None:
+    """Annota i valori `keys` usati dallo stadio appena eseguito (senza commit: lo fa chi chiama);
+    quelli annotati dagli altri stadi restano. Non crea la riga: senza riga i valori usati sono i
+    predefiniti."""
     row = get_row(db, project_id)
     if row is None:
         return
-    row.params = {**(row.params or {}), APPLIED_KEY: {k: values[k] for k in SPECS if k in values}}
+    before = (row.params or {}).get(APPLIED_KEY)
+    kept = {k: v for k, v in before.items() if k in SPECS and k not in keys} if isinstance(before, dict) else {}
+    row.params = {**(row.params or {}), APPLIED_KEY: {**kept, **{k: values[k] for k in keys if k in values}}}
     flag_modified(row, "params")

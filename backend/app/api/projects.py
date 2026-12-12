@@ -8,7 +8,8 @@ from app.config import settings
 from app.db import get_db
 from app.models import (AiInsight, DataSource, FieldRule, Dataset, DictionaryUpload, EntityStats, GeneralTopic, IndexConfig,
                         Interlocution, Mention, MentionBrand, MentionEnrichment, MentionEntity, MentionTheme,
-                        MentionPrediction, MetricsDaily, Project, ProjectThemes, ReptechModel, ReptechParams, RetentionPolicy,
+                        MentionPrediction, MetricsDaily, NonPrivateAccount, Project, ProjectThemes, ReptechModel, ReptechParams,
+                        RetentionPolicy,
                         SupervisedEntity, TopicModelRun)
 from app.schemas.dataset import DatasetOut
 from app.schemas.project import ProjectCreate, ProjectOut, ProjectUpdate
@@ -57,6 +58,7 @@ def delete_project_cascade(db: Session, project_id: int) -> None:
     db.query(FieldRule).filter(FieldRule.project_id == project_id).delete(synchronize_session=False)
     db.query(RetentionPolicy).filter(RetentionPolicy.project_id == project_id).delete(synchronize_session=False)
     db.query(ReptechParams).filter(ReptechParams.project_id == project_id).delete(synchronize_session=False)
+    db.query(NonPrivateAccount).filter(NonPrivateAccount.project_id == project_id).delete(synchronize_session=False)
     db.query(MentionBrand).filter(MentionBrand.project_id == project_id).delete(synchronize_session=False)
     db.query(MentionTheme).filter(MentionTheme.project_id == project_id).delete(synchronize_session=False)
     db.query(Mention).filter(Mention.project_id == project_id).delete(synchronize_session=False)

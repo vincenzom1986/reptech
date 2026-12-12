@@ -105,3 +105,60 @@ def test_score_method_migration_marks_existing_scores_as_class_value():
         for tabella, chiave in (("mention_enrichment", "mention_id"), ("mention_prediction", "id")):
             assert [c["name"] for c in sa.inspect(conn).get_columns(tabella)] == [chiave, "sentiment_score"]
             assert conn.execute(sa.text(f"SELECT COUNT(*) FROM {tabella} WHERE sentiment_score IS NOT NULL")).scalar() == 3
+
+
+def test_non_private_accounts_migration_up_and_down():
+    """Salita e discesa su un database in memoria: tabella nuova e due colonne facoltative."""
+    import pytest
+    import sqlalchemy as sa
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    mod = _migrazione("e7f8a9b0c1d2")
+    assert mod.down_revision == "d6e7f8a9b0c1"
+    engine = sa.create_engine("sqlite://")
+    with engine.begin() as conn:
+        conn.execute(sa.text("CREATE TABLE projects (id INTEGER PRIMARY KEY)"))
+        conn.execute(sa.text("CREATE TABLE mentions (id INTEGER PRIMARY KEY, author_handle TEXT)"))
+        conn.execute(sa.text("CREATE TABLE mention_enrichment (mention_id INTEGER PRIMARY KEY, is_private_user BOOLEAN)"))
+        conn.execute(sa.text("INSERT INTO projects (id) VALUES (1), (2)"))
+        conn.execute(sa.text("INSERT INTO mentions (id, author_handle) VALUES (1, 'anna')"))
+        conn.execute(sa.text("INSERT INTO mention_enrichment (mention_id, is_private_user) VALUES (1, 1)"))
+        with Operations.context(MigrationContext.configure(conn)):
+            mod.upgrade()
+        cols = {c["name"]: c for c in sa.inspect(conn).get_columns("non_private_account")}
+        assert list(cols) == ["id", "project_id", "channel", "channel_key", "handle", "handle_key", "category",
+                              "note", "created_by", "created_at"]
+        assert all(not cols[c]["nullable"] for c in ("project_id", "channel", "channel_key", "handle", "handle_key",
+                                                     "category", "created_at"))
+        assert cols["note"]["nullable"] and cols["created_by"]["nullable"]
+        # le righe esistenti restano come sono: nessun tipo dichiarato, nessun motivo
+        assert conn.execute(sa.text("SELECT author_type FROM mentions")).scalar() is None
+        assert conn.execute(sa.text("SELECT is_private_user, non_private_reason FROM mention_enrichment")).one() == (1, None)
+        ins = ("INSERT INTO non_private_account (project_id, channel, channel_key, handle, handle_key, category) "
+               "VALUES (:p, 'Twitter', 'twitter', '@Corriere', 'corriere', 'testata')")
+        conn.execute(sa.text(ins), {"p": 1})
+        conn.execute(sa.text(ins), {"p": 2})                              # stesso account in un altro progetto
+        assert conn.execute(sa.text("SELECT COUNT(created_at) FROM non_private_account")).scalar() == 2
+        with pytest.raises(sa.exc.IntegrityError):                        # una sola voce per fonte + account
+            with conn.begin_nested():
+                conn.execute(sa.text(ins), {"p": 1})
+        with Operations.context(MigrationContext.configure(conn)):
+            mod.downgrade()
+        assert "non_private_account" not in sa.inspect(conn).get_table_names()
+        assert [c["name"] for c in sa.inspect(conn).get_columns("mentions")] == ["id", "author_handle"]
+        assert [c["name"] for c in sa.inspect(conn).get_columns("mention_enrichment")] == ["mention_id", "is_private_user"]
+        assert conn.execute(sa.text("SELECT COUNT(*) FROM mentions")).scalar() == 1      # dati intatti
+
+
+def test_non_private_accounts_model_matches_the_migration():
+    """Le colonne dei modelli sono quelle create dalla migrazione."""
+    from app.models import Mention, MentionEnrichment, NonPrivateAccount
+    t = NonPrivateAccount.__table__
+    assert [c.name for c in t.columns] == ["id", "project_id", "channel", "channel_key", "handle", "handle_key",
+                                           "category", "note", "created_by", "created_at"]
+    assert not t.c.category.nullable and t.c.note.nullable and not t.c.created_at.nullable
+    unici = [sorted(c.name for c in u.columns) for u in t.constraints if u.__class__.__name__ == "UniqueConstraint"]
+    assert unici == [["channel_key", "handle_key", "project_id"]]
+    assert Mention.__table__.c.author_type.nullable
+    assert MentionEnrichment.__table__.c.non_private_reason.nullable

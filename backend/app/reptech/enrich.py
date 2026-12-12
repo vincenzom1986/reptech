@@ -4,7 +4,12 @@ Per ogni mention si usa la versione del Dizionario Enti in vigore alla data di p
 (le mention precedenti alla prima versione usano la prima: perimetro dello storico).
 - post di un ACCOUNT dell'ente (handle nel dizionario): author_role="ente", target = ente autore;
 - post di un utente: target = prima menzione esplicita, altrimenti prima implicita;
-- utente privato (MVP) = non ente e non fonte news.
+- utente privato = autore di un post che non è un ente, non è nell'elenco degli account non privati
+  del progetto (coppia fonte + account, forme normalizzate) e che la fonte non dichiara con un tipo
+  di account tra quelli «non privati» del progetto (`private_status`). Il motivo resta scritto in
+  `non_private_reason`: «elenco:<categoria>» o «fonte:<tipo dichiarato>»; l'elenco prevale. Enti e
+  articoli non cambiano. Elenco e parametro si leggono una volta a ogni esecuzione: tolta una voce
+  e rieseguito lo stadio, l'autore torna privato.
 Se il target di una mention cambia (nuovo dizionario), sentiment/topic "verso l'ente" vengono
 azzerati e ricalcolati dallo stadio B; se non cambia si conservano (niente costo LLM ripetuto).
 
@@ -53,6 +58,35 @@ def handle_index(entities: list[Entity]) -> dict[str, str]:
 
 def norm_handle(h: str | None) -> str:
     return (h or "").strip().lstrip("@").lower()
+
+
+def norm_channel(c: str | None) -> str:
+    """Fonte nella forma usata per riconoscere lo stesso utente (come `interlocutions._ch`)."""
+    return (c or "").strip().lower()
+
+
+REASON_LIST, REASON_SOURCE = "elenco", "fonte"
+_REASON_MAX = 80        # lunghezza della colonna non_private_reason
+
+
+def private_status(source_type: str, author_role: str, channel: str | None, author_handle: str | None,
+                   author_type: str | None, listed: dict[tuple[str, str], str],
+                   non_private_types: frozenset[str] | set[str]) -> tuple[bool, str | None]:
+    """(è un utente privato, motivo per cui non lo è).
+
+    `listed`: account non privati del progetto, (fonte normalizzata, account normalizzato) →
+    categoria. `non_private_types`: valori del tipo di account dichiarato dalla fonte che significano
+    «non privato», già senza maiuscole né spazi ai bordi. Per enti e articoli la distinzione non si
+    applica: (False, None)."""
+    if source_type != "post" or author_role != "utente":
+        return False, None
+    category = listed.get((norm_channel(channel), norm_handle(author_handle)))
+    if category is not None:
+        return False, f"{REASON_LIST}:{category}"[:_REASON_MAX]
+    declared = (author_type or "").strip()
+    if declared and declared.lower() in non_private_types:
+        return False, f"{REASON_SOURCE}:{declared}"[:_REASON_MAX]
+    return True, None
 
 
 _HANDLE_RE = re.compile(r"(?<![\w.@])@([A-Za-z0-9_][A-Za-z0-9_.]{1,49})")
@@ -114,9 +148,14 @@ class _Versions:
 
 def run_entities(db: Session, project_id: int, job: dict | None = None) -> int:
     """Stadio A per tutte le mention del progetto. Ritorna il numero di mention elaborate."""
+    from app.reptech import non_private, params as rp
     versions = _Versions(db, project_id)
+    # elenco degli account non privati e tipi «non privati» del progetto: letti una volta
+    par = rp.load(db, project_id)
+    listed = non_private.index(db, project_id)
+    non_private_types = frozenset(par["non_private_author_types"])
     base = (db.query(Mention.id, Mention.text, Mention.title, Mention.author_handle, Mention.channel,
-                     Mention.published_at, Mention.post_type, Mention.language)
+                     Mention.published_at, Mention.post_type, Mention.language, Mention.author_type)
             .filter(Mention.project_id == project_id))
     if job is not None:
         job["total"] = base.count()
@@ -149,7 +188,10 @@ def run_entities(db: Session, project_id: int, job: dict | None = None) -> int:
                 for col in _RESET_ON_TARGET_CHANGE:
                     setattr(enr, col, None)
             enr.source_type, enr.author_role = res.source_type, res.author_role
-            enr.author_entity, enr.is_private_user = res.author_entity, res.is_private_user
+            enr.author_entity = res.author_entity
+            enr.is_private_user, enr.non_private_reason = private_status(
+                res.source_type, res.author_role, r.channel, r.author_handle, r.author_type, listed,
+                non_private_types)
             enr.target_entity, enr.mention_kind = res.target, res.kind
             if res.author_role == "ente" and res.source_type == "post":
                 enr.is_repost, enr.mentions_user = entity_post_flags(r.text, r.post_type, handles)
@@ -178,4 +220,6 @@ def run_entities(db: Session, project_id: int, job: dict | None = None) -> int:
         done += len(chunk)
         if job is not None:
             job["done"] = done
+    rp.mark_applied(db, project_id, par, rp.ENTITY_STAGE_KEYS)
+    db.commit()
     return done

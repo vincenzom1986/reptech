@@ -128,7 +128,7 @@ def windows_info(db: Session, project_id: int) -> dict:
     from app.reptech import params as rp
     used, saved = rp.applied(db, project_id), rp.load(db, project_id)
     note = "valori in uso, applicati dall'ultimo ricalcolo dell'arricchimento"
-    if saved != used:
+    if any(saved[k] != used[k] for k in rp.WINDOW_KEYS):       # qui contano solo le finestre
         note = ("il Supervisore ha salvato valori diversi (risposta {response_window_days}, reiterazione "
                 "{reiteration_window_days}, esito {resolution_window_days} giorni) non ancora applicati: "
                 "serve «Ricalcola»").format(**saved)

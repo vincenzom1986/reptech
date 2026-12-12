@@ -102,6 +102,9 @@ class MentionEnrichment(Base):
     author_role: Mapped[str] = mapped_column(String(8))           # "utente" | "ente"
     author_entity: Mapped[str | None] = mapped_column(Text, default=None)
     is_private_user: Mapped[bool] = mapped_column(Boolean, default=False)
+    # perché l'autore di un post non è un utente privato: "elenco:<categoria>" (è nell'elenco degli
+    # account non privati del progetto) o "fonte:<tipo dichiarato>"; None se privato, ente o articolo
+    non_private_reason: Mapped[str | None] = mapped_column(String(80), default=None)
     target_entity: Mapped[str | None] = mapped_column(Text, default=None)
     mention_kind: Mapped[str | None] = mapped_column(String(16), default=None)
     sentiment_class: Mapped[str | None] = mapped_column(String(24), default=None)
@@ -264,4 +267,25 @@ class MentionPrediction(Base):
     tone_evidence: Mapped[list | None] = mapped_column(JSON, default=None)
     tone_source: Mapped[str | None] = mapped_column(String(64), default=None)
     sentiment_refined_from: Mapped[str | None] = mapped_column(String(24), default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class NonPrivateAccount(Base):
+    """Account che il RepTech Supervisor dichiara «non privato» per il progetto (testate e giornalisti,
+    aziende, istituzioni, associazioni…): i loro post restano nei totali ma non tra le evidenze degli
+    utenti privati. Lo stesso utente è la coppia fonte + account: `channel_key` e `handle_key` sono le
+    forme normalizzate usate per il confronto (`app/reptech/non_private.py`), `channel` e `handle`
+    restano come sono stati scritti. Cancellata in `delete_project_cascade`."""
+    __tablename__ = "non_private_account"
+    __table_args__ = (UniqueConstraint("project_id", "channel_key", "handle_key", name="uq_non_private_account"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    channel: Mapped[str] = mapped_column(Text)
+    channel_key: Mapped[str] = mapped_column(Text)
+    handle: Mapped[str] = mapped_column(Text)
+    handle_key: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(String(16))           # una di non_private.CATEGORIES
+    note: Mapped[str | None] = mapped_column(Text, default=None)
+    created_by: Mapped[str | None] = mapped_column(Text, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

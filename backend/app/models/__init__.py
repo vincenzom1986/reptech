@@ -18,7 +18,8 @@ from app.models.audit import AuditEvent
 from app.models.retention import RetentionPolicy
 from app.models.rdi import AiConfig, RdiCorrection, RdiRun, RdiSettings, WorkerHeartbeat
 from app.models.reptech import (DictionaryUpload, EntityStats, GeneralTopic, Interlocution, MentionEnrichment,
-                                MentionEntity, MentionPrediction, ReptechModel, ReptechParams,
+                                MentionEntity, MentionPrediction, NonPrivateAccount, ReptechModel,
+                                ReptechParams,
                                 SupervisedEntity, TopicModelRun)
 from app.models.service import (DirectoryImport, MaintenanceNotice, PasswordHistory, SamlRequest,
                                 ServiceConfig, SupportRequest)
@@ -30,4 +31,4 @@ __all__ = ["ServiceConfig", "MaintenanceNotice", "SupportRequest", "PasswordHist
            "MetricsDaily", "DictionaryUpload", "SupervisedEntity", "EntityStats", "MentionEntity",
            "MentionEnrichment", "Interlocution", "TopicModelRun", "GeneralTopic", "ReptechModel",
            "MentionPrediction", "DataSource", "HelpEntry", "FieldRule", "AuditEvent",
-           "RetentionPolicy", "ReptechParams", "RdiRun", "RdiCorrection", "RdiSettings", "WorkerHeartbeat", "AiConfig"]
+           "RetentionPolicy", "ReptechParams", "NonPrivateAccount", "RdiRun", "RdiCorrection", "RdiSettings", "WorkerHeartbeat", "AiConfig"]

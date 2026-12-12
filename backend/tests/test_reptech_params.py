@@ -10,7 +10,11 @@ from app.reptech import params as rp
 from tests.reptech_helpers import add, make_project, upload
 
 U = timezone.utc
-PREDEFINITI = {"response_window_days": 7, "reiteration_window_days": 7, "resolution_window_days": 14}
+# valori di «tipo di account» che la fonte usa per gli account non privati (scritti qui a mano)
+TIPI_NON_PRIVATI = ["business", "company", "organization", "brand", "media", "government", "azienda",
+                    "organizzazione", "istituzione", "testata"]
+PREDEFINITI = {"response_window_days": 7, "reiteration_window_days": 7, "resolution_window_days": 14,
+               "non_private_author_types": TIPI_NON_PRIVATI}
 
 
 def _as(role, org_id, uid=2):
@@ -38,12 +42,12 @@ def test_salvataggio_parziale_e_lettura(db, db_org_id):
     pid, _ = make_project(db, db_org_id)
     prima, dopo = rp.save(db, pid, {"reiteration_window_days": 3}, "Anna")
     assert prima == PREDEFINITI
-    assert dopo == {"response_window_days": 7, "reiteration_window_days": 3, "resolution_window_days": 14}
+    assert dopo == {**PREDEFINITI, "reiteration_window_days": 3}
     assert rp.load(db, pid) == dopo
     riga = db.query(ReptechParams).one()
     assert (riga.project_id, riga.updated_by) == (pid, "Anna") and riga.updated_at is not None
     rp.save(db, pid, {"resolution_window_days": 2}, "Bruno")           # gli altri valori restano
-    assert rp.load(db, pid) == {"response_window_days": 7, "reiteration_window_days": 3, "resolution_window_days": 2}
+    assert rp.load(db, pid) == {**PREDEFINITI, "reiteration_window_days": 3, "resolution_window_days": 2}
     assert db.query(ReptechParams).count() == 1
     altro, _ = make_project(db, db_org_id)
     assert rp.load(db, altro) == PREDEFINITI                          # per progetto
@@ -73,7 +77,7 @@ def test_valore_salvato_non_valido_ricade_sul_predefinito(db, db_org_id):
     db.add(ReptechParams(project_id=pid, params={"reiteration_window_days": 500, "response_window_days": 2,
                                                  "parametro_futuro": ["x"]}))
     db.commit()
-    assert rp.load(db, pid) == {"response_window_days": 2, "reiteration_window_days": 7, "resolution_window_days": 14}
+    assert rp.load(db, pid) == {**PREDEFINITI, "response_window_days": 2}
 
 
 def test_valori_applicati_dallultimo_ricalcolo(db, db_org_id):
@@ -109,7 +113,7 @@ def test_api_lettura_scrittura_e_registro(client, db, db_org_id):
     assert r["limits"]["reiteration_window_days"] == {"min": 1, "max": 90}
     r = client.put(base, json={"reiteration_window_days": 3, "resolution_window_days": 2})
     assert r.status_code == 200
-    atteso = {"response_window_days": 7, "reiteration_window_days": 3, "resolution_window_days": 2}
+    atteso = {**PREDEFINITI, "reiteration_window_days": 3, "resolution_window_days": 2}
     assert r.json()["params"] == atteso and r.json()["updated_by"] == "Tester" and r.json()["updated_at"]
     assert r.json()["pending_recalc"] is True and r.json()["applied"] == PREDEFINITI
     assert client.get(base).json()["params"] == atteso
@@ -236,3 +240,65 @@ def test_report_riporta_le_finestre_in_uso(db, db_org_id):
     rep = reports.build(db, pid, "periodico", reports.ra.ReptechFilters())
     info = dict(rep.info)
     assert info["Finestre del motore (giorni)"] == "risposta 7, reiterazione 7, esito 2"
+
+
+# --- parametro a lista: tipi di account che la fonte dichiara e che significano «non privato» ----------
+
+def test_lista_dei_tipi_non_privati_predefinita_e_normalizzata(db, db_org_id):
+    assert rp.defaults()["non_private_author_types"] == TIPI_NON_PRIVATI
+    assert rp.limits()["non_private_author_types"] == {"type": "list", "max_items": 50, "max_length": 64}
+    # senza maiuscole né spazi ai bordi, senza ripetizioni, nell'ordine dato
+    assert rp.validate({"non_private_author_types": [" Business", "MEDIA ", "business", "ong"]}) == \
+        {"non_private_author_types": ["business", "media", "ong"]}
+    assert rp.validate({"non_private_author_types": []}) == {"non_private_author_types": []}   # lista vuota ammessa
+    pid, _ = make_project(db, db_org_id)
+    prima, dopo = rp.save(db, pid, {"non_private_author_types": ["Brand"]}, "Anna")
+    assert prima == PREDEFINITI and dopo == {**PREDEFINITI, "non_private_author_types": ["brand"]}
+    assert rp.load(db, pid)["reiteration_window_days"] == 7             # i tre interi restano come sono
+    rp.save(db, pid, {"reiteration_window_days": 3}, "Anna")            # e viceversa
+    assert rp.load(db, pid) == {**PREDEFINITI, "reiteration_window_days": 3, "non_private_author_types": ["brand"]}
+
+
+@pytest.mark.parametrize("valore", ["business", None, 7, {"a": 1}, ["ok", 3], ["ok", None], ["ok", ""], ["ok", "   "],
+                                    ["x" * 65], [str(i) for i in range(51)], True])
+def test_lista_dei_tipi_non_privati_valori_rifiutati(valore):
+    with pytest.raises(rp.ParamError) as exc:
+        rp.validate({"non_private_author_types": valore})
+    assert "Tipi di account non privati" in str(exc.value)
+
+
+def test_lista_salvata_non_valida_ricade_sul_predefinito(db, db_org_id):
+    pid, _ = make_project(db, db_org_id)
+    db.add(ReptechParams(project_id=pid, params={"non_private_author_types": "business", "response_window_days": 2}))
+    db.commit()
+    assert rp.load(db, pid) == {**PREDEFINITI, "response_window_days": 2}
+
+
+def test_lista_applicata_dallarricchimento_degli_enti(db, db_org_id):
+    """La lista è «in uso» da quando lo stadio che decide chi è privato l'ha letta; la ricostruzione
+    delle interlocuzioni annota solo le sue finestre."""
+    from app.reptech.enrich import run_entities
+    from app.reptech.interlocutions import run_interlocutions
+    pid, _ = make_project(db, db_org_id)
+    rp.save(db, pid, {"non_private_author_types": ["brand"], "reiteration_window_days": 3}, "Anna")
+    assert rp.pending(db, pid) is True
+    run_interlocutions(db, pid)
+    assert rp.applied(db, pid) == {**PREDEFINITI, "reiteration_window_days": 3} and rp.pending(db, pid) is True
+    run_entities(db, pid)
+    assert rp.applied(db, pid) == {**PREDEFINITI, "reiteration_window_days": 3, "non_private_author_types": ["brand"]}
+    assert rp.pending(db, pid) is False
+    run_interlocutions(db, pid)                                         # non cancella ciò che ha annotato l'altro stadio
+    assert rp.applied(db, pid)["non_private_author_types"] == ["brand"]
+
+
+def test_api_lista_dei_tipi_non_privati(client, db, db_org_id):
+    pid, _ = make_project(db, db_org_id)
+    base = f"/projects/{pid}/reptech/params"
+    r = client.put(base, json={"non_private_author_types": ["Media", " ONG "]})
+    assert r.status_code == 200 and r.json()["params"]["non_private_author_types"] == ["media", "ong"]
+    assert r.json()["params"]["response_window_days"] == 7 and r.json()["pending_recalc"] is True
+    bad = client.put(base, json={"non_private_author_types": "media"})
+    assert bad.status_code == 422 and "Tipi di account non privati" in bad.json()["detail"]
+    ev = _events(db, "config.reptech_params")
+    assert len(ev) == 1 and ev[0].detail["params"]["non_private_author_types"] == ["media", "ong"]
+    assert ev[0].detail["before"]["non_private_author_types"] == TIPI_NON_PRIVATI
