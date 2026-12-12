@@ -1,4 +1,5 @@
-import type { RdiCase, RdiTask, RdiValue } from "@/api";
+import type { RdiCase, RdiSentimentEvidence, RdiTask, RdiValue } from "@/api";
+import { pct } from "./format";
 
 export const SENTIMENT_KEYS: Record<string, string> = { "1": "negativo", "2": "neutro", "3": "positivo" };
 export const MAX_TOPICS = 5;
@@ -58,4 +59,22 @@ export function afterConfirm(cases: RdiCase[], current: string): string | null {
   const i = cases.findIndex((c) => c.post_id === current);
   const order = [...cases.slice(i + 1), ...cases.slice(0, Math.max(0, i))];
   return order.find((c) => !c.decision && c.post_id !== current)?.post_id ?? null;
+}
+
+/** Tasto della classe di sentiment (1/2/3), indipendente dall'ordine in cui il server manda le opzioni. */
+export function sentimentKeyOf(value: string | number): string | null {
+  return Object.entries(SENTIMENT_KEYS).find(([, v]) => v === value)?.[0] ?? null;
+}
+/** Misura breve in elenco: per il sentiment la confidenza del modello locale (come nell'anteprima), altrove l'incertezza. */
+export function caseMetric(task: RdiTask, c: RdiCase): string {
+  const p = task === "sentiment" ? (c.evidence as RdiSentimentEvidence).local?.probability : null;
+  return p != null ? `confidenza ${pct(p)}` : `incertezza ${pct(c.uncertainty)}`;
+}
+/** Riga sotto il titolo del caso: misura, margine (sentiment, in punti percentuali) e motivi della segnalazione. */
+export function caseMeta(task: RdiTask, c: RdiCase): string {
+  const m = caseMetric(task, c);
+  const margin = task === "sentiment" ? (c.evidence as RdiSentimentEvidence).margin : null;
+  const parts = [m.charAt(0).toUpperCase() + m.slice(1), margin != null ? `margine ${Math.round(margin * 100)} punti` : "",
+    c.reasons.length ? `motivi: ${c.reasons.join(", ")}` : ""];
+  return parts.filter(Boolean).join(" · ");
 }
