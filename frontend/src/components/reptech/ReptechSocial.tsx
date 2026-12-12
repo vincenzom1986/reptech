@@ -70,8 +70,9 @@ export function ReptechSocial({ projectId, filters, onFilters, data: given, show
       <h3 className="pt-2 text-base font-semibold">Interlocuzioni</h3>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Interlocuzioni" value={n(i.total)} sub={`${n(i.explicit)} esplicite · ${n(i.implicit)} implicite`} />
-        <Kpi label="Reiterazioni" value={n(i.reiterations)} sub={`${formatPct(i.reiterations_pct)} delle interlocuzioni`}
-          hint="Lo stesso utente riapre un'interlocuzione verso lo stesso ente, sullo stesso tema, entro 7 giorni." />
+        <Kpi label="Reiterazioni" value={n(i.reiterations)}
+          sub={`${formatPct(i.reiterations_pct)} delle interlocuzioni · di cui ${n(i.reiterations_same_topic ?? 0)} sullo stesso argomento`}
+          hint="Lo stesso utente si rivolge di nuovo allo stesso ente entro 7 giorni dall'invio precedente. «Sullo stesso argomento»: nei 7 giorni precedenti aveva già scritto sullo stesso ambito di tutela." />
         <Kpi label="Esplicite con risposta dell'ente" value={formatPct(i.explicit_answered_pct)} sub={`${n(i.explicit_answered)} su ${n(i.explicit)}`} />
         <Kpi label="Tempo medio di prima risposta" value={formatMinutes(i.avg_first_response_minutes)}
           hint="Dalla pubblicazione del post dell'utente alla prima risposta dell'account dell'ente (dai metadati del thread o, in mancanza, dalla risposta che cita l'utente entro 7 giorni)." />

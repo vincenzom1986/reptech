@@ -118,7 +118,9 @@ export function MentionReader({ projectId, filters, initialKind = "interlocution
                     )}
                   </>
                 ) : <span className="text-muted-foreground">Nessuna risposta dell'ente rilevata</span>}
-                {m.interlocution.reiteration && <p className="mt-1 font-medium text-neg">Reiterazione: l'utente aveva già segnalato lo stesso tema nei 7 giorni precedenti</p>}
+                {m.interlocution.reiteration && <p className="mt-1 font-medium text-neg">{m.interlocution.reiteration_same_topic
+                  ? "Reiterazione: l'utente aveva già scritto a questo ente, sullo stesso argomento, nei 7 giorni precedenti"
+                  : "Reiterazione: l'utente aveva già scritto a questo ente nei 7 giorni precedenti (altro argomento)"}</p>}
               </div>
             )}
           </li>

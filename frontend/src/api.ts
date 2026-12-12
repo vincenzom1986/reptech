@@ -906,7 +906,7 @@ export interface ReptechSocial {
     replies_to_private?: number; no_repost?: number; reposts?: number; citing_users?: number };
   interlocutions: {
     total: number; explicit: number; implicit: number; monthly: MonthlyKind[];
-    reiterations: number; reiterations_pct: number | null; topics: TopicRow[]; sentiment: SentimentSplit;
+    reiterations: number; reiterations_pct: number | null; reiterations_same_topic?: number; topics: TopicRow[]; sentiment: SentimentSplit;
     general_topics?: GeneralTopicRow[]; tones?: TonePoint[]; avg_score: number | null; popularity: PopularityPair;
     authors?: AuthorStats;
     explicit_answered: number; explicit_answered_pct: number | null; avg_first_response_minutes: number | null;
@@ -959,7 +959,7 @@ export interface ReptechMention extends ToneFields {
   entity: string | null; entity_name: string | null; mention_kind: string | null; author_role: string | null;
   sentiment_class: SentimentClass | null; sentiment_score: number | null; sentiment_rationale: string | null;
   topic: string | null; topics: string[]; topic_evidence: string[]; topic_general?: number | null;
-  interlocution: null | { response_text: string | null; response_at: string | null; response_minutes: number | null; match_method: string; reiteration: boolean;
+  interlocution: null | { response_text: string | null; response_at: string | null; response_minutes: number | null; match_method: string; reiteration: boolean; reiteration_same_topic?: boolean;
     outcome: string | null; private_handoff: boolean; resolution_minutes: number | null; outcome_text: string | null };
 }
 

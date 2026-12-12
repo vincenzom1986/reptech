@@ -100,3 +100,15 @@ Pagina di cortesia: se il backend non risponde, l'interfaccia mostra da sola una
 
 - Migrazione `e1f2a3b4c5d6`: solo aggiunte (sei tabelle, sei colonne su `users`). Provata su PostgreSQL in salita, discesa e di nuovo salita.
 - Con le regole delle password attive, un'utenza locale con password scaduta deve cambiarla al primo accesso dopo 60 giorni dal rilascio.
+
+## Dopo l'aggiornamento che introduce le reiterazioni «sullo stesso argomento»
+
+Le reiterazioni contano ora ogni nuovo invio dello stesso utente allo stesso ente entro 7 giorni,
+qualunque sia l'argomento; il dato «di cui sullo stesso argomento» corrisponde al conteggio
+precedente. Dopo l'aggiornamento:
+
+1. rilanciare l'arricchimento del progetto (Amministrazione → Acquisizione dati, scheda
+   «Arricchimento RepTech», pulsante «Ricalcola»), che ricostruisce le interlocuzioni: finché non
+   viene fatto, il totale mostra solo le reiterazioni sullo stesso argomento;
+2. i file degli indicatori dei mesi passati, se prodotti di nuovo, riportano un numero di
+   reiterazioni uguale o più alto e una colonna in più (`reiterazioni_stesso_argomento`).

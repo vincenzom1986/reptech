@@ -32,7 +32,7 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
     ("rt-social", "tutti"): {"title": "Social media e interazioni digitali", "body": (
         "Indicatori sui post degli utenti verso gli enti e sulle interlocuzioni (post in cui l'utente manifesta un problema).\n\n"
         "- Esplicita: l'utente si rivolge all'account dell'ente; implicita: l'ente è solo nominato.\n"
-        "- Reiterazione: lo stesso utente riapre il problema con lo stesso ente, sullo stesso tema, entro 7 giorni.\n"
+        "- Reiterazione: lo stesso utente si rivolge di nuovo allo stesso ente entro 7 giorni dall'invio precedente. Il dato «di cui sullo stesso argomento» conta le reiterazioni che riprendono lo stesso ambito di tutela.\n"
         "- Esito positivo: quota delle interlocuzioni con risposta che risultano risolte nei 14 giorni successivi.\n"
         "- Tono: come l'utente si rivolge all'ente (es. frustrazione, rabbia, ironia, minaccia di reclamo); passando il mouse sull'etichetta si vedono confidenza ed evidenze.\n"
         "- Anomalie: crescite repentine di interlocuzioni, repost o like rispetto ai mesi precedenti.\n"
