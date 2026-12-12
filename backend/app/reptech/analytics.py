@@ -124,12 +124,32 @@ def fetch_rows(db: Session, project_id: int, f: ReptechFilters, meta: dict[str, 
     return q.all()
 
 
+def positive_after_reiteration(ils) -> set[int]:
+    """Id dei post (`mention_id`) delle interlocuzioni con esito positivo che l'utente ha dovuto
+    riscrivere: almeno una reiterazione che punta a loro (`reiteration_of`, di qualunque argomento)
+    pubblicata prima del contenuto che dà l'esito. Serve l'intera tabella del progetto: la
+    reiterazione può cadere in un altro periodo."""
+    ils = list(ils)
+    children: dict[int, list] = defaultdict(list)
+    for il in ils:
+        if il.reiteration_of and il.opened_at is not None:
+            children[il.reiteration_of].append(il.opened_at)
+    return {il.mention_id for il in ils
+            if il.outcome == oc.POSITIVE and il.outcome_at is not None
+            and any(t < il.outcome_at for t in children.get(il.id, ()))}
+
+
 def fetch_interlocutions(db: Session, project_id: int, row_ids: set[int]) -> dict[int, Interlocution]:
+    """Interlocuzioni dei post dati. Ogni riga porta `resolved_after_reiteration` (non è una colonna:
+    si ricava qui dall'intera tabella del progetto, vedi `positive_after_reiteration`)."""
     if not row_ids:
         return {}
+    every = db.query(Interlocution).filter(Interlocution.project_id == project_id).all()
+    after = positive_after_reiteration(every)
     out = {}
-    for il in db.query(Interlocution).filter(Interlocution.project_id == project_id):
+    for il in every:
         if il.mention_id in row_ids:
+            il.resolved_after_reiteration = il.mention_id in after
             out[il.mention_id] = il
     return out
 
@@ -290,13 +310,17 @@ def outcome_stats(il_rows) -> dict:
 
     Quota di esito positivo e tempo medio di risoluzione contano solo le interlocuzioni con risposta,
     al numeratore come al denominatore. Gli esiti rilevati anche senza risposta dell'ente si contano
-    a parte (`outcomes_all`, `resolved_all`), su tutte le interlocuzioni."""
+    a parte (`outcomes_all`, `resolved_all`), su tutte le interlocuzioni; `resolved_after_reiteration`
+    conta, tra queste ultime, gli esiti positivi arrivati dopo che l'utente ha dovuto riscrivere."""
     il_rows = list(il_rows)
     answered = [il for il in il_rows if il.response_mention_id]
     c = Counter(il.outcome or oc.UNKNOWN for il in answered)
     c_all = Counter(il.outcome or (oc.UNKNOWN if il.response_mention_id else None) for il in il_rows)
     return {
         "outcomes_all": {k: c_all.get(k, 0) for k in oc.OUTCOMES}, "resolved_all": c_all.get(oc.POSITIVE, 0),
+        # di cui dopo almeno una reiterazione dell'utente pubblicata prima dell'esito (con o senza risposta)
+        "resolved_after_reiteration": sum(1 for il in il_rows if il.outcome == oc.POSITIVE
+                                          and getattr(il, "resolved_after_reiteration", False)),
         "answered": len(answered),
         "outcomes": {k: c.get(k, 0) for k in oc.OUTCOMES},
         "resolved": c.get(oc.POSITIVE, 0), "resolved_pct": _pct(c.get(oc.POSITIVE, 0), len(answered)),

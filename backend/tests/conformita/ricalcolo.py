@@ -22,6 +22,11 @@ Definizioni dichiarate (scritte dalla descrizione delle colonne, non copiate dal
   risposta dell'ente; «di cui con risposta» le sole che hanno una risposta abbinata. La quota di
   esito positivo e il tempo medio di risoluzione restano sulle sole interlocuzioni con risposta
   (positive con risposta su interlocuzioni con risposta);
+- esito positivo dopo reiterazione: interlocuzioni del mese che in tabella hanno esito positivo e per
+  le quali esiste un'altra interlocuzione dello stesso utente (fonte + account) verso lo stesso ente,
+  successiva, entro 7 giorni e pubblicata prima del momento dell'esito scritto in tabella. Basta
+  guardare i 7 giorni dall'interlocuzione: se l'utente ha riscritto prima dell'esito lungo una catena
+  di reiterazioni, il primo anello della catena cade in quei 7 giorni;
 - tempi medi di intervento, di risoluzione dichiarata dall'ente e di conferma dell'utente: media dei
   minuti scritti in tabella, sulle interlocuzioni del mese con risposta che hanno il valore (i tre
   campi si leggono dalla tabella, come risposte ed esiti);
@@ -124,6 +129,27 @@ def reiterazioni(coppie):
     return tutte, stesso
 
 
+def positivi_dopo_reiterazione(coppie, tab):
+    """Id dei post la cui interlocuzione ha esito positivo e che lo stesso utente ha fatto seguire da
+    un'altra interlocuzione verso lo stesso ente, entro 7 giorni e prima del momento dell'esito."""
+    cand = [(m.id, ((m.channel or "").strip().lower(), _nome(m.author_handle)), e.target_entity,
+             _utc(m.published_at))
+            for m, e in coppie
+            if e.source_type == "post" and e.author_role == "utente" and e.is_interlocution]
+    out = set()
+    for ida, ua, ea, ta in cand:
+        riga = tab.get(ida)
+        if riga is None or riga.outcome != "positivo" or riga.outcome_at is None or not ua[1] or ta is None:
+            continue
+        esito_il = _utc(riga.outcome_at)
+        for idb, ub, eb, tb in cand:
+            if idb == ida or ub != ua or eb != ea or tb is None:
+                continue
+            if timedelta(0) < tb - ta <= SETTE_GIORNI and tb < esito_il:
+                out.add(ida)
+    return out
+
+
 def social(db, pid, mese, ente=None):
     tutti = contenuti(db, pid)
     reit, reit_arg = reiterazioni(tutti)
@@ -141,6 +167,7 @@ def social(db, pid, mese, ente=None):
     espl_risp = [tab[m.id] for m, _ in ils_espl if m.id in tab and tab[m.id].response_mention_id]
     positivi = [i for i in con_risp if i.outcome == "positivo"]
     in_tabella = [tab[m.id] for m, _ in ils if m.id in tab]
+    dopo_reit = positivi_dopo_reiterazione(tutti, tab)
     dell_ente = [(m, e) for m, e in nel_mese if e.source_type == "post" and e.author_role == "ente"]
     espl_priv = [(m, e) for m, e in espl if e.is_private_user]
     impl_priv = [(m, e) for m, e in impl if e.is_private_user]
@@ -214,6 +241,7 @@ def social(db, pid, mese, ente=None):
         "interlocuzioni_con_risposta": len(con_risp),
         "esito_positivo": sum(1 for i in in_tabella if i.outcome == "positivo"),
         "esito_positivo_con_risposta": len(positivi),
+        "esito_positivo_dopo_reiterazione": sum(1 for m, _ in ils if m.id in dopo_reit),
         "esito_positivo_pct": _quota(len(positivi), len(con_risp)),
         "tempo_medio_risoluzione_min": _media(i.resolution_minutes for i in positivi),
         "tempo_medio_intervento_min": _media(i.intervention_minutes for i in con_risp),

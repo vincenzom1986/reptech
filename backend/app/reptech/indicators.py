@@ -53,6 +53,9 @@ SOCIAL_COLUMNS = [
     ("interlocuzioni_con_risposta", "Interlocuzioni (esplicite e implicite) con risposta dell'ente"),
     ("esito_positivo", "Interlocuzioni con esito positivo (risolte), su tutte le interlocuzioni (con o senza risposta dell'ente)"),
     ("esito_positivo_con_risposta", "di cui con risposta dell'ente"),
+    ("esito_positivo_dopo_reiterazione",
+     "Interlocuzioni con esito positivo dopo almeno una reiterazione: lo stesso utente ha riscritto allo stesso "
+     "ente prima del contenuto che dà l'esito (su tutte le interlocuzioni, con o senza risposta dell'ente)"),
     ("esito_positivo_pct", "Quota di esito positivo sulle interlocuzioni con risposta (%)"),
     ("esito_negativo", "Interlocuzioni con esito negativo (problema persistente o riaperto), su tutte le interlocuzioni "
                        "(con o senza risposta dell'ente)"),
@@ -163,6 +166,7 @@ def social_row(rows, inter, key, meta, names, anomalies=(), replies_to_private=N
         "tempo_medio_prima_risposta_tutte_min": i["avg_first_response_minutes_all"],
         "interlocuzioni_con_risposta": i["answered"],
         "esito_positivo": i["resolved_all"], "esito_positivo_con_risposta": i["resolved"],
+        "esito_positivo_dopo_reiterazione": i["resolved_after_reiteration"],
         "esito_positivo_pct": i["resolved_pct"],
         "esito_negativo": i["outcomes_all"]["negativo"], "esito_negativo_con_risposta": i["outcomes"]["negativo"],
         "passate_in_privato": i["private_handoff"], "tempo_medio_risoluzione_min": i["avg_resolution_minutes"],

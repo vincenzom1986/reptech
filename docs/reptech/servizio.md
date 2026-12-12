@@ -207,3 +207,16 @@ restano vuote. I file degli indicatori prodotti di nuovo hanno tre colonne in pi
   lingua e, se dedotta, la dicitura «dedotta dal testo». I contenuti senza lingua, che prima
   sparivano appena si filtrava per lingua, ora compaiono sotto la lingua dedotta. Limite dichiarato:
   la regola riconosce cinque lingue e i testi brevi restano spesso «non determinata».
+
+## Dopo l'aggiornamento sull'esito positivo dopo reiterazione
+
+- **esiti positivi dopo reiterazione** (nessuna migrazione, nessun «Ricalcola»: il dato si ricava
+  dalla tabella delle interlocuzioni già presente). Conta le interlocuzioni che si chiudono con esito
+  positivo dopo che l'utente ha dovuto riscrivere: esiste almeno una reiterazione dello stesso utente
+  (stesso account sulla stessa fonte) verso lo stesso ente, di qualunque argomento, pubblicata prima
+  del contenuto che dà l'esito. Una reiterazione pubblicata nello stesso istante dell'esito o dopo
+  non conta; conta anche se cade in un mese diverso da quello dell'interlocuzione. Si conta su tutte
+  le interlocuzioni, con o senza risposta dell'ente. Nel file degli indicatori è la colonna nuova
+  `esito_positivo_dopo_reiterazione`, subito dopo `esito_positivo_con_risposta`; nei report è la
+  riga «di cui dopo almeno una reiterazione dell'utente» sotto l'esito positivo. I file degli
+  indicatori prodotti di nuovo hanno una colonna in più.
