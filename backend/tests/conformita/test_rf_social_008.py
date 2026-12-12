@@ -313,3 +313,75 @@ def test_conferma_dellente_nello_stesso_thread_resta_collegata():
     conferma = ep(11, quando=RISP + G, thread="T1", cita=(), testo="siamo lieti che sia tutto risolto")
     o = detect_outcomes([il(1, ext="E1", thread="T1")], {1: (10, "metadata")}, [ep(10, ext="R10"), conferma], [], {})
     assert o[1]["outcome"] == "positivo"
+
+
+# --- la risposta dell'ente che dichiara la risoluzione dà l'esito positivo, salvo smentita ---
+
+DICHIARA = "@anna abbiamo sistemato, il bonifico è partito"
+
+
+def _dopo_dichiarazione(successivi, reiterazioni=None, testo=DICHIARA):
+    return _esito(successivi, risposte=[ep(10, ext="R10", testo=testo)], reiterazioni=reiterazioni)
+
+
+def test_risposta_che_dichiara_la_risoluzione_e_nientaltro_esito_positivo_dalla_risposta():
+    assert entity_signal(DICHIARA) == "positivo"
+    o = _dopo_dichiarazione([])
+    assert (o["outcome"], o["mention_id"], o["at"]) == ("positivo", 10, RISP)
+    assert o["entity_resolution_at"] == RISP and o["intervention_at"] == RISP
+
+
+def test_risposta_che_dichiara_poi_messaggio_negativo_dellutente_il_giorno_dopo_esito_negativo():
+    o = _dopo_dichiarazione([up(20, padre="R10", quando=RISP + G, **_LAMENTELA)])
+    assert (o["outcome"], o["mention_id"], o["at"]) == ("negativo", 20, RISP + G)
+    assert o["entity_resolution_at"] == RISP                     # la dichiarazione dell'ente resta
+
+
+def test_risposta_che_dichiara_poi_reiterazione_sullo_stesso_argomento_esito_negativo():
+    o = _dopo_dichiarazione([up(20, quando=RISP + G, testo="conto", giudizio="neutro")], reiterazioni={20: 1})
+    assert (o["outcome"], o["mention_id"]) == ("negativo", 20)
+
+
+def test_risposta_che_dichiara_poi_grazie_esito_positivo_dalla_risposta():
+    o = _dopo_dichiarazione([up(20, padre="R10")])
+    assert (o["outcome"], o["mention_id"], o["at"]) == ("positivo", 10, RISP)
+    assert o["user_confirmation_at"] == T0 + timedelta(hours=5)
+
+
+def test_risposta_che_dichiara_grazie_e_poi_smentita_esito_negativo():
+    o = _dopo_dichiarazione([up(20, padre="R10"),
+                             up(21, padre="R10", quando=RISP + 2 * G, **_LAMENTELA)])
+    assert (o["outcome"], o["mention_id"]) == ("negativo", 21)
+
+
+def test_smentita_oltre_la_finestra_dellesito_non_conta():
+    o = _dopo_dichiarazione([up(20, padre="R10", quando=RISP + 14 * G + MIN, **_LAMENTELA)])
+    assert (o["outcome"], o["mention_id"]) == ("positivo", 10)
+
+
+def test_risposta_di_cortesia_poi_grazie_come_prima():
+    o = _esito([up(20, padre="R10")])
+    assert (o["outcome"], o["mention_id"]) == ("positivo", 20)
+
+
+def test_risposta_che_dichiara_la_risoluzione_su_database_tempo_di_risoluzione_uguale_alla_risposta(db, db_org_id):
+    from datetime import datetime, timezone
+    from app.models import Interlocution
+    from app.reptech.classifier import FakeReptechClassifier, run_classification
+    from app.reptech.enrich import run_entities
+    from app.reptech.interlocutions import run_interlocutions
+    from tests.reptech_helpers import add, make_project, upload
+
+    U = timezone.utc
+    pid, ds = make_project(db, db_org_id)
+    upload(db, pid)
+    q = add(db, pid, ds, "@bancaxyz bonifico fermo KO", author="anna", external_id="A1",
+            at=datetime(2026, 5, 4, 9, tzinfo=U))
+    r = add(db, pid, ds, DICHIARA, author="bancaxyz", parent_external_id="A1", at=datetime(2026, 5, 4, 10, 30, tzinfo=U))
+    run_entities(db, pid)
+    run_classification(db, pid, FakeReptechClassifier(
+        lambda it: ("negativo", (), True) if "KO" in it.text_masked else ("neutro", (), False)))
+    run_interlocutions(db, pid)
+    i = db.query(Interlocution).filter_by(project_id=pid, mention_id=q).one()
+    assert (i.outcome, i.outcome_mention_id, i.response_mention_id) == ("positivo", r, r)
+    assert i.resolution_minutes == i.response_minutes == i.entity_resolution_minutes == 90.0

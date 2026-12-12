@@ -123,8 +123,10 @@ def test_risposta_che_dichiara_la_risoluzione_e_intervento_e_risoluzione_dellent
     r, ids, _ = _scambio(db, db_org_id, [
         ("r", "@anna abbiamo sistemato, ora funziona", "bancaxyz", _g(4), {"parent_external_id": "A1"})])
     assert (r.intervention_mention_id, r.intervention_minutes, r.entity_resolution_minutes) == (ids["r"], 60.0, 60.0)
-    # l'esito continua a guardare solo ciò che segue la risposta: qui nulla
-    assert (r.outcome, r.resolution_minutes, r.user_confirmation_minutes) == ("non_determinato", None, None)
+    # decisione del committente: la risposta che dichiara la risoluzione dà l'esito positivo, e il
+    # tempo di risoluzione è quello della risposta (prima: «non determinato», la risposta non contava)
+    assert (r.outcome, r.outcome_mention_id, r.resolution_minutes) == ("positivo", ids["r"], 60.0)
+    assert r.user_confirmation_minutes is None
 
 
 def test_senza_segnali_i_tre_tempi_restano_vuoti(db, db_org_id):

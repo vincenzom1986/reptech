@@ -1,7 +1,9 @@
 """Esito delle interlocuzioni (RF-WEB-DASH-SOC-OBB-009, secondo punto) — regole pure.
 
-Dopo la risposta dell'ente si osservano i contenuti successivi dello stesso scambio: il primo
-segnale decisivo stabilisce l'esito.
+Se la risposta dell'ente dichiara la risoluzione (`entity_signal` positivo) l'esito è positivo e lo
+dà la risposta stessa, salvo smentita dell'utente nella finestra dell'esito (post collegato negativo o
+riapertura sullo stesso argomento: esito negativo). Altrimenti, dopo la risposta dell'ente si
+osservano i contenuti successivi dello stesso scambio: il primo segnale decisivo stabilisce l'esito.
 - positivo: l'utente dichiara risolto/ringrazia (o scrive un post positivo verso l'ente), oppure
   l'ente conferma la risoluzione;
 - negativo: l'utente dichiara che il problema persiste (o scrive un post negativo verso l'ente),

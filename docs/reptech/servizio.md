@@ -184,7 +184,8 @@ restano vuote. I file degli indicatori prodotti di nuovo hanno tre colonne in pi
   solo invito in privato non conta) e **confermata dall'utente** (primo post successivo dello stesso
   utente, collegato, che conferma o ringrazia). Ciascuna delle due si valorizza se l'evento esiste,
   qualunque delle due abbia dato l'esito. Il tempo di risoluzione già esistente non cambia: resta il
-  tempo fino al contenuto che dà l'esito positivo. Nel file degli indicatori, dopo
+  tempo fino al contenuto che dà l'esito positivo (che, dopo le correzioni descritte più avanti, può
+  essere la risposta stessa quando dichiara la risoluzione). Nel file degli indicatori, dopo
   `tempo_medio_risoluzione_min`, ci sono `tempo_medio_intervento_min`,
   `tempo_medio_risoluzione_ente_min` e `tempo_medio_conferma_utente_min` (media sulle interlocuzioni
   con risposta che hanno il valore); i report hanno tre righe accanto al tempo di risoluzione e il
@@ -366,3 +367,14 @@ l'arricchimento con «Ricalcola» e produrre di nuovo i file degli indicatori ch
   di spazi o di `@`, non è nessuno: non conta tra gli utenti e due autori vuoti non sono lo stesso
   utente. Le colonne `utenti_distinti`, `utenti_con_piu_post`, `utenti_verso_piu_enti` e
   `post_medi_per_utente` possono diminuire; gli esiti possono cambiare.
+- **la risposta che dichiara la risoluzione dà l'esito** (decisione del committente). Prima l'esito si
+  cercava solo nei contenuti pubblicati dopo la risposta, e il testo della risposta contava solo per
+  il passaggio in privato. Ora, se la prima risposta abbinata dichiara la risoluzione (le stesse
+  formule di conferma dell'ente già usate per l'esito: «risolto», «sistemato», «rimborsato», «ora
+  funziona»…), l'esito è positivo e il contenuto che lo dà è la risposta stessa: il tempo di
+  risoluzione è il tempo di prima risposta e coincide con il tempo di risoluzione dichiarata
+  dall'ente. Salvo smentita: se nella finestra dell'esito dopo la risposta l'utente pubblica un post
+  collegato con segnale negativo, o riapre sullo stesso argomento, l'esito è negativo e il contenuto
+  è la prima smentita (anche se prima aveva ringraziato). Un «grazie» successivo non cambia nulla.
+  Una risposta che non dichiara la risoluzione si tratta come prima. Esiti positivi e tempo medio di
+  risoluzione possono cambiare (meno «non determinato», tempi più brevi).

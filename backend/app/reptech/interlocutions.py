@@ -21,7 +21,11 @@ registra se esiste, nella stessa finestra, una precedente con lo stesso argoment
 un'interlocuzione senza argomento non è mai sullo stesso argomento di un'altra, nemmeno di una
 anch'essa senza argomento; resta una reiterazione nel conteggio generale.
 
-Esito (RF-SOCIAL-OBB-008, RF-WEB-DASH-SOC-OBB-009): il primo segnale decisivo (regole in
+Esito (RF-SOCIAL-OBB-008, RF-WEB-DASH-SOC-OBB-009): se la risposta abbinata dichiara la risoluzione
+(`entity_signal` positivo) l'esito è positivo e il contenuto che lo dà è la risposta stessa, salvo
+smentita: un post collegato dell'utente con segnale negativo, o una reiterazione sullo stesso
+argomento, nella finestra dell'esito dopo la risposta rende l'esito negativo (contenuto: la prima
+smentita); un segnale positivo dell'utente non cambia nulla. Altrimenti vale il primo segnale decisivo (regole in
 `core/outcome.py`) nei 14 giorni successivi alla risposta dell'ente oppure, per le interlocuzioni
 senza risposta, nei 14 giorni successivi all'interlocuzione, tra i contenuti collegati allo
 scambio: post dello stesso utente (stessa fonte e stesso account) in risposta alla risposta, nello stesso thread o verso lo stesso ente
@@ -240,7 +244,13 @@ def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, 
                 events.append((p["published_at"], p["id"], sig))
                 entity_events.append((p["published_at"], p["id"], sig, p.get("text")))
         private = r is not None and oc.is_private_handoff(r.get("text"))
-        hit = next((e for e in sorted(events, key=lambda e: (e[0], e[1])) if e[2]), None)
+        if r is not None and oc.entity_signal(r.get("text")) == oc.POSITIVE:
+            # la risposta dichiara la risoluzione: esito positivo dalla risposta stessa, salvo smentita
+            # dell'utente nella finestra (post collegato negativo o reiterazione sullo stesso argomento)
+            hit = next((e for e in sorted(user_events, key=lambda e: (e[0], e[1])) if e[2] == oc.NEGATIVE),
+                       (t0, r["id"], oc.POSITIVE))
+        else:
+            hit = next((e for e in sorted(events, key=lambda e: (e[0], e[1])) if e[2]), None)
         if hit:
             out[il["id"]] = {"outcome": hit[2], "mention_id": hit[1], "at": hit[0], "private_handoff": private}
         elif r is not None:
