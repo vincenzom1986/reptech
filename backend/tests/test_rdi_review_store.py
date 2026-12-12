@@ -342,3 +342,34 @@ def test_review_doc_counts_only_flagged_cases_as_reviewed(db, db_org_id):
     assert "5 post fra i casi incerti non rivisti" in md               # 3 sentiment + 1 topic + 1 topic modeling
     model = RR.review_doc(db, run, "model")["tasks"]["sentiment"]
     assert (model["reviewed"], model["corrected"], model["others"]) == (0, 0, 0)
+
+
+def test_corrected_methodology_numbers_follow_the_corrections(db, db_engine, db_org_id):
+    import re
+    run = _real_run(db, db_engine, db_org_id)
+    pred = run.predictions
+    assert pred["tm_topics"], "serve almeno un topic"
+    i = next((k for k, a in enumerate(pred["tm_assign"]) if a == -1), 0)
+    pid, before = pred["ids"][i], pred["tm_assign"][i]
+    target = int(pred["tm_topics"][0][0]) if before == -1 else -1    # fuori da -1 se possibile, altrimenti dentro
+    delta = -1 if before == -1 else 1
+    outlier0 = pred["tm_assign"].count(-1)
+    j = next(k for k, t in enumerate(pred["topic"]) if t)              # un post con topic → nessun topic
+    RR.save_decision(db, run, "topic_modeling", pid, target, None, None)
+    RR.save_decision(db, run, "topic", pred["ids"][j], [], None, None)
+
+    def outlier(md):
+        return int(re.search(r"post outlier \(`-1`\): (\d+)", md).group(1))
+
+    def no_topic(md):
+        return int(re.search(r"Sul test: (\d+) post senza topic", md).group(1))
+
+    model = RR.build_delivery(db, run, "model").files["metodologia.md"].decode()
+    corr = RR.build_delivery(db, run, "corrected").files["metodologia.md"].decode()
+    assert outlier(model) == outlier0 and outlier(corr) == outlier0 + delta
+    assert no_topic(corr) == no_topic(model) + 1
+    tid = target if target != -1 else before
+    report = json.loads(RR.original_files(run)["report.json"])
+    docs = {int(x["topic_id"]): x["documenti"] for x in report["tasks"]["topic_modeling"]["topic"]}
+    row = re.search(rf"^\| {tid} \| [^|]* \| (\d+) \|", corr, re.M)
+    assert int(row.group(1)) == docs[tid] - delta

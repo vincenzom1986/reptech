@@ -286,6 +286,21 @@ def _check_rows(checks) -> list[dict]:
     return [{"file": c.name, "ok": c.ok, "errori": c.errors, "avvisi": c.warnings, "stat": c.stats} for c in checks]
 
 
+def _refresh_test_stats(report: dict, top: list[list[str]], tm: list[int]) -> None:
+    """Ricalcola sugli output consegnati i numeri del test che la metodologia riporta (topic analysis: post
+    senza topic e topic medi; topic modeling: outlier e documenti per topic). Stesse formule del runner; un task
+    in ripiego (senza questi campi) resta com'è. Nella versione «solo modello» i valori non cambiano."""
+    ta = report.get("tasks", {}).get("topic_analysis", {})
+    if "test_senza_topic" in ta:
+        ta["test_senza_topic"] = sum(1 for p in top if not p)
+        ta["topic_medi_test"] = round(sum(len(p) for p in top) / max(1, len(top)), 2)
+    m = report.get("tasks", {}).get("topic_modeling", {})
+    if "outlier" in m and "topic" in m:
+        m["outlier"] = sum(1 for a in tm if a == -1)
+        for x in m["topic"]:
+            x["documenti"] = sum(1 for a in tm if a == int(x["topic_id"]))
+
+
 def build_delivery(db: Session, run: RdiRun, version: str) -> Delivery:
     """File della versione chiesta. I CSV si riscrivono con lo stesso writer del giro (la versione «solo
     modello» esce identica byte per byte), poi si rifanno i controlli §7, il golden e la metodologia."""
@@ -320,6 +335,7 @@ def build_delivery(db: Session, run: RdiRun, version: str) -> Delivery:
                 files[name] = (out / name).read_bytes()
     report = json.loads(files[REPORT_FILE].decode("utf-8"))
     report["validation"] = validation                  # §7 della versione consegnata
+    _refresh_test_stats(report, top, tm)               # numeri sul test della versione consegnata
     md = render(report, llm_info=pred.get("llm_info"), review=review_doc(db, run, version))
     files[METHOD_FILE] = md.encode("utf-8")
     try:
