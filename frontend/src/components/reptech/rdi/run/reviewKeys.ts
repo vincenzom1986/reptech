@@ -78,3 +78,47 @@ export function caseMeta(task: RdiTask, c: RdiCase): string {
     c.reasons.length ? `motivi: ${c.reasons.join(", ")}` : ""];
   return parts.filter(Boolean).join(" · ");
 }
+
+/** Ciò che serve di un `KeyboardEvent` (così la funzione si prova senza DOM). */
+export interface KeyEventLike {
+  key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; isComposing: boolean;
+  target: { tagName: string; type?: string; isContentEditable?: boolean; getAttribute?: (name: string) => string | null } | null;
+}
+/** Input che non sono campi di testo: sono controlli (Invio e spazio restano a loro). */
+const CONTROL_INPUTS = ["checkbox", "radio", "button", "submit", "reset", "range", "color", "file", "image"];
+const CONTROL_ROLES = ["button", "link", "option", "checkbox", "radio", "tab", "menuitem", "switch", "slider"];
+
+/** Tasto → azione della revisione, ricavando dal bersaglio tutti gli input di `keyAction`
+ *  (campo di testo, controllo interattivo, composizione IME, modificatori). Le frecce su radio e select
+ *  restano al browser, che con quelle cambia la scelta. */
+export function reviewKey(task: RdiTask, e: KeyEventLike): KeyAction | null {
+  const t = e.target;
+  const tag = t?.tagName.toUpperCase() ?? "";
+  const type = (t?.type ?? "").toLowerCase();
+  const role = t?.getAttribute?.("role") ?? "";
+  const inText = tag === "TEXTAREA" || !!t?.isContentEditable || (tag === "INPUT" && !CONTROL_INPUTS.includes(type));
+  const onControl = ["BUTTON", "A", "SUMMARY", "SELECT"].includes(tag) || (tag === "INPUT" && CONTROL_INPUTS.includes(type))
+    || CONTROL_ROLES.includes(role);
+  const nativeArrows = tag === "SELECT" || (tag === "INPUT" && (type === "radio" || type === "range"));
+  if (nativeArrows && e.key.startsWith("Arrow")) return null;
+  return keyAction(task, e.key, { inText, mod: e.ctrlKey || e.metaKey || e.altKey,
+    composing: e.isComposing || e.key === "Process", onControl });
+}
+
+export interface ReviewKeyState { value: RdiValue; highlight: number; selected: string | null }
+/** Effetto di un'azione da tastiera sullo stato del passo; `run` = conferma o salto da eseguire. */
+export function reduceKey(a: KeyAction, s: ReviewKeyState,
+  ctx: { task: RdiTask; options: { value: string | number }[]; cases: RdiCase[]; filter: Filter }): ReviewKeyState & { run?: "confirm" | "skip" } {
+  switch (a.type) {
+    case "set": return { ...s, value: a.value };
+    case "toggle": {
+      const o = ctx.options[s.highlight];
+      if (!o) return s;
+      return { ...s, value: ctx.task === "topic" ? toggleTopic(Array.isArray(s.value) ? s.value : [], String(o.value)) : o.value };
+    }
+    case "move": return { ...s, highlight: Math.min(Math.max(0, ctx.options.length - 1), Math.max(0, s.highlight + a.delta)) };
+    case "case": return { ...s, selected: nextCase(filterCases(ctx.cases, ctx.filter), s.selected, a.delta) };
+    case "confirm": return { ...s, run: "confirm" };
+    case "skip": return { ...s, run: "skip" };
+  }
+}
