@@ -27,7 +27,7 @@ Neighbors = Callable[[list[int]], dict[int, list[dict]]]
 @dataclass
 class ReviewParams:
     margin: float = 0.15
-    band: float = 0.10
+    band: float = 0.15                  # topic: banda relativa alla soglia (|p−t| / t)
     tm_sim: float = 0.30
 
 
@@ -40,8 +40,8 @@ def criterion(task: str, p: ReviewParams) -> str:
         return (f"margine fra le due classi più probabili sotto {p.margin:.2f}, oppure motore locale e LLM "
                 "in disaccordo")
     if task == "topic":
-        return (f"almeno un topic con probabilità entro ±{p.band:.2f} dalla propria soglia, disaccordo fra motore "
-                "locale e LLM su almeno un topic, oppure post senza topic")
+        return (f"topic scelto più debole o escluso più forte entro il {p.band:.0%} della propria soglia, "
+                "disaccordo fra motore locale e LLM su almeno un topic, oppure post senza topic")
     return f"post outlier (-1) o con similarità al centro del proprio topic sotto {p.tm_sim:.2f}"
 
 
@@ -166,14 +166,25 @@ def sentiment_cases(ids: Sequence[str], texts: Sequence[str], final: Sequence[st
 
 # --- Task 2 -----------------------------------------------------------------------------------
 
+MIN_THRESHOLD = 0.05            # soglie più basse valgono questo nella banda relativa dei topic
+
+
+def _rel(r) -> float:
+    return abs(r[1] - r[2]) / max(r[2], MIN_THRESHOLD)
+
+
 def topic_cases(ids: Sequence[str], texts: Sequence[str], final: Sequence[Sequence[str]], labels: Sequence[str],
                 thresholds: Sequence[float], proba, local_pred: Sequence | None, llm_pred: Sequence | None, tax,
                 neighbors: Neighbors | None, p: ReviewParams) -> dict:
     """`labels`/`thresholds`/`proba` del miglior motore locale (soglia per topic); `final` i topic consegnati.
 
     In bilico si guarda solo alle due decisioni più fragili del motore locale: il topic scelto più debole
-    (min p−t fra i scelti) e l'escluso più forte (max p−t fra gli esclusi); il post è incerto se una delle
-    due è entro `p.band` dalla soglia. Scelti = `local_pred` se c'è, altrimenti p ≥ t."""
+    (min p−t fra i scelti) e l'escluso più forte (max p−t fra gli esclusi); il post è incerto se per una
+    delle due r = |p−t| / max(t, MIN_THRESHOLD) ≤ `p.band` (banda relativa alla soglia: con 23 topic e soglie
+    basse una banda assoluta segnava tutti i post). Scelti = `local_pred` se c'è, altrimenti p ≥ t.
+
+    Incertezza (0-1, una sola scala): in bilico 1 − r/banda; senza topic 0,9 · max min(p/t, 1); disaccordo
+    almeno 0,6; con più motivi il massimo."""
     proba = _clean(proba)
     if len(thresholds) != len(labels):
         raise ValueError(f"topic: {len(labels)} etichette ma {len(thresholds)} soglie")
@@ -183,14 +194,13 @@ def topic_cases(ids: Sequence[str], texts: Sequence[str], final: Sequence[Sequen
     for i, pid in enumerate(ids):
         rows = ([(lab, float(v), float(t)) for lab, v, t in zip(labels, proba[i], thresholds)]
                 if proba is not None and len(labels) else [])
-        gap = min((abs(v - t) for _, v, t in rows), default=None)
         loc = list(local_pred[i]) if local_pred is not None else None
         picked = set(loc) if loc is not None else {lab for lab, v, t in rows if v >= t}
         sel = min((r for r in rows if r[0] in picked), key=lambda r: r[1] - r[2], default=None)
         exc = max((r for r in rows if r[0] not in picked), key=lambda r: r[1] - r[2], default=None)
-        edges = [abs(r[1] - r[2]) for r in (sel, exc) if r is not None]
+        edges = [_rel(r) for r in (sel, exc) if r is not None]
         near = bool(edges) and min(edges) <= p.band
-        shaky = {r[0] for r in (sel, exc) if r is not None and abs(r[1] - r[2]) <= p.band}
+        shaky = {r[0] for r in (sel, exc) if r is not None and _rel(r) <= p.band}
         # l'LLM può omettere i genitori obbligatori: si chiude come i topic consegnati prima di confrontare
         llm = tax.close(llm_pred[i]) if llm_pred is not None and llm_pred[i] is not None else None
         disagree = loc is not None and llm is not None and set(loc) != set(llm)
@@ -198,7 +208,8 @@ def topic_cases(ids: Sequence[str], texts: Sequence[str], final: Sequence[Sequen
         if not (near or disagree or no_topic):
             continue
         chosen = set(final[i]) | set(llm or [])
-        cands = sorted((r for r in rows if r[1] >= r[2] - p.band or r[0] in chosen), key=lambda r: -r[1])[:8]
+        cands = sorted((r for r in rows if r[1] >= r[2] or _rel(r) <= p.band or r[0] in chosen),
+                       key=lambda r: -r[1])[:8]
         cands += [r for r in (sel, exc) if r is not None and r not in cands]
         listed = {r[0] for r in cands}
         cands += [(lab, None, None) for lab in final[i] if lab not in listed]   # es. scelti solo dall'LLM
@@ -207,10 +218,13 @@ def topic_cases(ids: Sequence[str], texts: Sequence[str], final: Sequence[Sequen
             for anc in tax.required_ancestors(lab):
                 if anc in final[i] and anc not in inherited:
                     inherited.append(anc)
-        if near:                                       # quanto è vicina alla soglia la decisione più fragile
-            unc = min(1.0, max(0.0, 1.0 - min(edges) / p.band)) if p.band > 0 else 1.0
-        else:
-            unc = max(0.0, 1.0 - gap) if gap is not None else 1.0
+        border = (min(1.0, max(0.0, 1.0 - min(edges) / p.band)) if p.band > 0 else 1.0) if near else 0.0
+        scores = [border] if near else []
+        if no_topic:                                   # vicino a qualche soglia = più incerto
+            scores.append(0.9 * max((min(v / t, 1.0) if t > 0 else 1.0 for _, v, t in rows), default=1.0))
+        if disagree:
+            scores.append(max(border, 0.6))
+        unc = max(scores)
 
         def _dec(r):
             return None if r is None else {"topic": r[0], "probability": _r(r[1]), "threshold": _r(r[2]),

@@ -48,7 +48,7 @@ class RunConfig:
     test_columns: dict | None = None
     taxonomy_fields: dict | None = None
     review_margin: float = 0.15                        # sentiment: margine fra le prime due classi sotto cui è incerto
-    review_band: float = 0.10                          # topic: distanza dalla soglia entro cui è incerto
+    review_band: float = 0.15                          # topic: |p−t| / soglia entro cui è incerto
     review_tm_sim: float = 0.30                        # topic modeling: similarità minima al centroide del topic
     review_rationale_timeout: float = 60.0             # secondi per le motivazioni dell'LLM (0 = nessuna)
 

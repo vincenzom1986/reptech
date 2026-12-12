@@ -108,10 +108,11 @@ SCHEMA: list[dict] = [
      "label": "Sentiment: margine minimo (centesimi)",
      "description": "Un post è da rivedere se le due classi più probabili distano meno di così (15 = 0,15) oppure se "
                     "modello locale e LLM non concordano."},
-    {"key": "review_band", "group": "Revisione", "type": "number", "default": 10, "min": 0, "max": 50,
-     "label": "Topic: banda attorno alla soglia (centesimi)",
-     "description": "Un post è da rivedere se almeno un topic ha probabilità entro questa distanza dalla sua soglia "
-                    "(10 = ±0,10), se locale e LLM divergono su un topic o se il post resta senza topic."},
+    {"key": "review_band", "group": "Revisione", "type": "number", "default": 15, "min": 0, "max": 50,
+     "label": "Topic: banda attorno alla soglia (in percentuale della soglia)",
+     "description": "Un post è da rivedere se il topic scelto più debole o l'escluso più forte ha probabilità entro "
+                    "questa percentuale della propria soglia (15 = ±15%: con soglia 0,20 vuol dire ±0,03), se "
+                    "locale e LLM divergono su un topic o se il post resta senza topic."},
     {"key": "review_tm_sim", "group": "Revisione", "type": "number", "default": 30, "min": 0, "max": 100,
      "label": "Topic modeling: similarità minima al topic (centesimi)",
      "description": "Oltre agli outlier (-1) sono da rivedere i post con similarità al centro del proprio topic sotto "

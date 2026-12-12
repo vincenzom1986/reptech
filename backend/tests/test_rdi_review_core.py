@@ -11,6 +11,7 @@ from app.reptech.core.rdi import runner as R
 from app.reptech.core.rdi.taxonomy import parse_taxonomy
 
 P = RV.ReviewParams(margin=0.15, band=0.10, tm_sim=0.30)
+PT = RV.ReviewParams(margin=0.15, band=0.20, tm_sim=0.30)     # topic: banda relativa del 20% della soglia
 CLASSES = ["positivo", "negativo", "neutro"]
 TAX = parse_taxonomy([
     {"nome": "Mutui", "parent_is_a": None, "propagazione": False},
@@ -71,24 +72,26 @@ def test_similarity_without_embeddings_uses_tfidf():
 
 def test_empty_task_keeps_the_criterion():
     e = RV.empty("topic", P, error="boom")
-    assert e["found"] == 0 and e["cases"] == [] and e["error"] == "boom" and "0.10" in e["criterion"]
+    assert e["found"] == 0 and e["cases"] == [] and e["error"] == "boom" and "10%" in e["criterion"]
 
 
 def test_topic_band_disagreement_and_empty():
     labels, thr = ["Mutui", "Surroga", "Carte"], [0.5, 0.5, 0.5]
     proba = np.array([[0.95, 0.90, 0.02],    # lontano dalle soglie e d'accordo → non incerto
-                      [0.10, 0.05, 0.45],    # Carte a 0,05 dalla soglia → incerto (ed è senza topic)
+                      [0.10, 0.05, 0.45],    # Carte al 10% della soglia → in bilico (ed è senza topic)
                       [0.95, 0.90, 0.01],    # l'LLM aggiunge Carte → disaccordo
-                      [0.20, 0.10, 0.05]])   # nessun topic → incerto
+                      [0.20, 0.10, 0.05]])   # nessun topic, lontano dalle soglie → incerto
     local = [["Mutui", "Surroga"], [], ["Mutui", "Surroga"], []]
     llm = [["Mutui", "Surroga"], [], ["Mutui", "Surroga", "Carte"], []]
     final = [["Mutui", "Surroga"], [], ["Mutui", "Surroga", "Carte"], []]
     res = RV.topic_cases(["a", "b", "c", "d"], ["ta", "tb", "tc", "td"], final, labels, thr, proba, local, llm,
-                         TAX, None, P)
-    # in bilico: 1 - |p-t|/banda (b: 0,5); solo disaccordo/senza topic: 1 - distanza minima (d: 0,7, c: 0,6)
-    assert [c["post_id"] for c in res["cases"]] == ["d", "c", "b"]
-    b = res["cases"][2]
-    assert b["reasons"] == ["vicino alla soglia", "senza topic"] and b["uncertainty"] == pytest.approx(0.5)
+                         TAX, None, PT)
+    # una sola scala: in bilico 1 - r/banda (b: 0,5), senza topic 0,9 · max min(p/t, 1) (b: 0,81, d: 0,36),
+    # disaccordo almeno 0,6 (c); con più motivi vale il massimo
+    assert [c["post_id"] for c in res["cases"]] == ["b", "c", "d"]
+    assert [c["uncertainty"] for c in res["cases"]] == pytest.approx([0.81, 0.6, 0.36])
+    b = res["cases"][0]
+    assert b["reasons"] == ["vicino alla soglia", "senza topic"]
     assert b["evidence"]["candidates"] == [{"topic": "Carte", "probability": 0.45, "threshold": 0.5,
                                             "in_bilico": True}]
     assert b["evidence"]["decisions"]["selected"] is None
@@ -98,7 +101,21 @@ def test_topic_band_disagreement_and_empty():
     assert c["disagreement"] is True and c["evidence"]["llm_topics"] == ["Mutui", "Surroga", "Carte"]
     assert c["evidence"]["inherited"] == ["Mutui"]                         # Surroga porta Mutui (parent_is_a)
     assert [x["topic"] for x in c["evidence"]["candidates"]] == ["Mutui", "Surroga", "Carte"]
-    assert res["cases"][0]["reasons"] == ["senza topic"]
+    assert res["cases"][2]["reasons"] == ["senza topic"]
+
+
+def test_topic_band_is_relative_to_the_threshold():
+    """La stessa distanza assoluta conta di più con una soglia bassa: 0,10 sotto una soglia di 0,10 è lontano
+    (r = 1), sotto una soglia di 0,50 è vicino (r = 0,2); soglie sotto 0,05 valgono 0,05."""
+    labels, thr = ["Mutui", "Surroga", "Carte"], [0.10, 0.50, 0.02]
+    proba = np.array([[0.00, 0.95, 0.00],    # esclusi: Mutui r = 1, Carte r = 0,02/0,05 = 0,4 → non incerto
+                      [0.00, 0.95, 0.04],    # Carte: |0,04-0,02|/0,05 = 0,4 → non incerto
+                      [0.00, 0.95, 0.025]])  # Carte: 0,005/0,05 = 0,1 → in bilico
+    local = [["Surroga"]] * 3
+    res = RV.topic_cases(["a", "b", "c"], ["ta", "tb", "tc"], local, labels, thr, proba, local, None, TAX, None, PT)
+    assert [c["post_id"] for c in res["cases"]] == ["c"]
+    assert res["cases"][0]["uncertainty"] == pytest.approx(0.5)
+
 
 
 def test_topic_modeling_outliers_weak_members_and_neighbours():
@@ -261,7 +278,7 @@ def test_runner_saves_review_and_full_predictions(tmp_path):
     rep = R.run(_kit(), tmp_path, R.RunConfig(embedding_model=None, sentiment_engine="local", topic_engine="local",
                                               llm_topic_names=False, tm_sizes=(5,)), live=live)
     assert set(rep.review["tasks"]) == {"sentiment", "topic", "topic_modeling"}
-    assert rep.review["params"] == {"margin": 0.15, "band": 0.10, "tm_sim": 0.30}
+    assert rep.review["params"] == {"margin": 0.15, "band": 0.15, "tm_sim": 0.30}
     assert rep.review["rationale"]["status"] == "off"
     p = rep.predictions
     assert len(p["ids"]) == len(p["sentiment"]) == len(p["topic"]) == len(p["tm_assign"]) == 40
@@ -342,11 +359,11 @@ def test_topic_band_looks_only_at_the_two_decisions():
                       [0.95, 0.30, 0.70],    # scelti Mutui+Surroga dal locale (es. top1), escluso Carte +0,20
                       [0.56, 0.05, 0.05]])   # scelto più debole Mutui +0,06
     local = [["Mutui", "Carte"], ["Mutui", "Surroga"], ["Mutui"]]
-    res = RV.topic_cases(["a", "b", "c"], ["ta", "tb", "tc"], local, labels, thr, proba, local, None, TAX, None, P)
+    res = RV.topic_cases(["a", "b", "c"], ["ta", "tb", "tc"], local, labels, thr, proba, local, None, TAX, None, PT)
     by = {c["post_id"]: c for c in res["cases"]}
     assert set(by) == {"a", "c"}
     a = by["a"]
-    assert a["uncertainty"] == pytest.approx(0.2)                        # 1 - 0,08/0,10
+    assert a["uncertainty"] == pytest.approx(0.2)                        # r = 0,16: 1 - 0,16/0,20
     assert a["evidence"]["decisions"]["excluded"]["topic"] == "Surroga"
     assert a["evidence"]["decisions"]["selected"]["topic"] == "Carte" and not a["evidence"]["decisions"]["selected"]["in_bilico"]
     assert [x["topic"] for x in a["evidence"]["candidates"] if x["in_bilico"]] == ["Surroga"]

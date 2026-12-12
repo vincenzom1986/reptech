@@ -78,11 +78,12 @@ la sua probabilità, verdetto dell'LLM, motivazione dell'LLM (vedi sotto), 3 pos
 
 **Topic** — per ogni post si guardano solo le due decisioni più fragili del motore locale: il topic
 scelto più debole (minimo di probabilità − soglia fra i scelti) e l'escluso più forte (massimo fra gli
-esclusi); il post è incerto se una delle due è entro `review_band` (predefinito ±0,10) dalla soglia
-(incertezza = 1 − distanza/banda), oppure se locale e LLM divergono su almeno un topic, o se il post
-resta senza topic. Elementi: per ogni topic candidato probabilità e soglia, con le due decisioni
-in evidenza (segnate «in bilico» se entro la banda), quali topic ha scelto l'LLM, i topic ereditati dal padre (`parent_is_a`), 3 post
-simili del training con i loro topic.
+esclusi). La banda è relativa alla soglia: il post è in bilico se per una delle due |p − t| / max(t; 0,05)
+non supera `review_band` (predefinito 15%, cioè ±0,03 con soglia 0,20; sul set di sviluppo realistico
+segna circa 170 post su 600 compresi i 50 senza topic); è incerto anche se locale e LLM divergono su
+almeno un topic o se resta senza topic. Elementi: per ogni topic candidato probabilità e soglia, con le
+due decisioni in evidenza (segnate «in bilico» se entro la banda), quali topic ha scelto l'LLM, i topic
+ereditati dal padre (`parent_is_a`), 3 post simili del training con i loro topic.
 
 **Topic modeling** — incerti gli outlier (`-1`) e i post con appartenenza debole: similarità coseno
 al centroide del proprio topic sotto `review_tm_sim` (predefinito 0,3; si usa la similarità e non la
