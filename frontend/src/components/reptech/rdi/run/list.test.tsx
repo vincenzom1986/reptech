@@ -54,4 +54,13 @@ describe("elenco dei giri", () => {
     expect(bar).toBeGreaterThan(area);
     expect(html.slice(area, bar)).toMatch(/<\/section>$/);
   });
+
+  it("con la valutazione del modello in produzione la pagina ha due schede; la prima è Classificazione testi", () => {
+    const html = renderToStaticMarkup(<RdiSection production={<p>golden</p>} />);
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain("Modello in produzione");
+    expect(html).toContain("Nuovo giro");                    // aperta sui giri
+    expect(html).not.toContain("golden");
+    expect(renderToStaticMarkup(<RdiSection />)).not.toContain('role="tablist"');
+  });
 });

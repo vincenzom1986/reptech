@@ -7,8 +7,10 @@ import { n, Panel } from "../widgets";
 
 /** Registro dei modelli (RF-IA-MOD-OBB-002, RF-IA-RETR-OBB-001): classificare con una nuova versione,
  *  confrontarla, attivarla. Più lo storico del topic modelling con le metriche di qualità. */
-export function Models({ projectId, models, available, onChanged }: {
+export function Models({ projectId, models, available, onChanged, onOpenAi }: {
   projectId: number; models: RegistryModel[]; available: { id: string; label?: string }[]; onChanged: () => void;
+  /** apre Amministrazione › Modelli AI (connessioni e chiavi) */
+  onOpenAi?: () => void;
 }) {
   const [llm, setLlm] = useState("");
   const [activate, setActivate] = useState(false);
@@ -31,6 +33,12 @@ export function Models({ projectId, models, available, onChanged }: {
   };
   return (
     <div className="space-y-4">
+      {onOpenAi && (
+        <p className="text-sm text-muted-foreground">
+          Qui scegli quale modello classifica i contenuti e alimenta la dashboard. Connessioni, chiavi ed elenco dei modelli disponibili sono in{" "}
+          <button type="button" className="text-primary underline underline-offset-2" onClick={onOpenAi}>Amministrazione › Modelli AI</button>.
+        </p>
+      )}
       <Panel title="Modelli di classificazione" hint="Ogni modello usato resta nel registro con i suoi risultati: si può confrontare (menu 'Modello' nei filtri e nel playground) e attivare. Il modello attivo alimenta la dashboard.">
         <table className="w-full text-sm">
           <thead className="text-left text-xs text-muted-foreground">

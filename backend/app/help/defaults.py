@@ -66,9 +66,11 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
         "Il Supervisor configura anche le fonti automatiche (feed RSS delle testate, GDELT) e può rilanciare l'arricchimento.")},
     ("rt-monitor", "supervisor"): {"title": "Monitoraggio dei modelli", "body": (
         "- Playground: analisi di un testo o di un file Excel con spiegazione (testo mascherato, motivazione, tono, parole chiave).\n"
-        "- Valutazione su dataset: Excel con i valori attesi (sentiment, topic, tono) → metriche e punti della RDI.\n"
+        "- Valutazione su dataset, scheda «Classificazione testi»: giro in 4 passi su training, test e tassonomia, "
+        "con revisione dei casi incerti e consegna.\n"
+        "- Valutazione su dataset, scheda «Modello in produzione»: Excel con i valori attesi (sentiment, topic, tono) "
+        "→ metriche e punti della RDI.\n"
         "- Bias: effetto del nome dell'ente sul sentiment.\n"
-        "- Classificazione testi: giro in 4 passi su training, test e tassonomia, con revisione dei casi incerti e consegna.\n"
         "- Modelli e retraining: classificare con un altro modello e attivarlo.")},
     ("rt-inter", "supervisor"): {"title": "Interscambio Flussi", "body": (
         "Caricamento dei dizionari (Enti e Tematico) con controlli, log e cestino; scarico dei file mensili degli "

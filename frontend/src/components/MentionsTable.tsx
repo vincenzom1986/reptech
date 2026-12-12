@@ -13,7 +13,11 @@ const TONE: Record<string, string> = {
 
 const PAGE_SIZE = 50;
 
-export function MentionsTable({ projectId, reloadKey }: { projectId: number; reloadKey: number }) {
+export function MentionsTable({ projectId, reloadKey, title = "Contenuti", hint }: {
+  projectId: number; reloadKey: number;
+  /** nello spazio RepTech è il controllo dell'import: il lettore dei contenuti è in Dashboard */
+  title?: string; hint?: string;
+}) {
   const [mentions, setMentions] = useState<Mention[]>([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -48,7 +52,10 @@ export function MentionsTable({ projectId, reloadKey }: { projectId: number; rel
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-3">
-        <CardTitle className="text-sm">Contenuti ({total})</CardTitle>
+        <div>
+          <CardTitle className="text-sm">{title} ({total})</CardTitle>
+          {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
+        </div>
         {total > 0 && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <span>{pageStart}-{pageEnd} di {total}</span>

@@ -40,7 +40,7 @@ const HelpPanel = lazy(() => import("@/components/help/HelpPanel").then((m) => (
 const AiSettings = lazy(() => import("@/components/settings/ai/AiSettings").then((m) => ({ default: m.AiSettings })));
 const SettingsPanel = lazy(() => import("@/components/settings/SettingsPanel").then((m) => ({ default: m.SettingsPanel })));
 
-const MONITOR_TAB = { "rt-mon-play": "playground", "rt-mon-eval": "evaluation", "rt-mon-bias": "bias", "rt-mon-models": "models" } as const;
+const MONITOR_TAB = { "rt-mon-play": "playground", "rt-mon-bias": "bias", "rt-mon-models": "models" } as const;
 const CONFIG_TAB = { "rt-cfg-help": "help", "rt-cfg-rules": "rules", "rt-cfg-audit": "audit", "rt-cfg-retention": "retention" } as const;
 
 function SectionFallback() {
@@ -146,7 +146,10 @@ function AppInner() {
           <Suspense fallback={<div className="p-6"><SectionFallback /></div>}>
             {section === "ai"
               ? <AiSettings onGoRehearsal={() => navigate("rt-rdi", "new")} />
-              : <RdiSection onNavigate={navigate} />}
+              : <RdiSection onNavigate={navigate}
+                  production={mode !== "reptech" ? undefined : projectId !== null
+                    ? <ReptechMonitor projectId={projectId} tab="evaluation" />
+                    : <p className="text-sm text-muted-foreground">Per valutare il modello in produzione serve lo spazio di lavoro.</p>} />}
           </Suspense>
         </div>
       ) : (
@@ -192,11 +195,13 @@ function AppInner() {
                 {!isReptech && <SentimentEnrichCard projectId={projectId} reloadKey={reloadKey} />}
                 {!isReptech && <AgeEstimateCard projectId={projectId} reloadKey={reloadKey} />}
                 {!isReptech && <AgeRefineCard projectId={projectId} reloadKey={reloadKey} />}
-                <MentionsTable projectId={projectId} reloadKey={reloadKey} />
+                <MentionsTable projectId={projectId} reloadKey={reloadKey}
+                  title={isReptech ? "Righe importate" : undefined}
+                  hint={isReptech ? "Controllo dell'import: tutte le righe caricate, anche quelle escluse dall'analisi. I contenuti analizzati si leggono in Dashboard › Social e interazioni e News." : undefined} />
               </div>
             )
           ) : section in MONITOR_TAB ? (
-            <ReptechMonitor projectId={projectId} tab={MONITOR_TAB[section as keyof typeof MONITOR_TAB]} />
+            <ReptechMonitor projectId={projectId} tab={MONITOR_TAB[section as keyof typeof MONITOR_TAB]} onOpenAi={() => setSection("ai")} />
           ) : section in CONFIG_TAB ? (
             <ReptechConfig key={helpTarget} projectId={projectId} tab={CONFIG_TAB[section as keyof typeof CONFIG_TAB]} initialSection={helpTarget} />
           ) : section === "rt-inter-up" || section === "rt-inter-down" ? (

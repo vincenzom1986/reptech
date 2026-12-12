@@ -8,7 +8,7 @@ export type MonitorTab = "playground" | "evaluation" | "bias" | "models";
 
 /** Sezione "Monitoraggio dei modelli" (RF-WEB-MON, RF-IA-MON, RF-IA-RETR): solo RepTech Supervisor.
  *  La parte da mostrare la sceglie il menu. */
-export function ReptechMonitor({ projectId, tab }: { projectId: number; tab: MonitorTab }) {
+export function ReptechMonitor({ projectId, tab, onOpenAi }: { projectId: number; tab: MonitorTab; onOpenAi?: () => void }) {
   const [models, setModels] = useState<RegistryModel[]>([]);
   const [entities, setEntities] = useState<{ key: string; name: string }[]>([]);
   const [available, setAvailable] = useState<AiModel[]>([]);
@@ -24,7 +24,7 @@ export function ReptechMonitor({ projectId, tab }: { projectId: number; tab: Mon
       {tab === "playground" && <Playground projectId={projectId} models={usable} entities={entities} />}
       {tab === "evaluation" && <Evaluation projectId={projectId} models={usable} />}
       {tab === "bias" && <Bias projectId={projectId} models={usable} />}
-      {tab === "models" && <Models projectId={projectId} models={models} available={available} onChanged={() => setTick((t) => t + 1)} />}
+      {tab === "models" && <Models projectId={projectId} models={models} available={available} onChanged={() => setTick((t) => t + 1)} onOpenAi={onOpenAi} />}
     </div>
   );
 }

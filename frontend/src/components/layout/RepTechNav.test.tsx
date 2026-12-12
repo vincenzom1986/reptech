@@ -18,8 +18,8 @@ describe("menu RepTech nella barra laterale", () => {
   it("il Supervisor vede i quattro gruppi; è aperto quello della voce attiva", () => {
     const html = renderToStaticMarkup(<RepTechNav section="rt-rdi" onSection={noop} supervisor hasProject />);
     for (const g of ["Dashboard", "Monitoraggio dei modelli", "Interscambio Flussi", "Amministrazione"]) expect(html).toContain(g);
-    expect(html).toContain("Classificazione testi");
     expect(html).toContain("Valutazione su dataset");
+    expect(html).not.toContain("Classificazione testi");     // è una scheda dentro Valutazione su dataset
     expect(html).not.toContain("Upload dizionari");          // gruppo chiuso
     expect(html).not.toContain("Registro di sicurezza");
   });

@@ -11,7 +11,7 @@ describe("menu RepTech", () => {
     expect(visibleGroups(true).map((g) => g.id)).toEqual(["dashboard", "monitor", "inter", "admin"]);
   });
 
-  it("Classificazione testi sta in Monitoraggio, Acquisizione dati e Utenti e ruoli in Amministrazione", () => {
+  it("la valutazione su dataset (con Classificazione testi) sta in Monitoraggio, Acquisizione dati e Utenti e ruoli in Amministrazione", () => {
     expect(groupOf("rt-rdi")?.id).toBe("monitor");
     expect(groupOf("dati")?.id).toBe("admin");
     expect(groupOf("settings")?.id).toBe("admin");
@@ -61,7 +61,8 @@ describe("titoli e aiuto", () => {
   it("titolo: nome esteso in Dashboard, «Gruppo › Voce» altrove", () => {
     expect(sectionTitle("rt-social", "reptech")).toBe("Social media e altre interazioni digitali");
     expect(sectionTitle("rt-mon-play", "reptech")).toBe("Monitoraggio dei modelli › Playground");
-    expect(sectionTitle("rt-rdi", "reptech")).toBe("Monitoraggio dei modelli › Classificazione testi");
+    expect(sectionTitle("rt-rdi", "reptech")).toBe("Monitoraggio dei modelli › Valutazione su dataset");
+    expect(GROUPS[1].items.map((i) => i.label)).toEqual(["Playground", "Valutazione su dataset", "Bias", "Modelli e retraining"]);
     expect(sectionTitle("dati", "reptech")).toBe("Amministrazione › Acquisizione dati");
     expect(sectionTitle("dati", "listening")).toBe("Dati");
     expect(sectionTitle("ai", "listening")).toBe("Impostazioni › Modelli AI");
@@ -69,6 +70,7 @@ describe("titoli e aiuto", () => {
 
   it("le nuove voci usano l'aiuto del loro gruppo", () => {
     expect(helpKey("rt-mon-bias")).toBe("rt-monitor");
+    expect(helpKey("rt-rdi")).toBe("rt-monitor");
     expect(helpKey("rt-inter-down")).toBe("rt-inter");
     expect(helpKey("rt-cfg-rules")).toBe("rt-config");
     expect(helpKey("rt-home")).toBe("rt-home");

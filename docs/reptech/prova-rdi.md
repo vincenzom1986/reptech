@@ -8,8 +8,8 @@ formati, nomi delle colonne e dei campi della tassonomia si riconoscono da soli 
 
 Due modi di eseguirlo, stesso risultato:
 
-- **Dallo strumento (piano A):** voce «Classificazione testi» nel gruppo «Monitoraggio dei modelli» della barra
-  laterale (ruolo Supervisor, anche senza spazio di lavoro). Il web accoda il giro, il **worker ML** lo esegue, l'interfaccia mostra
+- **Dallo strumento (piano A):** voce «Valutazione su dataset» nel gruppo «Monitoraggio dei modelli» della barra
+  laterale (ruolo Supervisor, anche senza spazio di lavoro): si apre sulla scheda «Classificazione testi». Il web accoda il giro, il **worker ML** lo esegue, l'interfaccia mostra
   avanzamento ed esito.
 - **Da riga di comando (piano B):** `python -m reptech_ml.rdi run …` (sotto), nessun server necessario.
 
@@ -105,7 +105,7 @@ con `--llm-model`.
 La CLI è nel backend (`app.reptech.rdi_cli`), quindi è anche nell'immagine del worker. Da `ml/` resta
 l'alias `python -m reptech_ml.rdi`, con gli stessi comandi.
 
-**Piano B sul worker Azure.** Il kit si carica come sempre dall'interfaccia (Classificazione testi → Nuovo giro, passo Dati), poi:
+**Piano B sul worker Azure.** Il kit si carica come sempre dall'interfaccia (Valutazione su dataset → Nuovo giro, passo Dati), poi:
 
 ```bash
 az containerapp exec -n ca-reptech-ml -g rg-reptech --command "python -m app.reptech.rdi_cli rerun --run <ID>"
@@ -152,7 +152,7 @@ generato da LLM), `python -m reptech_ml.rdi score --out <dir> --golden <golden> 
 | Minuti | Azione |
 |---|---|
 | prima | Semafori verdi; «Prova connessione» riuscita; Prova generale superata (kit A, B, C e Foundry spento) |
-| 0-5 | Scaricare i tre file dal portale; Classificazione testi → Nuovo giro: colonne e tassonomia riconosciute nel passo Dati? |
+| 0-5 | Scaricare i tre file dal portale; Valutazione su dataset → Nuovo giro: colonne e tassonomia riconosciute nel passo Dati? |
 | 5-20 | «Avvia elaborazione» con LLM (≈ 5-10 min); in parallelo un secondo giro solo locale come riserva (o la CLI) |
 | 20-35 | Revisione dei casi incerti (facoltativa), prima i disaccordi; i casi non rivisti restano come deciso dal modello |
 | 35-45 | Consegna: controlli §7 verdi sulla versione scelta (Con correzioni / Solo modello); firma digitale di `metodologia.pdf` (PAdES o .p7m, da chi ha i poteri di firma), caricamento sul portale, «Trasmetti Risposta» |
@@ -181,7 +181,7 @@ Sull'ambiente `infra/azure-EY` (stesso RG, ACR, PostgreSQL e segreti `~/.reptech
 
 ## Prova generale
 
-Dallo strumento: Classificazione testi → Nuovo giro → passo Dati → **Kit di prova** › «Prova generale»
+Dallo strumento: Valutazione su dataset → Nuovo giro → passo Dati → **Kit di prova** › «Prova generale»
 (oppure «Prova generale e scaletta del giorno» in fondo all'elenco dei giri, o Amministrazione › Modelli AI ›
 Diagnostica › «Vai alla Prova generale», che apre il passo Dati di un nuovo giro). Il server genera i kit FINTI nei tre formati
 (A: CSV con `;`; B: Excel con id alfanumerici; C: CSV con `,`, etichette JSON e test in JSON), ciascuno con

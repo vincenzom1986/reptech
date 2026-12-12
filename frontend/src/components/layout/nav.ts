@@ -3,7 +3,7 @@
  *  modelli e Interscambio Flussi (solo RepTech Supervisor, RF-WEB-RUO-OBB-002). */
 import {
   ArrowDownToLine, ArrowUpFromLine, BarChart3, BookOpen, BrainCircuit, Building2, CalendarRange, ClipboardCheck,
-  Database, FileText, FlaskConical, GitCompare, History, Home, ListChecks, MessageCircleQuestion, MessagesSquare,
+  Database, FileText, FlaskConical, GitCompare, History, Home, MessageCircleQuestion, MessagesSquare,
   Newspaper, Scale, ScrollText, Tags, Users, Boxes, Archive,
 } from "lucide-react";
 
@@ -15,7 +15,7 @@ export type Section =
   // Dashboard
   | "rt-home" | "rt-social" | "rt-news" | "rt-comp" | "rt-enti" | "rt-annual" | "rt-report"
   // Monitoraggio dei modelli
-  | "rt-mon-play" | "rt-mon-eval" | "rt-mon-bias" | "rt-mon-models"
+  | "rt-mon-play" | "rt-mon-bias" | "rt-mon-models"
   // Interscambio Flussi
   | "rt-inter-up" | "rt-inter-down"
   // Amministrazione (ex Configurazione)
@@ -45,8 +45,8 @@ export const GROUPS: NavGroupDef[] = [
   ] },
   { id: "monitor", label: "Monitoraggio dei modelli", supervisor: true, items: [
     { id: "rt-mon-play", label: "Playground", icon: FlaskConical },
-    { id: "rt-mon-eval", label: "Valutazione su dataset", icon: ListChecks },
-    { id: "rt-rdi", label: "Classificazione testi", icon: ClipboardCheck, org: true },
+    // una sola voce: giri di Classificazione testi e valutazione del modello in produzione sul golden
+    { id: "rt-rdi", label: "Valutazione su dataset", icon: ClipboardCheck, org: true },
     { id: "rt-mon-bias", label: "Bias", icon: Scale },
     { id: "rt-mon-models", label: "Modelli e retraining", icon: Boxes },
   ] },
@@ -134,7 +134,7 @@ export function sectionTitle(section: Section, mode: Mode): string {
 
 /** Chiave dell'aiuto in linea: le voci nate dalle vecchie schede usano l'aiuto della sezione di prima. */
 export function helpKey(section: Section): string {
-  if (section.startsWith("rt-mon-")) return "rt-monitor";
+  if (section.startsWith("rt-mon-") || section === "rt-rdi") return "rt-monitor";
   if (section.startsWith("rt-inter-")) return "rt-inter";
   if (section.startsWith("rt-cfg-")) return "rt-config";
   return section;
