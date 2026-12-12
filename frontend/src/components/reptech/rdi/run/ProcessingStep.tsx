@@ -8,7 +8,8 @@ const ROW_STATE: Record<TaskRow["state"], [StatusVariant, string]> = {
   todo: ["neutral", "In attesa"], running: ["info", "In corso"], done: ["success", "Completato"], stopped: ["danger", "Fermo"],
 };
 
-function Indicator({ label, value, hint }: { label: string; value: string; hint: string }) {
+/** Indicatore con etichetta, valore grande e nota (riusato dalla Consegna). */
+export function Indicator({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
     <Card><CardContent className="space-y-1 py-4">
       <div className={typography.label}>{label}</div>
