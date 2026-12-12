@@ -62,7 +62,39 @@ def _engine_text(engine: str, task: str) -> str:
     return _LOCAL[task] + "\n"
 
 
-def render(rep, llm_info: dict | None = None) -> str:
+def review_section(rv: dict) -> str:
+    """Sezione «Revisione umana». `rv` = {"version": "corrected"|"model", "tasks": {task: {label, criterion,
+    found, reviewed, corrected}}, "rows": [correzioni]} (lo prepara app.reptech.rdi_review.review_doc)."""
+    L: list[str] = []
+    a = L.append
+    a("## Revisione umana\n")
+    if rv["version"] == "model":
+        a("Versione consegnata: **solo modello**. I file sono gli output dei modelli senza interventi umani. "
+          "Non ci sono correzioni; i casi incerti individuati sono riportati per trasparenza.\n")
+    else:
+        a("Versione consegnata: **con correzioni**. Dopo l'elaborazione una persona ha rivisto i casi che i "
+          "modelli segnalavano come incerti, con gli elementi usati dai modelli (probabilità, soglie, verdetto "
+          "dell'LLM, post simili del training). Le decisioni sono applicate ai file consegnati; gli output dei "
+          "modelli restano conservati senza modifiche. Una conferma della scelta del modello conta fra i casi "
+          "rivisti ma non è una correzione.\n")
+    a(_table([{"task": t["label"], "criterio": t["criterion"], "casi incerti": t["found"],
+               "rivisti": t["reviewed"], "corretti": t["corrected"]} for t in rv["tasks"].values()],
+             ["task", "criterio", "casi incerti", "rivisti", "corretti"]))
+    if rv["version"] == "model":
+        a("Tutti i post sono rimasti come deciso dai modelli.\n")
+        return "\n".join(L)
+    a("### Registro delle correzioni\n")
+    a(_table([{"task": r["task_label"], "id": r["post_id"], "modello": r["model_label"],
+               "corretto": r["value_label"], "motivazione": r.get("note") or "", "chi": r.get("decided_by") or "",
+               "quando": r.get("created_at") or ""} for r in rv["rows"]],
+             ["task", "id", "modello", "corretto", "motivazione", "chi", "quando"]))
+    left = sum(max(0, t["found"] - t["reviewed"]) for t in rv["tasks"].values())
+    a(f"Ci sono {left} post fra i casi incerti non rivisti: sono rimasti come deciso dai modelli, come tutti "
+      "i post non segnalati.\n")
+    return "\n".join(L)
+
+
+def render(rep, llm_info: dict | None = None, review: dict | None = None) -> str:
     r = rep if isinstance(rep, dict) else rep.__dict__
     s, t, m = (r["tasks"].get(k, {}) for k in ("sentiment", "topic_analysis", "topic_modeling"))
     cfg, env = r["config"], r["environment"]
@@ -162,6 +194,8 @@ def render(rep, llm_info: dict | None = None) -> str:
         for name, p in (llm_info.get("prompts") or {}).items():
             a(f"\nIstruzioni `{name}`:\n\n```\n{p}\n```\n")
 
+    if review:
+        a(review_section(review))
     a("## Controlli preliminari (§7)\n")
     a(_table([{"file": v["file"], "esito": "OK" if v["ok"] else "ERRORI", "errori": "; ".join(v["errori"][:5]),
                "dettagli": v["stat"]} for v in r["validation"]]))

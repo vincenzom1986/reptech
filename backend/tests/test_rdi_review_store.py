@@ -187,3 +187,38 @@ def test_review_payload_options_and_corrections_log(db, db_org_id):
     run.review = None
     old = RR.review_payload(db, run, "sentiment")
     assert old["available"] is False and "rilancialo" in old["message"] and old["cases"] == []
+
+
+# --- metodologia: sezione «Revisione umana» ---------------------------------------------------------
+
+RV_DOC = {"version": "corrected",
+          "tasks": {"sentiment": {"label": "Task 1 — sentiment", "criterion": "margine sotto 0.15", "found": 12,
+                                  "reviewed": 5, "corrected": 2},
+                    "topic": {"label": "Task 2 — topic analysis", "criterion": "banda", "found": 3, "reviewed": 0,
+                              "corrected": 0}},
+          "rows": [{"task_label": "Task 1 — sentiment", "post_id": "p|1", "model_label": "neutro",
+                    "value_label": "negativo", "note": "ironico", "decided_by": "a@b.it",
+                    "created_at": "2026-12-17T10:00"}]}
+
+
+def test_review_section_corrected_and_model():
+    from app.reptech.core.rdi.methodology import review_section
+    md = review_section(RV_DOC)
+    assert md.startswith("## Revisione umana") and "con correzioni" in md
+    assert "margine sotto 0.15" in md and "| 12 | 5 | 2 |" in md
+    assert "p/1" in md and "ironico" in md and "a@b.it" in md     # «|» non spezza la tabella
+    assert "10 post fra i casi incerti non rivisti" in md and "rimasti come deciso dai modelli" in md
+    model = review_section({**RV_DOC, "version": "model", "rows": []})
+    assert "solo modello" in model and "Non ci sono correzioni" in model and "Registro" not in model
+
+
+def test_render_puts_review_before_section_7():
+    from app.reptech.core.rdi.methodology import render
+    rep = {"tasks": {}, "config": {"embedding_model": None, "seed": 1}, "environment": {}, "started_at": 0,
+           "seconds": 1, "validation": [], "inputs": {}, "log": [],
+           "data": {"train": {"righe": 1, "colonne": "x", "sentiment": {}, "senza_topic": 0, "avvisi": []},
+                    "test": {"righe": 1, "colonne": "x", "avvisi": []}},
+           "taxonomy": {"topic": 1, "macro_topic": 1, "specificazioni": 0, "con_propagazione": 0, "avvisi": []}}
+    md = render(rep, review=RV_DOC)
+    assert md.index("## Revisione umana") < md.index("## Controlli preliminari (§7)")
+    assert "## Revisione umana" not in render(rep)
