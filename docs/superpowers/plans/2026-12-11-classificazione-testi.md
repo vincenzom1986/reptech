@@ -60,7 +60,7 @@ Il rilascio su Azure **non** fa parte del piano: richiede la conferma dell'utent
 
 ## Decisioni prese dove la specifica è ambigua o urta il codice
 
-1. **Soglie come interi in centesimi.** Lo schema RDI accetta solo interi (`validate_values` fa `int(v)`). `review_margin=15`, `review_band=10`, `review_tm_sim=30` sono centesimi (0,15 / 0,10 / 0,30); `run_config` divide per 100. `review_rationale_timeout=60` è in secondi (0 = nessuna motivazione).
+1. **Soglie come interi in centesimi.** Lo schema RDI accetta solo interi (`validate_values` fa `int(v)`). `review_margin=15`, `review_band=15`, `review_tm_sim=30` sono centesimi (0,15 / ±15% della soglia / 0,30); `run_config` divide per 100. `review_rationale_timeout=60` è in secondi (0 = nessuna motivazione).
 2. **«Probabilità usate per la decisione finale».** Quando vince un motore LLM puro non esistono probabilità; quando vince la combinazione LLM+locale la decisione usa un punteggio misto. Si mostrano sempre le probabilità (e per i topic le soglie) del **miglior motore locale**, con il verdetto dell'LLM accanto; l'interfaccia lo dichiara («Probabilità del modello locale»). Il criterio «margine» del sentiment e «banda di soglia» dei topic usa quindi le probabilità locali.
 3. **Limite di 200 casi per task.** La specifica stima «≤ 200 casi»: `review.py` tiene i 200 più incerti per task (`MAX_CASES`) e salva anche quanti ne ha trovati (`found`).
 4. **Correzioni su qualunque post del test.** L'API accetta una decisione per ogni `post_id` del test (422 se non esiste), non solo per i casi segnalati; l'interfaccia propone solo i casi incerti.
@@ -4914,7 +4914,7 @@ git commit -m "feat(rdi-ui): elenco dei giri e area di lavoro in 4 passi; via wi
 - [ ] **Step 1: Documentazione** — in `docs/reptech/prova-rdi.md`:
   - «Valutazione su dataset» → «Classificazione testi» ovunque;
   - le istruzioni del giorno della prova seguono i 4 passi (Dati → Elaborazione → Revisione → Consegna), con «Kit di prova» nel passo Dati e la scelta «Con correzioni / Solo modello» nella Consegna;
-  - una riga sui parametri «Revisione» in Impostazioni › Modelli AI › Motori (margine 15, banda 10, similarità 30, motivazioni 60 s);
+  - una riga sui parametri «Revisione» in Impostazioni › Modelli AI › Motori (margine 15, banda 15, similarità 30, motivazioni 60 s);
   - la scheda «Configurazione» non esiste più: la configurazione del giro è nel passo Dati.
 
 - [ ] **Step 2: Suite complete**

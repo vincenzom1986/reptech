@@ -1,4 +1,4 @@
-"""Valutazione su dataset (prova RDI) dentro il prodotto: impostazioni, anteprima, coda, esecuzione.
+"""Classificazione testi (prova RDI) dentro il prodotto: impostazioni, anteprima, coda, esecuzione.
 
 Il motore è `app.reptech.core.rdi` (lo stesso della riga di comando). Qui c'è solo ciò che lega il
 motore al DB: le impostazioni per organizzazione (descritte da `SCHEMA`, che l'interfaccia mostra

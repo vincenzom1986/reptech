@@ -1,4 +1,4 @@
-"""Valutazione su dataset nel prodotto: impostazioni, anteprima, coda, worker, risultati (API)."""
+"""Classificazione testi nel prodotto: impostazioni, anteprima, coda, worker, risultati (API)."""
 from __future__ import annotations
 
 import io

@@ -60,6 +60,7 @@ export function ProcessingView({ run, now = Date.now() }: { run: RdiRun; now?: n
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="space-y-6">
         {run.status === "failed" && <InlineMessage tone="error">{`Il giro non è andato a buon fine: ${run.error ?? "errore sconosciuto"}`}</InlineMessage>}
+        {run.status !== "failed" && run.error && <InlineMessage tone="info">{run.error}</InlineMessage>}
         {run.status === "cancelled" && <InlineMessage tone="info">Giro interrotto: «Riprova» lo rilancia con gli stessi file e la stessa configurazione.</InlineMessage>}
         {run.status === "queued" && <InlineMessage tone="info">In attesa del worker ML…</InlineMessage>}
         <div className="grid gap-3 sm:grid-cols-3">

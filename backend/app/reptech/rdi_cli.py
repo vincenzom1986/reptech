@@ -1,4 +1,4 @@
-"""Prova RDI da riga di comando: stesso motore della sezione «Valutazione su dataset».
+"""Prova RDI da riga di comando: stesso motore della sezione «Classificazione testi».
 
 Vive nel backend così è anche nell'immagine del worker ML (piano B sul worker Azure):
 

@@ -53,10 +53,6 @@ export function navTarget(action: ActionId, step: Step, run: RdiRun | null): Ste
     default: return null;
   }
 }
-/** Arrivando alla Revisione da un altro passo (barra o intestazione) il fuoco va sul passo, perché le scorciatoie
- *  valgono solo dentro `[data-rdi-review]`. */
-export const shouldFocusReview = (from: Step, to: Step) => to === 2 && from !== 2;
-
 export interface ReviewTarget { task: RdiTask; post?: string }
 /** «Torna alla revisione» dalla Consegna: con task (e post) apre quel caso, senza argomenti la revisione com'era. */
 export function backToReview(task?: RdiTask, post?: string): { step: Step; target: ReviewTarget | null } {

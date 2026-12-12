@@ -62,4 +62,12 @@ describe("passo Elaborazione", () => {
     expect(html).toContain("In attesa del worker ML");
     expect(html).toContain("LLM non usato o non ancora chiamato");
   });
+  it("l'errore del giro si vede anche quando lo stato non è «failed» (avvisi, annullamento)", () => {
+    const warn = renderToStaticMarkup(<ProcessingView run={run({ error: "Giro completato con avvisi: vedere la validazione e il report" })} />);
+    expect(warn).toMatch(/role="status"[^>]*>Giro completato con avvisi: vedere la validazione e il report</);
+    const stop = renderToStaticMarkup(<ProcessingView run={run({ status: "cancelled", error: "Annullato dall'utente" })} />);
+    expect(stop).toContain("Annullato dall&#x27;utente");
+    const fail = renderToStaticMarkup(<ProcessingView run={run({ status: "failed", error: "boom" })} />);
+    expect((fail.match(/boom/g) ?? []).length).toBe(1);
+  });
 });

@@ -26,6 +26,7 @@ describe("elenco dei giri", () => {
     const html = renderToStaticMarkup(<RunTable runs={[run({ id: 9, status: "running" })]} onOpen={noop} onDelete={noop} onRetry={noop} />);
     expect(html).toMatch(/aria-disabled="true"[^>]*aria-describedby="rdi-del-reason-9"[^>]*>Elimina</);
     expect(html).toMatch(/id="rdi-del-reason-9"[^>]*>Interrompi il giro prima di eliminarlo</);
+    expect(html).toMatch(/title="Interrompi il giro prima di eliminarlo"[^>]*>Elimina</);
   });
   it("pagina d'arrivo: elenco con «Nuovo giro»", () => {
     const html = renderToStaticMarkup(<RdiSection />);

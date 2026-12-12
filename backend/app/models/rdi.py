@@ -1,4 +1,4 @@
-"""Valutazione su dataset (prova RDI Banca d'Italia): impostazioni per organizzazione, coda dei giri
+"""Classificazione testi (prova RDI Banca d'Italia): impostazioni per organizzazione, coda dei giri
 consumata dal worker ML, battito del worker per la diagnostica.
 
 I file caricati e lo zip dei risultati stanno nel DB (pochi MB): web e worker girano in container

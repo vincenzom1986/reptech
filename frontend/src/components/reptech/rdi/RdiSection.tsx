@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { takeNavIntent } from "@/lib/navIntent";
+import { useEffect, useState } from "react";
+import { peekNavIntent, takeNavIntent } from "@/lib/navIntent";
 import { RunListPage } from "./run/RunList";
 import { RunWorkspace } from "./run/RunWorkspace";
 
@@ -9,7 +9,9 @@ type Open = number | "new" | null;
  *  Intento «new» (da Modelli AI › «Vai alla Prova generale»): si apre il nuovo giro al passo Dati, dove ci sono i kit
  *  di prova e la prova generale. */
 export function RdiSection({ onNavigate }: { onNavigate?: (section: "ai", tab?: string) => void }) {
-  const [open, setOpen] = useState<Open>(() => (takeNavIntent("rt-rdi") === "new" ? "new" : null));
+  // Si legge con peek (StrictMode ripete l'inizializzatore) e si consuma dopo il montaggio.
+  const [open, setOpen] = useState<Open>(() => (peekNavIntent("rt-rdi") === "new" ? "new" : null));
+  useEffect(() => { takeNavIntent("rt-rdi"); }, []);
   const [showRehearsal, setShowRehearsal] = useState(false);
   const show = (o: Open) => { setShowRehearsal(false); setOpen(o); };
   if (open === null) {

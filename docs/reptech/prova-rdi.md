@@ -35,8 +35,8 @@ per le motivazioni dell'LLM 60 s (0 = nessuna motivazione). Non c'è più una sc
 pagina: ciò che vale per il singolo giro si sceglie nel passo Dati.
 
 Un giro si apre in un'area di lavoro a tutta altezza: intestazione con i 4 passi, contenuto del passo che
-scorre, barra in basso con i soli pulsanti (un pulsante disattivato dice accanto perché). Si torna ai passi
-già fatti, non si salta avanti.
+scorre, barra in basso con i soli pulsanti (un pulsante disattivato dice accanto perché). I passi non ancora
+raggiungibili restano bloccati.
 
 1. **Dati:** training, test, tassonomia (golden facoltativo, solo prove interne) e nome del giro. Appena ci
    sono i tre file compare quanto è stato capito: tassonomia letta, colonne riconosciute e correggibili
@@ -72,9 +72,12 @@ Se risponde a meno del 90% dei post non concorre: la metodologia non attribuisce
 | `predizioni_classificazione.csv` | `id;sentiment;topic` (task 1 e 2) |
 | `assegnazioni_topic_modeling.csv` | `id;topic_id` (task 3, `-1` = outlier) |
 | `descrizione_topic_modeling.csv` | `topic_id;nome_topic;parole_chiave` |
-| `metodologia.md` | documentazione §6.4, generata da ciò che è stato fatto davvero |
+| `metodologia.md` | documentazione §6.4, generata da ciò che è stato fatto davvero (solo nello zip) |
 | `metodologia.pdf` | la stessa documentazione in PDF: è il file da firmare digitalmente e caricare |
-| `report.json` | scelte, metriche in validazione incrociata, controlli §7, registro |
+| `report.json` | scelte, metriche in validazione incrociata, controlli §7, registro (solo nello zip) |
+
+Nel passo Consegna si scaricano uno per uno i tre CSV e `metodologia.pdf`; «Scarica tutto (.zip)» contiene
+anche `metodologia.md` e `report.json`.
 
 I CSV sono UTF-8 senza BOM, `;`, ogni campo tra doppi apici, `|` tra topic e parole chiave, `""` per
 nessun topic. Il validatore del §7 li rilegge dal disco a fine esecuzione.

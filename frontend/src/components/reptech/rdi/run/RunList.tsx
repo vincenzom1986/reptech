@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import type { RdiRun } from "@/api";
 import { deleteRdiRun, listRdiRuns, retryRdiRun } from "@/api";
@@ -22,8 +22,10 @@ const uncertain = (r: RdiRun) => {
   return v ? `${Object.values(v).reduce<number>((a, b) => a + (b ?? 0), 0)} casi incerti` : "—";
 };
 
-export function RunTable({ runs, onOpen, onDelete, onRetry }: {
+export function RunTable({ runs, onOpen, onDelete, onRetry, retrying = null }: {
   runs: RdiRun[]; onOpen: (id: number) => void; onDelete: (r: RdiRun) => void; onRetry: (r: RdiRun) => void;
+  /** Giro per cui «Riprova» è in corso: il pulsante non riparte (niente secondo giro da un doppio clic). */
+  retrying?: number | null;
 }) {
   const cols: DataTableColumn<RdiRun>[] = [
     { key: "name", header: "Giro", cell: (r) => (
@@ -40,9 +42,12 @@ export function RunTable({ runs, onOpen, onDelete, onRetry }: {
       const reasonId = locked ? `rdi-del-reason-${r.id}` : undefined;
       return (
         <div className="flex items-center justify-end gap-1">
-          {(r.status === "failed" || r.status === "cancelled") && <Button size="sm" variant="outline" onClick={() => onRetry(r)}>Riprova</Button>}
+          {(r.status === "failed" || r.status === "cancelled") && (
+            <Button size="sm" variant="outline" aria-disabled={retrying !== null || undefined}
+              className={retrying !== null ? "cursor-not-allowed opacity-50" : undefined}
+              onClick={() => { if (retrying === null) onRetry(r); }}>{retrying === r.id ? "Avvio…" : "Riprova"}</Button>)}
           <Button size="sm" variant="outline" onClick={() => onOpen(r.id)}>Apri</Button>
-          <Button size="sm" variant="ghost" aria-disabled={locked || undefined} aria-describedby={reasonId}
+          <Button size="sm" variant="ghost" aria-disabled={locked || undefined} aria-describedby={reasonId} title={locked ? DELETE_LOCKED : undefined}
             className={locked ? "cursor-not-allowed opacity-50" : undefined} onClick={() => { if (!locked) onDelete(r); }}>Elimina</Button>
           {reasonId && <span id={reasonId} className="sr-only">{DELETE_LOCKED}</span>}
         </div>
@@ -63,6 +68,8 @@ export function RunListPage({ onOpen, onNew, onSettings, showRehearsal }: {
   const [busy, setBusy] = useState(false);
   const [actErr, setActErr] = useState<string | null>(null);
   const [retryErr, setRetryErr] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState<number | null>(null);
+  const retryLock = useRef(false);
   const [reload, setReload] = useState(0);
   useEffect(() => {
     let stop = false;
@@ -82,8 +89,11 @@ export function RunListPage({ onOpen, onNew, onSettings, showRehearsal }: {
       .catch((e) => setActErr(msg(e))).finally(() => setBusy(false));
   };
   const retry = (r: RdiRun) => {
-    setRetryErr(null);
-    retryRdiRun(r.id).then((n) => onOpen(n.id)).catch((e) => setRetryErr(`«Riprova» non riuscito: ${msg(e)}`));
+    if (retryLock.current) return;          // il ref ferma anche due clic nello stesso render
+    retryLock.current = true;
+    setRetrying(r.id); setRetryErr(null);
+    retryRdiRun(r.id).then((n) => onOpen(n.id)).catch((e) => setRetryErr(`«Riprova» non riuscito: ${msg(e)}`))
+      .finally(() => { retryLock.current = false; setRetrying(null); });
   };
   return (
     <div className="space-y-6">
@@ -101,7 +111,7 @@ export function RunListPage({ onOpen, onNew, onSettings, showRehearsal }: {
           {err ? <ErrorBlock message={err} onRetry={() => setReload((x) => x + 1)} />
             : !runs ? <TableSkeleton rows={4} label="Caricamento dei giri" />
             : !runs.length ? <EmptyState title="Nessun giro" description="Carica training, test e tassonomia per il primo giro." action={<Button onClick={onNew}>Nuovo giro</Button>} />
-            : <RunTable runs={runs} onOpen={onOpen} onDelete={setToDelete} onRetry={retry} />}
+            : <RunTable runs={runs} onOpen={onOpen} onDelete={setToDelete} onRetry={retry} retrying={retrying} />}
         </CardContent>
       </Card>
       <details open={showRehearsal || undefined} className="rounded-md border bg-card px-5 py-3">

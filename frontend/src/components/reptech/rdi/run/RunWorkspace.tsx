@@ -12,7 +12,7 @@ import { RunHeader } from "./RunHeader";
 import { type Draft, RUN_KEYS, buildOverrides, canStart, draftFiles, emptyDraft, kitDraft } from "./draft";
 import { ACTIVE } from "./format";
 import { type ActionId, STEPS, type Step, bottomBar, initialStep } from "./steps";
-import { type ReviewTarget, backToReview, llmModelName, navTarget, reviewMountKey, shouldFocusReview, startReasonFor,
+import { type ReviewTarget, backToReview, llmModelName, navTarget, reviewMountKey, startReasonFor,
   startRunPolling } from "./workspace";
 
 const msg = (e: unknown) => String((e as Error)?.message ?? e);
@@ -37,7 +37,6 @@ export function RunWorkspace({ runId, onExit, onOpenRun, onRehearsalStarted }: {
   const [settings, setSettings] = useState<RdiSettingsResponse | null>(null);
   const [version, setVersion] = useState<RdiVersion>("corrected");
   const [target, setTarget] = useState<ReviewTarget | null>(null);
-  const [focusReview, setFocusReview] = useState(0);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -71,18 +70,12 @@ export function RunWorkspace({ runId, onExit, onOpenRun, onRehearsalStarted }: {
       .catch((e) => setErr(`Configurazione non disponibile: ${msg(e)}`));
   }, [runId]);
 
-  // Arrivando alla Revisione da un altro passo il fuoco va sul passo (le scorciatoie valgono solo lì dentro).
-  useEffect(() => {
-    if (!focusReview || step !== 2) return;
-    document.querySelector<HTMLElement>("[data-rdi-review]")?.focus({ preventScroll: true });
-  }, [focusReview, step]);
-
   /** Cambio di passo da barra o intestazione. `keepTarget` solo per «Torna alla revisione» su un caso:
-   *  altrimenti la Revisione si riapre dal primo caso da rivedere, non sull'ultimo caso aperto dalla Consegna. */
+   *  altrimenti la Revisione si riapre dal primo caso da rivedere, non sull'ultimo caso aperto dalla Consegna.
+   *  Il fuoco sul passo Revisione lo mette ReviewStep al montaggio: cambiando passo l'area (con `key={step}`) si rimonta. */
   const go = (to: Step, keepTarget = false) => {
     if (to === step) return;
     if (!keepTarget) setTarget(null);
-    if (shouldFocusReview(step, to)) setFocusReview((x) => x + 1);
     setErr(null);
     setStep(to);
   };
@@ -144,7 +137,7 @@ export function RunWorkspace({ runId, onExit, onOpenRun, onRehearsalStarted }: {
     body = loadErr ? <ErrorBlock message={loadErr} /> : <TableSkeleton rows={6} label="Caricamento del giro" />;
   } else if (step === 0 || !run) {
     body = run ? <DataSummary run={run} /> : (
-      <DataStepView draft={draft} onChange={(p) => setDraft((d) => ({ ...d, ...p }))} preview={preview} previewBusy={previewBusy}
+      <DataStepView draft={draft} onChange={(p) => { setStartError(null); setDraft((d) => ({ ...d, ...p })); }} preview={preview} previewBusy={previewBusy}
         previewError={previewError} onRetryPreview={() => readPreview(false)} startError={startError}
         settings={settings} busy={busy} onReread={() => readPreview(true)}
         onKit={(v) => wrap(getRdiKit(v).then((k) => setDraft((d) => kitDraft(d, k))), "Kit di prova non disponibile: ")}

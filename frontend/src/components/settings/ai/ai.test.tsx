@@ -153,7 +153,7 @@ describe("schede di Modelli AI", () => {
     expect(bad).toContain('role="alert"');
     expect(bad).not.toContain("Configurazione utilizzabile con dati reali");
   });
-  it("Valutazione su dataset: configurazione in sola lettura con il collegamento alle impostazioni", () => {
+  it("Classificazione testi: configurazione in sola lettura con il collegamento alle impostazioni", () => {
     const html = renderToStaticMarkup(<ActiveConfigCard canEdit onOpenSettings={noop}
       config={{ activeProfile: "Foundry spento", modified: false, values: VALUES, problems: [] }} />);
     expect(html).toContain("Foundry spento");

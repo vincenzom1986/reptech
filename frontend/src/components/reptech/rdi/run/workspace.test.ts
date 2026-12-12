@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RdiRun } from "@/api";
 import { emptyDraft } from "./draft";
 import { preview, run } from "./testFixtures";
-import { POLL_ACTIVE_MS, POLL_ERROR_MS, backToReview, llmModelName, navTarget, pollDelay, reviewMountKey, shouldFocusReview,
+import { POLL_ACTIVE_MS, POLL_ERROR_MS, backToReview, llmModelName, navTarget, pollDelay, reviewMountKey,
   startReasonFor, startRunPolling } from "./workspace";
 
 /** Timer finti: si fanno scattare a mano. */
@@ -88,12 +88,6 @@ describe("passaggi fra i passi", () => {
     expect(navTarget("back", 0, run())).toBe(0);
     expect(navTarget("download-all", 3, run())).toBeNull();
     expect(navTarget("stop", 1, run({ status: "running" }))).toBeNull();
-  });
-  it("il fuoco torna al passo Revisione solo quando ci si arriva da un altro passo", () => {
-    expect(shouldFocusReview(3, 2)).toBe(true);
-    expect(shouldFocusReview(1, 2)).toBe(true);
-    expect(shouldFocusReview(2, 2)).toBe(false);
-    expect(shouldFocusReview(2, 3)).toBe(false);
   });
   it("«Torna alla revisione»: passo 3 e chiave che rimonta la revisione sul caso", () => {
     expect(backToReview("topic", "p2")).toEqual({ step: 2, target: { task: "topic", post: "p2" } });

@@ -5,7 +5,7 @@ import {
   getAiConfig, getRdiSettings, getRdiStatus, listLlmKeys, saveAiDeployments, saveAiProfile, saveRdiSettings, testAiDeployment,
 } from "@/api";
 import { Button, ErrorBlock, PageHeader, StatusBadge, TableSkeleton, UnderlineTabPanel, UnderlineTabs } from "@/design-system";
-import { takeNavIntent } from "@/lib/navIntent";
+import { peekNavIntent, takeNavIntent } from "@/lib/navIntent";
 import { CONNECTION_KEYS, DeploymentChecks, changedKeys, editableKeys, pick } from "./aiHelpers";
 import { ConnectionsTab } from "./ConnectionsTab";
 import { DiagnosticsTab } from "./DiagnosticsTab";
@@ -32,7 +32,9 @@ export function ActiveProfileBadge({ name, modified }: { name: string | null; mo
 /** Modelli AI (solo amministratori). Carica i dati e orchestra le schede, che sono componenti di sola
  *  presentazione. Un solo «Salva» per endpoint, modelli e motori, in una barra fuori dall'area che scorre. */
 export function AiSettings({ initialTab = "connections", onGoRehearsal }: { initialTab?: AiTab; onGoRehearsal?: () => void }) {
-  const [tab, setTab] = useState<AiTab>(() => (takeNavIntent("ai") as AiTab | undefined) ?? initialTab);
+  // Intento letto con peek (StrictMode ripete l'inizializzatore) e consumato dopo il montaggio.
+  const [tab, setTab] = useState<AiTab>(() => (peekNavIntent("ai") as AiTab | undefined) ?? initialTab);
+  useEffect(() => { takeNavIntent("ai"); }, []);
   const [config, setConfig] = useState<AiConfigResponse | null>(null);
   const [settings, setSettings] = useState<RdiSettingsResponse | null>(null);
   const [draft, setDraft] = useState<RdiValues>({});
