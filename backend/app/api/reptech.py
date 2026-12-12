@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.analytics import _panel_cache_key, _require_project
 from app.api.deps import AuthCtx, get_current_user, require_role
+from app.config import settings
 from app.db import get_db
 from app.metrics import graph_cache
 from app.models import DictionaryUpload, Project
@@ -57,6 +58,8 @@ async def upload_dictionary(
     ctx: AuthCtx = Depends(require_role("admin")),
 ) -> dict:
     _reptech_project(db, project_id, ctx)
+    if apply_now and settings.is_prod:
+        raise HTTPException(status_code=403, detail="«Applica subito» esiste solo negli ambienti di demo")
     if kind not in ds.KINDS:
         raise HTTPException(status_code=422, detail=f"kind deve essere uno di {list(ds.KINDS)}")
     if note:

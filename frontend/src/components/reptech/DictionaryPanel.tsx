@@ -1,3 +1,4 @@
+import { useBranding } from "@/lib/branding";
 import { useCallback, useEffect, useState } from "react";
 import { Download, Trash2, Upload } from "lucide-react";
 import { DictionaryUpload, deleteDictionary, dictionaryFileUrl, listDictionaries, uploadDictionary } from "@/api";
@@ -21,6 +22,7 @@ export function DictionaryPanel({ projectId, kind, onChanged }: {
   const [file, setFile] = useState<File | null>(null);
   const [note, setNote] = useState("");
   const [applyNow, setApplyNow] = useState(false);
+  const { demo } = useBranding();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [noteErr, setNoteErr] = useState<string | null>(null);
@@ -64,9 +66,11 @@ export function DictionaryPanel({ projectId, kind, onChanged }: {
               aria-label="Note di caricamento" className="h-8 w-64" aria-invalid={!!noteErr} aria-describedby={noteErr ? `nota-${kind}` : undefined} />
             <FieldMessage id={`nota-${kind}`} message={noteErr} />
           </span>
-          <label className="flex items-center gap-1 text-xs text-muted-foreground" title="Solo per demo: la versione vale dal mese corrente">
-            <input type="checkbox" checked={applyNow} onChange={(e) => setApplyNow(e.target.checked)} /> Applica subito (demo)
-          </label>
+          {demo && (
+            <label className="flex items-center gap-1 text-xs text-muted-foreground" title="Solo per demo: la versione vale dal mese corrente">
+              <input type="checkbox" checked={applyNow} onChange={(e) => setApplyNow(e.target.checked)} /> Applica subito (demo)
+            </label>
+          )}
           <Button size="sm" className="h-8 gap-1" disabled={!file || busy} onClick={send}><Upload className="h-3.5 w-3.5" /> Carica</Button>
         </div>
       ) : <p className="mb-3 text-xs text-muted-foreground">Il caricamento è riservato al ruolo Supervisor.</p>}

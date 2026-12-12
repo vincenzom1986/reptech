@@ -37,6 +37,15 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> AuthCtx
     return AuthCtx(user=user, org_id=user.org_id, role=user.role)
 
 
+def require_listening() -> None:
+    """Rotte del vecchio prodotto «listening» (analytics, temi, chiedi ai dati, insight, sentiment, stima
+    dell'età): esistono solo con FEATURE_LISTENING acceso. Spento, l'app è solo RepTech e queste rotte
+    rispondono 404 — in particolare quelle che profilano persone fisiche (età, influencer)."""
+    from app.config import settings
+    if not settings.feature_listening:
+        raise HTTPException(status_code=404, detail="Funzione non disponibile in questa installazione")
+
+
 def require_role(*roles: str):
     def _dep(request: Request, ctx: AuthCtx = Depends(get_current_user), db: Session = Depends(get_db)) -> AuthCtx:
         allowed = set(roles) | {"owner"}  # owner sempre incluso

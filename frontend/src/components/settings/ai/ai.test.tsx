@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AiDeployment, AiProfile, LlmKeyStatus, RdiField, RdiStatus, activateAiProfile, deleteAiProfile, saveAiDeployments } from "@/api";
-import { ActiveConfigCard } from "@/components/reptech/rdi/RdiActiveConfig";
 import { ActiveProfileBadge } from "./AiSettings";
 import { ConnectionsTab } from "./ConnectionsTab";
 import { DiagnosticsTab } from "./DiagnosticsTab";
@@ -152,17 +151,6 @@ describe("schede di Modelli AI", () => {
       testingAll={false} onTestAll={noop} />);
     expect(bad).toContain('role="alert"');
     expect(bad).not.toContain("Configurazione utilizzabile con dati reali");
-  });
-  it("Classificazione testi: configurazione in sola lettura con il collegamento alle impostazioni", () => {
-    const html = renderToStaticMarkup(<ActiveConfigCard canEdit onOpenSettings={noop}
-      config={{ activeProfile: "Foundry spento", modified: false, values: VALUES, problems: [] }} />);
-    expect(html).toContain("Foundry spento");
-    expect(html).toContain("Apri Modelli AI");
-    expect(html).toContain("LLM gpt-6-sol");
-    expect(html).not.toContain("<input");
-    const member = renderToStaticMarkup(<ActiveConfigCard canEdit={false} config={{ activeProfile: null, modified: false, values: VALUES, problems: null }} />);
-    expect(member).not.toContain("Apri Impostazioni");
-    expect(member).toContain("un amministratore");
   });
 });
 

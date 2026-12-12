@@ -25,6 +25,7 @@ from app.ai.age_estimator import get_age_estimator
 
 from app.config import settings as _settings
 _settings.warmup_enabled = False  # i test non devono avviare thread ne' toccare il DB reale
+_settings.feature_listening = True  # le suite del prodotto listening girano con la funzione accesa (spenta di default)
 
 
 @pytest.fixture(autouse=True)

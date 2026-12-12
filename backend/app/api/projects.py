@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.api.analytics import _require_project
 from app.api.deps import get_current_user, AuthCtx
+from app.config import settings
 from app.db import get_db
 from app.models import (AiInsight, DataSource, FieldRule, Dataset, DictionaryUpload, EntityStats, GeneralTopic, IndexConfig,
                         Interlocution, Mention, MentionBrand, MentionEnrichment, MentionEntity, MentionTheme,
@@ -18,6 +19,10 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 @router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
 def create_project(payload: ProjectCreate, db: Session = Depends(get_db),
                    ctx: AuthCtx = Depends(get_current_user)) -> Project:
+    if not settings.feature_listening:
+        # Solo RepTech: lo spazio di lavoro lo crea il Supervisor; i progetti listening non esistono.
+        if payload.kind != "reptech" or ctx.role not in ("admin", "owner"):
+            raise HTTPException(status_code=403, detail="Operazione non consentita per il tuo ruolo")
     project = Project(name=payload.name, description=payload.description, kind=payload.kind,
                       org_id=ctx.org_id)
     db.add(project)

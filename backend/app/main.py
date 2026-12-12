@@ -14,6 +14,7 @@ from app.ai.models import NoProviderConfiguredError
 from app.config import settings
 from app.config_check import validate_runtime_config
 from app.db import get_db
+from app.api.deps import require_listening
 from app.observability import configure_logging, RequestContextMiddleware, install_exception_handlers
 from app.api import projects, ingest, mentions, schema, analytics, output, themes, ask, auth, orgs, sentiment, age
 from app.api import age_llm
@@ -76,17 +77,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+_LISTENING = [Depends(require_listening)]   # vecchio prodotto: solo con FEATURE_LISTENING
 app.include_router(projects.router)
 app.include_router(ingest.router)
 app.include_router(mentions.router)
 app.include_router(schema.router)
-app.include_router(analytics.router)
-app.include_router(output.router)
-app.include_router(themes.router)
-app.include_router(ask.router)
-app.include_router(sentiment.router)
-app.include_router(age.router)
-app.include_router(age_llm.router)
+app.include_router(analytics.router, dependencies=_LISTENING)
+app.include_router(output.router, dependencies=_LISTENING)
+app.include_router(themes.router, dependencies=_LISTENING)
+app.include_router(ask.router, dependencies=_LISTENING)
+app.include_router(sentiment.router, dependencies=_LISTENING)
+app.include_router(age.router, dependencies=_LISTENING)
+app.include_router(age_llm.router, dependencies=_LISTENING)
 app.include_router(reptech_routes.router)
 app.include_router(reptech_monitor_routes.router)
 app.include_router(sources_routes.router)
@@ -143,8 +145,10 @@ def health() -> dict[str, str]:
 def branding() -> dict:
     """Nome e sottotitolo del prodotto (pubblico: servono già nella schermata di accesso).
     Configurabili per installazione con BRAND_NAME / BRAND_TAGLINE, senza ricompilare il frontend.
-    `listening` (FEATURE_LISTENING) dice all'interfaccia se mostrare il vecchio prodotto listening."""
-    return {"name": settings.brand_name, "tagline": settings.brand_tagline, "listening": settings.feature_listening}
+    `listening` (FEATURE_LISTENING) dice all'interfaccia se mostrare il vecchio prodotto listening;
+    `demo` è falso in produzione (nasconde le scorciatoie da demo, come «Applica subito» sui dizionari)."""
+    return {"name": settings.brand_name, "tagline": settings.brand_tagline, "listening": settings.feature_listening,
+            "demo": not settings.is_prod}
 
 
 @app.get("/login-notice")
