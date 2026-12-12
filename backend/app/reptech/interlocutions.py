@@ -166,19 +166,23 @@ def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, 
 
 
 def run_interlocutions(db: Session, project_id: int, job: dict | None = None) -> int:
-    """Ricostruisce la tabella `interlocution` del progetto (idempotente)."""
+    """Ricostruisce la tabella `interlocution` del progetto (idempotente).
+
+    Stesso perimetro degli indicatori (`analytics.fetch_rows`): fuori lo spam; fuori i duplicati dei
+    post degli utenti, non quelli degli enti (le risposte standard sono testi ripetuti ma vere)."""
     cand = (db.query(Mention.id, Mention.external_id, Mention.thread_id, Mention.author_handle,
                      Mention.channel, Mention.published_at, MentionEnrichment.target_entity,
                      MentionEnrichment.mention_kind, MentionEnrichment.topic_primary)
             .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
             .filter(MentionEnrichment.project_id == project_id, MentionEnrichment.is_interlocution.is_(True),
                     MentionEnrichment.excluded_reason.is_(None),
-                    MentionEnrichment.target_entity.isnot(None)).all())
+                    MentionEnrichment.target_entity.isnot(None),
+                    Mention.spam.isnot(True), Mention.is_duplicate.isnot(True)).all())
     posts = (db.query(Mention.id, Mention.external_id, Mention.parent_external_id, Mention.thread_id, Mention.channel,
                       Mention.published_at, Mention.text, MentionEnrichment.author_entity)
              .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
              .filter(MentionEnrichment.project_id == project_id, MentionEnrichment.author_role == "ente",
-                     MentionEnrichment.excluded_reason.is_(None)).all())
+                     MentionEnrichment.excluded_reason.is_(None), Mention.spam.isnot(True)).all())
     ils = [{"id": r.id, "external_id": (r.external_id or "").strip() or None,
             "thread_id": (r.thread_id or "").strip() or None, "entity_key": r.target_entity,
             "author": _handle(r.author_handle), "channel": r.channel,
@@ -201,7 +205,8 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
                            MentionEnrichment.target_entity, MentionEnrichment.sentiment_class)
                   .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
                   .filter(MentionEnrichment.project_id == project_id, MentionEnrichment.author_role == "utente",
-                          MentionEnrichment.excluded_reason.is_(None), Mention.author_handle.in_(handles))):
+                          MentionEnrichment.excluded_reason.is_(None), Mention.author_handle.in_(handles),
+                          Mention.spam.isnot(True), Mention.is_duplicate.isnot(True))):
             ups.append({"id": r.id, "external_id": (r.external_id or "").strip() or None,
                         "parent_external_id": (r.parent_external_id or "").strip() or None,
                         "thread_id": (r.thread_id or "").strip() or None, "author": _handle(r.author_handle),
