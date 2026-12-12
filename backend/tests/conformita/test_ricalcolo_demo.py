@@ -70,8 +70,19 @@ def test_dashboard_coincide_con_il_file_degli_indicatori(demo, db, client):
     assert s["entity_posts"]["to_users"] == sistema["post_ente_verso_utenti"]
 
 
-def test_abbinamento_delle_risposte_coerente(demo, db):
-    assert ricalcolo.controlla_risposte(db, demo) == []
+def test_abbinamento_delle_risposte_ricalcolato_coincide_con_il_motore(demo, db):
+    # abbinamento ricostruito da zero dal secondo calcolo: risposta, metodo e minuti, interlocuzione
+    # per interlocuzione
+    attese = ricalcolo.risposte_attese(db, demo)
+    assert sum(1 for r, _, _ in attese.values() if r) >= 10       # i dati esercitano l'abbinamento
+    assert {m for _, m, _ in attese.values()} >= {"metadata", "heuristic", "none"}
+    differenze = ricalcolo.controlla_risposte(db, demo)
+    assert differenze == [], "\n".join(f"{m}: {d}" for m, d in differenze[:40])
+
+
+def test_esiti_rispettano_le_regole_strutturali(demo, db):
+    differenze = ricalcolo.controlla_esiti(db, demo)
+    assert differenze == [], "\n".join(f"{m}: {d}" for m, d in differenze[:40])
 
 
 def test_i_dati_dimostrativi_esercitano_i_casi_che_contano(demo, db):

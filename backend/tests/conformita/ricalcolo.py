@@ -1,9 +1,22 @@
 """Secondo calcolo degli indicatori social, indipendente dal motore.
 
-Non importa nulla da analytics, indicators, annual, interlocutions: legge le righe grezze e conta
-con cicli semplici. Le chiavi del risultato sono i nomi delle colonne del file degli indicatori.
-Risposte ed esiti si leggono dalla tabella `interlocution` (la loro validità è verificata a parte
-da `controlla_risposte`); le reiterazioni si ricostruiscono dai post.
+Non importa nulla dal motore (solo `app.models`): legge le righe grezze e conta con cicli semplici.
+Le chiavi del risultato sono i nomi delle colonne del file degli indicatori.
+
+Che cosa è RICALCOLATO qui, con codice proprio:
+- chi è utente privato e lo stesso utente (fonte + account in forma confrontabile);
+- le reiterazioni (tutte e sullo stesso argomento) con la loro catena (`catena_reiterazioni`) e,
+  da queste, «esito positivo dopo reiterazione»;
+- l'abbinamento delle risposte (`risposte_attese`: risposta, metodo, minuti), confrontato riga per
+  riga con la tabella del motore da `controlla_risposte`;
+- le regole strutturali degli esiti (`controlla_esiti`): niente «in privato» / «non determinato» né
+  tempi senza risposta, esito negativo dopo una reiterazione sullo stesso argomento nella finestra.
+
+Che cosa è ancora LETTO dalla tabella `interlocution` del motore: l'esito, il contenuto e il momento
+che lo danno, il passaggio in privato e i tempi di risoluzione, intervento, risoluzione dichiarata e
+conferma, perché dipendono dai segnali testuali (pattern di `core/outcome.py`) che qui non si
+riscrivono; e, negli indicatori di `social`, la risposta abbinata e i suoi minuti (uguali a quelli
+ricalcolati: lo garantisce `controlla_risposte` sui dati dimostrativi).
 Le finestre di tempo (reiterazione, risposta per vicinanza, esito) e i tipi di account «non privati»
 sono quelli con cui i dati sono stati calcolati: i valori APPLICATI (chiave `_applied` della tabella
 `reptech_params`), non quelli salvati dopo; i predefiniti sono scritti in questo file.
@@ -33,11 +46,10 @@ Definizioni dichiarate (scritte dalla descrizione delle colonne, non copiate dal
   risposta dell'ente; «di cui con risposta» le sole che hanno una risposta abbinata. La quota di
   esito positivo e il tempo medio di risoluzione restano sulle sole interlocuzioni con risposta
   (positive con risposta su interlocuzioni con risposta);
-- esito positivo dopo reiterazione: interlocuzioni del mese che in tabella hanno esito positivo e per
-  le quali esiste un'altra interlocuzione dello stesso utente (fonte + account) verso lo stesso ente,
-  successiva, entro la finestra di reiterazione e pubblicata prima del momento dell'esito scritto in
-  tabella. Basta guardare la finestra a partire dall'interlocuzione: se l'utente ha riscritto prima
-  dell'esito lungo una catena di reiterazioni, il primo anello della catena cade in quella finestra;
+- esito positivo dopo reiterazione: interlocuzioni del mese che in tabella hanno esito positivo e che
+  hanno almeno una reiterazione ricalcolata qui (un'interlocuzione dello stesso utente verso lo stesso
+  ente che le ha come precedente nella catena) pubblicata prima del momento dell'esito scritto in
+  tabella;
 - tempi medi di intervento, di risoluzione dichiarata dall'ente e di conferma dell'utente: media dei
   minuti scritti in tabella, sulle interlocuzioni del mese con risposta che hanno il valore (i tre
   campi si leggono dalla tabella, come risposte ed esiti);
@@ -48,6 +60,7 @@ Definizioni dichiarate (scritte dalla descrizione delle colonne, non copiate dal
 """
 from __future__ import annotations
 
+import re
 from datetime import timedelta, timezone
 
 from app.models import Interlocution, Mention, MentionEnrichment, NonPrivateAccount, ReptechParams
@@ -169,46 +182,62 @@ def e_privato(m, e, elenco, tipi):
     return not (dichiarato and dichiarato in tipi)
 
 
-def reiterazioni(coppie, giorni=7):
-    """(tutte, stesso argomento): id dei post che riaprono verso lo stesso ente entro `giorni`;
-    stesso argomento solo se l'argomento c'è in entrambi ed è uguale.
-    Lo stesso utente è lo stesso nome di account sulla stessa fonte (piattaforma)."""
-    cand = [(m.id, ((m.channel or "").strip().lower(), _nome(m.author_handle)), e.target_entity,
-             _utc(m.published_at), e.topic_primary)
+def _utente(m):
+    """Lo stesso utente: fonte senza maiuscole né spazi ai bordi + account in forma confrontabile."""
+    return (m.channel or "").strip().lower(), _nome(m.author_handle)
+
+
+def _interlocuzioni(coppie):
+    """(id, utente, ente, quando, argomento) delle interlocuzioni: post di utenti marcati come tali."""
+    return [(m.id, _utente(m), e.target_entity, _utc(m.published_at), e.topic_primary)
             for m, e in coppie
             if e.source_type == "post" and e.author_role == "utente" and e.is_interlocution]
-    tutte, stesso = set(), set()
+
+
+def catena_reiterazioni(coppie, giorni=7):
+    """(precedente, precedente sullo stesso argomento): {id: id dell'interlocuzione precedente}.
+    La precedente è la più recente dello stesso utente verso lo stesso ente, pubblicata prima (non
+    nello stesso istante) ed entro `giorni`; sullo stesso argomento, la più recente con l'argomento
+    presente e uguale. A parità di istante vale l'id più alto (ultima inserita)."""
+    cand = _interlocuzioni(coppie)
+    prec, prec_stesso = {}, {}
     for ida, ua, ea, ta, aa in cand:
         if not ua[1] or ta is None:
             continue
+        migliore, migliore_stesso = None, None
         for idb, ub, eb, tb, ab in cand:
             if idb == ida or ub != ua or eb != ea or tb is None:
                 continue
             if timedelta(0) < ta - tb <= timedelta(days=giorni):
-                tutte.add(ida)
-                if aa and ab and aa == ab:       # senza argomento non è mai «stesso argomento»
-                    stesso.add(ida)
-    return tutte, stesso
+                if migliore is None or (tb, idb) > migliore:
+                    migliore = (tb, idb)
+                if aa and ab and aa == ab and (migliore_stesso is None or (tb, idb) > migliore_stesso):
+                    migliore_stesso = (tb, idb)      # senza argomento non è mai «stesso argomento»
+        if migliore:
+            prec[ida] = migliore[1]
+        if migliore_stesso:
+            prec_stesso[ida] = migliore_stesso[1]
+    return prec, prec_stesso
+
+
+def reiterazioni(coppie, giorni=7):
+    """(tutte, stesso argomento): id dei post che riaprono verso lo stesso ente entro `giorni`."""
+    prec, prec_stesso = catena_reiterazioni(coppie, giorni)
+    return set(prec), set(prec_stesso)
 
 
 def positivi_dopo_reiterazione(coppie, tab, giorni=7):
-    """Id dei post la cui interlocuzione ha esito positivo e che lo stesso utente ha fatto seguire da
-    un'altra interlocuzione verso lo stesso ente, entro `giorni` e prima del momento dell'esito."""
-    cand = [(m.id, ((m.channel or "").strip().lower(), _nome(m.author_handle)), e.target_entity,
-             _utc(m.published_at))
-            for m, e in coppie
-            if e.source_type == "post" and e.author_role == "utente" and e.is_interlocution]
+    """Id dei post la cui interlocuzione ha esito positivo (dalla tabella) e che hanno almeno una
+    reiterazione RICALCOLATA qui (un'interlocuzione che punta a loro come precedente) pubblicata prima
+    del momento dell'esito."""
+    prec, _ = catena_reiterazioni(coppie, giorni)
+    quando = {i: t for i, _, _, t, _ in _interlocuzioni(coppie)}
     out = set()
-    for ida, ua, ea, ta in cand:
-        riga = tab.get(ida)
-        if riga is None or riga.outcome != "positivo" or riga.outcome_at is None or not ua[1] or ta is None:
-            continue
-        esito_il = _utc(riga.outcome_at)
-        for idb, ub, eb, tb in cand:
-            if idb == ida or ub != ua or eb != ea or tb is None:
-                continue
-            if timedelta(0) < tb - ta <= timedelta(days=giorni) and tb < esito_il:
-                out.add(ida)
+    for figlia, madre in prec.items():
+        riga = tab.get(madre)
+        if (riga is not None and riga.outcome == "positivo" and riga.outcome_at is not None
+                and quando[figlia] < _utc(riga.outcome_at)):
+            out.add(madre)
     return out
 
 
@@ -328,37 +357,113 @@ def social(db, pid, mese, ente=None):
     }
 
 
+def _cita(testo, nome):
+    """Vero se il testo cita l'account come parola intera `@nome` (non `@nomeX`, non `@nome.altro`,
+    non `x@nome` di un indirizzo e-mail), senza maiuscole."""
+    if not nome:
+        return False
+    return re.search(r"(?<![\w@.])@" + re.escape(nome) + r"(?!\.?\w)", testo or "", re.IGNORECASE) is not None
+
+
+def risposte_attese(db, pid):
+    """Prima risposta attesa per ogni interlocuzione, ricalcolata da zero con le regole del servizio:
+    {id del post: (id della risposta o None, metodo, minuti o None)}.
+
+    Candidati: post dell'account dell'ente interpellato (fuori spam e contenuti esclusi), pubblicati
+    dopo l'interlocuzione. Priorità 0 («metadata»): risposta diretta dichiarata dalla fonte (padre =
+    id esterno dell'interlocuzione) a qualunque distanza, oppure stesso thread con citazione `@nome`
+    dell'autore sulla stessa fonte. Priorità 1 («heuristic»): stessa fonte, citazione `@nome`, entro
+    la finestra di risposta APPLICATA. Vale il candidato con (priorità, distanza) minima, a parità
+    l'id più basso; lo stesso post dell'ente può rispondere a più interlocuzioni."""
+    finestra = timedelta(days=finestre(db, pid)["response_window_days"])
+    tutti = contenuti(db, pid)
+    domande = [(m, e) for m, e in tutti
+               if e.source_type == "post" and e.author_role == "utente" and e.is_interlocution]
+    dell_ente = [(m, e) for m, e in db.query(Mention, MentionEnrichment)
+                 .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
+                 .filter(Mention.project_id == pid)
+                 if e.author_role == "ente" and m.spam is not True and e.excluded_reason is None]
+    out = {}
+    for d, de in domande:
+        t0, fonte, nome = _utc(d.published_at), *_utente(d)
+        ext, thread = _testo(d.external_id), _testo(d.thread_id)
+        migliore = None
+        for r, re_ in dell_ente:
+            tr = _utc(r.published_at)
+            if re_.author_entity != de.target_entity or t0 is None or tr is None or tr <= t0:
+                continue
+            citato = (r.channel or "").strip().lower() == fonte and _cita(r.text, nome)
+            diretta = bool(ext) and _testo(r.parent_external_id) == ext
+            if diretta or (bool(thread) and _testo(r.thread_id) == thread and citato):
+                cand = (0, tr - t0, r.id, "metadata")
+            elif citato and tr - t0 <= finestra:
+                cand = (1, tr - t0, r.id, "heuristic")
+            else:
+                continue
+            if migliore is None or cand < migliore:
+                migliore = cand
+        out[d.id] = ((migliore[2], migliore[3], round(migliore[1].total_seconds() / 60, 1))
+                     if migliore else (None, "none", None))
+    return out
+
+
 def controlla_risposte(db, pid):
-    """Elenco di anomalie nell'abbinamento domanda/risposta (vuoto = tutto coerente)."""
-    per_id = {m.id: (m, e) for m, e in
-              db.query(Mention, MentionEnrichment)
-              .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
-              .filter(Mention.project_id == pid)}
-    righe = db.query(Interlocution).filter(Interlocution.project_id == pid).all()
-    giorni_risposta = finestre(db, pid)["response_window_days"]
-    problemi = []       # lo stesso post dell'ente può rispondere a più interlocuzioni: non è un'anomalia
-    for i in righe:
-        if not i.response_mention_id:
+    """Differenze tra l'abbinamento ricalcolato (`risposte_attese`) e la tabella del motore:
+    [(id del post, descrizione)], vuota se coincidono."""
+    attese = risposte_attese(db, pid)
+    tab = {i.mention_id: (i.response_mention_id, i.match_method, i.response_minutes)
+           for i in db.query(Interlocution).filter(Interlocution.project_id == pid)}
+    problemi = []
+    for mid in sorted(set(attese) | set(tab)):
+        if mid not in tab:
+            problemi.append((mid, "interlocuzione mancante nella tabella del motore"))
+        elif mid not in attese:
+            problemi.append((mid, "interlocuzione in tabella che il ricalcolo non riconosce"))
+        elif tab[mid] != attese[mid]:
+            problemi.append((mid, f"motore {tab[mid]} ricalcolo {attese[mid]}"))
+    return problemi
+
+
+def controlla_esiti(db, pid):
+    """Regole strutturali degli esiti, verificate con risposte e reiterazioni ricalcolate qui:
+    - senza risposta: né «in privato» né «non determinato», nessun passaggio in privato, nessun tempo
+      di risoluzione, intervento, risoluzione dichiarata o conferma dell'utente;
+    - una reiterazione sullo stesso argomento (ricalcolata) che punta all'interlocuzione e cade dopo
+      la risposta (o, senza risposta, dopo l'interlocuzione) entro la finestra dell'esito APPLICATA
+      rende l'esito negativo, salvo un segnale precedente: esito dato da un contenuto pubblicato prima
+      della reiterazione che non sia la risposta stessa (la risposta che dichiara la risoluzione cede
+      alla smentita)."""
+    fin = finestre(db, pid)
+    giorni_esito = timedelta(days=fin["resolution_window_days"])
+    tutti = contenuti(db, pid)
+    _, prec_stesso = catena_reiterazioni(tutti, fin["reiteration_window_days"])
+    quando = {i: t for i, _, _, t, _ in _interlocuzioni(tutti)}
+    attese = risposte_attese(db, pid)
+    per_id = {m.id: m for m, _ in db.query(Mention, MentionEnrichment)
+              .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id).filter(Mention.project_id == pid)}
+    tab = {i.mention_id: i for i in db.query(Interlocution).filter(Interlocution.project_id == pid)}
+    problemi = []
+    for mid, i in tab.items():
+        risposta = attese.get(mid, (None,))[0]
+        if risposta is None:
+            if i.outcome not in (None, "positivo", "negativo"):
+                problemi.append((mid, f"esito «{i.outcome}» senza risposta"))
+            if i.private_handoff:
+                problemi.append((mid, "passaggio in privato senza risposta"))
+            for campo in ("resolution_minutes", "intervention_minutes", "entity_resolution_minutes",
+                          "user_confirmation_minutes"):
+                if getattr(i, campo) is not None:
+                    problemi.append((mid, f"{campo} senza risposta"))
+    for figlia, madre in prec_stesso.items():
+        i = tab.get(madre)
+        if i is None:
             continue
-        dom, risp = per_id.get(i.mention_id), per_id.get(i.response_mention_id)
-        if dom is None or risp is None:
-            problemi.append((i.mention_id, "contenuto mancante"))
+        risposta = attese.get(madre, (None,))[0]
+        inizio = _utc(per_id[risposta].published_at) if risposta else quando[madre]
+        tr = quando[figlia]
+        if not (inizio < tr <= inizio + giorni_esito) or i.outcome == "negativo":
             continue
-        (dm, _), (rm, re_) = dom, risp
-        if re_.author_role != "ente" or re_.author_entity != i.entity_key:
-            problemi.append((i.mention_id, "la risposta non è dell'ente interpellato"))
-        td, tr = _utc(dm.published_at), _utc(rm.published_at)
-        if td is None or tr is None or tr <= td:
-            problemi.append((i.mention_id, "la risposta non segue la domanda"))
-            continue
-        atteso = round((tr - td).total_seconds() / 60, 1)
-        if i.response_minutes != atteso:
-            problemi.append((i.mention_id, f"minuti {i.response_minutes} invece di {atteso}"))
-        if i.match_method == "heuristic":
-            if tr - td > timedelta(days=giorni_risposta):
-                problemi.append((i.mention_id, f"abbinamento per vicinanza oltre {giorni_risposta} giorni"))
-            if (dm.channel or "").strip().lower() != (rm.channel or "").strip().lower():
-                problemi.append((i.mention_id, "abbinamento per vicinanza su canali diversi"))
-            if _nome(dm.author_handle) not in (rm.text or "").lower():
-                problemi.append((i.mention_id, "abbinamento per vicinanza senza citazione dell'utente"))
+        prima = (i.outcome_at is not None and _utc(i.outcome_at) < tr and i.outcome_mention_id != risposta)
+        if not prima:
+            problemi.append((madre, f"esito «{i.outcome}» nonostante la reiterazione sullo stesso argomento {figlia}"))
     return problemi
