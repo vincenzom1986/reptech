@@ -1400,8 +1400,12 @@ export interface RdiSentimentEvidence {
   local: { label: string; probability: number | null } | null; llm: { label: string } | null;
   rationale: string | null; similar: RdiSimilar[];
 }
+/** Topic candidato: probabilità del modello locale, soglia, in bilico = vicino alla soglia. */
+export interface RdiTopicCandidate { topic: string; probability: number | null; threshold: number | null; in_bilico?: boolean }
 export interface RdiTopicEvidence {
-  candidates: { topic: string; probability: number | null; threshold: number | null }[];
+  candidates: RdiTopicCandidate[];
+  /** Topic scelto più vicino alla soglia e topic escluso più vicino alla soglia (null se assenti). */
+  decisions?: { selected: RdiTopicCandidate | null; excluded: RdiTopicCandidate | null };
   llm_topics: string[] | null; inherited: string[]; rationale: string | null; similar: RdiSimilar[];
 }
 export interface RdiTmRef { id: number; name: string; keywords: string[]; similarity: number | null }

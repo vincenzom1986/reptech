@@ -34,11 +34,12 @@ export function bottomBar(step: Step, run: RdiRun | null, o: { canStart: boolean
           right: { id: "start", label: "Avvia elaborazione", ...(!o.canStart || o.busy ? { disabled: true } : {}) } };
   }
   if (step === 1) {
-    if (run && ACTIVE.includes(run.status)) {
+    if (!run) return { left: { id: "back", label: "Indietro" }, right: { id: "to-review", label: "Vai alla revisione", disabled: true } };
+    if (ACTIVE.includes(run.status)) {
       return { left: { id: "stop", label: "Interrompi", ...(run.status === "cancel_requested" ? { disabled: true } : {}) },
                right: { id: "to-review", label: "Vai alla revisione", disabled: true } };
     }
-    if (run && run.status !== "done") return { left: { id: "back", label: "Indietro" }, right: { id: "retry", label: "Riprova", ...(o.busy ? { disabled: true } : {}) } };
+    if (run.status !== "done") return { left: { id: "back", label: "Indietro" }, right: { id: "retry", label: "Riprova", ...(o.busy ? { disabled: true } : {}) } };
     return { left: { id: "back", label: "Indietro" }, right: { id: "to-review", label: "Vai alla revisione" } };
   }
   if (step === 2) return { left: { id: "back", label: "Indietro" }, right: { id: "to-delivery", label: "Vai alla consegna" } };

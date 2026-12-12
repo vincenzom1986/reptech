@@ -10,9 +10,17 @@ export type KeyAction =
   | { type: "case"; delta: 1 | -1 }          // frecce: caso precedente/successivo (sentiment)
   | { type: "confirm" } | { type: "skip" };
 
-/** Tasto → azione. Dentro un campo di testo vale solo Invio (si sta scrivendo la motivazione). */
-export function keyAction(task: RdiTask, key: string, o: { inText: boolean; mod?: boolean }): KeyAction | null {
-  if (o.mod) return null;
+/** Tasto → azione della revisione; null = lasciare il tasto al browser.
+ *  Il chiamante (handler di `keydown`) deve passare:
+ *  - `inText`: il fuoco è in un campo di testo (la motivazione, input su una riga): vale solo Invio = conferma;
+ *  - `mod`: Ctrl/Cmd/Alt premuti;
+ *  - `composing`: `e.isComposing || e.key === "Process"` (composizione IME in corso): nessun tasto vale;
+ *  - `onControl`: il fuoco è su un controllo interattivo (button, a, select, `[role=option]`, `[role=checkbox]`,
+ *    `[role=radio]`, `[role=tab]`…): Invio e spazio restano al controllo, gli altri tasti valgono. */
+export function keyAction(task: RdiTask, key: string,
+  o: { inText: boolean; mod?: boolean; composing?: boolean; onControl?: boolean }): KeyAction | null {
+  if (o.mod || o.composing) return null;
+  if (o.onControl && (key === "Enter" || key === " ")) return null;
   if (key === "Enter") return { type: "confirm" };
   if (o.inText) return null;
   if (key === "s" || key === "S") return { type: "skip" };
