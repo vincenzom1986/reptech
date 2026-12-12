@@ -136,6 +136,20 @@ def test_api_valori_fuori_intervallo_rifiutati(client, db, db_org_id):
     assert db.query(ReptechParams).count() == 0 and _events(db, "config.reptech_params") == []
 
 
+@pytest.mark.parametrize("valore", ["²", "³", "٣", "７", "1²", " ¹4 ", "+7", "-3", "7.0", "1_0"])
+def test_cifre_non_ascii_o_segni_rifiutati_senza_errore_interno(valore):
+    with pytest.raises(rp.ParamError):
+        rp.validate({"response_window_days": valore})
+
+
+def test_api_cifra_in_apice_risponde_422(client, db, db_org_id):
+    pid, _ = make_project(db, db_org_id)
+    for valore in ("²", "٣", "７"):
+        r = client.put(f"/projects/{pid}/reptech/params", json={"response_window_days": valore})
+        assert r.status_code == 422 and "tra 1 e 90" in r.json()["detail"], valore
+    assert db.query(ReptechParams).count() == 0
+
+
 def test_api_non_supervisore_non_scrive(client, db, db_org_id):
     pid, _ = make_project(db, db_org_id)
     base = f"/projects/{pid}/reptech/params"

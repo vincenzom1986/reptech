@@ -17,6 +17,7 @@ Senza riga, o senza `_applied`, i dati sono stati calcolati con i predefiniti.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -27,6 +28,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from app.models import ReptechParams
 
 APPLIED_KEY = "_applied"
+_ASCII_DIGITS = re.compile(r"[0-9]+")
 
 
 class ParamError(ValueError):
@@ -51,8 +53,8 @@ class IntParam:
             ok = True
         elif isinstance(value, float) and value.is_integer():
             value, ok = int(value), True
-        elif isinstance(value, str) and value.strip().isdigit():
-            value, ok = int(value.strip()), True
+        elif isinstance(value, str) and _ASCII_DIGITS.fullmatch(value.strip()):
+            value, ok = int(value.strip()), True       # solo cifre ASCII: «²» o «٣» non sono numeri qui
         else:
             ok = False
         if not ok or not (self.minimum <= value <= self.maximum):

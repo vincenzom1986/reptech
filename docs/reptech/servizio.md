@@ -318,9 +318,15 @@ aggiunte) cambia la definizione di «utente privato» (RF-SOCIAL-OBB-012, -013, 
   ```
 
   Le righe valide si aggiungono anche se altre non lo sono. Le righe non valide (fonte o account
-  mancanti, categoria non ammessa, troppe colonne) tornano nel riepilogo con numero di riga e motivo.
-  I doppioni, cioè le righe già presenti in elenco o ripetute nel file, si ignorano e si contano.
-  Un file senza le tre colonne richieste viene rifiutato per intero.
+  mancanti, categoria non ammessa, troppe colonne; fonte oltre 64 caratteri, account oltre 100, nota
+  oltre 200; caratteri di controllo, compreso il carattere NUL, in fonte, account o nota) tornano
+  nel riepilogo con numero di riga e motivo. I doppioni, cioè le righe già presenti in elenco o
+  ripetute nel file, si ignorano e si contano. Un file senza le tre colonne richieste, o con un campo
+  oltre il limite del lettore CSV (circa 128 000 caratteri), viene rifiutato per intero. Le stesse
+  regole valgono per l'aggiunta di una voce dalla pagina o dall'API, che accetta solo testi
+  (un elenco o un oggetto al posto di fonte, account, categoria o nota → errore 422). Anche i
+  parametri del motore rispondono 422 a un valore che non è un intero scritto con le sole cifre
+  0-9 (per esempio «²»).
 - **tipo di account dichiarato dalla fonte**. Al caricamento dei dati la colonna con il tipo di
   account («Author Type», «Account Type», «User Type», «Tipo account», «Tipo autore» e simili) è
   riconosciuta come campo `author_type`. I valori che significano «non privato» sono un parametro

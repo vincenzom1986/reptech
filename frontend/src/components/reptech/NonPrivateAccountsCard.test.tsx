@@ -31,6 +31,11 @@ describe("accountDraftError", () => {
     expect(accountDraftError({ channel: "Twitter", handle: "corriere", category: "testata", note: "x".repeat(201) })).toBe("La nota non può superare 200 caratteri.");
     expect(accountDraftError({ channel: " Twitter ", handle: "@corriere", category: "testata", note: "" })).toBeNull();
   });
+  it("lunghezze massime di fonte e account come il server", () => {
+    expect(accountDraftError({ channel: "T".repeat(65), handle: "corriere", category: "testata", note: "" })).toBe("La fonte non può superare 64 caratteri.");
+    expect(accountDraftError({ channel: "Twitter", handle: "c".repeat(101), category: "testata", note: "" })).toBe("L'account non può superare 100 caratteri.");
+    expect(accountDraftError({ channel: "T".repeat(64), handle: "c".repeat(100), category: "testata", note: "" })).toBeNull();
+  });
 });
 
 describe("importSummary", () => {

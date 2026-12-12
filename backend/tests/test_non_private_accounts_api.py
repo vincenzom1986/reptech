@@ -180,6 +180,63 @@ def test_csv_senza_le_colonne_richieste_o_vuoto_rifiutato(client, db, db_org_id)
     assert db.query(NonPrivateAccount).count() == 0 and _events(db) == []
 
 
+# --- dati non validi: 422, mai un errore interno né un valore salvato come testo ---------------------
+
+@pytest.mark.parametrize("voce", [
+    {"channel": "Twitter", "handle": "corriere", "category": ["testata"]},
+    {"channel": "Twitter", "handle": "corriere", "category": {"id": "testata"}},
+    {"channel": ["Twitter"], "handle": "corriere", "category": "testata"},
+    {"channel": {"x": 1}, "handle": "corriere", "category": "testata"},
+    {"channel": "Twitter", "handle": ["corriere"], "category": "testata"},
+    {"channel": "Twitter", "handle": {"h": "corriere"}, "category": "testata"},
+    {"channel": "Twitter", "handle": 12345, "category": "testata"},
+    {"channel": "Twitter", "handle": "corriere", "category": "testata", "note": ["nota"]},
+    {"channel": "Twitter", "handle": "corr\x00iere", "category": "testata"},
+    {"channel": "Twit\nter", "handle": "corriere", "category": "testata"},
+])
+def test_api_campi_non_testuali_o_con_caratteri_di_controllo_422(client, db, db_org_id, voce):
+    pid, _ = make_project(db, db_org_id)
+    r = client.post(_base(pid), json=voce)
+    assert r.status_code == 422, r.text
+    assert db.query(NonPrivateAccount).count() == 0 and _events(db) == []
+
+
+def test_api_lunghezze_massime(client, db, db_org_id):
+    pid, _ = make_project(db, db_org_id)
+    assert client.post(_base(pid), json={"channel": "T" * (npa.MAX_CHANNEL + 1), "handle": "corriere",
+                                         "category": "testata"}).status_code == 422
+    assert client.post(_base(pid), json={"channel": "Twitter", "handle": "c" * (npa.MAX_HANDLE + 1),
+                                         "category": "testata"}).status_code == 422
+    assert client.post(_base(pid), json={"channel": "T" * npa.MAX_CHANNEL, "handle": "c" * npa.MAX_HANDLE,
+                                         "category": "testata", "note": "n" * npa.MAX_NOTE}).status_code == 201
+
+
+def test_csv_con_un_campo_oltre_il_limite_del_modulo_csv_rifiutato_per_intero(client, db, db_org_id):
+    pid, _ = make_project(db, db_org_id)
+    testo = "fonte;account;categoria;nota\nTwitter;corriere;testata;\nTwitter;tg;testata;" + "x" * 140_000 + "\n"
+    r = _importa(client, pid, testo)
+    assert r.status_code == 422 and "campo" in r.json()["detail"].lower()
+    assert db.query(NonPrivateAccount).count() == 0 and _events(db) == []
+
+
+def test_csv_caratteri_di_controllo_e_lunghezze_rendono_la_riga_non_valida(client, db, db_org_id):
+    pid, _ = make_project(db, db_org_id)
+    righe = ["fonte;account;categoria;nota",                              # 1
+             "Twitter;cor\x00riere;testata;",                              # 2 NUL nell'account
+             "Twit\x07ter;tg;testata;",                                    # 3 carattere di controllo nella fonte
+             "Twitter;" + "a" * (npa.MAX_HANDLE + 1) + ";testata;",        # 4 account troppo lungo
+             "T" * (npa.MAX_CHANNEL + 1) + ";tg;testata;",                 # 5 fonte troppo lunga
+             "Twitter;tg;testata;" + "n" * (npa.MAX_NOTE + 1),             # 6 nota troppo lunga
+             "Twitter;tg_nota;testata;nota\x00 con NUL",                   # 7 NUL nella nota (PostgreSQL non lo accetta)
+             "Twitter;tg;testata;nota normale"]                            # 8 valida
+    esito = _importa(client, pid, "\n".join(righe) + "\n").json()
+    assert [x["line"] for x in esito["invalid"]] == [2, 3, 4, 5, 6, 7]
+    testi = {x["line"]: x["error"].lower() for x in esito["invalid"]}
+    assert "account" in testi[2] and "fonte" in testi[3] and "account" in testi[4] and "fonte" in testi[5]
+    assert "nota" in testi[6] and "nota" in testi[7]
+    assert esito["added"] == 1
+
+
 # --- lettore del contenuto ---------------------------------------------------------------------------
 
 def test_il_lettore_dice_se_lautore_e_privato_e_perche(client, db, db_org_id):

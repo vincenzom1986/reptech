@@ -6,6 +6,8 @@ import { Panel } from "./widgets";
 
 const input = "h-8 w-full rounded-md border bg-background px-2 text-sm";
 const itDateTime = (iso: string | null) => (iso ? new Date(`${iso}Z`).toLocaleString("it-IT") : "—");
+const MAX_CHANNEL = 64;
+const MAX_HANDLE = 100;
 const MAX_NOTE = 200;
 
 export interface NonPrivateDraft { channel: string; handle: string; category: string; note: string }
@@ -15,6 +17,8 @@ export const EMPTY_ACCOUNT_DRAFT: NonPrivateDraft = { channel: "", handle: "", c
 export function accountDraftError(d: NonPrivateDraft): string | null {
   if (!d.channel.trim()) return "Indica la fonte (es. Twitter).";
   if (!d.handle.trim().replace(/^@+/, "")) return "Indica l'account.";
+  if (d.channel.trim().length > MAX_CHANNEL) return `La fonte non può superare ${MAX_CHANNEL} caratteri.`;
+  if (d.handle.trim().length > MAX_HANDLE) return `L'account non può superare ${MAX_HANDLE} caratteri.`;
   if (!d.category) return "Scegli la categoria.";
   if (d.note.trim().length > MAX_NOTE) return `La nota non può superare ${MAX_NOTE} caratteri.`;
   return null;
@@ -145,12 +149,12 @@ export function NonPrivateAccountsView({ data, draft, draftError, busy, msg, sum
             <div className="grid gap-3 sm:grid-cols-4">
               <div>
                 <label htmlFor="npa-channel" className="block text-xs text-muted-foreground">Fonte</label>
-                <input id="npa-channel" name="channel" className={input} value={draft.channel} placeholder="es. Twitter"
+                <input id="npa-channel" name="channel" className={input} value={draft.channel} placeholder="es. Twitter" maxLength={MAX_CHANNEL}
                   aria-describedby={draftError ? "npa-err" : undefined} onChange={(e) => onDraft({ ...draft, channel: e.target.value })} />
               </div>
               <div>
                 <label htmlFor="npa-handle" className="block text-xs text-muted-foreground">Account</label>
-                <input id="npa-handle" name="handle" className={input} value={draft.handle} placeholder="es. @testata"
+                <input id="npa-handle" name="handle" className={input} value={draft.handle} placeholder="es. @testata" maxLength={MAX_HANDLE}
                   aria-describedby={draftError ? "npa-err" : undefined} onChange={(e) => onDraft({ ...draft, handle: e.target.value })} />
               </div>
               <div>

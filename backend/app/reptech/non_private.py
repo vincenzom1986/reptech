@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import io
+import unicodedata
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -26,8 +27,9 @@ CATEGORIES: dict[str, str] = {
     "associazione": "Associazione",
     "altro": "Altro",
 }
+MAX_CHANNEL = 64          # lunghezze massime, senza spazi ai bordi
+MAX_HANDLE = 100
 MAX_NOTE = 200
-MAX_FIELD = 200
 MAX_CSV_BYTES = 2 * 1024 * 1024
 CSV_COLUMNS = ("fonte", "account", "categoria", "nota")       # la nota è facoltativa
 
@@ -40,17 +42,31 @@ class DuplicateAccount(NonPrivateError):
     """La coppia fonte + account è già nell'elenco del progetto."""
 
 
+def _text(value, what: str) -> str:
+    """Valore testuale senza spazi ai bordi: assente → ""; non testo o con caratteri di controllo
+    (NUL compreso, che PostgreSQL non accetta) → `NonPrivateError`."""
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise NonPrivateError(f"{what}: deve essere un testo.")
+    value = value.strip()
+    if any(unicodedata.category(ch) == "Cc" for ch in value):
+        raise NonPrivateError(f"{what}: contiene caratteri di controllo.")
+    return value
+
+
 def _clean(channel, handle, category, note) -> tuple[str, str, str, str, str, str | None]:
-    """(fonte, chiave della fonte, account, chiave dell'account, categoria, nota) oppure `NonPrivateError`."""
-    channel, handle = str(channel or "").strip(), str(handle or "").strip()
+    """(fonte, chiave della fonte, account, chiave dell'account, categoria, nota) oppure `NonPrivateError`.
+    Fonte, account, categoria e nota devono essere testi (la nota può mancare)."""
+    channel, handle = _text(channel, "Fonte"), _text(handle, "Account")
     ck, hk = norm_channel(channel), norm_handle(handle)
-    if not ck or len(channel) > MAX_FIELD:
-        raise NonPrivateError(f"Fonte mancante o più lunga di {MAX_FIELD} caratteri.")
-    if not hk or len(handle) > MAX_FIELD:
-        raise NonPrivateError(f"Account mancante o più lungo di {MAX_FIELD} caratteri.")
-    if category not in CATEGORIES:
+    if not ck or len(channel) > MAX_CHANNEL:
+        raise NonPrivateError(f"Fonte mancante o più lunga di {MAX_CHANNEL} caratteri.")
+    if not hk or len(handle) > MAX_HANDLE:
+        raise NonPrivateError(f"Account mancante o più lungo di {MAX_HANDLE} caratteri.")
+    if not isinstance(category, str) or category not in CATEGORIES:
         raise NonPrivateError("Categoria obbligatoria: una tra " + ", ".join(CATEGORIES) + ".")
-    note = str(note or "").strip() or None
+    note = _text(note, "Nota") or None
     if note and len(note) > MAX_NOTE:
         raise NonPrivateError(f"La nota non può superare {MAX_NOTE} caratteri.")
     return channel, ck, handle, hk, category, note
@@ -110,7 +126,12 @@ def import_csv(db: Session, project_id: int, data: bytes, who: str | None) -> di
     text = _decode(data)
     first = next((ln for ln in text.splitlines() if ln.strip()), "")
     delimiter = ";" if first.count(";") >= first.count(",") and ";" in first else ","
-    rows = list(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter))
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
+    try:
+        rows = list(reader)
+    except csv.Error as exc:            # per esempio un campo oltre il limite del modulo csv
+        raise NonPrivateError(f"Il file non è un CSV leggibile: alla riga {reader.line_num} un campo è troppo "
+                              "lungo o mal formato. Nessuna voce aggiunta.") from exc
     header_at = next((i for i, r in enumerate(rows) if any(c.strip() for c in r)), None)
     header = [c.strip().lower() for c in rows[header_at]] if header_at is not None else []
     if any(c not in header for c in CSV_COLUMNS[:3]):
