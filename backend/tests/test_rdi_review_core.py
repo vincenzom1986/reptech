@@ -85,15 +85,20 @@ def test_topic_band_disagreement_and_empty():
     final = [["Mutui", "Surroga"], [], ["Mutui", "Surroga", "Carte"], []]
     res = RV.topic_cases(["a", "b", "c", "d"], ["ta", "tb", "tc", "td"], final, labels, thr, proba, local, llm,
                          TAX, None, P)
-    assert [c["post_id"] for c in res["cases"]] == ["b", "d", "c"]
-    b = res["cases"][0]
-    assert b["reasons"] == ["vicino alla soglia", "senza topic"] and b["uncertainty"] == pytest.approx(0.95)
-    assert b["evidence"]["candidates"] == [{"topic": "Carte", "probability": 0.45, "threshold": 0.5}]
-    c = res["cases"][2]
+    # in bilico: 1 - |p-t|/banda (b: 0,5); solo disaccordo/senza topic: 1 - distanza minima (d: 0,7, c: 0,6)
+    assert [c["post_id"] for c in res["cases"]] == ["d", "c", "b"]
+    b = res["cases"][2]
+    assert b["reasons"] == ["vicino alla soglia", "senza topic"] and b["uncertainty"] == pytest.approx(0.5)
+    assert b["evidence"]["candidates"] == [{"topic": "Carte", "probability": 0.45, "threshold": 0.5,
+                                            "in_bilico": True}]
+    assert b["evidence"]["decisions"]["selected"] is None
+    assert b["evidence"]["decisions"]["excluded"] == {"topic": "Carte", "probability": 0.45, "threshold": 0.5,
+                                                      "in_bilico": True}
+    c = res["cases"][1]
     assert c["disagreement"] is True and c["evidence"]["llm_topics"] == ["Mutui", "Surroga", "Carte"]
     assert c["evidence"]["inherited"] == ["Mutui"]                         # Surroga porta Mutui (parent_is_a)
     assert [x["topic"] for x in c["evidence"]["candidates"]] == ["Mutui", "Surroga", "Carte"]
-    assert res["cases"][1]["reasons"] == ["senza topic"]
+    assert res["cases"][0]["reasons"] == ["senza topic"]
 
 
 def test_topic_modeling_outliers_weak_members_and_neighbours():
@@ -327,3 +332,23 @@ def test_runner_predictions_without_prompts(tmp_path):
     eng = LLMEngine("fake/m", EchoLLM(), batch_size=10, concurrency=2)
     rep = R.run(_kit(), tmp_path, R.RunConfig(embedding_model=None, llm_topic_names=False, tm_sizes=(5,)), llm=eng)
     assert rep.predictions["llm_info"]["modello"] == "fake/m" and "prompts" not in rep.predictions["llm_info"]
+
+
+def test_topic_band_looks_only_at_the_two_decisions():
+    """Conta solo il topic scelto più debole e l'escluso più forte (rispetto alla scelta del motore locale):
+    un topic escluso vicino alla soglia ma non il più forte degli esclusi non rende incerto il post."""
+    labels, thr = ["Mutui", "Surroga", "Carte"], [0.5, 0.5, 0.5]
+    proba = np.array([[0.95, 0.42, 0.90],    # scelti Mutui+Carte (fallback incluso): esclusa Surroga a -0,08
+                      [0.95, 0.30, 0.70],    # scelti Mutui+Surroga dal locale (es. top1), escluso Carte +0,20
+                      [0.56, 0.05, 0.05]])   # scelto più debole Mutui +0,06
+    local = [["Mutui", "Carte"], ["Mutui", "Surroga"], ["Mutui"]]
+    res = RV.topic_cases(["a", "b", "c"], ["ta", "tb", "tc"], local, labels, thr, proba, local, None, TAX, None, P)
+    by = {c["post_id"]: c for c in res["cases"]}
+    assert set(by) == {"a", "c"}
+    a = by["a"]
+    assert a["uncertainty"] == pytest.approx(0.2)                        # 1 - 0,08/0,10
+    assert a["evidence"]["decisions"]["excluded"]["topic"] == "Surroga"
+    assert a["evidence"]["decisions"]["selected"]["topic"] == "Carte" and not a["evidence"]["decisions"]["selected"]["in_bilico"]
+    assert [x["topic"] for x in a["evidence"]["candidates"] if x["in_bilico"]] == ["Surroga"]
+    assert by["c"]["uncertainty"] == pytest.approx(0.4)
+    assert [c["post_id"] for c in res["cases"]] == ["c", "a"]
