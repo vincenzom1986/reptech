@@ -320,6 +320,7 @@ def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | Non
     il_rows = [inter[r.id] for r in ils if r.id in inter]
     ex_ils = [r for r in ils if r.mention_kind == "explicit"]
     answered_ex = [r for r in ex_ils if r.id in inter and inter[r.id].response_mention_id]
+    answered_all = [r for r in ils if r.id in inter and inter[r.id].response_mention_id]
     reiter = [il for il in il_rows if il.reiteration_of]
     reiter_topic = [il for il in reiter if getattr(il, "reiteration_same_topic", False)]
     return {
@@ -364,6 +365,9 @@ def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | Non
             "popularity": _popularity(ils),
             "explicit_answered": len(answered_ex), "explicit_answered_pct": _pct(len(answered_ex), len(ex_ils)),
             "avg_first_response_minutes": _avg(inter[r.id].response_minutes for r in answered_ex),
+            # le stesse due misure su TUTTE le interlocuzioni (esplicite e implicite); il conteggio è `answered`
+            "answered_pct": _pct(len(answered_all), len(ils)),
+            "avg_first_response_minutes_all": _avg(inter[r.id].response_minutes for r in answered_all),
             "response_methods": dict(Counter(il.match_method for il in il_rows)),
             **outcome_stats(il_rows),
         },

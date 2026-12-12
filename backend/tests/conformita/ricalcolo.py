@@ -12,6 +12,10 @@ Definizioni dichiarate (scritte dalla descrizione delle colonne, non copiate dal
 - risposte dell'ente a post di utenti privati: post dell'ente che è la risposta abbinata a
   un'interlocuzione di un utente privato, oppure il cui post padre (cercato per `external_id` tra
   tutti i contenuti del progetto) è di un utente privato;
+- quota e tempo di prima risposta «su tutte le interlocuzioni»: interlocuzioni del mese (esplicite
+  e implicite) con una risposta abbinata, sul totale delle interlocuzioni del mese; media dei minuti
+  di prima risposta di quelle con risposta. Le colonne «sulle esplicite» restano ristrette alle sole
+  interlocuzioni esplicite;
 - passate in privato: interlocuzioni con risposta e `private_handoff` vero;
 - medie di repost e like: totale diviso numero di post del gruppo (valori mancanti contati zero),
   due decimali.
@@ -180,7 +184,9 @@ def social(db, pid, mese, ente=None):
         "reiterazioni_pct": _quota(sum(1 for m, _ in ils if m.id in reit), len(ils)),
         "esplicite_con_risposta": len(espl_risp),
         "esplicite_con_risposta_pct": _quota(len(espl_risp), len(ils_espl)),
+        "interlocuzioni_con_risposta_pct": _quota(len(con_risp), len(ils)),
         "tempo_medio_prima_risposta_min": _media(i.response_minutes for i in espl_risp),
+        "tempo_medio_prima_risposta_tutte_min": _media(i.response_minutes for i in con_risp),
         "interlocuzioni_con_risposta": len(con_risp),
         "esito_positivo": len(positivi), "esito_positivo_pct": _quota(len(positivi), len(con_risp)),
         "tempo_medio_risoluzione_min": _media(i.resolution_minutes for i in positivi),

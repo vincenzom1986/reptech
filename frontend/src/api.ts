@@ -910,6 +910,8 @@ export interface ReptechSocial {
     general_topics?: GeneralTopicRow[]; tones?: TonePoint[]; avg_score: number | null; popularity: PopularityPair;
     authors?: AuthorStats;
     explicit_answered: number; explicit_answered_pct: number | null; avg_first_response_minutes: number | null;
+    /** Le stesse due misure su tutte le interlocuzioni (esplicite e implicite); le precedenti sono sulle sole esplicite. */
+    answered_pct?: number | null; avg_first_response_minutes_all?: number | null;
     response_methods: Record<string, number>; answered: number; outcomes: Record<"positivo" | "negativo" | "in_privato" | "non_determinato", number>;
     resolved: number; resolved_pct: number | null; private_handoff: number; avg_resolution_minutes: number | null;
   };

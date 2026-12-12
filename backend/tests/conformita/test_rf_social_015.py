@@ -54,3 +54,123 @@ def test_file_degli_indicatori_ha_le_due_colonne():
     r = ind.social_row(righe, inter, "xyz", {}, {})
     assert (r["reiterazioni"], r["reiterazioni_stesso_argomento"], r["reiterazioni_pct"]) == (2, 1, 66.7)
     assert set(nomi) == set(r)                                  # ogni colonna dichiarata ha un valore
+
+
+# --- risposta e tempo di prima risposta su TUTTE le interlocuzioni (accanto a quelli sulle esplicite) ---
+
+def _caso_risposte(ente="xyz", base=0):
+    """Ente con 3 esplicite (2 con risposta: 60 e 180 minuti) e 4 implicite (2 con risposta: 30 e
+    50 minuti; una delle due senza risposta non ha nemmeno la riga in tabella). In più un post che
+    non è un'interlocuzione e un post dell'ente, che non devono contare."""
+    b = base
+    righe = [
+        riga(b + 1, ente=ente, interlocuzione=True),
+        riga(b + 2, ente=ente, interlocuzione=True),
+        riga(b + 3, ente=ente, interlocuzione=True),
+        riga(b + 4, ente=ente, menzione="implicit", interlocuzione=True),
+        riga(b + 5, ente=ente, menzione="implicit", interlocuzione=True),
+        riga(b + 6, ente=ente, menzione="implicit", interlocuzione=True),
+        riga(b + 7, ente=ente, menzione="implicit", interlocuzione=True),
+        riga(b + 8, ente=ente, menzione="implicit"),
+        riga(b + 9, ente=ente, ruolo="ente", padre="E1"),
+    ]
+    inter = {b + 1: interloc(b + 1, risposta=b + 91, minuti=60.0),
+             b + 2: interloc(b + 2, risposta=b + 92, minuti=180.0),
+             b + 3: interloc(b + 3),
+             b + 4: interloc(b + 4, risposta=b + 94, minuti=30.0),
+             b + 5: interloc(b + 5),
+             b + 7: interloc(b + 7, risposta=b + 97, minuti=50.0)}
+    return righe, inter
+
+
+def _caso_due_enti():
+    """`xyz` come sopra; `abc` con 1 esplicita con risposta (20 minuti) e 1 implicita senza."""
+    righe, inter = _caso_risposte()
+    righe += [riga(101, ente="abc", interlocuzione=True),
+              riga(102, ente="abc", menzione="implicit", interlocuzione=True)]
+    inter.update({101: interloc(101, risposta=191, minuti=20.0), 102: interloc(102)})
+    return righe, inter
+
+
+def test_risposta_su_tutte_le_interlocuzioni_diversa_da_quella_sulle_esplicite():
+    i = ra.social(*_caso_risposte())["interlocutions"]
+    assert (i["total"], i["explicit"], i["implicit"]) == (7, 3, 4)
+    # sulle esplicite: 2 su 3; (60 + 180) / 2 — invariati
+    assert (i["explicit_answered"], i["explicit_answered_pct"], i["avg_first_response_minutes"]) == (2, 66.7, 120.0)
+    # su tutte: 4 su 7 = 57,1%; (60 + 180 + 30 + 50) / 4 = 80
+    assert (i["answered"], i["answered_pct"]) == (4, 57.1)
+    assert i["avg_first_response_minutes_all"] == 80.0
+
+
+def test_risposta_su_tutte_senza_interlocuzioni_nessuna_divisione_per_zero():
+    i = ra.social([], {})["interlocutions"]
+    assert (i["explicit_answered_pct"], i["avg_first_response_minutes"]) == (None, None)
+    assert (i["answered_pct"], i["avg_first_response_minutes_all"]) == (None, None)
+    # post degli utenti presenti ma nessuna interlocuzione: stesso esito
+    i = ra.social([riga(1), riga(2, menzione="implicit")], {})["interlocutions"]
+    assert (i["answered_pct"], i["avg_first_response_minutes_all"]) == (None, None)
+
+
+def test_risposta_su_tutte_con_interlocuzioni_ma_nessuna_risposta():
+    righe = [riga(1, interlocuzione=True), riga(2, menzione="implicit", interlocuzione=True)]
+    i = ra.social(righe, {1: interloc(1), 2: interloc(2)})["interlocutions"]
+    assert (i["explicit_answered_pct"], i["avg_first_response_minutes"]) == (0.0, None)
+    assert (i["answered_pct"], i["avg_first_response_minutes_all"]) == (0.0, None)
+
+
+def test_solo_implicite_con_risposta_le_colonne_sulle_esplicite_restano_vuote():
+    righe = [riga(1, menzione="implicit", interlocuzione=True), riga(2, menzione="implicit", interlocuzione=True)]
+    i = ra.social(righe, {1: interloc(1, risposta=9, minuti=45.0), 2: interloc(2)})["interlocutions"]
+    assert (i["explicit_answered_pct"], i["avg_first_response_minutes"]) == (None, None)
+    assert (i["answered_pct"], i["avg_first_response_minutes_all"]) == (50.0, 45.0)
+
+
+def test_file_degli_indicatori_ha_le_colonne_su_tutte_le_interlocuzioni():
+    nomi = [c for c, _ in ind.SOCIAL_COLUMNS]
+    desc = dict(ind.SOCIAL_COLUMNS)
+    assert nomi.index("interlocuzioni_con_risposta_pct") == nomi.index("esplicite_con_risposta_pct") + 1
+    assert nomi.index("tempo_medio_prima_risposta_tutte_min") == nomi.index("tempo_medio_prima_risposta_min") + 1
+    assert len(nomi) == len(set(nomi))
+    for c in ("interlocuzioni_con_risposta_pct", "tempo_medio_prima_risposta_tutte_min"):
+        assert "tutte le interlocuzioni" in desc[c]
+    for c in ("esplicite_con_risposta_pct", "tempo_medio_prima_risposta_min"):
+        assert "esplicite" in desc[c]
+
+
+def test_riga_dell_ente_nel_file_degli_indicatori():
+    righe, inter = _caso_due_enti()
+    r = ind.social_row([x for x in righe if x.target_entity == "xyz"], inter, "xyz", {}, {})
+    assert (r["esplicite_con_risposta"], r["esplicite_con_risposta_pct"], r["tempo_medio_prima_risposta_min"]) == (2, 66.7, 120.0)
+    assert (r["interlocuzioni_con_risposta"], r["interlocuzioni_con_risposta_pct"]) == (4, 57.1)
+    assert r["tempo_medio_prima_risposta_tutte_min"] == 80.0
+    r = ind.social_row([x for x in righe if x.target_entity == "abc"], inter, "abc", {}, {})
+    assert (r["esplicite_con_risposta_pct"], r["tempo_medio_prima_risposta_min"]) == (100.0, 20.0)   # 1 su 1
+    assert (r["interlocuzioni_con_risposta_pct"], r["tempo_medio_prima_risposta_tutte_min"]) == (50.0, 20.0)  # 1 su 2
+    assert set(c for c, _ in ind.SOCIAL_COLUMNS) == set(r)
+
+
+def test_riga_di_sistema_nel_file_degli_indicatori():
+    righe, inter = _caso_due_enti()
+    r = ind.social_row(righe, inter, ind.SYSTEM_KEY, {}, {})
+    assert (r["interlocuzioni"], r["interlocuzioni_esplicite"], r["interlocuzioni_implicite"]) == (9, 4, 5)
+    # sulle esplicite: 3 su 4 = 75%; (60 + 180 + 20) / 3 = 86,67
+    assert (r["esplicite_con_risposta"], r["esplicite_con_risposta_pct"], r["tempo_medio_prima_risposta_min"]) == (3, 75.0, 86.67)
+    # su tutte: 5 su 9 = 55,6%; (60 + 180 + 30 + 50 + 20) / 5 = 68
+    assert (r["interlocuzioni_con_risposta"], r["interlocuzioni_con_risposta_pct"]) == (5, 55.6)
+    assert r["tempo_medio_prima_risposta_tutte_min"] == 68.0
+
+
+def test_report_riporta_le_due_misure_su_tutte_le_interlocuzioni():
+    from app.reptech import reports
+    kv = reports._social_kv(ra.social(*_caso_risposte()))
+    etichette = [k for k, _ in kv]
+    d = dict(kv)
+    assert len(etichette) == len(d)
+    assert d["Esplicite con risposta dell'ente (%)"] == 66.7
+    assert d["Interlocuzioni con risposta dell'ente, su tutte le interlocuzioni (%)"] == 57.1
+    assert d["Tempo medio di prima risposta, sulle esplicite (min)"] == 120
+    assert d["Tempo medio di prima risposta, su tutte le interlocuzioni (min)"] == 80
+    assert etichette.index("Interlocuzioni con risposta dell'ente, su tutte le interlocuzioni (%)") == \
+        etichette.index("Esplicite con risposta dell'ente (%)") + 1
+    assert etichette.index("Tempo medio di prima risposta, su tutte le interlocuzioni (min)") == \
+        etichette.index("Tempo medio di prima risposta, sulle esplicite (min)") + 1
