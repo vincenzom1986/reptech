@@ -8,13 +8,15 @@ formati, nomi delle colonne e dei campi della tassonomia si riconoscono da soli 
 
 Due modi di eseguirlo, stesso risultato:
 
-- **Dallo strumento (piano A):** voce «Valutazione su dataset» nella barra laterale (ruolo Supervisor,
+- **Dallo strumento (piano A):** voce «Classificazione testi» nella barra laterale (ruolo Supervisor,
   anche senza progetto aperto). Il web accoda il giro, il **worker ML** lo esegue, l'interfaccia mostra
   avanzamento ed esito.
 - **Da riga di comando (piano B):** `python -m reptech_ml.rdi run …` (sotto), nessun server necessario.
 
 ## Dallo strumento
 
+La pagina d'arrivo è l'elenco dei giri (stato, file, casi incerti, golden; «Riprova» sui giri falliti o
+interrotti, «Elimina»), con «Nuovo giro» in alto e, in fondo, «Prova generale e scaletta del giorno».
 In alto, tre semafori. Vanno controllati **prima** di aprire i file:
 
 | Semaforo | Verde se | Se non è verde |
@@ -23,16 +25,41 @@ In alto, tre semafori. Vanno controllati **prima** di aprire i file:
 | Modello linguistico | modello impostato e chiave presente | arancione = nessun LLM (solo locale, accettabile); rosso = manca la chiave |
 | Modello di embedding | già presente nel worker | se va scaricato serve rete dal worker; altrimenti scegliere «Nessuno: solo TF-IDF» |
 
-Schede:
+La configurazione predefinita dei giri (modello LLM `azure/<deployment>`, endpoint e versione API di
+Foundry, timeout, parallelismo, motori, embedding, cluster, Unclassified Rate, seme) è in **Impostazioni ›
+Modelli AI** (solo amministratori): «Prova connessione» in *Connessioni* fa una chiamata reale e riporta
+la latenza; i profili raccolgono configurazioni pronte (per esempio «Foundry spento»). In *Motori RDI* il
+gruppo **Revisione** decide quali casi sono incerti: margine del sentiment 15 (= 0,15), banda attorno alla
+soglia dei topic 15 (= ±15% della soglia), similarità minima del topic modeling 30 (= 0,30), tempo massimo
+per le motivazioni dell'LLM 60 s (0 = nessuna motivazione). Non c'è più una scheda «Configurazione» nella
+pagina: ciò che vale per il singolo giro si sceglie nel passo Dati.
 
-1. **Configurazione:** modello LLM (`azure/<deployment>`), endpoint e versione API di Foundry, timeout,
-   parallelismo, motori, embedding, dimensioni dei cluster, definizione dell'Unclassified Rate, seme.
-   «Prova connessione» fa una chiamata reale e riporta la latenza. I valori sono i default di ogni giro.
-2. **Nuova valutazione:** training, test, tassonomia → **Anteprima** (tassonomia letta, colonne riconosciute
-   e correggibili, anomalie segnalate, prime righe) → motori del giro → **Avvia**.
-3. **Giri:** avanzamento dal vivo e «Annulla»; a fine giro esito per task, controlli §7 per file, download
-   dei tre CSV (byte per byte quelli validati), della metodologia, del report e dello zip completo.
-   «Elimina giro e file» cancella dal sistema anche i file caricati (il materiale non va conservato).
+Un giro si apre in un'area di lavoro a tutta altezza: intestazione con i 4 passi, contenuto del passo che
+scorre, barra in basso con i soli pulsanti (un pulsante disattivato dice accanto perché). Si torna ai passi
+già fatti, non si salta avanti.
+
+1. **Dati:** training, test, tassonomia (golden facoltativo, solo prove interne) e nome del giro. Appena ci
+   sono i tre file compare quanto è stato capito: tassonomia letta, colonne riconosciute e correggibili
+   («Rileggi con queste colonne»), anomalie segnalate, prime 6 righe, distribuzione del training. A destra
+   la configurazione del giro (motori, modello LLM, embedding: modifiche solo per questo giro), «Dati reali»
+   (blocca i deployment Global o non dichiarati) e **Kit di prova** (kit finti A, B, C con il golden, e
+   «Prova generale»). → **Avvia elaborazione**.
+2. **Elaborazione:** avanzamento per task, tempo trascorso e stima residua, chiamate LLM, casi incerti
+   trovati finora, registro. «Interrompi» ferma il giro; un giro fallito o interrotto ha «Riprova», che crea
+   un nuovo giro con gli stessi file e la stessa configurazione. A fine giro → **Vai alla revisione**.
+3. **Revisione (facoltativa):** una scheda per task con i casi incerti (prima i disaccordi), gli elementi per
+   valutarli (probabilità del modello locale, verdetto e motivazione dell'LLM, esempi simili del training o
+   post rappresentativi del topic) e la decisione. Ogni conferma si salva subito. Da tastiera: `1 2 3` per
+   il sentiment, `↑ ↓` e `spazio` per topic e topic modeling (`-` = outlier), `Invio` conferma e passa al
+   successivo, `S` salta. I casi non rivisti restano come deciso dal modello. → **Vai alla consegna**.
+4. **Consegna:** scelta della versione **Con correzioni / Solo modello**; per la versione scelta contatori di
+   rivisti e corretti, registro delle correzioni (ogni riga riapre il caso nella revisione), controlli §7 per
+   file, punteggio sul golden se c'è, download dei singoli file. «Scarica tutto (.zip)» nella barra scarica
+   la versione scelta. Gli output del modello restano sempre conservati: la metodologia dichiara quale
+   versione si consegna e, con correzioni, riporta la sezione «Revisione umana».
+
+«Elimina» nell'elenco cancella dal sistema anche i file caricati e le correzioni (il materiale non va
+conservato).
 
 Se l'LLM non risponde (chiave, rete, deployment), dopo 8 errori di chiamata di fila viene disattivato per
 tutto il giro e i task restano sui motori locali. Il motivo è nel registro del giro e nella metodologia.
@@ -65,9 +92,9 @@ Variabili d'ambiente (mai nel repo):
 La chiave si può anche inserire da Impostazioni → chiavi dei provider (cifrata in DB). In questo caso
 backend e worker devono avere **la stessa `APP_ENCRYPTION_KEY`**: altrimenti il worker non la decifra e
 il giro parte senza LLM (il registro del giro lo dice). Endpoint e versione API si impostano anche da
-Valutazione su dataset › Configurazione.
+Impostazioni › Modelli AI.
 
-Prova della connessione: Valutazione su dataset › Configurazione › «Prova connessione», oppure un `run`
+Prova della connessione: Impostazioni › Modelli AI › Connessioni › «Prova connessione», oppure un `run`
 con `--llm-model`.
 
 ## Comandi
@@ -75,7 +102,7 @@ con `--llm-model`.
 La CLI è nel backend (`app.reptech.rdi_cli`), quindi è anche nell'immagine del worker. Da `ml/` resta
 l'alias `python -m reptech_ml.rdi`, con gli stessi comandi.
 
-**Piano B sul worker Azure.** Il kit si carica come sempre dall'interfaccia (Nuova valutazione), poi:
+**Piano B sul worker Azure.** Il kit si carica come sempre dall'interfaccia (Classificazione testi → Nuovo giro, passo Dati), poi:
 
 ```bash
 az containerapp exec -n ca-reptech-ml -g rg-reptech --command "python -m app.reptech.rdi_cli rerun --run <ID>"
@@ -84,7 +111,7 @@ az containerapp exec -n ca-reptech-ml -g rg-reptech --command "python -m app.rep
 ```
 
 Il giro gira nella shell con lo stesso codice del job; registro, controlli e download restano nella pagina
-del giro. L'id è nella scheda «Giri».
+del giro. L'id è nell'elenco dei giri («Giro n. …») e nell'intestazione del giro.
 
 **Piano C dal portatile** (Azure non raggiungibile), da `ml/` con l'ambiente di `ml/requirements-train.txt`:
 
@@ -97,7 +124,7 @@ python -m reptech_ml.rdi run --train <training> --test <test> --taxonomy <tasson
 python -m reptech_ml.rdi validate --out <cartella> --test <test> --taxonomy <tassonomia.json>
 ```
 
-Con `--org <id>` la CLI usa la configurazione e la chiave LLM salvate nella pagina Configurazione
+Con `--org <id>` la CLI usa la configurazione e la chiave LLM salvate in Impostazioni › Modelli AI
 (serve l'accesso al DB e la stessa `APP_ENCRYPTION_KEY`); senza, le chiavi si leggono dall'ambiente.
 
 Opzioni: `--sentiment-engine/--topic-engine auto|local|llm` (default `auto`: vince chi ha più punti in
@@ -121,12 +148,12 @@ generato da LLM), `python -m reptech_ml.rdi score --out <dir> --golden <golden> 
 
 | Minuti | Azione |
 |---|---|
-| prima | Semafori verdi; «Prova connessione» riuscita; un giro di prova su un kit finto |
-| 0-5 | Scaricare i tre file dal portale; Nuova valutazione → Anteprima: colonne e tassonomia riconosciute? |
-| 5-20 | Avvio con LLM (≈ 5-10 min); in parallelo un secondo giro solo locale come riserva (o la CLI) |
-| 20-30 | Controlli §7 verdi; controllo a campione di 10 righe; lettura della metodologia |
-| 30-45 | Firma digitale di `metodologia.pdf` (PAdES o .p7m, da chi ha i poteri di firma), caricamento sul portale, «Trasmetti Risposta» |
-| 45-60 | Margine |
+| prima | Semafori verdi; «Prova connessione» riuscita; Prova generale superata (kit A, B, C e Foundry spento) |
+| 0-5 | Scaricare i tre file dal portale; Classificazione testi → Nuovo giro: colonne e tassonomia riconosciute nel passo Dati? |
+| 5-20 | «Avvia elaborazione» con LLM (≈ 5-10 min); in parallelo un secondo giro solo locale come riserva (o la CLI) |
+| 20-35 | Revisione dei casi incerti (facoltativa), prima i disaccordi; i casi non rivisti restano come deciso dal modello |
+| 35-45 | Consegna: controlli §7 verdi sulla versione scelta (Con correzioni / Solo modello); firma digitale di `metodologia.pdf` (PAdES o .p7m, da chi ha i poteri di firma), caricamento sul portale, «Trasmetti Risposta» |
+| 45-60 | Margine. Se il giro non chiude: «Solo modello» del giro di riserva, oppure piano B dal worker |
 
 ## Deploy (Azure Container Apps)
 
@@ -144,19 +171,22 @@ Sull'ambiente `infra/azure-EY` (stesso RG, ACR, PostgreSQL e segreti `~/.reptech
    (senza ingress, 1 replica, 2 vCPU / 4 Gi; si cambia con `ML_CPU`/`ML_MEMORY`, max 4 / 8Gi su
    Consumption), poi aspetta «worker ML avviato» nei log. `HF_HUB_OFFLINE=1`: il modello è
    nell'immagine.
-3. Nell'app: «Valutazione su dataset», con il semaforo Worker verde e l'embedding «in cache».
-4. Chiave Foundry dalla pagina Configurazione (cifrata, letta anche dal worker), oppure esportata
+3. Nell'app: «Classificazione testi», con il semaforo Worker verde e l'embedding «in cache».
+4. Chiave Foundry da Impostazioni › Modelli AI (cifrata, letta anche dal worker), oppure esportata
    nella shell prima del passo 2 (`AZURE_API_KEY`/`AZURE_API_BASE`/`AZURE_API_VERSION` o
    `AZURE_AI_API_KEY`/`AZURE_AI_API_BASE`): lo script la salva come segreto della Container App.
 
 ## Prova generale
 
-Dallo strumento: «Valutazione su dataset → Prova generale». Il server genera i kit FINTI nei tre formati
+Dallo strumento: Classificazione testi → Nuovo giro → passo Dati → **Kit di prova** › «Prova generale»
+(oppure «Prova generale e scaletta del giorno» in fondo all'elenco dei giri, o Impostazioni › Modelli AI ›
+Diagnostica › «Vai alla Prova generale», che apre il passo Dati di un nuovo giro). Il server genera i kit FINTI nei tre formati
 (A: CSV con `;`; B: Excel con id alfanumerici; C: CSV con `,`, etichette JSON e test in JSON), ciascuno con
 il suo golden, e li accoda con la configurazione salvata. A scelta aggiunge un giro con Foundry
 configurato ma irraggiungibile, che deve chiudersi con i motori locali dichiarandolo. La tabella mostra
 durata, motori, punti stimati in validazione, punti sul golden ed esito; sotto c'è la scaletta del giorno
-con le spunte. Nella Nuova valutazione si può caricare un golden facoltativo per qualunque prova interna.
+con le spunte. Nel passo Dati si può caricare un golden facoltativo per qualunque prova interna, oppure
+usare un singolo kit (A, B o C) per provare il percorso completo fino alla consegna.
 
 I punti sul golden misurano la catena (lettura, formati, consegna), non la qualità sui dati della Banca:
 i testi dei kit sono costruiti da frammenti e sono facili.
