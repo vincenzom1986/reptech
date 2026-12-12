@@ -90,15 +90,19 @@ def normalize_value(task: str, value, *, tax: Taxonomy | None, tm_ids: set[int])
 
 
 def apply_corrections(pred: dict, decisions: dict[tuple[str, str], object]) -> tuple[list, list, list]:
-    """Copie degli output con le decisioni applicate; i post che non esistono si ignorano."""
-    pos = {pid: i for i, pid in enumerate(pred["ids"])}
+    """Copie degli output con le decisioni applicate; i post che non esistono si ignorano.
+    Un id ripetuto nel test riceve la correzione su tutte le sue righe (la decisione è per id)."""
+    rows: dict[str, list[int]] = {}
+    for i, pid in enumerate(pred["ids"]):
+        rows.setdefault(pid, []).append(i)
     sent = list(pred["sentiment"])
     top = [list(t) for t in pred["topic"]]
     tm = [int(a) for a in pred["tm_assign"]]
     target = {"sentiment": sent, "topic": top, "topic_modeling": tm}
     for (task, pid), v in decisions.items():
-        i = pos.get(pid)
-        if i is not None and task in target:
+        if task not in target:
+            continue
+        for i in rows.get(pid, []):
             target[task][i] = list(v) if task == "topic" else v
     return sent, top, tm
 
@@ -228,7 +232,9 @@ def corrections_log(db: Session, run: RdiRun) -> list[dict]:
     if not has_review(run):
         return []
     pred = run.predictions
-    pos = {pid: i for i, pid in enumerate(pred["ids"])}
+    pos: dict[str, int] = {}
+    for i, pid in enumerate(pred["ids"]):
+        pos.setdefault(pid, i)                         # id ripetuti: l'output di riferimento è la prima riga
     names = _tm_names(pred)
     texts = {(t, c["post_id"]): c["text"] for t, v in run.review["tasks"].items() for c in v.get("cases", [])}
     out = []

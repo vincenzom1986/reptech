@@ -111,6 +111,30 @@ def test_model_value_apply_and_format():
     assert RR.fmt_value("sentiment", "neutro", names) == "neutro"
 
 
+DUP = {"ids": ["1", "2", "1"], "sentiment": ["positivo", "neutro", "negativo"],
+       "topic": [["Carte"], [], ["Mutui"]], "tm_assign": [0, -1, 1],
+       "tm_topics": [[0, "Carte e frodi", ["carta"]], [1, "Mutui", ["mutuo"]]], "llm_info": None}
+
+
+def test_repeated_post_id_correction_applies_to_every_row():
+    sent, top, tm = RR.apply_corrections(DUP, {("sentiment", "1"): "neutro", ("topic", "1"): ["Surroga"],
+                                               ("topic_modeling", "1"): -1})
+    assert sent == ["neutro", "neutro", "neutro"]
+    assert top == [["Surroga"], [], ["Surroga"]]
+    assert tm == [-1, -1, -1]
+
+
+def test_repeated_post_id_confirmed_and_log_use_the_first_row(db, db_org_id):
+    run = _reviewed_run(db, db_org_id)
+    run.predictions = dict(DUP)
+    db.commit()
+    assert RR.save_decision(db, run, "sentiment", "1", "positivo", None, None).confirmed_model is True   # prima riga
+    c = RR.save_decision(db, run, "sentiment", "1", "negativo", None, None)                             # = ultima riga
+    assert c.confirmed_model is False
+    log = RR.corrections_log(db, run)
+    assert [(r["post_id"], r["model"], r["value"]) for r in log] == [("1", "positivo", "negativo")]
+
+
 # --- decisioni nel DB, casi da rivedere, registro --------------------------------------------------
 
 def _case(i: int, pid: str, model, task: str) -> dict:
