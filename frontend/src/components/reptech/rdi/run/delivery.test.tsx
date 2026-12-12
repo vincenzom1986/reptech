@@ -10,7 +10,7 @@ const ROW: RdiCorrectionRow = { task: "sentiment", task_label: "Task 1 — senti
   created_at: null };
 const view = (over: Partial<DeliveryViewProps> = {}) => renderToStaticMarkup(
   <DeliveryView delivery={delivery()} corrections={[ROW]} version="corrected" onVersion={noop} onDownload={noop}
-    onBackToReview={noop} loadError={null} onRetry={noop} downloading={null} downloadError={null} {...over} />);
+    onBackToReview={noop} loadError={null} onRetry={noop} downloading={new Set()} downloadError={null} updating={false} {...over} />);
 
 describe("funzioni della Consegna", () => {
   it("indicatori per task: corretti, rivisti, casi incerti", () => {
@@ -21,9 +21,10 @@ describe("funzioni della Consegna", () => {
   });
   it("stato del pulsante di un file: assente, in download, pronto", () => {
     const d = delivery({ files: ["predizioni_classificazione.csv"] });
-    expect(fileState(d, "metodologia.pdf", null)).toEqual({ disabled: true, reason: "Non presente in questo giro" });
-    expect(fileState(d, "predizioni_classificazione.csv", "predizioni_classificazione.csv")).toEqual({ disabled: true, reason: "Download in corso…" });
-    expect(fileState(d, "predizioni_classificazione.csv", "metodologia.pdf")).toEqual({ disabled: false, reason: null });
+    expect(fileState(d, "metodologia.pdf", new Set())).toEqual({ disabled: true, reason: "Non presente in questo giro" });
+    expect(fileState(d, "predizioni_classificazione.csv", new Set(["predizioni_classificazione.csv", "metodologia.pdf"])))
+      .toEqual({ disabled: true, reason: "Download in corso…" });
+    expect(fileState(d, "predizioni_classificazione.csv", new Set(["metodologia.pdf"]))).toEqual({ disabled: false, reason: null });
   });
 });
 
@@ -80,7 +81,7 @@ describe("passo Consegna", () => {
   });
   it("file assente o in download: pulsante disattivato con il motivo collegato", () => {
     const html = view({ delivery: delivery({ files: ["predizioni_classificazione.csv", "assegnazioni_topic_modeling.csv", "descrizione_topic_modeling.csv"] }),
-      downloading: "predizioni_classificazione.csv" });
+      downloading: new Set(["predizioni_classificazione.csv"]) });
     const ids = [...html.matchAll(/disabled=""[^>]*aria-describedby="([^"]+)"/g)].map((m) => m[1]);
     expect(ids).toEqual(["rdi-file-reason-0", "rdi-file-reason-3"]);
     expect(html).toMatch(/id="rdi-file-reason-0"[^>]*>Download in corso…</);
@@ -95,6 +96,18 @@ describe("passo Consegna", () => {
     expect(html).not.toContain("Solo modello");
     expect(html).not.toContain("Registro delle correzioni");
     expect(html).not.toContain("casi incerti");
+    expect(html).toContain("Sui file originali del giro");
+    expect(html).not.toContain("Sulla versione");
+  });
+  it("cambio di versione: la vista resta montata con i dati precedenti, occupata, con la nota", () => {
+    const html = view({ version: "model", delivery: delivery(), updating: true });
+    expect(html).toMatch(/^<div aria-busy="true"/);
+    expect(html).toMatch(/role="status"[^>]*>Aggiornamento…</);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Solo modello</);           // la scelta resta montata
+    expect(html).toContain("Sulla versione con correzioni");                   // i dati mostrati sono ancora quelli
+    expect(html).toContain("Registro delle correzioni");
+    expect(view()).toMatch(/^<div aria-busy="false"/);
+    expect(view()).not.toContain("Aggiornamento…");
   });
   it("caricamento ed errore", () => {
     expect(view({ delivery: null })).toMatch(/role="status" aria-label="Preparazione della consegna"/);

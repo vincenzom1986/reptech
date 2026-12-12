@@ -6,7 +6,7 @@ import { Button, Card, CardContent, CardHeader, DataTable, ErrorBlock, InlineMes
   type DataTableColumn } from "@/design-system";
 import { saveBlob } from "@/lib/reptechFormat";
 import { cn } from "@/lib/utils";
-import { Indicator } from "./ProcessingStep";
+import { Indicator } from "./Indicator";
 import { DELIVERABLES, METHOD_PDF, TASKS, TASK_LABEL, fmtTime, num } from "./format";
 
 const msg = (e: unknown) => String((e as Error)?.message ?? e);
@@ -22,9 +22,9 @@ export function deliveryKpis(counts: RdiCounts) {
     hint: `corretti su ${counts[t].reviewed} rivisti · ${counts[t].cases} casi incerti` }));
 }
 /** Pulsante di un file: disattivato (con il motivo) se il giro non lo ha o se lo si sta scaricando. */
-export function fileState(d: RdiDelivery, file: string, downloading: string | null): { disabled: boolean; reason: string | null } {
+export function fileState(d: RdiDelivery, file: string, downloading: ReadonlySet<string>): { disabled: boolean; reason: string | null } {
   if (!d.files.includes(file)) return { disabled: true, reason: "Non presente in questo giro" };
-  if (downloading === file) return { disabled: true, reason: "Download in corso…" };
+  if (downloading.has(file)) return { disabled: true, reason: "Download in corso…" };
   return { disabled: false, reason: null };
 }
 
@@ -49,8 +49,10 @@ export interface DeliveryViewProps {
   /** Senza argomenti torna alla revisione; con task e post apre quel caso. */
   onBackToReview: (task?: RdiTask, postId?: string) => void;
   loadError: string | null; onRetry: () => void;
-  /** File in download (il suo pulsante resta disattivato) ed errore dell'ultimo download. */
-  downloading: string | null; downloadError: string | null;
+  /** File in download (i loro pulsanti restano disattivati) ed errore dell'ultimo download. */
+  downloading: ReadonlySet<string>; downloadError: string | null;
+  /** Si stanno caricando i dati della versione appena scelta: si mostrano quelli precedenti. */
+  updating: boolean;
 }
 
 type Row = { r: RdiCorrectionRow; i: number };
@@ -58,7 +60,7 @@ type Row = { r: RdiCorrectionRow; i: number };
 /** Passo 4, solo presentazione: quanto è stato rivisto e corretto, registro, controlli §7 e file della versione scelta.
  *  Lo zip completo è nella barra in basso. */
 export function DeliveryView({ delivery: d, corrections, version, onVersion, onDownload, onBackToReview, loadError, onRetry,
-  downloading, downloadError }: DeliveryViewProps) {
+  downloading, downloadError, updating }: DeliveryViewProps) {
   if (loadError) return <ErrorBlock message={loadError} onRetry={onRetry} />;
   if (!d) return <TableSkeleton rows={6} label="Preparazione della consegna" />;
   const cols: DataTableColumn<Row>[] = [
@@ -74,10 +76,12 @@ export function DeliveryView({ delivery: d, corrections, version, onVersion, onD
     { key: "at", header: "Ora", cell: ({ r }) => fmtTime(r.created_at) },
   ];
   const g = d.golden;
-  const label = version === "model" ? "solo modello" : "con correzioni";
-  const showLog = d.available && version === "corrected";
+  // Contenuto dai dati caricati (durante un cambio di versione sono ancora quelli della precedente); la scelta da `version`.
+  const shown = d.version;
+  const showLog = d.available && shown === "corrected";
   return (
-    <div className="space-y-4">
+    <div aria-busy={updating} className="space-y-4">
+      {updating && <p role="status" className={typography.caption}>Aggiornamento…</p>}
       {downloadError && <InlineMessage tone="error">{downloadError}</InlineMessage>}
       {!d.available && <InlineMessage tone="info">{`${d.message ?? ""} Si consegnano i file originali del giro.`.trim()}</InlineMessage>}
       {d.available && (
@@ -99,7 +103,7 @@ export function DeliveryView({ delivery: d, corrections, version, onVersion, onD
           </Card>
         )}
         <Card>
-          <CardHeader title="Controlli di formato (§7)" description={`Sulla versione ${label}`} />
+          <CardHeader title="Controlli di formato (§7)" description={!d.available ? "Sui file originali del giro" : `Sulla versione ${shown === "model" ? "solo modello" : "con correzioni"}`} />
           <CardContent className="space-y-2">
             {d.validation.length === 0 && <p className={typography.caption}>Controlli non disponibili per questo giro</p>}
             <ul className="space-y-2">
@@ -119,7 +123,7 @@ export function DeliveryView({ delivery: d, corrections, version, onVersion, onD
         </Card>
       </div>
       <Card>
-        <CardHeader title="File da consegnare" description={d.available ? VERSION_NOTE[version] : "File originali del giro"}
+        <CardHeader title="File da consegnare" description={d.available ? VERSION_NOTE[shown] : "File originali del giro"}
           actions={d.available ? <VersionToggle version={version} onChange={onVersion} /> : undefined} />
         <CardContent className="space-y-2">
           <div className="flex flex-wrap gap-x-4 gap-y-2">
@@ -149,24 +153,28 @@ export function DeliveryStep({ runId, version, onVersion, onBackToReview }: {
   const [d, setD] = useState<RdiDelivery | null>(null);
   const [rows, setRows] = useState<RdiCorrectionRow[]>([]);
   const [err, setErr] = useState<string | null>(null);
-  const [downloading, setDownloading] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<ReadonlySet<string>>(new Set());
+  const [updating, setUpdating] = useState(false);
   const [dlErr, setDlErr] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   useEffect(() => {
     let stop = false;
-    setD(null); setErr(null);
+    // Al cambio di versione la vista resta montata con i dati precedenti (la scelta della versione non perde il fuoco).
+    setUpdating(true); setErr(null);
     Promise.all([getRdiDelivery(runId, version), listRdiCorrections(runId)])
       .then(([x, r]) => { if (!stop) { setD(x); setRows(r); } })
-      .catch((e) => { if (!stop) setErr(msg(e)); });
+      .catch((e) => { if (!stop) setErr(msg(e)); })
+      .finally(() => { if (!stop) setUpdating(false); });
     return () => { stop = true; };
   }, [runId, version, reload]);
   const download = (file: string) => {
-    setDlErr(null); setDownloading(file);
+    setDlErr(null); setDownloading((s) => new Set(s).add(file));
     downloadRdi(runId, file, version).then(({ blob, name }) => saveBlob(blob, name))
-      .catch((e) => setDlErr(`Download di ${file} non riuscito: ${msg(e)}`)).finally(() => setDownloading(null));
+      .catch((e) => setDlErr(`Download di ${file} non riuscito: ${msg(e)}`))
+      .finally(() => setDownloading((s) => { const n = new Set(s); n.delete(file); return n; }));
   };
   return (
     <DeliveryView delivery={d} corrections={rows} version={version} onVersion={onVersion} onDownload={download}
-      onBackToReview={onBackToReview} loadError={err} onRetry={() => setReload((x) => x + 1)} downloading={downloading} downloadError={dlErr} />
+      onBackToReview={onBackToReview} loadError={err} onRetry={() => setReload((x) => x + 1)} downloading={downloading} downloadError={dlErr} updating={updating && d !== null} />
   );
 }

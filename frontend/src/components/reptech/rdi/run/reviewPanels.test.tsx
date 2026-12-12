@@ -12,7 +12,8 @@ const TOPIC_OPTS: RdiOption[] = [{ value: "Mutui", label: "Mutui", parent: null 
   { value: "Carte", label: "Carte", parent: null }];
 const decide = (over: Partial<Parameters<typeof DecisionPanel>[0]> = {}) => renderToStaticMarkup(
   <DecisionPanel task="sentiment" c={sentimentCase()} options={review().options} value="negativo" highlight={0} note="" names={{}}
-    busy={false} error={null} onValue={noop} onNote={noop} onConfirm={noop} onSkip={noop} onRestore={noop} {...over} />);
+    busy={false} error={null} onValue={noop} onNote={noop} onConfirm={noop} onSkip={noop} onRestore={noop}
+    onHighlight={noop} focusRequest={0} {...over} />);
 
 describe("funzioni dei casi", () => {
   it("misura in elenco: confidenza locale per il sentiment, incertezza altrove", () => {
@@ -34,7 +35,7 @@ describe("funzioni dei casi", () => {
 describe("coda dei casi", () => {
   const cs = review().cases;
   it("filtri con conteggi, ordine, misura, disaccordo; il caso aperto è marcato", () => {
-    const html = renderToStaticMarkup(<ReviewQueue task="sentiment" cases={cs} filter="todo" onFilter={noop} selected="p4" onSelect={noop} />);
+    const html = renderToStaticMarkup(<ReviewQueue task="sentiment" cases={cs} filter="todo" onFilter={noop} selected={4} onSelect={noop} />);
     expect(html).toMatch(/aria-pressed="true"[^>]*>Da rivedere 2</);
     expect(html).toMatch(/aria-pressed="false"[^>]*>Disaccordo 2</);
     expect(html).toMatch(/aria-pressed="false"[^>]*>Rivisti 1</);
@@ -57,11 +58,12 @@ describe("coda dei casi", () => {
     expect(renderToStaticMarkup(<ReviewQueue task="sentiment" cases={conf} filter="reviewed" onFilter={noop} selected={null} onSelect={noop} />))
       .toContain(">rivisto · confermato<");
   });
-  it("post con lo stesso id: due righe, una sola marcata come aperta", () => {
-    const dup = [sentimentCase(), sentimentCase({ index: 11 })];
-    const html = renderToStaticMarkup(<ReviewQueue task="sentiment" cases={dup} filter="todo" onFilter={noop} selected="p4" onSelect={noop} />);
+  it("post con lo stesso id: due righe, marcata quella scelta", () => {
+    const dup = [sentimentCase(), sentimentCase({ index: 11, text: "seconda riga" })];
+    const html = renderToStaticMarkup(<ReviewQueue task="sentiment" cases={dup} filter="todo" onFilter={noop} selected={11} onSelect={noop} />);
     expect((html.match(/<li/g) ?? []).length).toBe(2);
     expect((html.match(/aria-current="true"/g) ?? []).length).toBe(1);
+    expect(html).toMatch(/aria-current="true"[^>]*>(?:(?!<\/button>)[\s\S])*seconda riga/);     // la riga cliccata, non la prima
   });
   it("filtro vuoto: lo dice", () => {
     const html = renderToStaticMarkup(<ReviewQueue task="sentiment" cases={[sentimentCase()]} filter="reviewed" onFilter={noop} selected={null} onSelect={noop} />);
@@ -132,9 +134,9 @@ describe("decisione", () => {
   it("sentiment: tasti dalla classe, scelta corrente, motivazione con etichetta, conferma e salta", () => {
     const html = decide();
     expect(html).toMatch(/<fieldset[^>]*><legend[^>]*>Decisione<\/legend>/);
-    expect(html).toMatch(/aria-pressed="true"[^>]*><kbd[^>]*>1<\/kbd>Negativo</);
-    expect(html).toMatch(/aria-pressed="false"[^>]*><kbd[^>]*>2<\/kbd>Neutro</);
-    expect(html).toMatch(/aria-pressed="false"[^>]*><kbd[^>]*>3<\/kbd>Positivo</);
+    expect(html).toMatch(/aria-pressed="true" aria-keyshortcuts="1"[^>]*><kbd aria-hidden="true"[^>]*>1<\/kbd>Negativo</);
+    expect(html).toMatch(/aria-pressed="false" aria-keyshortcuts="2"[^>]*><kbd aria-hidden="true"[^>]*>2<\/kbd>Neutro</);
+    expect(html).toMatch(/aria-pressed="false" aria-keyshortcuts="3"[^>]*><kbd aria-hidden="true"[^>]*>3<\/kbd>Positivo</);
     expect(html).toMatch(/<label[^>]*for="rdi-review-note"[^>]*>Motivazione \(facoltativa, va nel registro\)<\/label>/);
     expect(html).toMatch(/<input[^>]*id="rdi-review-note"/);
     expect(html).toContain('placeholder="es. giudizio misto, prevale il disservizio"');
@@ -150,25 +152,32 @@ describe("decisione", () => {
     expect(html).toMatch(/<kbd[^>]*>3<\/kbd>Positivo/);
     expect(html).toMatch(/<kbd[^>]*>1<\/kbd>Negativo/);
   });
-  it("topic: caselle vere con etichetta, gerarchia, evidenziazione, contatore; ripristino se già deciso", () => {
+  it("topic: caselle vere con etichetta, figli con testo chiaro, evidenziazione, contatore; ripristino se già deciso", () => {
     const c = topicCase({ decision: { value: ["Carte"], confirmed_model: false, note: "x", decided_by: "a@b.it", created_at: null } });
     const html = decide({ task: "topic", c, options: TOPIC_OPTS, value: ["Carte"], highlight: 1, note: "x" });
     expect((html.match(/type="checkbox"/g) ?? []).length).toBe(3);
     expect((html.match(/checked=""/g) ?? []).length).toBe(1);
-    expect(html).toMatch(/checked=""[^>]*\/>Carte</);
-    expect(html).toContain("Surroga (di Mutui, propaga)");
+    expect(html).toMatch(/checked=""[^>]*\/><span>Carte<\/span>/);
+    expect(html).not.toContain("propaga");
+    expect(html).toMatch(/aria-describedby="rdi-topic-note-1"[^>]*\/><span>Surroga<\/span><\/label><p id="rdi-topic-note-1"[^>]*>sotto Mutui · sceglierlo aggiunge anche Mutui<\/p>/);
     expect(html).toContain("Decisione · 1/5 topic");
     expect((html.match(/data-highlight="true"/g) ?? []).length).toBe(1);
-    expect(html).toMatch(/data-highlight="true"><label[^>]*><input[^>]*\/>Surroga \(di Mutui, propaga\)<\/label>/);
+    expect(html).toMatch(/data-highlight="true"[^>]*><label[^>]*><input[^>]*\/><span>Surroga<\/span>/);
     expect(html).toContain(">Ripristina il modello<");
     expect(html).toContain("Decisione salvata: Carte (a@b.it)");
   });
-  it("topic al limite di 5: le altre caselle sono disattivate e dicono perché", () => {
-    const opts = ["A", "B", "C", "D", "E", "F"].map((t) => ({ value: t, label: t }));
+  it("topic: padre obbligatorio spuntato e bloccato con il motivo; il contatore conta la chiusura", () => {
+    const html = decide({ task: "topic", c: topicCase(), options: TOPIC_OPTS, value: ["Mutui", "Surroga"], highlight: 0 });
+    expect(html).toContain("Decisione · 2/5 topic");
+    expect(html).toMatch(/<input type="checkbox"[^>]*disabled=""[^>]*aria-describedby="rdi-topic-note-0"[^>]*checked=""\/><span>Mutui<\/span>/);
+    expect(html).toMatch(/id="rdi-topic-note-0"[^>]*>aggiunto perché c&#x27;è Surroga</);
+  });
+  it("topic al limite: le caselle che porterebbero oltre 5 sono disattivate e dicono perché", () => {
+    const opts = ["A", "B", "C", "D", "E", "F"].map((t) => ({ value: t, label: t, parent: null }));
     const html = decide({ task: "topic", c: topicCase(), options: opts, value: ["A", "B", "C", "D", "E"], highlight: 0 });
     expect((html.match(/disabled=""/g) ?? []).length).toBe(1);
-    expect(html).toMatch(/disabled=""[^>]*aria-describedby="rdi-topic-limit"|aria-describedby="rdi-topic-limit"[^>]*disabled=""/);
-    expect(html).toMatch(/id="rdi-topic-limit"[^>]*>Massimo 5 topic: togline uno per sceglierne un altro</);
+    expect(html).toMatch(/disabled=""[^>]*aria-describedby="rdi-topic-note-5"[^>]*\/><span>F<\/span>/);
+    expect(html).toMatch(/id="rdi-topic-note-5"[^>]*>Massimo 5 topic: togline uno per sceglierne un altro</);
   });
   it("topic modeling: scelta singola con radio vere, -1 compreso; errore in evidenza", () => {
     const opts = [{ value: 3, label: "3 · Filiali e orari" }, { value: -1, label: "-1 · outlier" }];

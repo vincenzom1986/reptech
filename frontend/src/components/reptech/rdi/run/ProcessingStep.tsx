@@ -1,23 +1,13 @@
 import { useEffect, useRef } from "react";
 import type { RdiLlmStats, RdiRun } from "@/api";
 import { Card, CardContent, CardHeader, InlineMessage, StatusBadge, typography, type StatusVariant } from "@/design-system";
+import { Indicator } from "./Indicator";
 import { elapsedSeconds, mmss, num } from "./format";
 import { type TaskRow, etaSeconds, taskRows, uncertainTotal } from "./steps";
 
 const ROW_STATE: Record<TaskRow["state"], [StatusVariant, string]> = {
   todo: ["neutral", "In attesa"], running: ["info", "In corso"], done: ["success", "Completato"], stopped: ["danger", "Fermo"],
 };
-
-/** Indicatore con etichetta, valore grande e nota (riusato dalla Consegna). */
-export function Indicator({ label, value, hint }: { label: string; value: string; hint: string }) {
-  return (
-    <Card><CardContent className="space-y-1 py-4">
-      <div className={typography.label}>{label}</div>
-      <div className="text-2xl font-semibold tabular-nums">{value}</div>
-      <div className={typography.caption}>{hint}</div>
-    </CardContent></Card>
-  );
-}
 
 function TaskLine({ r, llm }: { r: TaskRow; llm: RdiLlmStats | null | undefined }) {
   const [variant, text] = ROW_STATE[r.state];

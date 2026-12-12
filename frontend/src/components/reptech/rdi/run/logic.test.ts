@@ -106,18 +106,18 @@ describe("scorciatoie della revisione", () => {
     expect(keyAction("sentiment", "1", { inText: false, mod: true })).toBeNull();
   });
   it("topic attivati (al più 5), filtri, caso successivo", () => {
-    expect(toggleTopic(["A"], "B")).toEqual(["A", "B"]);
+    expect(toggleTopic(["A"], "B")).toEqual(["A", "B"]);   // senza tassonomia; con la tassonomia: toggleClosed
     expect(toggleTopic(["A", "B"], "A")).toEqual(["B"]);
     expect(toggleTopic(["A", "B", "C", "D", "E"], "F")).toEqual(["A", "B", "C", "D", "E"]);
     const cs = review().cases;
     expect(filterCases(cs, "todo").map((c) => c.post_id)).toEqual(["p4", "p6"]);
     expect(filterCases(cs, "reviewed").map((c) => c.post_id)).toEqual(["p5"]);
     expect(filterCases(cs, "disagreement").map((c) => c.post_id)).toEqual(["p4", "p6"]);
-    expect(nextCase(cs, "p4", 1)).toBe("p5");
-    expect(nextCase(cs, "p6", 1)).toBe("p6");
-    expect(nextCase(cs, null, 1)).toBe("p4");
-    expect(afterConfirm(cs, "p4")).toBe("p6");                         // salta i già rivisti
-    expect(afterConfirm(cs.map((c) => ({ ...c, decision: c.decision ?? { value: "neutro", confirmed_model: true, note: null, decided_by: null, created_at: null } })), "p4")).toBeNull();
+    expect(nextCase(cs, 4, 1)).toBe(5);                                 // per indice (unico), non per id del post
+    expect(nextCase(cs, 6, 1)).toBe(6);
+    expect(nextCase(cs, null, 1)).toBe(4);
+    expect(afterConfirm(cs, 4)).toBe(6);                                // salta i già rivisti
+    expect(afterConfirm(cs.map((c) => ({ ...c, decision: c.decision ?? { value: "neutro", confirmed_model: true, note: null, decided_by: null, created_at: null } })), 4)).toBeNull();
   });
 });
 
