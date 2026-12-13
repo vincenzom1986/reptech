@@ -55,14 +55,14 @@ def test_post_dellente_precedente_allinterlocuzione_non_e_mai_una_risposta():
     assert match_responses(casi, [ep(10, quando=T0 + 2 * G)]) == {1: (10, "heuristic")}  # stesso istante: non segue
 
 
-def test_il_collegamento_dichiarato_prevale_e_lo_stesso_post_vale_anche_per_vicinanza():
+def test_lo_stesso_post_vale_per_legame_dichiarato_e_per_vicinanza_e_vale_il_primo_nel_tempo():
     casi = [il(1, ext="E1"), il(2, quando=T0 + H)]
     diretta = ep(11, padre="E1", quando=T0 + 5 * H)                # risposta diretta al primo post, cita @anna
     # per la prima vale il legame dichiarato; per la seconda lo stesso post vale per vicinanza
     assert match_responses(casi, [diretta]) == {1: (11, "metadata"), 2: (11, "heuristic")}
-    # una citazione più vicina non toglie alla prima la risposta dichiarata, e serve la seconda
+    # una citazione più vicina è la prima risposta di entrambe (decisione Q16: la prima nel tempo)
     vicina = ep(10, quando=T0 + 2 * H)
-    assert match_responses(casi, [vicina, diretta]) == {1: (11, "metadata"), 2: (10, "heuristic")}
+    assert match_responses(casi, [vicina, diretta]) == {1: (10, "heuristic"), 2: (10, "heuristic")}
 
 
 def test_altra_fonte_altro_ente_o_utente_non_citato_restano_senza_risposta():

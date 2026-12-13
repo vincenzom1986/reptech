@@ -42,10 +42,15 @@ def test_citazione_come_parola_intera():
 
 def test_abbinamento_ricalcolato_su_casi_scritti_a_mano(db, db_org_id):
     pid, ids = _progetto(db, db_org_id, {
-        # anna: risposta diretta dopo 9 giorni (vale a qualunque distanza) e una citazione più vicina
+        # anna: risposta diretta dopo 9 giorni (vale a qualunque distanza) e una citazione dopo 8 giorni,
+        # prima nel tempo ma fuori dalla finestra di risposta: non è candidata
         "anna": ("@bancaxyz conto bloccato KO", "anna", _g(4), {"external_id": "A1"}),
-        "cit_anna": ("@anna verifichiamo", "bancaxyz", _g(4, 10), {}),
+        "cit_anna": ("@anna verifichiamo", "bancaxyz", _g(12), {}),
         "dir_anna": ("risolviamo", "bancaxyz", _g(13), {"parent_external_id": "A1"}),
+        # dario: citazione dopo 1 ora e risposta diretta dopo 1 giorno: vale la citazione, prima nel tempo
+        "dario": ("@bancaxyz carta KO", "dario", _g(6), {"external_id": "D1"}),
+        "cit_dario": ("@dario verifichiamo", "bancaxyz", _g(6, 10), {}),
+        "dir_dario": ("risolviamo", "bancaxyz", _g(7), {"parent_external_id": "D1"}),
         # annamaria: la citazione di @anna non è sua; @annamaria dopo 8 giorni è fuori finestra
         "annamaria": ("@bancaxyz app KO", "annamaria", _g(4), {}),
         "tardi": ("@annamaria eccoci", "bancaxyz", _g(12, 9, 1), {}),
@@ -57,6 +62,7 @@ def test_abbinamento_ricalcolato_su_casi_scritti_a_mano(db, db_org_id):
     attese = ricalcolo.risposte_attese(db, pid)
     assert attese == {
         ids["anna"]: (ids["dir_anna"], "metadata", 12960.0),      # 9 giorni
+        ids["dario"]: (ids["cit_dario"], "heuristic", 60.0),
         ids["annamaria"]: (None, "none", None),
         ids["bruno"]: (ids["entrambi"], "heuristic", 180.0),
         ids["carla"]: (ids["entrambi"], "heuristic", 120.0),

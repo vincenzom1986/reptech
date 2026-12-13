@@ -5,8 +5,10 @@ Abbinamento interlocuzione → prima risposta dell'ente (al più una per interlo
    oppure stesso `thread_id` e menzione dell'utente sulla stessa fonte;
 2. euristica: post dell'account dell'ente, stessa fonte, che menziona @utente entro 7 giorni.
 La menzione `@nome` indica l'utente solo sulla fonte del post che la contiene (l'utente è fonte + account).
-Ogni interlocuzione prende, tra i post candidati, il più vicino nel tempo (metadati prima
-dell'euristica); un post dell'ente pubblicato prima dell'interlocuzione non è mai una sua risposta.
+Ogni interlocuzione prende, tra i post candidati validi (metadati a qualunque distanza, euristica entro
+la finestra), il primo nel tempo, qualunque sia il metodo (decisione Q16); a parità di istante i
+metadati prima dell'euristica, poi l'id più basso. Un post dell'ente pubblicato prima
+dell'interlocuzione non è mai una sua risposta.
 Lo stesso post dell'ente può essere la prima risposta di più interlocuzioni (RF-SOCIAL-OBB-015): di
 utenti diversi tutti citati nel post, e dello stesso utente per tutte le sue interlocuzioni
 precedenti che ricadono nei criteri. Il tempo di prima risposta si misura da ciascuna
@@ -103,16 +105,19 @@ def match_responses(interlocutions: list[dict], entity_posts: list[dict],
                     response_window: timedelta = RESPONSE_WINDOW) -> dict[int, tuple[int, str]]:
     """{id dell'interlocuzione: (id del post dell'ente, metodo)}: la prima risposta di ciascuna.
 
-    `response_window` limita solo l'abbinamento per vicinanza: il collegamento dichiarato dalla fonte
-    (risposta diretta, stesso thread con citazione) vale a qualunque distanza.
+    Candidati validi, sempre post dell'ente interpellato pubblicati dopo l'interlocuzione:
+    - collegamento dichiarato dalla fonte («metadata»: risposta diretta, oppure stesso thread con
+      citazione dell'utente sulla stessa fonte), a qualunque distanza;
+    - vicinanza («heuristic»: citazione dell'utente sulla stessa fonte), solo entro `response_window`.
 
-    Per ogni interlocuzione vale il candidato migliore per (priorità, distanza nel tempo): prima il
-    collegamento dichiarato dalla fonte, poi la vicinanza. Un post dell'ente non è riservato a una
-    sola interlocuzione: può comparire come risposta di più d'una."""
+    La prima risposta è il candidato valido pubblicato per primo (decisione Q16), qualunque sia il
+    metodo; a parità di istante prevale il collegamento dichiarato, poi l'id più basso. Il metodo
+    restituito è quello del post scelto. Un post dell'ente non è riservato a una sola interlocuzione:
+    può comparire come risposta di più d'una."""
     out: dict[int, tuple[int, str]] = {}
     for il in interlocutions:
         t0 = il["published_at"]
-        best: tuple[int, float, int, str] | None = None    # (priorità, secondi, post, metodo)
+        best: tuple[float, int, int, str] | None = None    # (secondi, metodo: 0 dichiarato, post, metodo)
         for p in entity_posts:
             if p["entity_key"] != il["entity_key"] or p["published_at"] is None or t0 is None:
                 continue
@@ -123,9 +128,9 @@ def match_responses(interlocutions: list[dict], entity_posts: list[dict],
             cited = _ch(p["channel"]) == _ch(il["channel"]) and _user(il)[1] in p["mentions"]   # fonte + account
             by_thread = bool(il.get("thread_id")) and p.get("thread_id") == il["thread_id"] and cited
             if by_parent or by_thread:
-                cand = (0, dt, p["id"], "metadata")
+                cand = (dt, 0, p["id"], "metadata")
             elif dt <= response_window.total_seconds() and cited:
-                cand = (1, dt, p["id"], "heuristic")
+                cand = (dt, 1, p["id"], "heuristic")
             else:
                 continue
             if best is None or cand < best:

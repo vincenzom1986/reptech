@@ -75,7 +75,7 @@ export function ReptechSocial({ projectId, filters, onFilters, data: given, show
           hint="Lo stesso utente si rivolge di nuovo allo stesso ente entro la finestra di reiterazione dall'invio precedente (7 giorni, se il Supervisore non l'ha modificata). «Sullo stesso argomento»: nella stessa finestra aveva già scritto sullo stesso ambito di tutela." />
         <Kpi label="Esplicite con risposta dell'ente" value={formatPct(i.explicit_answered_pct)} sub={`${n(i.explicit_answered)} su ${n(i.explicit)}`} />
         <Kpi label="Tempo medio di prima risposta" value={formatMinutes(i.avg_first_response_minutes)}
-          hint="Dalla pubblicazione del post dell'utente alla prima risposta dell'account dell'ente (dai metadati del thread o, in mancanza, dalla risposta che cita l'utente entro la finestra di risposta: 7 giorni, se il Supervisore non l'ha modificata)." />
+          hint="Dalla pubblicazione del post dell'utente alla prima risposta dell'account dell'ente (il primo nel tempo tra il post collegato dai metadati del thread, a qualunque distanza, e il post che cita l'utente entro la finestra di risposta: 7 giorni, se il Supervisore non l'ha modificata)." />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Interlocuzioni nel tempo"><MonthlyKindChart data={i.monthly} /></Panel>

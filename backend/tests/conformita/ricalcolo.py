@@ -7,8 +7,9 @@ Che cosa è RICALCOLATO qui, con codice proprio:
 - chi è utente privato e lo stesso utente (fonte + account in forma confrontabile);
 - le reiterazioni (tutte e sullo stesso argomento) con la loro catena (`catena_reiterazioni`) e,
   da queste, «esito positivo dopo reiterazione»;
-- l'abbinamento delle risposte (`risposte_attese`: risposta, metodo, minuti), confrontato riga per
-  riga con la tabella del motore da `controlla_risposte`;
+- l'abbinamento delle risposte (`risposte_attese`: risposta, metodo, minuti; la prima risposta è il
+  primo candidato valido nel tempo), confrontato riga per riga con la tabella del motore da
+  `controlla_risposte`;
 - le regole strutturali degli esiti (`controlla_esiti`): niente «in privato» / «non determinato» né
   tempi senza risposta, esito negativo dopo una reiterazione sullo stesso argomento nella finestra.
 
@@ -378,11 +379,12 @@ def risposte_attese(db, pid):
     {id del post: (id della risposta o None, metodo, minuti o None)}.
 
     Candidati: post dell'account dell'ente interpellato (fuori spam e contenuti esclusi), pubblicati
-    dopo l'interlocuzione. Priorità 0 («metadata»): risposta diretta dichiarata dalla fonte (padre =
-    id esterno dell'interlocuzione) a qualunque distanza, oppure stesso thread con citazione `@nome`
-    dell'autore sulla stessa fonte. Priorità 1 («heuristic»): stessa fonte, citazione `@nome`, entro
-    la finestra di risposta APPLICATA. Vale il candidato con (priorità, distanza) minima, a parità
-    l'id più basso; lo stesso post dell'ente può rispondere a più interlocuzioni."""
+    dopo l'interlocuzione. «metadata»: risposta diretta dichiarata dalla fonte (padre = id esterno
+    dell'interlocuzione) a qualunque distanza, oppure stesso thread con citazione `@nome` dell'autore
+    sulla stessa fonte. «heuristic»: stessa fonte, citazione `@nome`, entro la finestra di risposta
+    APPLICATA. Vale il candidato pubblicato per primo, qualunque sia il metodo; a parità di istante
+    «metadata» prima di «heuristic», poi l'id più basso; lo stesso post dell'ente può rispondere a più
+    interlocuzioni."""
     finestra = timedelta(days=finestre(db, pid)["response_window_days"])
     tutti = contenuti(db, pid)
     domande = [(m, e) for m, e in tutti
@@ -403,14 +405,16 @@ def risposte_attese(db, pid):
             citato = (r.channel or "").strip().lower() == fonte and _cita(r.text, nome)
             diretta = bool(ext) and _testo(r.parent_external_id) == ext
             if diretta or (bool(thread) and _testo(r.thread_id) == thread and citato):
-                cand = (0, tr - t0, r.id, "metadata")
+                metodo = "metadata"
             elif citato and tr - t0 <= finestra:
-                cand = (1, tr - t0, r.id, "heuristic")
+                metodo = "heuristic"
             else:
                 continue
-            if migliore is None or cand < migliore:
-                migliore = cand
-        out[d.id] = ((migliore[2], migliore[3], round(migliore[1].total_seconds() / 60, 1))
+            # prima nel tempo; a parità di istante il legame dichiarato, poi l'id più basso
+            chiave = (tr, 0 if metodo == "metadata" else 1, r.id)
+            if migliore is None or chiave < migliore[0]:
+                migliore = (chiave, metodo, tr - t0)
+        out[d.id] = ((migliore[0][2], migliore[1], round(migliore[2].total_seconds() / 60, 1))
                      if migliore else (None, "none", None))
     return out
 

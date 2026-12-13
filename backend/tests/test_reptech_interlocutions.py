@@ -15,11 +15,13 @@ def ep(i, entity="xyz", parent=None, thread=None, channel="Twitter", at=T0 + tim
             "published_at": at, "mentions": set(mentions)}
 
 
-def test_metadata_parent_wins_over_heuristic():
+def test_earliest_valid_candidate_wins_whatever_the_method():
+    # decisione Q16: la prima risposta è la prima nel tempo tra i candidati validi
     ils = [il(1, ext="E1")]
     posts = [ep(10, at=T0 + timedelta(minutes=30)),                          # euristica più vicina
              ep(11, parent="E1", at=T0 + timedelta(hours=5), mentions=())]    # metadati
-    assert match_responses(ils, posts) == {1: (11, "metadata")}
+    assert match_responses(ils, posts) == {1: (10, "heuristic")}
+    assert match_responses(ils, posts[1:]) == {1: (11, "metadata")}
 
 
 def test_thread_needs_author_mention():

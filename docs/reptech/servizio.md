@@ -158,8 +158,8 @@ con «Ricalcola», come sopra, e produrre di nuovo i file degli indicatori che s
   (dopo `repost_medi`) e `post_con_like_disponibili` (dopo `like_medi`), riferite ai post degli
   utenti verso l'ente. I totali non cambiano.
 - **una risposta dell'ente vale per più interlocuzioni**. Ogni interlocuzione ha al più una prima
-  risposta, la più vicina nel tempo (prima il collegamento dichiarato dalla fonte, poi la
-  vicinanza), ma lo stesso post dell'ente non è più riservato a una sola interlocuzione: vale per
+  risposta, la più vicina nel tempo (allora: prima il collegamento dichiarato dalla fonte, poi la
+  vicinanza; dalla decisione Q16 vale la prima nel tempo, vedi l'ultima sezione), ma lo stesso post dell'ente non è più riservato a una sola interlocuzione: vale per
   tutti gli utenti che cita e, per lo stesso utente, per tutte le sue interlocuzioni precedenti
   verso quell'ente entro 7 giorni sulla stessa fonte. Il tempo di prima risposta si misura da
   ciascuna interlocuzione; un post pubblicato prima dell'interlocuzione non è mai una sua risposta.
@@ -432,3 +432,16 @@ nessuna colonna nuova: le informazioni si ricavano dalla tabella delle interlocu
   «Ricalcola». La colonna `esito_positivo_dopo_reiterazione` ha la descrizione aggiornata; nei report
   la riga diventa «di cui dopo che l'utente ha dovuto riscrivere (reiterazione prima dell'esito o
   sullo stesso argomento)». Il numero può solo crescere.
+- **prima risposta = la prima nel tempo** (decisione Q16; serve «Ricalcola»). Prima, tra i candidati,
+  il collegamento dichiarato dalla fonte (risposta diretta, oppure stesso thread con citazione
+  dell'utente) prevaleva sempre sulla vicinanza (post dell'ente che cita l'utente sulla stessa fonte
+  entro la finestra di risposta), anche se arrivava dopo. Ora la prima risposta è il candidato valido
+  pubblicato per primo, qualunque sia il metodo: il collegamento dichiarato vale a qualunque
+  distanza, la vicinanza solo entro la finestra di risposta, come prima. A parità di istante prevale
+  il collegamento dichiarato, poi il post con l'id più basso. Il metodo indicato («dai metadati del
+  thread» o «stimata») è quello del post scelto. Esempio: citazione dell'utente dopo 2 ore e
+  risposta diretta dopo 5 ore → prima risposta la citazione, tempo di prima risposta 2 ore. Tempi
+  medi di prima risposta possono scendere; cambiando la risposta possono cambiare anche gli esiti,
+  che si cercano dopo la risposta, e i tempi di intervento e di risoluzione. La versione delle regole
+  del motore passa a `2026-12-14`: dopo il rilascio i progetti esistenti mostrano «dati da
+  ricalcolare» (motivo «regole del motore aggiornate») finché non si esegue «Ricalcola».
