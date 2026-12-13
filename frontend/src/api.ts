@@ -1225,6 +1225,8 @@ export interface AnnualYear {
   medians: Record<string, { raw: number | null; per_100k: number | null }>;
   correlations: Record<string, { spearman: number | null; n: number }>;
   totals: { posts: number; interlocutions: number; entities_with_stats: number };
+  /** Perimetro dell'anno (Dizionario Enti in vigore al 31/12): enti dei tre anni che non ne fanno parte. */
+  perimeter?: { effective_from: string | null; entities: number; not_in_perimeter: string[] };
 }
 export interface ReptechAnnual { year: number | null; years: number[]; available_years: number[]; by_year: Record<string, AnnualYear> }
 

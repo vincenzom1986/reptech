@@ -27,8 +27,9 @@ def test_pure_helpers():
     assert median([3, 1, 2]) == 2 and median([1, 2, 3, 4]) == 2.5 and median([None]) is None
     t = octiles({f"e{i}": float(i) for i in range(16)})
     assert (t["e0"], t["e1"], t["e2"], t["e15"]) == (1, 1, 2, 8)
-    assert octiles({"a": 1.0, "b": 1.0}) == {"a": 6, "b": 6}                    # pari merito: rango medio 1,5
-    assert octiles({"a": 0.0, "b": 0.0, "c": 5.0, "d": 9.0}) == {"a": 3, "b": 3, "c": 6, "d": 8}
+    # rango centrato (I21): ⌈8·(rango − ½)/n⌉; pari merito al rango medio
+    assert octiles({"a": 1.0, "b": 1.0}) == {"a": 4, "b": 4}                    # rango medio 1,5 → 4
+    assert octiles({"a": 0.0, "b": 0.0, "c": 5.0, "d": 9.0}) == {"a": 2, "b": 2, "c": 5, "d": 7}
     assert spearman([1, 2, 3, 4], [10, 20, 30, 40]) == 1.0
     assert spearman([1, 2, 3, 4], [4, 3, 2, 1]) == -1.0
     assert spearman([1, 2], [1, 2]) is None and spearman([1, 1, 1], [1, 2, 3]) is None
@@ -76,7 +77,7 @@ def test_annual_endpoint(client, db, pid):
     assert (e["xyz"]["posts"], e["xyz"]["interlocutions"], e["xyz"]["interlocutions_100k"]) == (5, 4, 0.4)
     assert (e["xyz"]["reclami_100k"], e["abc"]["interlocutions_100k"], e["abc"]["reclami_100k"]) == (10.0, 0.5, 15.0)
     assert e["pay"]["has_stats"] is False and e["pay"]["interlocutions_100k"] is None and e["pay"]["octile"] is None
-    assert (e["xyz"]["octile"], e["abc"]["octile"]) == (4, 8)
+    assert (e["xyz"]["octile"], e["abc"]["octile"]) == (2, 6)                       # n=2 → 2, 6 (I21)
     assert y["medians"]["reclami"] == {"raw": 65.0, "per_100k": 12.5}
     assert y["medians"]["interlocutions"]["raw"] == 1.0                                 # 4, 1, 1 (anche PayFast)
     assert y["correlations"]["reclami"] == {"spearman": None, "n": 2}                  # troppo pochi enti

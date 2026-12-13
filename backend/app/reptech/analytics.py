@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -62,6 +62,28 @@ def entity_meta(db: Session, project_id: int) -> dict[str, dict]:
           .filter(DictionaryUpload.project_id == project_id, DictionaryUpload.kind == "enti",
                   DictionaryUpload.status == "valid", DictionaryUpload.deleted_at.is_(None))
           .order_by(DictionaryUpload.effective_from.desc(), DictionaryUpload.id.desc()).first())
+    if up is None:
+        return {}
+    return {e.entity_key: {"key": e.entity_key, "name": e.name, "category": e.category, "abi": e.abi}
+            for e in db.query(SupervisedEntity).filter(SupervisedEntity.upload_id == up.id)}
+
+
+def entity_upload_on(db: Session, project_id: int, on: date) -> DictionaryUpload | None:
+    """Versione valida del Dizionario Enti in vigore alla data `on`; se nessuna è in vigore, la più
+    vecchia valida (il primo dizionario definisce il perimetro anche per lo storico precedente)."""
+    from app.reptech.dictionaries_store import active_upload
+    up = active_upload(db, project_id, "enti", on)
+    if up is None:
+        up = (db.query(DictionaryUpload)
+              .filter(DictionaryUpload.project_id == project_id, DictionaryUpload.kind == "enti",
+                      DictionaryUpload.status == "valid", DictionaryUpload.deleted_at.is_(None))
+              .order_by(DictionaryUpload.effective_from, DictionaryUpload.id).first())
+    return up
+
+
+def entity_meta_on(db: Session, project_id: int, on: date) -> dict[str, dict]:
+    """Anagrafica enti (come `entity_meta`) della versione in vigore alla data `on` (`entity_upload_on`)."""
+    up = entity_upload_on(db, project_id, on)
     if up is None:
         return {}
     return {e.entity_key: {"key": e.entity_key, "name": e.name, "category": e.category, "abi": e.abi}
