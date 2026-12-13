@@ -464,3 +464,56 @@ nessuna colonna nuova: le informazioni si ricavano dalla tabella delle interlocu
   tutti gli enti, hanno questo esito, e la spiegazione) e la legenda di `esito_positivo` lo cita. Le
   colonne e i valori del file non cambiano.
 
+
+## Dopo l'aggiornamento sulle esclusioni degli articoli e sulle colonne di tutela del file news
+
+Le regole che tolgono un articolo dal dataset di interesse (RF-NEWS-OBB-002) cambiano per decisione
+del committente (I17, I18, I19) e il file degli indicatori news ha cinque colonne nuove (I20,
+RF-NEWS-OBB-006). Nessuna migrazione.
+
+- **regole di esclusione, nell'ordine in cui il motore le applica**. Un articolo escluso ha un solo
+  motivo, il primo che vale; tra parentesi il nome che compare nella scheda «Arricchimento RepTech»
+  (Amministrazione › Acquisizione dati), nella riga «Esclusi: …» al termine del ricalcolo:
+  1. corpo assente o più corto di 3 caratteri («articoli senza corpo»);
+  2. titolo assente o fatto di soli spazi («articoli senza titolo»). Prima un articolo senza titolo
+     restava e si escludeva solo un titolo presente ma corto: ora è escluso;
+  3. titolo più corto di 3 caratteri («titoli troppo corti»);
+  4. corpo uguale al titolo, senza contare maiuscole, link e punteggiatura («articoli con il solo
+     titolo»): è il caso delle fonti che danno solo il titolo e lo ripetono come testo. Regola nuova;
+  5. rubriche e rassegne («rubriche, rassegne e quotazioni»). Le espressioni di mercato («borsa:» a
+     inizio titolo, «ftse mib», «piazza affari», «quotazioni», «chiusura dei mercati») contano solo
+     nel **titolo**; i segni di rassegna («rassegna stampa», «rassegna:», «le notizie del giorno»)
+     nel titolo o nei primi 300 caratteri del corpo. Prima anche le espressioni di mercato si
+     cercavano all'inizio del corpo, e un articolo che diceva per esempio «quotata a Piazza Affari»
+     veniva escluso: ora resta;
+  6. più di 4 enti citati senza alcun ambito di tutela («articoli che citano troppi enti»). La soglia
+     resta, ma l'articolo che tocca almeno un ambito del Dizionario Tematico (le regole a parole
+     chiave della versione valida alla data dell'articolo, su titolo e corpo) non è più escluso;
+  7. duplicati («articoli duplicati»): stesso titolo e stesso corpo, senza contare maiuscole, link e
+     punteggiatura. Resta il più vecchio.
+- **avviso al caricamento**. Quando un file di un progetto RepTech contiene articoli senza titolo,
+  il riepilogo del caricamento riporta tra gli avvisi «N articoli senza titolo: saranno esclusi dagli
+  indicatori (RF-NEWS-OBB-002)». Il caricamento prosegue: l'avviso serve a scoprire subito un export
+  senza la colonna del titolo o con la colonna mappata male.
+- **effetto sulle fonti automatiche**. GDELT fornisce solo il titolo dell'articolo, che diventa
+  anche il testo: tutti i suoi articoli sono esclusi come «articoli con il solo titolo». Lo stesso
+  vale per gli articoli dei feed RSS che non hanno testo (né contenuto né descrizione). Un feed RSS
+  senza titolo dà invece «articoli senza titolo». Per avere news negli indicatori servono fonti che
+  portano il testo dell'articolo: export con titolo e corpo, feed RSS con contenuto o descrizione.
+  GDELT resta utile per vedere in Righe importate che cosa esce sugli enti, non per gli indicatori.
+- **colonne nuove del file news**. Dopo le `n_<classe>` ci sono `articoli_tutela_fortemente_negativo`,
+  `articoli_tutela_negativo`, `articoli_tutela_neutro`, `articoli_tutela_positivo` e
+  `articoli_tutela_fortemente_positivo` («Articoli su tematiche di tutela con giudizio '<classe>'»):
+  la ripartizione per giudizio dei soli articoli su tematiche di tutela, la stessa della pagina News.
+  La loro somma è `articoli_tutela`, meno gli eventuali articoli non ancora classificati. Le altre
+  colonne non cambiano.
+- **dati esistenti**. Le esclusioni si ricalcolano su tutte le righe a ogni arricchimento: dopo il
+  rilascio rilanciare l'arricchimento di ogni progetto con «Ricalcola» (vedi sopra). Finché non
+  viene fatto valgono i motivi di prima. Gli articoli che rientrano nel dataset di interesse non
+  erano mai stati classificati e vengono classificati in quel momento, con il modello in uso.
+  La versione delle regole del motore non cambia con questo rilascio: l'avviso «dati da
+  ricalcolare» non compare e il ricalcolo va lanciato a mano.
+- **indicatori dei mesi passati**. Se il file news di un mese passato viene prodotto di nuovo, gli
+  indicatori possono cambiare: più articoli inclusi per le rubriche (espressioni di mercato solo nel
+  titolo) e per gli articoli con più di 4 enti che toccano un ambito di tutela; meno articoli per il
+  titolo assente e per il solo titolo. Con loro cambiano quote, score medi e ripartizioni per giudizio.
