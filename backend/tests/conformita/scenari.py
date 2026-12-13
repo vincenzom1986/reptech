@@ -3,9 +3,10 @@
 Tre livelli:
 - regole pure di `interlocutions` (dizionari): `il`, `ep`, `up`;
 - indicatori di `analytics.social` a valle di etichette date (oggetti semplici): `riga`, `interloc`;
-- indicatori di `analytics.news` e del file news a valle di etichette date: `articolo`.
+- indicatori di `analytics.news` e del file news a valle di etichette date: `articolo`;
+- progetti su database: `progetto_cambio_perimetro` (vista annuale con cambio del Dizionario Enti).
 """
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 T0 = datetime(2026, 5, 4, 9, 0)
@@ -71,3 +72,62 @@ def interloc(mention_id, risposta=None, minuti=None, reiterazione_di=None, stess
         intervention_minutes=minuti_intervento, entity_resolution_minutes=minuti_risoluzione_ente,
         user_confirmation_minutes=minuti_conferma_utente, resolved_after_reiteration=dopo_reiterazione,
         match_method=metodo if risposta is None else ("metadata" if metodo == "none" else metodo))
+
+
+# --- progetto su database con cambio di perimetro (vista annuale) ----------------------------------
+
+def _ente(k, nome, handle, categoria, statistiche):
+    return {"id": k, "denominazione": nome, "account": {"x": [handle]}, "classificazione": categoria,
+            "statistiche": statistiche}
+
+
+_R = {"rapporti": 100_000}
+ENTI_V1 = {"entities": [                                # in vigore dal 2024-01-01
+    _ente("xyz", "Banca XYZ", "bancaxyz", "banca", {"2024": _R, "2025": _R}),
+    _ente("abc", "Banca ABC", "banca_abc", "banca", {"2024": _R, "2025": _R}),
+    _ente("old", "Vecchia SpA", "bancaold", "ip", {"2024": _R, "2025": _R}),
+]}
+ENTI_V2 = {"entities": [                                # in vigore dal 2026-01-01
+    _ente("xyz", "Banca XYZ", "bancaxyz", "banca", {"2026": _R}),
+    _ente("abc", "Banca ABC Nuova", "banca_abc", "banca", {"2026": _R}),
+    _ente("new", "Nuova SpA", "bancanew", "ip", {"2026": _R}),
+]}
+
+
+def progetto_cambio_perimetro(db, org_id):
+    """Dizionario Enti v1 (dal 2024-01-01: xyz, abc, old) e v2 (dal 2026-01-01: xyz, abc, new);
+    interlocuzioni («KO»), 100.000 rapporti per ogni ente e anno:
+    2024: xyz 1, abc 2, old 3; 2025: xyz 3, abc 1, old 2 (+ un post «ok» di old) e un post attribuito a
+    new (fuori dal perimetro del 2025); 2026: xyz 2, abc 2, new 1. Restituisce l'id del progetto."""
+    from app.models import Mention, MentionEnrichment
+    from app.reptech.classifier import FakeReptechClassifier, run_classification
+    from app.reptech.enrich import run_entities
+    from tests.reptech_helpers import TEMATICO, add, make_project, upload
+
+    U = timezone.utc
+    pid, ds = make_project(db, org_id)
+    v1 = upload(db, pid, ENTI_V1, when=datetime(2023, 12, 5, tzinfo=U))
+    v2 = upload(db, pid, ENTI_V2, when=datetime(2025, 12, 5, tzinfo=U))
+    assert (str(v1.effective_from), str(v2.effective_from)) == ("2024-01-01", "2026-01-01")
+    upload(db, pid, TEMATICO, kind="tematico")
+    n = 0
+
+    def ko(handle, anno, k, testo="KO conto bloccato"):
+        nonlocal n
+        for _ in range(k):
+            n += 1
+            add(db, pid, ds, f"@{handle} {testo}", author=f"u{n}", at=datetime(anno, 3, 1 + n % 25, tzinfo=U))
+
+    ko("bancaxyz", 2024, 1), ko("banca_abc", 2024, 2), ko("bancaold", 2024, 3)
+    ko("bancaxyz", 2025, 3), ko("banca_abc", 2025, 1), ko("bancaold", 2025, 2)
+    ko("bancaold", 2025, 1, testo="tutto ok")
+    fuori = add(db, pid, ds, "@bancanew KO", author="z1", at=datetime(2025, 6, 1, tzinfo=U))
+    ko("bancaxyz", 2026, 2), ko("banca_abc", 2026, 2), ko("bancanew", 2026, 1)
+    run_entities(db, pid)
+    # contenuto del 2025 attribuito a new (es. elaborato con un'altra versione del dizionario)
+    db.query(MentionEnrichment).filter(MentionEnrichment.mention_id == fuori).update({"target_entity": "new"})
+    db.commit()
+    run_classification(db, pid, FakeReptechClassifier(
+        lambda it: ("negativo", (), True) if "KO" in it.text_masked else ("positivo", (), False)))
+    assert db.query(Mention).filter(Mention.project_id == pid).count() == 19
+    return pid

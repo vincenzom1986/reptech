@@ -12,7 +12,8 @@ import pytest
 
 ATTESI_SOCIAL = [f"RF-SOCIAL-OBB-{n:03d}" for n in range(2, 16)] + ["RF-WEB-DASH-SOC-OBB-009"]
 ATTESI_NEWS = [f"RF-NEWS-OBB-{n:03d}" for n in range(2, 7)]
-ATTESI = ATTESI_SOCIAL + ATTESI_NEWS
+ATTESI_DASH = ["RF-WEB-DASH-GEN-OBB-002"] + [f"RF-WEB-DASH-VIS-OBB-{n:03d}" for n in range(1, 5)]
+ATTESI = ATTESI_SOCIAL + ATTESI_NEWS + ATTESI_DASH
 
 
 def _vuoto() -> dict:

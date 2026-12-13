@@ -9,16 +9,13 @@ Perimetro per anno (decisione I22): per l'anno `y` gli enti sono quelli della ve
 Enti in vigore al 31/12 di `y` (se nessuna è in vigore, la più vecchia). Post, interlocuzioni, totali e
 ottili dell'anno solo su quegli enti; nome e categoria mostrati dall'ultima versione, se l'ente non
 c'è più da quella dell'anno. Valori attesi calcolati a mano."""
-from datetime import datetime, timezone
-
 import pytest
 
 from app.reptech import analytics as ra
 from app.reptech.annual import annual, octiles, year_block
-from tests.conformita.scenari import riga
+from tests.conformita.scenari import progetto_cambio_perimetro, riga
 
 pytestmark = pytest.mark.requisito("RF-WEB-DASH-VIS-OBB-004")
-U = timezone.utc
 
 
 def _valori(*xs):
@@ -94,60 +91,11 @@ def test_anno_senza_interlocuzioni_nessun_ottile():
 
 # --- su database: perimetro per anno (I22) e confronto fra tre anni -------------------------------
 
-def _ente(k, nome, handle, categoria, statistiche):
-    return {"id": k, "denominazione": nome, "account": {"x": [handle]}, "classificazione": categoria,
-            "statistiche": statistiche}
-
-
-R = {"rapporti": 100_000}
-V1 = {"entities": [                                     # in vigore dal 2024-01-01
-    _ente("xyz", "Banca XYZ", "bancaxyz", "banca", {"2024": R, "2025": R}),
-    _ente("abc", "Banca ABC", "banca_abc", "banca", {"2024": R, "2025": R}),
-    _ente("old", "Vecchia SpA", "bancaold", "ip", {"2024": R, "2025": R}),
-]}
-V2 = {"entities": [                                     # in vigore dal 2026-01-01
-    _ente("xyz", "Banca XYZ", "bancaxyz", "banca", {"2026": R}),
-    _ente("abc", "Banca ABC Nuova", "banca_abc", "banca", {"2026": R}),
-    _ente("new", "Nuova SpA", "bancanew", "ip", {"2026": R}),
-]}
-
-
 @pytest.fixture
 def progetto(db, db_org_id):
-    """Interlocuzioni («KO»), 100.000 rapporti per ogni ente e anno:
-    2024: xyz 1, abc 2, old 3; 2025: xyz 3, abc 1, old 2 (+ un post «ok» di old) e un post attribuito a
-    new (fuori dal perimetro del 2025); 2026: xyz 2, abc 2, new 1."""
-    from app.models import Mention, MentionEnrichment
-    from app.reptech.classifier import FakeReptechClassifier, run_classification
-    from app.reptech.enrich import run_entities
-    from tests.reptech_helpers import TEMATICO, add, make_project, upload
-
-    pid, ds = make_project(db, db_org_id)
-    v1 = upload(db, pid, V1, when=datetime(2023, 12, 5, tzinfo=U))
-    v2 = upload(db, pid, V2, when=datetime(2025, 12, 5, tzinfo=U))
-    assert (str(v1.effective_from), str(v2.effective_from)) == ("2024-01-01", "2026-01-01")
-    upload(db, pid, TEMATICO, kind="tematico")
-    n = 0
-
-    def ko(handle, anno, k, testo="KO conto bloccato"):
-        nonlocal n
-        for _ in range(k):
-            n += 1
-            add(db, pid, ds, f"@{handle} {testo}", author=f"u{n}", at=datetime(anno, 3, 1 + n % 25, tzinfo=U))
-
-    ko("bancaxyz", 2024, 1), ko("banca_abc", 2024, 2), ko("bancaold", 2024, 3)
-    ko("bancaxyz", 2025, 3), ko("banca_abc", 2025, 1), ko("bancaold", 2025, 2)
-    ko("bancaold", 2025, 1, testo="tutto ok")
-    fuori = add(db, pid, ds, "@bancanew KO", author="z1", at=datetime(2025, 6, 1, tzinfo=U))
-    ko("bancaxyz", 2026, 2), ko("banca_abc", 2026, 2), ko("bancanew", 2026, 1)
-    run_entities(db, pid)
-    # contenuto del 2025 attribuito a new (es. elaborato con un'altra versione del dizionario)
-    db.query(MentionEnrichment).filter(MentionEnrichment.mention_id == fuori).update({"target_entity": "new"})
-    db.commit()
-    run_classification(db, pid, FakeReptechClassifier(
-        lambda it: ("negativo", (), True) if "KO" in it.text_masked else ("positivo", (), False)))
-    assert db.query(Mention).filter(Mention.project_id == pid).count() == 19
-    return pid
+    """Progetto con cambio di perimetro (v1 dal 2024-01-01: xyz, abc, old; v2 dal 2026-01-01: xyz, abc,
+    new), costruito da `scenari.progetto_cambio_perimetro` (contenuti descritti lì)."""
+    return progetto_cambio_perimetro(db, db_org_id)
 
 
 def _anni(db, pid, anno=2026, f=None):

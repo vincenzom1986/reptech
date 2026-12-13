@@ -1,4 +1,4 @@
-"""Secondo calcolo degli indicatori social e news, indipendente dal motore (news: sezione in fondo).
+"""Secondo calcolo degli indicatori social, news e della vista annuale, indipendente dal motore (news e vista annuale: sezioni in fondo).
 
 Non importa nulla dal motore (solo `app.models`): legge le righe grezze e conta con cicli semplici.
 Le chiavi del risultato sono i nomi delle colonne del file degli indicatori.
@@ -64,11 +64,14 @@ Definizioni dichiarate (scritte dalla descrizione delle colonne, non copiate dal
 from __future__ import annotations
 
 import json
+import math
 import re
-from datetime import timedelta, timezone
+import statistics
+from datetime import date, timedelta, timezone
+from fractions import Fraction
 
-from app.models import (DictionaryUpload, Interlocution, Mention, MentionEnrichment, MentionEntity, NonPrivateAccount,
-                        ReptechParams)
+from app.models import (DictionaryUpload, EntityStats, Interlocution, Mention, MentionEnrichment, MentionEntity,
+                        NonPrivateAccount, ReptechParams, SupervisedEntity)
 
 # Finestre predefinite, scritte qui a mano (non importate dal motore): giorni
 FINESTRE_PREDEFINITE = {"response_window_days": 7, "reiteration_window_days": 7, "resolution_window_days": 14}
@@ -771,3 +774,230 @@ def news_contro_dashboard(client, db, pid, mesi_da_vedere=None):
                 if not uguali(motore, ric):
                     differenze.append((mese, ente or "SISTEMA", k, motore, ric))
     return differenze
+
+
+# ====================================================================================================
+# Vista annuale (RF-WEB-DASH-GEN-OBB-002, RF-WEB-DASH-VIS-OBB-001…004)
+#
+# Che cosa è RICALCOLATO qui, con codice proprio:
+# - il perimetro dell'anno (decisione I22): versione del Dizionario Enti in vigore al 31/12 (la più
+#   vecchia se nessuna lo è), con chiavi, nomi e categorie letti dalla tabella degli enti di quella
+#   versione; nome e categoria mostrati dall'ultima versione, se l'ente non c'è più da quella dell'anno;
+# - post e interlocuzioni per ente e anno (stessa definizione di «post» della vista annuale: contenuto
+#   del dataset di interesse, tipo «post», scritto da un utente, dell'anno, verso un ente del perimetro);
+# - valori ogni 100.000 rapporti, mediane (`statistics.median`), ottili a rango centrato (decisione
+#   I21, ranghi medi calcolati qui), correlazione di Spearman (Pearson sui ranghi, scritta qui), totali.
+# Che cosa è LETTO dal motore: ente di riferimento, tipo di contenuto, ruolo dell'autore e
+# interlocuzione di ogni contenuto (scritti dall'arricchimento); i dati della Banca dalla tabella
+# `entity_stats` (scritti al caricamento del Dizionario Enti).
+# ====================================================================================================
+
+CAMPI_BANCA = ("rapporti", "reclami", "esposti", "ricorsi_abf", "finanziamenti", "raccolta")
+SCALATI = ("posts", "interlocutions", "reclami", "esposti", "ricorsi_abf", "finanziamenti", "raccolta")
+CAMPI_MEDIANE = ("reclami", "esposti", "ricorsi_abf", "interlocutions", "finanziamenti", "raccolta")
+CONFLITTUALITA = ("reclami", "esposti", "ricorsi_abf")
+
+
+def _versioni_enti(db, pid):
+    """Versioni valide e non cancellate del Dizionario Enti: [(valido dal, id)] in ordine crescente."""
+    righe = (db.query(DictionaryUpload)
+             .filter(DictionaryUpload.project_id == pid, DictionaryUpload.kind == "enti",
+                     DictionaryUpload.status == "valid", DictionaryUpload.deleted_at.is_(None)))
+    return sorted((u.effective_from, u.id) for u in righe)
+
+
+def _enti_della_versione(db, upload_id):
+    return {r.entity_key: (r.name, r.category)
+            for r in db.query(SupervisedEntity).filter(SupervisedEntity.upload_id == upload_id)}
+
+
+def perimetro(db, pid, anno):
+    """(valido dal, {chiave: (nome, categoria)}) della versione del Dizionario Enti in vigore al 31/12
+    dell'anno: la più recente con validità non successiva (a parità l'id maggiore); se nessuna è in
+    vigore, la più vecchia. (None, {}) senza versioni."""
+    versioni = _versioni_enti(db, pid)
+    if not versioni:
+        return None, {}
+    fine = date(anno, 12, 31)
+    scelta = versioni[0]                     # ordinate: a parità di data l'ultima è quella con id maggiore
+    for v in versioni:
+        if v[0] <= fine:
+            scelta = v
+    return scelta[0], _enti_della_versione(db, scelta[1])
+
+
+def _ultima_versione(db, pid):
+    versioni = _versioni_enti(db, pid)
+    return _enti_della_versione(db, versioni[-1][1]) if versioni else {}
+
+
+def anni_disponibili(db, pid):
+    """Anni con dati della Banca o con contenuti attribuiti a un ente (qualunque, anche esclusi)."""
+    anni = {s.year for s in db.query(EntityStats).filter(EntityStats.project_id == pid)}
+    for m, e in (db.query(Mention, MentionEnrichment)
+                 .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
+                 .filter(Mention.project_id == pid)):
+        if e.target_entity is not None and m.published_at is not None:
+            anni.add(_utc(m.published_at).year)
+    return sorted(anni)
+
+
+def _ogni_100k(valore, rapporti):
+    if valore is None or not rapporti:
+        return None
+    return round(valore / rapporti * 100_000, 2)
+
+
+def _mediana(valori):
+    v = [x for x in valori if x is not None]
+    return round(statistics.median(v), 2) if v else None
+
+
+def ranghi(valori):
+    """Ranghi (1 = valore più basso) come frazioni; i pari merito prendono la media dei loro ranghi."""
+    out = []
+    for x in valori:
+        sotto = sum(1 for y in valori if y < x)
+        pari = sum(1 for y in valori if y == x)
+        out.append(Fraction(2 * sotto + pari + 1, 2))      # media di sotto+1 … sotto+pari
+    return out
+
+
+def ottili(valori):
+    """{ente: ottile} a rango centrato: max(1, ⌈8·(rango − ½)/n⌉), in frazioni esatte."""
+    chiavi = list(valori)
+    n = len(chiavi)
+    r = ranghi([valori[k] for k in chiavi])
+    return {k: max(1, math.ceil(8 * (rk - Fraction(1, 2)) / n)) for k, rk in zip(chiavi, r)}
+
+
+def spearman(xs, ys):
+    """Pearson sui ranghi, 3 decimali; None sotto 3 coppie o con varianza nulla."""
+    n = len(xs)
+    if n < 3 or n != len(ys):
+        return None
+    rx, ry = [float(v) for v in ranghi(xs)], [float(v) for v in ranghi(ys)]
+    mx, my = sum(rx) / n, sum(ry) / n
+    sxy = sum((rx[i] - mx) * (ry[i] - my) for i in range(n))
+    sxx = sum((v - mx) ** 2 for v in rx)
+    syy = sum((v - my) ** 2 for v in ry)
+    if sxx == 0 or syy == 0:
+        return None
+    return round(sxy / math.sqrt(sxx * syy), 3)
+
+
+def annuale(db, pid, anno, tutti=None, ultima=None):
+    """Blocco di un anno della vista annuale, con le stesse chiavi del motore (senza `not_in_perimeter`,
+    che dipende dagli altri anni: vedi `vista_annuale`). Nessun filtro per ente, categoria, fonte o
+    lingua."""
+    tutti = contenuti(db, pid) if tutti is None else tutti
+    ultima = _ultima_versione(db, pid) if ultima is None else ultima
+    valido_dal, enti_anno = perimetro(db, pid, anno)
+    banca = {}
+    for s in db.query(EntityStats).filter(EntityStats.project_id == pid, EntityStats.year == anno):
+        banca[s.entity_key] = {c: getattr(s, c) for c in CAMPI_BANCA}
+    post, interlocuzioni = {}, {}
+    for m, e in tutti:
+        if m.published_at is None or _utc(m.published_at).year != anno:
+            continue
+        if e.target_entity not in enti_anno or e.source_type != "post" or e.author_role != "utente":
+            continue
+        post[e.target_entity] = post.get(e.target_entity, 0) + 1
+        if e.is_interlocution:
+            interlocuzioni[e.target_entity] = interlocuzioni.get(e.target_entity, 0) + 1
+    righe = {}
+    for k in sorted(enti_anno):
+        nome, categoria = ultima[k] if k in ultima else enti_anno[k]
+        b = banca.get(k)
+        r = {"entity": k, "name": nome, "category": categoria, "posts": post.get(k, 0),
+             "interlocutions": interlocuzioni.get(k, 0), "has_stats": b is not None}
+        for c in CAMPI_BANCA:
+            r[c] = b[c] if b is not None else None
+        for c in SCALATI:
+            r[c + "_100k"] = _ogni_100k(r[c], r["rapporti"])
+        righe[k] = r
+    totale_interlocuzioni = sum(interlocuzioni.values())
+    con_valore = {k: r["interlocutions_100k"] for k, r in righe.items() if r["interlocutions_100k"] is not None}
+    o = ottili(con_valore) if con_valore and totale_interlocuzioni > 0 else {}
+    for k, r in righe.items():
+        r["octile"] = o.get(k)
+    mediane = {}
+    for c in CAMPI_MEDIANE:
+        grezzi = [r[c] for r in righe.values() if r["has_stats"] or c == "interlocutions"]
+        mediane[c] = {"raw": _mediana(grezzi), "per_100k": _mediana(r[c + "_100k"] for r in righe.values())}
+    correlazioni = {}
+    for c in CONFLITTUALITA:
+        xs, ys = [], []
+        for r in righe.values():
+            if r["interlocutions_100k"] is not None and r[c + "_100k"] is not None:
+                xs.append(r["interlocutions_100k"])
+                ys.append(r[c + "_100k"])
+        correlazioni[c] = {"spearman": spearman(xs, ys), "n": len(xs)}
+    return {"entities": righe, "medians": mediane, "correlations": correlazioni,
+            "totals": {"posts": sum(post.values()), "interlocutions": totale_interlocuzioni,
+                       "entities_with_stats": sum(1 for r in righe.values() if r["has_stats"])},
+            "perimeter": {"effective_from": valido_dal.isoformat() if valido_dal else None,
+                          "entities": len(enti_anno)}}
+
+
+def vista_annuale(db, pid, anno=None):
+    """Anno scelto (predefinito: l'ultimo disponibile) e i due precedenti: {"year", "years",
+    "available_years", "by_year": {anno: blocco}}; nel perimetro di ogni anno gli enti presenti negli
+    altri due e non in questo (`not_in_perimeter`)."""
+    disponibili = anni_disponibili(db, pid)
+    if anno is None:
+        anno = disponibili[-1] if disponibili else None
+    if anno is None:
+        return {"year": None, "years": [], "available_years": [], "by_year": {}}
+    anni = [anno - 2, anno - 1, anno]
+    tutti, ultima = contenuti(db, pid), _ultima_versione(db, pid)
+    blocchi = {a: annuale(db, pid, a, tutti, ultima) for a in anni}
+    visti = set()
+    for b in blocchi.values():
+        visti |= set(b["entities"])
+    for b in blocchi.values():
+        b["perimeter"]["not_in_perimeter"] = sorted(visti - set(b["entities"]))
+    return {"year": anno, "years": anni, "available_years": disponibili,
+            "by_year": {str(a): b for a, b in blocchi.items()}}
+
+
+CAMPI_ENTE = (("name", "category", "posts", "interlocutions", "has_stats", "octile") + CAMPI_BANCA
+              + tuple(c + "_100k" for c in SCALATI))
+
+
+def confronta_annuale(motore, atteso):
+    """Differenze tra la vista annuale del motore (`annual.annual` o l'API) e `vista_annuale`:
+    [(anno, ente o «-», indicatore, motore, ricalcolo)], vuota se coincidono."""
+    out = []
+
+    def cfr(anno, ente, chiave, a, b, tolleranza=None):
+        if tolleranza is not None and isinstance(a, float) and isinstance(b, float):
+            if abs(a - b) >= tolleranza:
+                out.append((anno, ente, chiave, a, b))
+        elif not uguali(a, b):
+            out.append((anno, ente, chiave, a, b))
+
+    for k in ("year", "years", "available_years"):
+        cfr("-", "-", k, motore.get(k), atteso[k])
+    cfr("-", "-", "anni dei blocchi", sorted(motore.get("by_year", {})), sorted(atteso["by_year"]))
+    for anno, b in atteso["by_year"].items():
+        m = motore.get("by_year", {}).get(anno)
+        if m is None:
+            continue
+        enti_m = {e["entity"]: e for e in m["entities"]}
+        cfr(anno, "-", "enti", sorted(enti_m), sorted(b["entities"]))
+        for k, r in b["entities"].items():
+            for c in CAMPI_ENTE:
+                if k in enti_m:
+                    cfr(anno, k, c, enti_m[k].get(c), r[c])
+        for c, v in b["medians"].items():
+            for tipo in ("raw", "per_100k"):
+                cfr(anno, "-", f"mediana {c} {tipo}", m["medians"][c][tipo], v[tipo])
+        for c, v in b["correlations"].items():
+            cfr(anno, "-", f"spearman {c}", m["correlations"][c]["spearman"], v["spearman"], 0.0011)
+            cfr(anno, "-", f"spearman {c} n", m["correlations"][c]["n"], v["n"])
+        for c, v in b["totals"].items():
+            cfr(anno, "-", f"totale {c}", m["totals"].get(c), v)
+        for c, v in b["perimeter"].items():
+            cfr(anno, "-", f"perimetro {c}", m.get("perimeter", {}).get(c), v)
+    return out

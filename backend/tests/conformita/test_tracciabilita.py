@@ -18,3 +18,10 @@ def test_tabella_riporta_anche_i_requisiti_non_attesi():
 def test_i_requisiti_news_sono_attesi():
     from tests.conformita.tracciabilita import ATTESI
     assert [r for r in ATTESI if r.startswith("RF-NEWS-")] == [f"RF-NEWS-OBB-{n:03d}" for n in range(2, 7)]
+
+
+def test_i_requisiti_della_dashboard_sono_attesi():
+    from tests.conformita.tracciabilita import ATTESI
+    assert [r for r in ATTESI if r.startswith("RF-WEB-DASH-") and r != "RF-WEB-DASH-SOC-OBB-009"] == [
+        "RF-WEB-DASH-GEN-OBB-002", "RF-WEB-DASH-VIS-OBB-001", "RF-WEB-DASH-VIS-OBB-002",
+        "RF-WEB-DASH-VIS-OBB-003", "RF-WEB-DASH-VIS-OBB-004"]
