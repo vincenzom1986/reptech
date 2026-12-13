@@ -69,7 +69,7 @@ Confronta nel tempo volumi e sentiment di post e articoli. Post e articoli hanno
 
 Confronta, per l'anno scelto e i due precedenti, post e interlocuzioni con i dati della Banca (rapporti, reclami, esposti, ricorsi ABF), anche ogni 100.000 rapporti.
 
-- **Ottile**: posizione dell'ente sulle interlocuzioni ogni 100.000 rapporti (1 = meno, 8 = più).
+- **Ottile**: posizione dell'ente sulle interlocuzioni ogni 100.000 rapporti (1 = meno, 8 = più), calcolata sul rango centrato: con tutti gli enti alla pari, o con un solo ente, vale 4. Per ogni anno contano gli enti del Dizionario Enti in vigore al 31/12 di quell'anno; «n.p.» indica un ente che in quell'anno non era nel perimetro.
 - **Correlazione di Spearman**: quanto gli enti con più interlocuzioni hanno anche più reclami, esposti o ricorsi.
 
 ### 3.6 Enti vigilati
