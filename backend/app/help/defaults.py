@@ -53,7 +53,7 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
         "di sentiment e come è stato ottenuto: «dal modello», «valore atteso sulle probabilità» oppure «valore della classe». "
         "Per i post degli utenti il lettore indica anche «utente privato» oppure «account non privato» con il motivo.")},
     ("rt-news", "tutti"): {"title": "News database", "body": (
-        "Articoli di stampa che citano gli enti vigilati. Sono esclusi rassegne, quotazioni, articoli con più di 4 enti e duplicati.\n\n"
+        "Articoli di stampa che citano gli enti vigilati. Sono esclusi gli articoli senza corpo o senza titolo, con titolo troppo corto, con il solo titolo (per esempio da GDELT), le rubriche di mercato (riconosciute dal titolo) e le rassegne, gli articoli con più di 4 enti senza ambiti di tutela e i duplicati. I conteggi per motivo sono nella scheda «Arricchimento RepTech».\n\n"
         "- Articoli su tematiche di tutela: con almeno un ambito del Dizionario Tematico.\n"
         "- Topic generali: argomenti individuati automaticamente, senza regole prestabilite.\n"
         "- Anomalie: crescite repentine di articoli su un ente o virate del sentiment verso il negativo.")},

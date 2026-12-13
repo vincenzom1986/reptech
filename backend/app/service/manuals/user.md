@@ -55,7 +55,7 @@ In fondo alla pagina il lettore mostra i singoli contenuti, con la risposta dell
 
 ### 3.3 Analisi › News
 
-Articoli di stampa che citano gli enti vigilati. Sono esclusi rassegne, quotazioni, articoli con più di 4 enti e duplicati.
+Articoli di stampa che citano gli enti vigilati. Sono esclusi gli articoli senza corpo o senza titolo, con titolo troppo corto, con il solo titolo (per esempio da GDELT), le rubriche di mercato (riconosciute dal titolo) e le rassegne, gli articoli con più di 4 enti senza ambiti di tutela e i duplicati. I conteggi per motivo sono nella scheda «Arricchimento RepTech».
 
 - **Articoli su tematiche di tutela**: con almeno un ambito del Dizionario Tematico.
 - **Topic generali**: argomenti individuati automaticamente, senza regole prestabilite.
