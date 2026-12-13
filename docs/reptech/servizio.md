@@ -222,7 +222,9 @@ restano vuote. I file degli indicatori prodotti di nuovo hanno tre colonne in pi
   le interlocuzioni, con o senza risposta dell'ente. Nel file degli indicatori è la colonna nuova
   `esito_positivo_dopo_reiterazione`, subito dopo `esito_positivo_con_risposta`; nei report è la
   riga «di cui dopo almeno una reiterazione dell'utente» sotto l'esito positivo. I file degli
-  indicatori prodotti di nuovo hanno una colonna in più.
+  indicatori prodotti di nuovo hanno una colonna in più. (Regola estesa con la decisione Q15: vedi
+  «Dopo l'aggiornamento su prima risposta in ordine di tempo, esiti dopo reiterazione ed esiti senza
+  risposta».)
 - **finestre di tempo come parametri del Supervisore** (migrazione `c5d6e7f8a9b0`, tabella nuova
   `reptech_params`: una riga per progetto con i valori salvati, chi li ha modificati e quando; solo
   aggiunte). Le tre durate che prima erano fisse sono ora parametri del progetto, in giorni interi
@@ -413,3 +415,20 @@ l'arricchimento con «Ricalcola» e produrre di nuovo i file degli indicatori ch
 
 **Dopo il rilascio** tutti i progetti esistenti mostrano «dati da ricalcolare» (motivo «regole del
 motore aggiornate») finché non si esegue «Ricalcola»: farlo per ogni progetto.
+
+## Dopo l'aggiornamento su prima risposta in ordine di tempo, esiti dopo reiterazione ed esiti senza risposta
+
+Tre regole del motore cambiano per decisione del committente (Q15, Q16, Q17). Nessuna migrazione,
+nessuna colonna nuova: le informazioni si ricavano dalla tabella delle interlocuzioni già presente.
+
+- **esiti positivi dopo reiterazione** (decisione Q15). Prima contava solo l'interlocuzione positiva
+  a cui puntava almeno una reiterazione dello stesso utente pubblicata prima del contenuto che dà
+  l'esito. Ora conta anche l'interlocuzione positiva che è essa stessa una reiterazione sullo stesso
+  argomento di una precedente (`reiteration_same_topic`): l'utente ha dovuto riscrivere sullo stesso
+  argomento e questa volta ha ottenuto la soluzione. Una reiterazione su altro argomento non conta da
+  sola (è un problema nuovo). Ogni interlocuzione conta una volta: in una catena A → B, con B che
+  riscrive A sullo stesso argomento e si chiude in positivo, conta B; A conta solo se è positiva e B è
+  pubblicata prima del suo esito (la regola di prima). Il dato si ricalcola alla lettura, senza
+  «Ricalcola». La colonna `esito_positivo_dopo_reiterazione` ha la descrizione aggiornata; nei report
+  la riga diventa «di cui dopo che l'utente ha dovuto riscrivere (reiterazione prima dell'esito o
+  sullo stesso argomento)». Il numero può solo crescere.

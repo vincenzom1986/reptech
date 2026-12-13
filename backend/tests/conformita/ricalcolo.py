@@ -49,7 +49,9 @@ Definizioni dichiarate (scritte dalla descrizione delle colonne, non copiate dal
 - esito positivo dopo reiterazione: interlocuzioni del mese che in tabella hanno esito positivo e che
   hanno almeno una reiterazione ricalcolata qui (un'interlocuzione dello stesso utente verso lo stesso
   ente che le ha come precedente nella catena) pubblicata prima del momento dell'esito scritto in
-  tabella;
+  tabella, oppure che sono esse stesse una reiterazione sullo stesso argomento ricalcolata qui (una
+  precedente dello stesso utente verso lo stesso ente entro la finestra, con l'argomento presente e
+  uguale); ciascuna conta una volta;
 - tempi medi di intervento, di risoluzione dichiarata dall'ente e di conferma dell'utente: media dei
   minuti scritti in tabella, sulle interlocuzioni del mese con risposta che hanno il valore (i tre
   campi si leggono dalla tabella, come risposte ed esiti);
@@ -227,16 +229,22 @@ def reiterazioni(coppie, giorni=7):
 
 
 def positivi_dopo_reiterazione(coppie, tab, giorni=7):
-    """Id dei post la cui interlocuzione ha esito positivo (dalla tabella) e che hanno almeno una
-    reiterazione RICALCOLATA qui (un'interlocuzione che punta a loro come precedente) pubblicata prima
-    del momento dell'esito."""
-    prec, _ = catena_reiterazioni(coppie, giorni)
+    """Id dei post la cui interlocuzione ha esito positivo (dalla tabella) e che:
+    - hanno almeno una reiterazione RICALCOLATA qui (un'interlocuzione che punta a loro come
+      precedente) pubblicata prima del momento dell'esito, oppure
+    - sono esse stesse una reiterazione sullo stesso argomento RICALCOLATA qui (hanno una precedente
+      con l'argomento presente e uguale). Una reiterazione su altro argomento non basta da sola.
+    È un insieme: ogni interlocuzione conta una volta anche se soddisfa entrambe le condizioni."""
+    prec, prec_stesso = catena_reiterazioni(coppie, giorni)
     quando = {i: t for i, _, _, t, _ in _interlocuzioni(coppie)}
-    out = set()
+
+    def positiva(mid):
+        riga = tab.get(mid)
+        return riga is not None and riga.outcome == "positivo" and riga.outcome_at is not None
+
+    out = {figlia for figlia in prec_stesso if positiva(figlia)}
     for figlia, madre in prec.items():
-        riga = tab.get(madre)
-        if (riga is not None and riga.outcome == "positivo" and riga.outcome_at is not None
-                and quando[figlia] < _utc(riga.outcome_at)):
+        if positiva(madre) and quando[figlia] < _utc(tab[madre].outcome_at):
             out.add(madre)
     return out
 

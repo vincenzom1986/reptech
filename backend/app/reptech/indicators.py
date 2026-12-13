@@ -62,8 +62,10 @@ SOCIAL_COLUMNS = [
     ("esito_positivo", "Interlocuzioni con esito positivo (risolte), su tutte le interlocuzioni (con o senza risposta dell'ente)"),
     ("esito_positivo_con_risposta", "di cui con risposta dell'ente"),
     ("esito_positivo_dopo_reiterazione",
-     "Interlocuzioni con esito positivo dopo almeno una reiterazione: lo stesso utente ha riscritto allo stesso "
-     "ente prima del contenuto che dà l'esito (su tutte le interlocuzioni, con o senza risposta dell'ente)"),
+     "Interlocuzioni con esito positivo dopo che l'utente ha dovuto riscrivere: lo stesso utente ha riscritto "
+     "allo stesso ente prima del contenuto che dà l'esito, oppure l'interlocuzione è essa stessa una "
+     "reiterazione sullo stesso argomento di una precedente (su tutte le interlocuzioni, con o senza risposta "
+     "dell'ente; ciascuna conta una volta)"),
     ("esito_positivo_pct", "Quota di esito positivo sulle interlocuzioni con risposta (%)"),
     ("esito_negativo", "Interlocuzioni con esito negativo (problema persistente o riaperto), su tutte le interlocuzioni "
                        "(con o senza risposta dell'ente)"),

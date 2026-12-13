@@ -126,10 +126,16 @@ def fetch_rows(db: Session, project_id: int, f: ReptechFilters, meta: dict[str, 
 
 
 def positive_after_reiteration(ils) -> set[int]:
-    """Id dei post (`mention_id`) delle interlocuzioni con esito positivo che l'utente ha dovuto
-    riscrivere: almeno una reiterazione che punta a loro (`reiteration_of`, di qualunque argomento)
-    pubblicata prima del contenuto che dà l'esito. Serve l'intera tabella del progetto: la
-    reiterazione può cadere in un altro periodo."""
+    """Id dei post (`mention_id`) delle interlocuzioni con esito positivo per cui l'utente ha dovuto
+    riscrivere. Vale l'una o l'altra condizione (ogni interlocuzione conta al più una volta):
+    - almeno una reiterazione che punta a loro (`reiteration_of`, di qualunque argomento) pubblicata
+      prima del contenuto che dà l'esito;
+    - sono esse stesse una reiterazione sullo stesso argomento di un'interlocuzione precedente
+      (`reiteration_same_topic`, decisione Q15): l'utente ha riscritto sullo stesso argomento e questa
+      volta ha ottenuto la soluzione. Una reiterazione su altro argomento non basta da sola.
+    In una catena A → B (B riscrive A sullo stesso argomento) B conta per la seconda condizione; A
+    conta solo se è positiva e B è pubblicata prima del suo esito. Serve l'intera tabella del
+    progetto: la reiterazione può cadere in un altro periodo."""
     ils = list(ils)
     children: dict[int, list] = defaultdict(list)
     for il in ils:
@@ -137,7 +143,8 @@ def positive_after_reiteration(ils) -> set[int]:
             children[il.reiteration_of].append(il.opened_at)
     return {il.mention_id for il in ils
             if il.outcome == oc.POSITIVE and il.outcome_at is not None
-            and any(t < il.outcome_at for t in children.get(il.id, ()))}
+            and (bool(getattr(il, "reiteration_same_topic", False))
+                 or any(t < il.outcome_at for t in children.get(il.id, ())))}
 
 
 def fetch_interlocutions(db: Session, project_id: int, row_ids: set[int]) -> dict[int, Interlocution]:
@@ -328,14 +335,16 @@ def outcome_stats(il_rows) -> dict:
     Quota di esito positivo e tempo medio di risoluzione contano solo le interlocuzioni con risposta,
     al numeratore come al denominatore. Gli esiti rilevati anche senza risposta dell'ente si contano
     a parte (`outcomes_all`, `resolved_all`), su tutte le interlocuzioni; `resolved_after_reiteration`
-    conta, tra queste ultime, gli esiti positivi arrivati dopo che l'utente ha dovuto riscrivere."""
+    conta, tra queste ultime, gli esiti positivi arrivati dopo che l'utente ha dovuto riscrivere
+    (vedi `positive_after_reiteration`)."""
     il_rows = list(il_rows)
     answered = [il for il in il_rows if il.response_mention_id]
     c = Counter(il.outcome or oc.UNKNOWN for il in answered)
     c_all = Counter(il.outcome or (oc.UNKNOWN if il.response_mention_id else None) for il in il_rows)
     return {
         "outcomes_all": {k: c_all.get(k, 0) for k in oc.OUTCOMES}, "resolved_all": c_all.get(oc.POSITIVE, 0),
-        # di cui dopo almeno una reiterazione dell'utente pubblicata prima dell'esito (con o senza risposta)
+        # di cui dopo che l'utente ha dovuto riscrivere: reiterazione pubblicata prima dell'esito, oppure
+        # interlocuzione che è essa stessa una reiterazione sullo stesso argomento (con o senza risposta)
         "resolved_after_reiteration": sum(1 for il in il_rows if il.outcome == oc.POSITIVE
                                           and getattr(il, "resolved_after_reiteration", False)),
         "answered": len(answered),

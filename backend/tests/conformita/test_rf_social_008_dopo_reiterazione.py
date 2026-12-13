@@ -1,7 +1,11 @@
 """Esiti positivi dopo reiterazione: l'interlocuzione si chiude bene, ma l'utente ha dovuto riscrivere.
 
-Conta le interlocuzioni con esito positivo che hanno almeno una reiterazione successiva dello stesso
-utente verso lo stesso ente (di qualunque argomento) pubblicata prima del contenuto che dà l'esito.
+Conta le interlocuzioni con esito positivo che:
+- hanno almeno una reiterazione successiva dello stesso utente verso lo stesso ente (di qualunque
+  argomento) pubblicata prima del contenuto che dà l'esito, oppure
+- sono esse stesse una reiterazione sullo stesso argomento di un'interlocuzione precedente (decisione
+  Q15: l'utente ha dovuto riscrivere sullo stesso argomento e questa volta ha ottenuto la soluzione).
+Una reiterazione su altro argomento non conta da sola. Ogni interlocuzione conta al più una volta.
 Risultati attesi calcolati a mano (lunedì è il 4 maggio 2026)."""
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -26,17 +30,20 @@ RISPOSTA_MARTEDI = ("risposta", "@anna verifichiamo subito", "bancaxyz", _g(5))
 GRAZIE_MERCOLEDI = ("grazie", "@bancaxyz grazie, risolto", "anna", _g(6))
 
 
-def _catena(db, db_org_id, post):
+def _catena(db, db_org_id, post, argomenti=False):
     """Esegue i tre stadi sui post dati (chiave, testo, autore, quando): è un'interlocuzione ogni post
-    che contiene «KO». Ritorna (progetto, id per chiave, interlocuzioni per id del post)."""
+    che contiene «KO». Con `argomenti` si carica il Dizionario Tematico di prova («conto bloccato» →
+    conti, «app» → app). Ritorna (progetto, id per chiave, interlocuzioni per id del post)."""
     from app.models import Interlocution
     from app.reptech.classifier import FakeReptechClassifier, run_classification
     from app.reptech.enrich import run_entities
     from app.reptech.interlocutions import run_interlocutions
-    from tests.reptech_helpers import add, make_project, upload
+    from tests.reptech_helpers import TEMATICO, add, make_project, upload
 
     pid, ds = make_project(db, db_org_id)
     upload(db, pid)
+    if argomenti:
+        upload(db, pid, TEMATICO, kind="tematico")
     ids = {chiave: add(db, pid, ds, testo, author=autore, at=quando) for chiave, testo, autore, quando in post}
     run_entities(db, pid)
     run_classification(db, pid, FakeReptechClassifier(
@@ -107,9 +114,9 @@ def test_la_reiterazione_di_un_altro_mese_conta_per_linterlocuzione_del_mese(db,
     assert _righe_del_file(db, pid)[ind.SYSTEM_KEY]["esito_positivo_dopo_reiterazione"] == 0     # maggio
 
 
-def _tab(i, mention, quando, esito=None, esito_il=None, reiterazione_di=None):
+def _tab(i, mention, quando, esito=None, esito_il=None, reiterazione_di=None, stesso_argomento=False):
     return SimpleNamespace(id=i, mention_id=mention, opened_at=quando, outcome=esito, outcome_at=esito_il,
-                           reiteration_of=reiterazione_di)
+                           reiteration_of=reiterazione_di, reiteration_same_topic=stesso_argomento)
 
 
 def test_regola_sulle_righe_della_tabella():
@@ -127,6 +134,67 @@ def test_regola_sulle_righe_della_tabella():
     assert ra.positive_after_reiteration([_tab(1, 101, lun, "positivo", mer),
                                           _tab(2, 102, ven, reiterazione_di=1)]) == set()
     assert ra.positive_after_reiteration([]) == set()
+
+
+def test_reiterazione_sullo_stesso_argomento_con_esito_positivo_conta(db, db_org_id):
+    """Lunedì «conto bloccato», risposta lunedì sera; mercoledì l'utente riscrive sullo stesso argomento
+    (la prima diventa negativa); giovedì nuova risposta, venerdì «grazie»: conta il mercoledì, che è
+    una reiterazione sullo stesso argomento chiusa in positivo. Prima della decisione Q15: zero."""
+    pid, ids, inter = _catena(db, db_org_id, [
+        LUNEDI, ("risposta1", "@anna verifichiamo subito", "bancaxyz", _g(4, 18)),
+        ("mercoledi", "@bancaxyz conto ancora bloccato KO", "anna", _g(6)),
+        ("risposta2", "@anna ci scusi, verifichiamo di nuovo", "bancaxyz", _g(7)),
+        ("grazie", "@bancaxyz grazie, risolto", "anna", _g(8))], argomenti=True)
+    lun, mer = inter[ids["lunedi"]], inter[ids["mercoledi"]]
+    assert (mer.reiteration_of, mer.reiteration_same_topic) == (lun.id, True)
+    assert (lun.outcome, mer.outcome) == ("negativo", "positivo")
+    assert ra.positive_after_reiteration(inter.values()) == {ids["mercoledi"]}
+    righe = ra.fetch_rows(db, pid, ra.ReptechFilters(), ra.entity_meta(db, pid))
+    i = ra.social(righe, ra.fetch_interlocutions(db, pid, {r.id for r in righe}))["interlocutions"]
+    assert (i["resolved_all"], i["resolved_after_reiteration"]) == (1, 1)
+    r = _righe_del_file(db, pid)[ind.SYSTEM_KEY]
+    assert (r["esito_positivo"], r["esito_positivo_dopo_reiterazione"]) == (1, 1)
+    assert ricalcolo.social(db, pid, "2026-05")["esito_positivo_dopo_reiterazione"] == 1
+    assert ricalcolo.positivi_dopo_reiterazione(ricalcolo.contenuti(db, pid), inter) == {ids["mercoledi"]}
+
+
+def test_reiterazione_su_altro_argomento_con_esito_positivo_non_conta_da_sola(db, db_org_id):
+    """Lunedì «conto bloccato», risposta lunedì sera; mercoledì l'utente scrive sull'app (altro
+    argomento); giovedì risposta, venerdì «grazie». Il mercoledì è positivo ma non conta: è una
+    reiterazione su altro argomento. Conta il lunedì (regola di prima: reiterazione prima dell'esito)."""
+    pid, ids, inter = _catena(db, db_org_id, [
+        LUNEDI, ("risposta1", "@anna verifichiamo subito", "bancaxyz", _g(4, 18)),
+        ("mercoledi", "@bancaxyz app KO", "anna", _g(6)),
+        ("risposta2", "@anna verifichiamo anche questo", "bancaxyz", _g(7)),
+        ("grazie", "@bancaxyz grazie, risolto", "anna", _g(8))], argomenti=True)
+    lun, mer = inter[ids["lunedi"]], inter[ids["mercoledi"]]
+    assert (mer.reiteration_of, mer.reiteration_same_topic) == (lun.id, False)
+    assert (lun.outcome, mer.outcome) == ("positivo", "positivo")
+    assert ra.positive_after_reiteration(inter.values()) == {ids["lunedi"]}
+    r = _righe_del_file(db, pid)[ind.SYSTEM_KEY]
+    assert (r["esito_positivo"], r["esito_positivo_dopo_reiterazione"]) == (2, 1)
+    assert ricalcolo.positivi_dopo_reiterazione(ricalcolo.contenuti(db, pid), inter) == {ids["lunedi"]}
+
+
+def test_regola_reiterazione_sullo_stesso_argomento_sulle_righe_della_tabella():
+    lun, mer, gio, ven = (datetime(2026, 5, d, 9) for d in (4, 6, 7, 8))
+    # B riscrive A sullo stesso argomento e si chiude in positivo: conta B
+    assert ra.positive_after_reiteration([_tab(1, 101, lun, "negativo", mer),
+                                          _tab(2, 102, mer, "positivo", ven, 1, True)]) == {102}
+    # su altro argomento B non conta da sola
+    assert ra.positive_after_reiteration([_tab(1, 101, lun, "negativo", mer),
+                                          _tab(2, 102, mer, "positivo", ven, 1, False)]) == set()
+    # catena: A positiva con esito PRIMA di B non conta (B arriva dopo l'esito); B conta una volta
+    assert ra.positive_after_reiteration([_tab(1, 101, lun, "positivo", lun.replace(hour=18)),
+                                          _tab(2, 102, mer, "positivo", ven, 1, True)]) == {102}
+    # catena: A positiva con esito DOPO B conta per la regola di prima; B per la sua; nessuna due volte
+    tre = [_tab(1, 101, lun, "positivo", ven), _tab(2, 102, mer, "positivo", ven, 1, True),
+           _tab(3, 103, gio, "positivo", ven, 2, True)]
+    assert ra.positive_after_reiteration(tre) == {101, 102, 103}
+    # reiterazione sullo stesso argomento senza esito positivo: mai
+    for esito in ("negativo", "in_privato", "non_determinato", None):
+        assert ra.positive_after_reiteration([_tab(1, 101, lun),
+                                              _tab(2, 102, mer, esito, ven if esito else None, 1, True)]) == set()
 
 
 def test_indicatore_colonna_e_report():
@@ -148,6 +216,9 @@ def test_indicatore_colonna_e_report():
     from app.reptech import reports
     kv = reports._social_kv(ra.social(righe, inter))
     etichette = [k for k, _ in kv]
-    assert dict(kv)["di cui dopo almeno una reiterazione dell'utente"] == 2
-    assert etichette.index("di cui dopo almeno una reiterazione dell'utente") == \
-        etichette.index("di cui con risposta dell'ente") + 1
+    assert dict(kv)[ETICHETTA_REPORT] == 2
+    assert etichette.index(ETICHETTA_REPORT) == etichette.index("di cui con risposta dell'ente") + 1
+    assert "stesso argomento" in dict(ind.SOCIAL_COLUMNS)["esito_positivo_dopo_reiterazione"]
+
+
+ETICHETTA_REPORT = "di cui dopo che l'utente ha dovuto riscrivere (reiterazione prima dell'esito o sullo stesso argomento)"
