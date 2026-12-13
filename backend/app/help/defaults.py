@@ -46,7 +46,10 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
         "- Anomalie: crescite repentine di interlocuzioni, repost o like rispetto ai mesi precedenti.\n"
         "- Post degli enti: pubblicati, esclusi i repost, inviati a utenti specifici, risposte a utenti privati, citazioni @.\n"
         "- Utenti: quanti scrivono agli enti, quanti più volte e quanti a più enti.\n\n"
-        "In fondo alla pagina il lettore mostra i singoli contenuti con risposta dell'ente ed esito. Accanto al giudizio c'è lo score "
+        "In fondo alla pagina il lettore mostra i singoli contenuti con risposta dell'ente ed esito. L'esito c'è anche senza risposta: "
+        "se lo dà un post dell'ente che dichiara la risoluzione (per esempio citando l'utente oltre la finestra di risposta), il lettore "
+        "lo spiega con «Esito positivo senza risposta: risoluzione dichiarata dall'ente il <data>, oltre la finestra di risposta». "
+        "Accanto al giudizio c'è lo score "
         "di sentiment e come è stato ottenuto: «dal modello», «valore atteso sulle probabilità» oppure «valore della classe». "
         "Per i post degli utenti il lettore indica anche «utente privato» oppure «account non privato» con il motivo.")},
     ("rt-news", "tutti"): {"title": "News database", "body": (

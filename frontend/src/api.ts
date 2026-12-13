@@ -971,6 +971,9 @@ export interface ReptechMention extends ToneFields {
   topic: string | null; topics: string[]; topic_evidence: string[]; topic_general?: number | null;
   interlocution: null | { response_text: string | null; response_at: string | null; response_minutes: number | null; match_method: string; reiteration: boolean; reiteration_same_topic?: boolean;
     outcome: string | null; private_handoff: boolean; resolution_minutes: number | null; outcome_text: string | null;
+    /** contenuto che dà l'esito: quando, chi lo ha pubblicato e, per l'esito positivo senza risposta dato da
+     *  un post dell'ente (decisione Q17), la spiegazione da mostrare */
+    outcome_at?: string | null; outcome_by?: "ente" | "utente" | null; outcome_note?: string | null;
     /** tempi dall'interlocuzione: intervento dell'ente, risoluzione dichiarata dall'ente, conferma dell'utente */
     intervention_at?: string | null; intervention_minutes?: number | null; entity_resolution_minutes?: number | null; user_confirmation_minutes?: number | null };
 }

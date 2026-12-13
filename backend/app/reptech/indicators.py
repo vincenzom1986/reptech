@@ -59,7 +59,9 @@ SOCIAL_COLUMNS = [
     ("tempo_medio_prima_risposta_tutte_min",
      "Tempo medio di prima risposta, su tutte le interlocuzioni con risposta (esplicite e implicite) (minuti)"),
     ("interlocuzioni_con_risposta", "Interlocuzioni (esplicite e implicite) con risposta dell'ente"),
-    ("esito_positivo", "Interlocuzioni con esito positivo (risolte), su tutte le interlocuzioni (con o senza risposta dell'ente)"),
+    ("esito_positivo", "Interlocuzioni con esito positivo (risolte), su tutte le interlocuzioni (con o senza risposta dell'ente). "
+                       "Senza risposta l'esito positivo può venire anche da un post dell'ente che dichiara la risoluzione "
+                       "(vedi «esito_positivo_senza_risposta» nel foglio Informazioni)"),
     ("esito_positivo_con_risposta", "di cui con risposta dell'ente"),
     ("esito_positivo_dopo_reiterazione",
      "Interlocuzioni con esito positivo dopo che l'utente ha dovuto riscrivere: lo stesso utente ha riscritto "
@@ -290,7 +292,22 @@ def build(db: Session, project_id: int, kind: str, month: str) -> tuple[list[tup
             "enti": len(keys) - 1}
     if kind == "social":
         info.update(windows_info(db, project_id))      # le finestre non toccano il flusso news
+        info["esito_positivo_senza_risposta"] = entity_outcome_info(db, project_id, inter.values())
     return cols, out, info
+
+
+def entity_outcome_info(db: Session, project_id: int, ils) -> str:
+    """Spiegazione, per il foglio «Informazioni», degli esiti positivi senza risposta dati da un post
+    dell'ente (decisione Q17), con il numero di quelli del file (interlocuzioni del mese, tutti gli enti).
+    Il file non ha righe per interlocuzione: la spiegazione per singola interlocuzione è nel lettore."""
+    ils = list(ils)
+    roles = ra.outcome_roles(db, project_id, ils)
+    n = sum(ra.positive_without_response_by_entity(il, roles.get(il.outcome_mention_id)) for il in ils)
+    return (f"{n} interlocuzioni del mese con esito positivo senza risposta dell'ente, dato da un post dell'ente "
+            "collegato all'interlocuzione che dichiara la risoluzione: nel lettore dei contenuti «Esito positivo "
+            "senza risposta: risoluzione dichiarata dall'ente il <data>, oltre la finestra di risposta» (o «in un "
+            "post collegato all'interlocuzione ma non abbinato come risposta», se pubblicato entro la finestra). "
+            "Sono comprese in esito_positivo, non in esito_positivo_con_risposta")
 
 
 def to_csv(cols, rows) -> bytes:

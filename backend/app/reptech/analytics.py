@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -145,6 +145,42 @@ def positive_after_reiteration(ils) -> set[int]:
             if il.outcome == oc.POSITIVE and il.outcome_at is not None
             and (bool(getattr(il, "reiteration_same_topic", False))
                  or any(t < il.outcome_at for t in children.get(il.id, ())))}
+
+
+OUTCOME_BY_ENTITY_BEYOND = ("Esito positivo senza risposta: risoluzione dichiarata dall'ente il {date}, "
+                            "oltre la finestra di risposta")
+OUTCOME_BY_ENTITY_WITHIN = ("Esito positivo senza risposta: risoluzione dichiarata dall'ente il {date}, "
+                            "in un post collegato all'interlocuzione ma non abbinato come risposta")
+
+
+def outcome_roles(db: Session, project_id: int, ils) -> dict[int, str | None]:
+    """{id del contenuto che dà l'esito: ruolo del suo autore («ente», «utente»)} per le interlocuzioni date."""
+    ids = {il.outcome_mention_id for il in ils if il.outcome_mention_id}
+    if not ids:
+        return {}
+    return dict(db.query(MentionEnrichment.mention_id, MentionEnrichment.author_role)
+                .filter(MentionEnrichment.project_id == project_id, MentionEnrichment.mention_id.in_(ids)).all())
+
+
+def positive_without_response_by_entity(il, outcome_role: str | None) -> bool:
+    """Esito positivo senza risposta dell'ente dato da un post dell'ente (decisione Q17): nessuna risposta
+    abbinata, esito positivo, contenuto dell'esito pubblicato da un account dell'ente. Si ricava dai dati
+    salvati: la regola dell'esito (`interlocutions.detect_outcomes`) non cambia."""
+    return (not il.response_mention_id and il.outcome == oc.POSITIVE and il.outcome_mention_id is not None
+            and outcome_role == "ente")
+
+
+def outcome_note(il, outcome_role: str | None, response_window_days: int) -> str | None:
+    """Spiegazione per il lettore dei contenuti degli esiti positivi senza risposta dati da un post
+    dell'ente, con la data dell'esito (UTC). «Oltre la finestra di risposta» solo se il post dell'ente è
+    pubblicato oltre la finestra applicata dall'interlocuzione; prima di quel limite il post è collegato
+    all'interlocuzione (stesso thread senza citazione, risposta a un altro post dell'utente) ma non è
+    candidato come risposta. Nessuna spiegazione negli altri casi (anche esito dato dall'utente)."""
+    if not positive_without_response_by_entity(il, outcome_role) or il.outcome_at is None:
+        return None
+    beyond = il.opened_at is None or il.outcome_at - il.opened_at > timedelta(days=response_window_days)
+    return (OUTCOME_BY_ENTITY_BEYOND if beyond else OUTCOME_BY_ENTITY_WITHIN).format(
+        date=il.outcome_at.strftime("%d/%m/%Y"))
 
 
 def fetch_interlocutions(db: Session, project_id: int, row_ids: set[int]) -> dict[int, Interlocution]:

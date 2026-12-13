@@ -445,3 +445,22 @@ nessuna colonna nuova: le informazioni si ricavano dalla tabella delle interlocu
   che si cercano dopo la risposta, e i tempi di intervento e di risoluzione. La versione delle regole
   del motore passa a `2026-12-14`: dopo il rilascio i progetti esistenti mostrano «dati da
   ricalcolare» (motivo «regole del motore aggiornate») finché non si esegue «Ricalcola».
+- **esito positivo senza risposta dato da un post dell'ente: spiegazione** (decisione Q17; la regola
+  dell'esito non cambia). Senza risposta abbinata l'esito si cerca nella finestra dell'esito
+  dall'interlocuzione, e un post dell'ente collegato (che cita l'utente sulla stessa fonte, sta nello
+  stesso thread o risponde a un post collegato dell'utente) può dare l'esito positivo se dichiara la
+  risoluzione. Succede soprattutto quando l'ente cita l'utente oltre la finestra di risposta: quel
+  post non è più una risposta, ma chiude l'interlocuzione. Ora lo si spiega, ricavandolo dai dati già
+  salvati (nessuna risposta, esito positivo, contenuto dell'esito pubblicato da un account dell'ente):
+  il lettore dei contenuti mostra «Esito positivo senza risposta: risoluzione dichiarata dall'ente il
+  <data>, oltre la finestra di risposta» (data dell'esito, UTC). Se il post dell'ente è pubblicato
+  entro la finestra di risposta applicata (stesso thread senza citazione, risposta a un altro post
+  dell'utente) la frase finisce invece con «in un post collegato all'interlocuzione ma non abbinato
+  come risposta». Quando l'esito positivo senza risposta viene da un post dell'utente («grazie,
+  risolto») non compare alcuna frase sull'ente. L'API del lettore (`GET
+  /projects/{id}/reptech/mentions`) riporta nell'interlocuzione `outcome_at`, `outcome_by` («ente» o
+  «utente») e `outcome_note`. Il file degli indicatori non ha righe per interlocuzione: il foglio
+  «Informazioni» ha la voce nuova `esito_positivo_senza_risposta` (quante interlocuzioni del mese,
+  tutti gli enti, hanno questo esito, e la spiegazione) e la legenda di `esito_positivo` lo cita. Le
+  colonne e i valori del file non cambiano.
+

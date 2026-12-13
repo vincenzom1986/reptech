@@ -591,6 +591,10 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
     ils = {i.mention_id: i for i in db.query(Interlocution).filter(Interlocution.mention_id.in_(page))}
     resp_ids = [x for i in ils.values() for x in (i.response_mention_id, i.outcome_mention_id) if x]
     responses = {m.id: m for m in db.query(Mention).filter(Mention.id.in_(resp_ids))} if resp_ids else {}
+    # chi ha pubblicato il contenuto che dà l'esito, per spiegare gli esiti positivi senza risposta (Q17)
+    roles = ra.outcome_roles(db, project_id, ils.values())
+    from app.reptech import params as rparams
+    response_window_days = rparams.applied(db, project_id)["response_window_days"]
 
     def iso(dt):
         return dt.replace(tzinfo=None).isoformat() if dt else None
@@ -626,6 +630,10 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
                 "outcome": il.outcome, "private_handoff": bool(il.private_handoff),
                 "outcome_text": responses[il.outcome_mention_id].text
                 if il.outcome_mention_id in responses else None,
+                "outcome_at": iso(il.outcome_at),
+                # autore del contenuto che dà l'esito: «ente» o «utente» (None senza contenuto)
+                "outcome_by": roles.get(il.outcome_mention_id),
+                "outcome_note": ra.outcome_note(il, roles.get(il.outcome_mention_id), response_window_days),
                 "resolution_minutes": il.resolution_minutes,
                 "intervention_at": iso(il.intervention_at), "intervention_minutes": il.intervention_minutes,
                 "entity_resolution_minutes": il.entity_resolution_minutes,

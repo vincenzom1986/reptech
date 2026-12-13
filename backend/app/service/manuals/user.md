@@ -51,7 +51,7 @@ Indicatori sui post degli utenti verso gli enti e sulle interlocuzioni, cioè i 
 - **Tono**: come l'utente si rivolge all'ente (frustrazione, rabbia, ironia, minaccia di reclamo); passando il mouse sull'etichetta si vedono confidenza ed evidenze.
 - **Anomalie**: crescite repentine di interlocuzioni, repost o like rispetto ai mesi precedenti.
 
-In fondo alla pagina il lettore mostra i singoli contenuti, con la risposta dell'ente e l'esito. Accanto al giudizio c'è lo score di sentiment (da -1 a +1, sempre dentro l'intervallo del giudizio) e come è stato ottenuto: «dal modello» (proposto dal modello linguistico insieme al giudizio), «valore atteso sulle probabilità» oppure «valore della classe» (valore fisso del giudizio: contenuti classificati prima dello score continuo o senza uno score valido).
+In fondo alla pagina il lettore mostra i singoli contenuti, con la risposta dell'ente e l'esito. L'esito c'è anche senza risposta: se lo dà un post dell'ente che dichiara la risoluzione (per esempio citando l'utente oltre la finestra di risposta), il lettore lo spiega con «Esito positivo senza risposta: risoluzione dichiarata dall'ente il <data>, oltre la finestra di risposta». Accanto al giudizio c'è lo score di sentiment (da -1 a +1, sempre dentro l'intervallo del giudizio) e come è stato ottenuto: «dal modello» (proposto dal modello linguistico insieme al giudizio), «valore atteso sulle probabilità» oppure «valore della classe» (valore fisso del giudizio: contenuti classificati prima dello score continuo o senza uno score valido).
 
 ### 3.3 Analisi › News
 
