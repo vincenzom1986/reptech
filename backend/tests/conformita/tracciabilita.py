@@ -11,7 +11,8 @@ from collections import defaultdict
 import pytest
 
 ATTESI_SOCIAL = [f"RF-SOCIAL-OBB-{n:03d}" for n in range(2, 16)] + ["RF-WEB-DASH-SOC-OBB-009"]
-ATTESI = ATTESI_SOCIAL
+ATTESI_NEWS = [f"RF-NEWS-OBB-{n:03d}" for n in range(2, 7)]
+ATTESI = ATTESI_SOCIAL + ATTESI_NEWS
 
 
 def _vuoto() -> dict:

@@ -13,3 +13,8 @@ def test_tabella_conta_esiti_e_segnala_i_requisiti_senza_prove():
 def test_tabella_riporta_anche_i_requisiti_non_attesi():
     righe = tabella({"RF-Z-009": {"superate": 1, "fallite": 0, "saltate": 0}}, attesi=[])
     assert righe == [("RF-Z-009", 1, 1, 0, 0, "ok")]
+
+
+def test_i_requisiti_news_sono_attesi():
+    from tests.conformita.tracciabilita import ATTESI
+    assert [r for r in ATTESI if r.startswith("RF-NEWS-")] == [f"RF-NEWS-OBB-{n:03d}" for n in range(2, 7)]

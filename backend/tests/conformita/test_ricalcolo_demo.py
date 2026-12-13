@@ -1,30 +1,13 @@
 """Confronto tra il secondo calcolo e il motore sui dati dimostrativi, per ente e per mese."""
-import sys
-from pathlib import Path
-
 import pytest
-from sqlalchemy.orm import sessionmaker
 
 from tests.conformita import ricalcolo
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "ml"))
-from reptech_ml.demo_seed import seed  # noqa: E402
 
 pytestmark = pytest.mark.requisito("RF-SOCIAL-OBB-015")
 
 # Colonne in cui il motore fa una cosa diversa da ciò che la descrizione della colonna dice: sono
 # escluse dal confronto finché non si decide chi ha ragione (vedi `test_differenze_aperte_documentate`).
 DIFFERENZE_APERTE: dict[str, str] = {}
-
-
-@pytest.fixture
-def demo(client, db, db_engine, monkeypatch):
-    from app.api import reptech_jobs
-    monkeypatch.setattr(reptech_jobs, "_spawn", lambda target: target())
-    monkeypatch.setattr(reptech_jobs, "_SESSION_FACTORY", sessionmaker(bind=db_engine))
-    out = seed(client, name="Demo conformità", users=120, months=6, wait=True, timeout=120, log=lambda *_: None)
-    assert out["enrich"]["status"] == "done"
-    return out["project_id"]
 
 
 def test_file_degli_indicatori_coincide_con_il_ricalcolo(demo, db):

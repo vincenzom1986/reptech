@@ -1,4 +1,4 @@
-"""Secondo calcolo degli indicatori social, indipendente dal motore.
+"""Secondo calcolo degli indicatori social e news, indipendente dal motore (news: sezione in fondo).
 
 Non importa nulla dal motore (solo `app.models`): legge le righe grezze e conta con cicli semplici.
 Le chiavi del risultato sono i nomi delle colonne del file degli indicatori.
@@ -63,10 +63,12 @@ Definizioni dichiarate (scritte dalla descrizione delle colonne, non copiate dal
 """
 from __future__ import annotations
 
+import json
 import re
 from datetime import timedelta, timezone
 
-from app.models import Interlocution, Mention, MentionEnrichment, NonPrivateAccount, ReptechParams
+from app.models import (DictionaryUpload, Interlocution, Mention, MentionEnrichment, MentionEntity, NonPrivateAccount,
+                        ReptechParams)
 
 # Finestre predefinite, scritte qui a mano (non importate dal motore): giorni
 FINESTRE_PREDEFINITE = {"response_window_days": 7, "reiteration_window_days": 7, "resolution_window_days": 14}
@@ -479,3 +481,293 @@ def controlla_esiti(db, pid):
         if not prima:
             problemi.append((madre, f"esito «{i.outcome}» nonostante la reiterazione sullo stesso argomento {figlia}"))
     return problemi
+
+
+# ====================================================================================================
+# News (RF-NEWS-OBB-002…006)
+#
+# Che cosa è RICALCOLATO qui, con codice proprio:
+# - quale contenuto è un articolo (canale tra quelli delle news, elenco scritto qui);
+# - il motivo di esclusione di ogni articolo (`motivo_esclusione`, `motivi_attesi`): corpo assente o
+#   corto, titolo assente o corto, corpo che ripete il titolo, rubriche di mercato e rassegne, più di
+#   4 enti senza un ambito del Dizionario Tematico (parole chiave lette dal file del dizionario
+#   caricato, abbinamento scritto qui), duplicati;
+# - gli indicatori del mese per ente e di sistema (`news`).
+# Che cosa è LETTO dal motore: gli enti trovati in ogni articolo (tabella `mention_entity`, servono
+# per la soglia dei 4 enti), l'ente di riferimento, giudizio, score e ambito principale di ogni
+# articolo (scritti dall'arricchimento).
+# ====================================================================================================
+
+CANALI_NEWS = {"news", "online news", "notizie", "stampa", "press", "print", "editorial"}
+MIN_CARATTERI = 3
+TESTA_RASSEGNA = 300            # caratteri iniziali del corpo in cui si cerca il segno di rassegna
+MAX_ENTI = 4
+# Espressioni di mercato: solo nel titolo. «borsa:» solo all'inizio del titolo.
+MERCATO = ["ftse mib", "piazza affari", "quotazioni", "chiusura dei mercati"]
+# Segni di rassegna: nel titolo o all'inizio del corpo
+RASSEGNA = ["rassegna stampa", "le notizie del giorno"]
+# Intervalli di score per giudizio, scritti qui: (minimo, massimo, minimo incluso, massimo incluso)
+INTERVALLI = [("fortemente negativo", -1.0, -0.6, True, True), ("negativo", -0.6, -0.2, False, True),
+              ("neutro", -0.2, 0.2, False, False), ("positivo", 0.2, 0.6, True, False),
+              ("fortemente positivo", 0.6, 1.0, True, True)]
+
+
+def e_articolo(m):
+    return (m.channel or "").strip().lower() in CANALI_NEWS
+
+
+def normalizza(t):
+    """Minuscole, link tolti, solo le parole separate da uno spazio."""
+    t = re.sub(r"https?://\S+", " ", (t or "").lower())
+    return " ".join(re.findall(r"\w+", t))
+
+
+def _senza_spazi_ripetuti(t):
+    return " ".join((t or "").split())
+
+
+def _rubrica_di_mercato(titolo):
+    t = titolo.lower()
+    if re.match(r"\s*borsa\s*:", t) or re.search(r"ftse\s*mib", t):
+        return True
+    return any(x in t for x in MERCATO)
+
+
+def _rassegna(testo):
+    t = (testo or "").lower()
+    return re.search(r"rassegna\s*:", t) is not None or any(x in t for x in RASSEGNA)
+
+
+def motivo_esclusione(titolo, corpo, n_enti, ha_ambito):
+    """Motivo di esclusione di un articolo, o None; i duplicati si decidono a parte (`motivi_attesi`)."""
+    corpo = (corpo or "").strip()
+    titolo = (titolo or "").strip()
+    if len(corpo) < MIN_CARATTERI:
+        return "empty_body"
+    if titolo == "":
+        return "no_title"
+    if len(titolo) < MIN_CARATTERI:
+        return "short_title"
+    if normalizza(corpo) == normalizza(titolo):
+        return "title_only"
+    if _rubrica_di_mercato(titolo) or _rassegna(titolo) or _rassegna(corpo[:TESTA_RASSEGNA]):
+        return "roundup"
+    if n_enti > MAX_ENTI and not ha_ambito:
+        return "multi_entity"
+    return None
+
+
+def _parole(voce, *chiavi):
+    for k in chiavi:
+        v = voce.get(k)
+        if v is not None:
+            v = [v] if isinstance(v, str) else v
+            return [x for x in (_senza_spazi_ripetuti(str(s)).lower() for s in v) if x]
+    return []
+
+
+def dizionari_tematici(db, pid):
+    """Versioni valide del Dizionario Tematico: [(valido dal, id, [(ambito, nome, parole, escluse)])],
+    in ordine di validità e poi di caricamento, lette dal file JSON conservato."""
+    out = []
+    righe = (db.query(DictionaryUpload)
+             .filter(DictionaryUpload.project_id == pid, DictionaryUpload.kind == "tematico",
+                     DictionaryUpload.status == "valid", DictionaryUpload.deleted_at.is_(None)))
+    for u in righe:
+        dati = json.loads(u.content)
+        voci = dati if isinstance(dati, list) else (dati.get("topics") or dati.get("temi") or [])
+        ambiti = []
+        for v in voci:
+            nome = v.get("name") if v.get("name") is not None else v.get("nome")
+            ambiti.append((str(v["id"]).strip(), str(nome if nome is not None else v["id"]).strip(),
+                           _parole(v, "keywords", "parole_chiave", "keyword"),
+                           _parole(v, "exclude", "esclusioni")))
+        out.append((u.effective_from, u.id, ambiti))
+    return sorted(out, key=lambda x: (x[0], x[1]))
+
+
+def dizionario_alla_data(versioni, giorno):
+    """La versione in vigore al giorno (l'ultima con validità non successiva); prima di tutte, la
+    prima. Senza giorno, la più recente."""
+    if not versioni:
+        return None
+    scelta = versioni[0]
+    for v in versioni:
+        if giorno is None or v[0] <= giorno:
+            scelta = v
+    return scelta
+
+
+def _trova(parola, testo):
+    """La parola (o espressione) compare intera nel testo, senza maiuscole, con spazi qualsiasi tra
+    le parole."""
+    schema = r"\s+".join(re.escape(p) for p in parola.split())
+    return re.search(r"(?<!\w)" + schema + r"(?!\w)", testo, re.IGNORECASE) is not None
+
+
+def _togli(parola, testo):
+    schema = r"\s+".join(re.escape(p) for p in parola.split())
+    return re.sub(r"(?<!\w)" + schema + r"(?!\w)", " ", testo, flags=re.IGNORECASE)
+
+
+def ha_ambito(versione, titolo, corpo):
+    """Almeno un ambito della versione del dizionario ha una parola chiave nel titolo o nel corpo
+    (le espressioni escluse dell'ambito si tolgono prima di cercare)."""
+    if versione is None:
+        return False
+    testo = _senza_spazi_ripetuti(titolo) + ". " + (corpo or "")
+    for _, _, parole, escluse in versione[2]:
+        t = testo
+        for x in sorted(escluse, key=len, reverse=True):
+            t = _togli(x, t)
+        for p in parole:
+            if _trova(p, t):
+                return True
+    return False
+
+
+def motivi_attesi(db, pid):
+    """{id dell'articolo: motivo atteso o None} per tutti gli articoli del progetto. Tra gli articoli
+    non esclusi per altri motivi, quelli con lo stesso titolo e lo stesso corpo normalizzati sono
+    duplicati: resta il più vecchio (senza data per ultimo), a parità l'id più basso."""
+    versioni = dizionari_tematici(db, pid)
+    enti = {}
+    for me in db.query(MentionEntity).filter(MentionEntity.project_id == pid):
+        enti[me.mention_id] = enti.get(me.mention_id, 0) + 1
+    out, gruppi = {}, {}
+    for m, _ in (db.query(Mention, MentionEnrichment)
+                 .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
+                 .filter(Mention.project_id == pid)):
+        if not e_articolo(m):
+            continue
+        n = enti.get(m.id, 0)
+        ambito = False
+        if n > MAX_ENTI:
+            giorno = m.published_at.date() if m.published_at else None
+            ambito = ha_ambito(dizionario_alla_data(versioni, giorno), m.title, m.text)
+        out[m.id] = motivo_esclusione(m.title, m.text, n, ambito)
+        if out[m.id] is None:
+            chiave = (normalizza(m.title), normalizza(m.text))
+            gruppi.setdefault(chiave, []).append(m)
+    for articoli in gruppi.values():
+        ordinati = sorted(articoli, key=lambda m: (m.published_at is None, _utc(m.published_at) or 0, m.id))
+        for m in ordinati[1:]:
+            out[m.id] = "duplicate"
+    return out
+
+
+def controlla_esclusioni(db, pid):
+    """Differenze tra i motivi ricalcolati e `excluded_reason` del motore, articolo per articolo:
+    [(id, motore, ricalcolo)], vuota se coincidono."""
+    attesi = motivi_attesi(db, pid)
+    problemi = []
+    for m, e in (db.query(Mention, MentionEnrichment)
+                 .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
+                 .filter(Mention.project_id == pid)):
+        if m.id in attesi and attesi[m.id] != e.excluded_reason:
+            problemi.append((m.id, e.excluded_reason, attesi[m.id]))
+        elif m.id not in attesi and e.source_type == "news":
+            problemi.append((m.id, "articolo per il motore", "non è un articolo per il ricalcolo"))
+    return sorted(problemi)
+
+
+def giudizio(score):
+    """Giudizio corrispondente allo score (limitato a -1…+1), con gli intervalli scritti qui."""
+    if score is None:
+        return None
+    s = max(-1.0, min(1.0, score))
+    for nome, lo, hi, lo_incl, hi_incl in INTERVALLI:
+        sopra = s > lo or (lo_incl and s == lo)
+        sotto = s < hi or (hi_incl and s == hi)
+        if sopra and sotto:
+            return nome
+    return None
+
+
+def nomi_ambiti(db, pid):
+    """id → nome degli ambiti dalla versione del dizionario valida più recente."""
+    versioni = dizionari_tematici(db, pid)
+    return {a: nome for a, nome, _, _ in versioni[-1][2]} if versioni else {}
+
+
+def ambiti_conteggi(articoli):
+    """[(ambito o "__none__", articoli, quota %)]: per numero di articoli decrescente, a parità per id
+    dell'ambito; gli articoli senza ambito in fondo."""
+    conta = {}
+    for _, e in articoli:
+        a = e.topic_primary or "__none__"
+        conta[a] = conta.get(a, 0) + 1
+    ordine = sorted(conta, key=lambda a: (a == "__none__", -conta[a], a))
+    return [(a, conta[a], _quota(conta[a], len(articoli))) for a in ordine]
+
+
+def articoli_del_mese(db, pid, mese, ente=None):
+    return [(m, e) for m, e in contenuti(db, pid)
+            if e_articolo(m) and m.published_at is not None and m.published_at.strftime("%Y-%m") == mese
+            and (ente is None or e.target_entity == ente)]
+
+
+def news(db, pid, mese, ente=None, nomi=None):
+    """Indicatori news del mese (per un ente o di sistema), con i nomi delle colonne del file."""
+    arts = articoli_del_mese(db, pid, mese, ente)
+    tutela = [(m, e) for m, e in arts if e.topic_primary]
+    medio_tutela = _media(e.sentiment_score for _, e in tutela)
+    nomi = nomi_ambiti(db, pid) if nomi is None else nomi
+    ambiti = ambiti_conteggi(arts)
+    primi = [(a, n) for a, n, _ in ambiti if a != "__none__"][:3]
+    out = {
+        "articoli": len(arts),
+        "articoli_tutela": len(tutela),
+        "articoli_tutela_pct": _quota(len(tutela), len(arts)),
+        "score_medio": _media(e.sentiment_score for _, e in arts),
+        "score_medio_tutela": medio_tutela,
+        "giudizio_medio_tutela": giudizio(medio_tutela),
+        "topic_principali": "; ".join(f"{nomi.get(a, a)} ({n})" for a, n in primi),
+    }
+    for c in CLASSI:
+        out["n_" + c.replace(" ", "_")] = sum(1 for _, e in arts if e.sentiment_class == c)
+    for c in CLASSI:
+        out["articoli_tutela_" + c.replace(" ", "_")] = sum(1 for _, e in tutela if e.sentiment_class == c)
+    return out
+
+
+def news_mesi(db, pid):
+    return sorted({m.published_at.strftime("%Y-%m") for m, _ in contenuti(db, pid)
+                   if e_articolo(m) and m.published_at})
+
+
+def uguali(a, b):
+    """Uguali; i numeri decimali a meno degli arrotondamenti (0,011)."""
+    if isinstance(a, float) or isinstance(b, float):
+        return a is not None and b is not None and abs(a - b) < 0.011
+    return a == b
+
+
+def news_contro_dashboard(client, db, pid, mesi_da_vedere=None):
+    """Confronto con l'API News della dashboard, per ogni mese, per il sistema e per ogni ente con
+    articoli o nel Dizionario Enti: [(mese, ente, indicatore, dashboard, ricalcolo)]."""
+    differenze = []
+    tutti = contenuti(db, pid)
+    enti_con_articoli = {e.target_entity for m, e in tutti if e_articolo(m)}
+    for mese in mesi_da_vedere or news_mesi(db, pid):
+        for ente in [None] + sorted(enti_con_articoli):
+            params = {"period": mese, **({"entities": ente} if ente else {})}
+            d = client.get(f"/projects/{pid}/reptech/news", params=params).json()
+            arts = articoli_del_mese(db, pid, mese, ente)
+            atteso = news(db, pid, mese, ente)
+            tutela_per_classe = {c: atteso["articoli_tutela_" + c.replace(" ", "_")] for c in CLASSI}
+            coppie = [
+                ("articoli", d["totals"]["articles"], atteso["articoli"]),
+                ("articoli_tutela", d["totals"]["tutela"], atteso["articoli_tutela"]),
+                ("articoli_tutela_pct", d["totals"]["tutela_pct"], atteso["articoli_tutela_pct"]),
+                ("score_medio", d["totals"]["avg_score"], atteso["score_medio"]),
+                ("score_medio_tutela", d["totals"]["avg_score_tutela"], atteso["score_medio_tutela"]),
+                ("articoli_tutela_per_classe", d["totals"]["sentiment_tutela"], tutela_per_classe),
+                ("per_classe", {s["class"]: s["count"] for s in d["sentiment"]},
+                 {c: atteso["n_" + c.replace(" ", "_")] for c in CLASSI}),
+                ("ambiti", [(a["topic"], a["count"], a["pct"]) for a in d["ambiti"]], ambiti_conteggi(arts)),
+            ]
+            for k, motore, ric in coppie:
+                if not uguali(motore, ric):
+                    differenze.append((mese, ente or "SISTEMA", k, motore, ric))
+    return differenze
