@@ -35,6 +35,7 @@ test("topicSeriesLabel / exclusionSummary", () => {
   setTopicNames({});
   expect(exclusionSummary(null)).toBe("");
   expect(exclusionSummary({ duplicate: 2, roundup: 0, sponsor: 12000 })).toBe("Esclusi: 2 articoli duplicati, 12.000 post sponsorizzati");
+  expect(exclusionSummary({ no_title: 3, title_only: 1 })).toBe("Esclusi: 3 articoli senza titolo, 1 articoli con il solo titolo");
 });
 
 test("anomalyText", () => {

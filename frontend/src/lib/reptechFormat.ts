@@ -139,7 +139,9 @@ export function topicSeriesLabel(t: string): string {
 export const EXCLUSION_LABEL: Record<string, string> = {
   sponsor: "post sponsorizzati",
   empty_body: "articoli senza corpo",
+  no_title: "articoli senza titolo",
   short_title: "titoli troppo corti",
+  title_only: "articoli con il solo titolo",
   roundup: "rubriche, rassegne e quotazioni",
   multi_entity: "articoli che citano troppi enti",
   duplicate: "articoli duplicati",
