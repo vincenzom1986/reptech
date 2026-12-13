@@ -26,6 +26,9 @@ KINDS = ("social", "news")
 SYSTEM_KEY = "SISTEMA"
 
 _CLASS_COLS = [(f"n_{c.replace(' ', '_')}", f"Contenuti con giudizio '{c}'") for c in SENTIMENT_CLASSES]
+# Ripartizione per giudizio dei soli articoli su tematiche di tutela (decisione I20)
+_TUTELA_CLASS_COLS = [(f"articoli_tutela_{c.replace(' ', '_')}", f"Articoli su tematiche di tutela con giudizio '{c}'")
+                      for c in SENTIMENT_CLASSES]
 
 REITERATION_DESC = "Reiterazioni (stesso utente verso lo stesso ente entro {days} giorni dall'invio precedente)"
 
@@ -155,6 +158,7 @@ NEWS_COLUMNS = [
     ("score_medio_tutela", "Score medio degli articoli su tematiche di tutela"),
     ("giudizio_medio_tutela", "Giudizio corrispondente allo score medio di tutela"),
     *[(k, d.replace("Contenuti", "Articoli")) for k, d in _CLASS_COLS],
+    *_TUTELA_CLASS_COLS,
     ("topic_principali", "Ambiti di tutela più diffusi negli articoli"),
     ("topic_generali_principali", "Topic generali (non supervisionati) più diffusi"),
     ("anomalie", "Anomalie del mese (crescita repentina o virata negativa del sentiment)"),
@@ -246,6 +250,7 @@ def news_row(rows, key, meta, names, general, anomalies) -> dict:
         "score_medio": t["avg_score"], "score_medio_tutela": t["avg_score_tutela"],
         "giudizio_medio_tutela": _judgement(t["avg_score_tutela"]),
         **{k: split.get(c, 0) for (k, _), c in zip(_CLASS_COLS, SENTIMENT_CLASSES)},
+        **{k: t["sentiment_tutela"][c] for (k, _), c in zip(_TUTELA_CLASS_COLS, SENTIMENT_CLASSES)},
         "topic_principali": _topics_str(d["ambiti"], names),
         "topic_generali_principali": "; ".join(f"{g['label']} ({g['count']})" for g in d["general"][:3]),
         "anomalie": "; ".join(f"{'crescita articoli' if a['kind'] == 'volume' else 'virata negativa'} "

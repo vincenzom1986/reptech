@@ -1,8 +1,9 @@
 """Costruttori di casi per le prove di conformità.
 
-Due livelli:
+Tre livelli:
 - regole pure di `interlocutions` (dizionari): `il`, `ep`, `up`;
-- indicatori di `analytics.social` a valle di etichette date (oggetti semplici): `riga`, `interloc`.
+- indicatori di `analytics.social` a valle di etichette date (oggetti semplici): `riga`, `interloc`;
+- indicatori di `analytics.news` e del file news a valle di etichette date: `articolo`.
 """
 from datetime import datetime, timedelta
 from types import SimpleNamespace
@@ -44,6 +45,19 @@ def riga(i, ruolo="utente", tipo="post", ente="xyz", menzione="explicit", privat
         mention_kind=menzione if ruolo == "utente" else None, sentiment_class=giudizio, sentiment_score=score,
         is_interlocution=interlocuzione, topic_primary=argomento, topic_evidence=None, topic_general=None,
         tone=None, sentiment_refined_from=None, is_repost=e_repost, mentions_user=cita_utente)
+
+
+def articolo(i, ente="xyz", testata="Il Sole", giudizio="neutro", score=0.0, ambito=None, parole=None,
+             generale=None, quando=T0, canale="News"):
+    """Articolo come lo restituisce `analytics.fetch_rows`: ambito del Dizionario Tematico (`ambito`),
+    parole chiave che lo hanno fatto scattare (`parole`), cluster non supervisionato (`generale`)."""
+    return SimpleNamespace(
+        id=i, published_at=quando, channel=canale, language="it", likes=None, shares=None,
+        parent_external_id=None, author_handle=testata, source_type="news", author_role="utente",
+        author_entity=None, is_private_user=False, target_entity=ente, mention_kind=None,
+        sentiment_class=giudizio, sentiment_score=score, is_interlocution=False, topic_primary=ambito,
+        topic_evidence=list(parole) if parole else None, topic_general=generale, tone=None,
+        sentiment_refined_from=None, is_repost=None, mentions_user=None)
 
 
 def interloc(mention_id, risposta=None, minuti=None, reiterazione_di=None, stesso_argomento=False, esito=None,
