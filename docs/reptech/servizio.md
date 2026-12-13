@@ -511,8 +511,9 @@ RF-NEWS-OBB-006). Nessuna migrazione.
   rilascio rilanciare l'arricchimento di ogni progetto con «Ricalcola» (vedi sopra). Finché non
   viene fatto valgono i motivi di prima. Gli articoli che rientrano nel dataset di interesse non
   erano mai stati classificati e vengono classificati in quel momento, con il modello in uso.
-  La versione delle regole del motore non cambia con questo rilascio: l'avviso «dati da
-  ricalcolare» non compare e il ricalcolo va lanciato a mano.
+  La versione delle regole del motore passa a `2026-12-15`: dopo il rilascio i progetti esistenti
+  mostrano «dati da ricalcolare» (motivo «regole del motore aggiornate») finché non si esegue
+  «Ricalcola».
 - **indicatori dei mesi passati**. Se il file news di un mese passato viene prodotto di nuovo, gli
   indicatori possono cambiare: più articoli inclusi per le rubriche (espressioni di mercato solo nel
   titolo) e per gli articoli con più di 4 enti che toccano un ambito di tutela; meno articoli per il

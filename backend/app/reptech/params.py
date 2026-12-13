@@ -36,7 +36,7 @@ APPLIED_KEY = "_applied"
 # Versione delle regole di calcolo del motore (stadio degli enti e ricostruzione delle interlocuzioni):
 # va cambiata a ogni rilascio che cambia una regola. Ciascuno stadio la annota in `_applied` sotto
 # `RULES_KEY` ({stadio: versione}); dati calcolati con un'altra versione, o senza, vanno ricalcolati.
-RULES_VERSION = "2026-12-14"
+RULES_VERSION = "2026-12-15"
 RULES_KEY = "_rules_version"
 STAGES = ("entities", "interlocutions")
 # Revisione dell'elenco degli account non privati: cresce a ogni modifica (chiave del JSON, fuori da
