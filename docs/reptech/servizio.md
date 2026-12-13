@@ -518,3 +518,32 @@ RF-NEWS-OBB-006). Nessuna migrazione.
   indicatori possono cambiare: più articoli inclusi per le rubriche (espressioni di mercato solo nel
   titolo) e per gli articoli con più di 4 enti che toccano un ambito di tutela; meno articoli per il
   titolo assente e per il solo titolo. Con loro cambiano quote, score medi e ripartizioni per giudizio.
+
+## Dopo l'aggiornamento della vista annuale: ottile e perimetro degli enti per anno
+
+La vista annuale (RF-WEB-DASH-VIS-OBB-004) cambia per decisione del committente (I21, I22). Nessuna
+migrazione e nessun ricalcolo: la vista si calcola a ogni apertura della pagina, quindi i numeri
+nuovi si vedono subito dopo la pubblicazione (al più dopo il riavvio del servizio, che svuota la
+cache dei pannelli).
+
+- **ottile a rango centrato**. Gli enti si ordinano per interlocuzioni ogni 100.000 rapporti
+  (rango 1 = il valore più basso; i pari merito prendono il rango medio) e l'ottile è
+  ⌈8·(rango − ½)/n⌉, almeno 1. La scala è simmetrica: il più basso e il più alto stanno alla stessa
+  distanza dagli estremi. Esempi: con 6 enti 1, 2, 4, 5, 6, 8; con 8 enti 1…8; con 9 enti
+  1, 2, 3, 4, 4, 5, 6, 7, 8; tutti a pari merito, o un solo ente, 4. Prima l'ottile era ⌈8·rango/n⌉:
+  con 6 enti il più basso aveva 2 e il più alto 8, e tutti a pari merito avevano 6.
+- **enti di ogni anno**. Per ciascuno dei tre anni gli enti sono quelli della versione del Dizionario
+  Enti in vigore al 31/12 di quell'anno; per gli anni precedenti alla prima versione vale la più
+  vecchia. Post, interlocuzioni, totali, mediane, ottili e correlazioni dell'anno contano solo quegli
+  enti: i post di un ente uscito dal perimetro restano nell'anno in cui c'era, un ente entrato dopo
+  non compare negli anni precedenti. Prima tutti e tre gli anni usavano l'ultima versione. Nome e
+  categoria mostrati sono quelli dell'ultima versione (per un ente che non c'è più, quelli della
+  versione dell'anno); il filtro per categoria usa la categoria che l'ente aveva in quell'anno.
+- **«n.p.» nella tabella degli ottili**. La tabella elenca gli enti di tutti e tre gli anni; per un
+  anno in cui l'ente non era nel perimetro le celle mostrano «n.p.» e sotto la tabella compare la
+  nota che lo spiega. Gli enti esclusi da un filtro per ente o per categoria non risultano «n.p.».
+- **cestinare una versione del Dizionario Enti**. La cache della vista si rinnova quando si carica una
+  versione nuova, non quando se ne cestina una: dopo aver cestinato una versione, riavviare il
+  servizio (o attendere il riavvio) per vedere il perimetro aggiornato.
+- **report annuale per ente**. Usa la stessa vista: per gli anni in cui l'ente non era nel perimetro la
+  riga dell'anno non compare.
