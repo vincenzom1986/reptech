@@ -72,11 +72,16 @@ class EntityStats(Base):
 
 
 class MentionEntity(Base):
-    """Ente menzionato in una mention: esplicita (@account) o implicita (nome nel testo)."""
+    """Ente menzionato in una mention: esplicita (@account) o implicita (nome nel testo).
+
+    È anche la coppia contenuto + ente, unità di valutazione (D1): i campi di valutazione
+    (`app.reptech.pairs.EVAL_FIELDS`) hanno lo stesso tipo che su `MentionEnrichment`, che ne tiene una
+    copia per l'ente principale (D2). `classified_at` vuoto: coppia da valutare."""
     __tablename__ = "mention_entity"
     __table_args__ = (
         UniqueConstraint("mention_id", "entity_key", name="uq_mention_entity_pair"),
         Index("ix_mention_entity_project_entity", "project_id", "entity_key"),
+        Index("ix_mention_entity_project_classified", "project_id", "classified_at"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -86,6 +91,22 @@ class MentionEntity(Base):
     kind: Mapped[str] = mapped_column(String(16))                 # "explicit" | "implicit"
     is_target: Mapped[bool] = mapped_column(Boolean, default=False)
     upload_id: Mapped[int | None] = mapped_column(ForeignKey("dictionary_upload.id"), default=None)
+    # valutazione della coppia (stessi tipi e significato delle colonne omonime di MentionEnrichment)
+    sentiment_class: Mapped[str | None] = mapped_column(String(24), default=None)
+    sentiment_score: Mapped[float | None] = mapped_column(Float, default=None)
+    sentiment_score_method: Mapped[str | None] = mapped_column(String(16), default=None)
+    sentiment_rationale: Mapped[str | None] = mapped_column(Text, default=None)
+    sentiment_refined_from: Mapped[str | None] = mapped_column(String(24), default=None)
+    is_interlocution: Mapped[bool | None] = mapped_column(Boolean, default=None)
+    topic_primary: Mapped[str | None] = mapped_column(Text, default=None)
+    topics: Mapped[list | None] = mapped_column(JSON, default=None)
+    topic_evidence: Mapped[list | None] = mapped_column(JSON, default=None)
+    tone: Mapped[str | None] = mapped_column(String(24), default=None)
+    tone_confidence: Mapped[float | None] = mapped_column(Float, default=None)
+    tone_evidence: Mapped[list | None] = mapped_column(JSON, default=None)
+    tone_source: Mapped[str | None] = mapped_column(String(64), default=None)
+    model_versions: Mapped[dict | None] = mapped_column(JSON, default=None)
+    classified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
 
 class MentionEnrichment(Base):
@@ -138,13 +159,18 @@ class MentionEnrichment(Base):
 
 
 class Interlocution(Base):
-    """Interlocuzione utente → ente, con prima risposta dell'ente e reiterazione (RF-SOCIAL-OBB-003…006)."""
+    """Interlocuzione utente → ente, con prima risposta dell'ente e reiterazione (RF-SOCIAL-OBB-003…006).
+
+    Una per coppia contenuto + ente (D3): un post che nomina due enti può aprirne due."""
     __tablename__ = "interlocution"
-    __table_args__ = (Index("ix_interlocution_project_entity_opened", "project_id", "entity_key", "opened_at"),)
+    __table_args__ = (
+        UniqueConstraint("mention_id", "entity_key", name="uq_interlocution_mention_entity"),
+        Index("ix_interlocution_project_entity_opened", "project_id", "entity_key", "opened_at"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
-    mention_id: Mapped[int] = mapped_column(ForeignKey("mentions.id", ondelete="CASCADE"), unique=True)
+    mention_id: Mapped[int] = mapped_column(ForeignKey("mentions.id", ondelete="CASCADE"))
     entity_key: Mapped[str] = mapped_column(Text)
     kind: Mapped[str] = mapped_column(String(16))                 # "explicit" | "implicit"
     opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)

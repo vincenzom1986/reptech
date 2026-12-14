@@ -225,3 +225,78 @@ def test_interlocution_three_times_migration_up_and_down():
             mod.downgrade()
         assert [c["name"] for c in sa.inspect(conn).get_columns("interlocution")] == ["id", "mention_id", "resolution_minutes"]
         assert conn.execute(sa.text("SELECT mention_id, resolution_minutes FROM interlocution")).one() == (1, 30.0)
+
+
+def test_mention_entity_evaluation_migration():
+    """Salita e discesa su un database in memoria (D1-D4): la valutazione del contenuto passa alla
+    coppia dell'ente principale, le altre coppie restano da valutare; le interlocuzioni diventano una
+    per (contenuto, ente). In discesa resta solo l'interlocuzione dell'ente principale."""
+    import pytest
+    import sqlalchemy as sa
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    from app.reptech.pairs import EVAL_FIELDS
+
+    mod = _migrazione("f8a9b0c1d2e3")
+    assert mod.down_revision == "e7f8a9b0c1d2"
+    engine = sa.create_engine("sqlite://")
+    with engine.begin() as conn:
+        campi = ", ".join(f"{f} TEXT" for f in EVAL_FIELDS)
+        conn.execute(sa.text(f"CREATE TABLE mention_enrichment (mention_id INTEGER PRIMARY KEY, target_entity TEXT, {campi})"))
+        conn.execute(sa.text("CREATE TABLE mention_entity (id INTEGER PRIMARY KEY, project_id INTEGER, mention_id INTEGER, "
+                             "entity_key TEXT, is_target BOOLEAN)"))
+        conn.execute(sa.text("CREATE TABLE interlocution (id INTEGER PRIMARY KEY, mention_id INTEGER NOT NULL, "
+                             "entity_key TEXT, UNIQUE (mention_id))"))
+        conn.execute(sa.text("INSERT INTO mention_enrichment (mention_id, target_entity, sentiment_class, sentiment_score, "
+                             "topics) VALUES (1, 'a', 'negativo', -0.5, '[\"conti\"]')"))
+        conn.execute(sa.text("INSERT INTO mention_entity (id, project_id, mention_id, entity_key, is_target) "
+                             "VALUES (1, 1, 1, 'a', 1), (2, 1, 1, 'b', 0)"))
+        conn.execute(sa.text("INSERT INTO interlocution (id, mention_id, entity_key) VALUES (1, 1, 'a')"))
+        with Operations.context(MigrationContext.configure(conn)):
+            mod.upgrade()
+        cols = [c["name"] for c in sa.inspect(conn).get_columns("mention_entity")]
+        assert cols == ["id", "project_id", "mention_id", "entity_key", "is_target", *EVAL_FIELDS]
+        indici = {i["name"]: i["column_names"] for i in sa.inspect(conn).get_indexes("mention_entity")}
+        assert indici["ix_mention_entity_project_classified"] == ["project_id", "classified_at"]
+        sel = "SELECT " + ", ".join(EVAL_FIELDS) + " FROM mention_entity WHERE entity_key = :k"
+        a = conn.execute(sa.text(sel), {"k": "a"}).mappings().one()
+        assert (a["sentiment_class"], a["sentiment_score"], a["topics"]) == ("negativo", -0.5, '["conti"]')
+        assert all(a[f] is None for f in EVAL_FIELDS if f not in ("sentiment_class", "sentiment_score", "topics"))
+        b = conn.execute(sa.text(sel), {"k": "b"}).mappings().one()
+        assert all(b[f] is None for f in EVAL_FIELDS)                     # da valutare
+        # una interlocuzione per (contenuto, ente)
+        conn.execute(sa.text("INSERT INTO interlocution (id, mention_id, entity_key) VALUES (2, 1, 'b')"))
+        with pytest.raises(sa.exc.IntegrityError):
+            with conn.begin_nested():
+                conn.execute(sa.text("INSERT INTO interlocution (id, mention_id, entity_key) VALUES (3, 1, 'a')"))
+        assert conn.execute(sa.text("SELECT COUNT(*) FROM interlocution")).scalar() == 2
+        with Operations.context(MigrationContext.configure(conn)):
+            mod.downgrade()
+        assert conn.execute(sa.text("SELECT id, mention_id, entity_key FROM interlocution")).all() == [(1, 1, "a")]
+        assert [c["name"] for c in sa.inspect(conn).get_columns("mention_entity")] == [
+            "id", "project_id", "mention_id", "entity_key", "is_target"]
+        assert "ix_mention_entity_project_classified" not in {
+            i["name"] for i in sa.inspect(conn).get_indexes("mention_entity")}
+        unici = [u["column_names"] for u in sa.inspect(conn).get_unique_constraints("interlocution")]
+        assert unici == [["mention_id"]]
+        with pytest.raises(sa.exc.IntegrityError):                        # di nuovo una per contenuto
+            with conn.begin_nested():
+                conn.execute(sa.text("INSERT INTO interlocution (id, mention_id, entity_key) VALUES (4, 1, 'b')"))
+        assert conn.execute(sa.text("SELECT sentiment_class FROM mention_enrichment")).scalar() == "negativo"   # intatto
+
+
+def test_mention_entity_evaluation_model_matches_the_migration():
+    """Colonne di valutazione sulla coppia con gli stessi tipi del contenuto; vincolo unico per coppia."""
+    from app.models import Interlocution, MentionEnrichment, MentionEntity
+    from app.reptech.pairs import EVAL_FIELDS
+    me, enr = MentionEntity.__table__, MentionEnrichment.__table__
+    for f in EVAL_FIELDS:
+        assert me.c[f].nullable, f
+        assert repr(me.c[f].type) == repr(enr.c[f].type), f
+    assert any(i.name == "ix_mention_entity_project_classified"
+               and [c.name for c in i.columns] == ["project_id", "classified_at"] for i in me.indexes)
+    t = Interlocution.__table__
+    assert not t.c.mention_id.unique
+    unici = {u.name: [c.name for c in u.columns] for u in t.constraints if u.__class__.__name__ == "UniqueConstraint"}
+    assert unici == {"uq_interlocution_mention_entity": ["mention_id", "entity_key"]}
