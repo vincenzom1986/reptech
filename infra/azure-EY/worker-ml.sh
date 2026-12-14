@@ -14,7 +14,7 @@
 # migrazioni le esegue l'api all'avvio. Se il worker parte prima, va in errore e Container
 # Apps lo riavvia finché le tabelle non esistono.
 #
-# Chiavi LLM (facoltative): la via consigliata è Impostazioni › Modelli AI
+# Chiavi LLM (facoltative): la via consigliata è Amministrazione › Modelli AI
 # nell'app (chiave cifrata nel DB con APP_ENCRYPTION_KEY, che api e worker
 # condividono). In alternativa si possono esportare nella shell prima di lanciare lo script:
 #   AZURE_API_KEY AZURE_API_BASE AZURE_API_VERSION      (deployment Azure OpenAI: azure/<dep>)
@@ -137,7 +137,7 @@ passo "Verifica: il worker scrive «worker ML avviato» all'avvio"
 for _ in $(seq 1 30); do
   if az containerapp logs show -n "$APP_ML" -g "$RG" --tail 200 --format text 2>/dev/null |
     grep -q "worker ML avviato"; then
-    echo "Worker avviato. Nell'app: «Classificazione testi» → semaforo Worker verde (battito ogni 20 s)."
+    echo "Worker avviato. Nell'app: Monitoraggio dei modelli › Valutazione su dataset → semaforo «Worker ML» verde (battito ogni 20 s)."
     exit 0
   fi
   echo "  in attesa…"; sleep 10

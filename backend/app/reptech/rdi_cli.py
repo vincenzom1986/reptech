@@ -1,4 +1,5 @@
-"""Prova RDI da riga di comando: stesso motore della sezione «Classificazione testi».
+"""Prova RDI da riga di comando: stesso motore della scheda «Classificazione testi»
+(Monitoraggio dei modelli › Valutazione su dataset).
 
 Vive nel backend così è anche nell'immagine del worker ML (piano B sul worker Azure):
 
@@ -7,8 +8,8 @@ Vive nel backend così è anche nell'immagine del worker ML (piano B sul worker 
     python -m app.reptech.rdi_cli validate --out D --test X --taxonomy J
     python -m app.reptech.rdi_cli score --out D --golden G --taxonomy J      # solo prove interne
 
-`--org ID` usa la configurazione e la chiave LLM salvate nella pagina Configurazione dell'organizzazione
-(cifrata nel DB: serve la stessa APP_ENCRYPTION_KEY dell'api, che il worker ha). Senza `--org` il DB non
+`--org ID` usa la configurazione e la chiave LLM salvate in «Amministrazione › Modelli AI»
+(chiave cifrata nel DB: serve la stessa APP_ENCRYPTION_KEY dell'api, che il worker ha). Senza `--org` il DB non
 si apre: chiavi LLM solo dalle variabili d'ambiente. `python -m reptech_ml.rdi` resta un alias.
 """
 from __future__ import annotations
@@ -162,7 +163,8 @@ def main(argv=None) -> int:
                    help="id organizzazione: configurazione e chiave LLM salvate nel prodotto (piano B sul worker)")
     r.set_defaults(fn=cmd_run)
     rr = sub.add_parser("rerun", help="esegue un giro già caricato dall'interfaccia (piano B sul worker)")
-    rr.add_argument("--run", type=int, required=True, help="id del giro (pagina «Giri»)")
+    rr.add_argument("--run", type=int, required=True,
+                    help="id del giro («Giro n. …» nell'elenco dei giri di Valutazione su dataset)")
     rr.add_argument("--local-only", action="store_true", help="solo motori locali, nessuna chiamata LLM")
     rr.add_argument("--no-embedding", action="store_true", help="solo TF-IDF + NMF, nessun modello da caricare")
     rr.set_defaults(fn=cmd_rerun)

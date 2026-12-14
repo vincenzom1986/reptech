@@ -13,8 +13,10 @@ l'ambiente della gara**: lì servono managed identity, Key Vault e accesso priva
 | Ambiente | `cae-reptech` | log in `log-reptech` |
 | `ca-reptech-web` | nginx + SPA | ingress esterno HTTPS, proxy `/api` → api |
 | `ca-reptech-api` | FastAPI | ingress interno, **1 replica fissa** (cache, job e scheduler in memoria) |
+| `ca-reptech-ml` | worker ML | topic generali e giri della valutazione su dataset (RDI); **1 replica**, senza ingress: legge la coda dal database |
 
-Il worker ML (topic generali con BERTopic) non è incluso.
+`ca-reptech-ml` si crea con `worker-ml.sh` (immagine da `backend/Dockerfile.ml`, modelli di embedding
+inclusi), dopo il primo `rilascia.sh`.
 
 ## Ordine
 
@@ -22,7 +24,22 @@ Il worker ML (topic generali con BERTopic) non è incluso.
 az login                                  # subscription F-S-CONSULTING-…
 infra/azure-EY/crea-ambiente.sh           # idempotente
 infra/azure-EY/carica-demo.sh             # facoltativo, solo prima del primo rilascio
-infra/azure-EY/rilascia.sh                # a ogni rilascio
+infra/azure-EY/rilascia.sh                # a ogni rilascio (tag facoltativo: rilascia.sh <tag>)
+infra/azure-EY/worker-ml.sh               # solo la prima volta: crea ca-reptech-ml
+```
+
+`rilascia.sh` accetta il tag dell'immagine come argomento; senza, usa il commit corrente
+(con `-dirty-<data>` se ci sono modifiche non committate).
+
+**Aggiornare il worker ML:** solo l'immagine, senza rilanciare `worker-ml.sh`. Lo script riscrive
+tutti i segreti della Container App: le chiavi LLM passate dalla shell al primo lancio si perdono,
+se non sono di nuovo esportate.
+
+```bash
+ACR="$(az acr list -g rg-reptech --query '[0].name' -o tsv)"
+ACR_SERVER="$(az acr show -n "$ACR" -g rg-reptech --query loginServer -o tsv)"
+az acr build -r "$ACR" -t reptech-ml:<tag> --platform linux/amd64 -f backend/Dockerfile.ml ./backend
+az containerapp update -n ca-reptech-ml -g rg-reptech --image "$ACR_SERVER/reptech-ml:<tag>"
 ```
 
 ## Scelte da sapere
@@ -38,10 +55,11 @@ infra/azure-EY/rilascia.sh                # a ogni rilascio
 - **Apify** (fonti automatiche social: TikTok, Instagram, Facebook, X, LinkedIn, Reddit): token
   condiviso con Venditometro, piano FREE da 5 $/mese. Si imposta con
   `APIFY_API_TOKEN=… infra/azure-EY/crea-ambiente.sh` (diventa il segreto `apify-api-token`).
-  Ogni raccolta è limitata a 100 contenuti e 0,50 $. Lo scheduler delle fonti è spento
+  Il token lo legge l'api: deve stare nei segreti di `ca-reptech-api` (lo fa `crea-ambiente.sh`);
+  senza, la fonte Apify non si può configurare. Ogni raccolta è limitata a 100 contenuti e 0,50 $. Lo scheduler delle fonti è spento
   (`SOURCES_SCHEDULER_ENABLED` non impostato): le raccolte partono solo da «Raccogli ora».
-- **Chiavi LLM**: nessuna nell'ambiente. Si aggiungono da Impostazioni (per organizzazione,
-  cifrate con `APP_ENCRYPTION_KEY`). Senza chiavi la classificazione usa il ripiego lessicale.
+- **Chiavi LLM**: nessuna nell'ambiente. Si aggiungono da Amministrazione › Modelli AI (per
+  organizzazione, cifrate con `APP_ENCRYPTION_KEY`, che api e worker condividono). Senza chiavi la classificazione usa il ripiego lessicale.
 - **Timeout**: l'ingress di Container Apps chiude le richieste dopo 240 s; in locale nginx ne
   concede 600. Import molto grandi in un'unica richiesta possono scadere.
 - **Staging degli upload** su disco del container: un riavvio fra anteprima e conferma
