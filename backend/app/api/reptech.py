@@ -607,7 +607,7 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
                 .filter(MentionPrediction.model_id == f.model, MentionPrediction.mention_id.in_(page))}
     # una interlocuzione per coppia contenuto + ente (D3)
     ils = {(i.mention_id, i.entity_key): i for i in db.query(Interlocution).filter(Interlocution.mention_id.in_(page))}
-    pairs = _evaluated_pairs(db, page) if f.model is None else {}
+    pairs = _evaluated_pairs(db, project_id, page) if f.model is None else {}
     focus = ra._entity_filter(f, meta) or set()
     resp_ids = [x for i in ils.values() for x in (i.response_mention_id, i.outcome_mention_id) if x]
     responses = {m.id: m for m in db.query(Mention).filter(Mention.id.in_(resp_ids))} if resp_ids else {}
@@ -690,11 +690,12 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
     return out
 
 
-def _evaluated_pairs(db: Session, ids: list[int]) -> dict[int, list]:
+def _evaluated_pairs(db: Session, project_id: int, ids: list[int]) -> dict[int, list]:
     """Coppie contenuto + ente valutate (`classified_at` non vuoto, D5) dei contenuti dati, per contenuto."""
     from app.models import MentionEntity
     out: dict[int, list] = {}
-    for p in (db.query(MentionEntity).filter(MentionEntity.mention_id.in_(ids), MentionEntity.classified_at.isnot(None))
+    for p in (db.query(MentionEntity).filter(MentionEntity.project_id == project_id, MentionEntity.mention_id.in_(ids),
+                                             MentionEntity.classified_at.isnot(None))
               .order_by(MentionEntity.mention_id, MentionEntity.entity_key)):
         out.setdefault(p.mention_id, []).append(p)
     return out

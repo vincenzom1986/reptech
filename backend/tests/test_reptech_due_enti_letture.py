@@ -139,3 +139,21 @@ def test_lettore_con_modello_solo_ente_principale(client, db, db_org_id):
     assert n == 2
     v = next(x for x in voci if x["id"] == ids["u1"])
     assert [(x["entity_key"], x["sentiment_class"]) for x in v["evaluations"]] == [("a", "positivo")]
+
+
+def test_coppie_lette_solo_dal_progetto(client, db, db_org_id):
+    """La lettura delle coppie filtra `mention_entity.project_id` (indice
+    `ix_mention_entity_project_classified`): una coppia scritta per un altro progetto non entra."""
+    from app.models import MentionEntity
+    from tests.reptech_helpers import make_project
+    pid, ids = progetto_due_enti(db, db_org_id)
+    altro, _ = make_project(db, db_org_id)
+    b = db.query(MentionEntity).filter_by(mention_id=ids["u1"], entity_key="b").one()
+    b.project_id = altro
+    db.commit()
+    righe = ra.fetch_rows(db, pid, ra.ReptechFilters(), ra.entity_meta(db, pid))
+    assert ("b" not in {r.target_entity for r in righe if r.id == ids["u1"]})
+    voci, _ = _lettore(client, pid)
+    v = next(x for x in voci if x["id"] == ids["u1"])
+    assert [x["entity_key"] for x in v["evaluations"]] == ["a"]
+

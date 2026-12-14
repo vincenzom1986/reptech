@@ -176,8 +176,10 @@ def fetch_rows(db: Session, project_id: int, f: ReptechFilters, meta: dict[str, 
                       E.is_repost, E.mentions_user, literal(False, Boolean).label("is_primary"))
              .join(E, E.mention_id == M.id)
              .join(P, P.mention_id == M.id)
-             # la coppia dell'ente principale è già la riga del contenuto
-             .filter(E.author_role == "utente", P.classified_at.isnot(None), P.entity_key != E.target_entity))
+             # la coppia dell'ente principale è già la riga del contenuto; il filtro sul progetto della
+             # coppia usa l'indice ix_mention_entity_project_classified
+             .filter(P.project_id == project_id, E.author_role == "utente", P.classified_at.isnot(None),
+                     P.entity_key != E.target_entity))
     return rows + _where(pairs, project_id, f, meta, P.entity_key, P.topic_primary, P.sentiment_class,
                          P.sentiment_score).all()
 
