@@ -3,7 +3,7 @@ import pytest
 
 from app.reptech import analytics as ra
 from app.reptech import indicators as ind
-from tests.conformita.scenari import interloc, riga
+from tests.conformita.scenari import interloc, per_coppia, riga
 
 pytestmark = pytest.mark.requisito("RF-SOCIAL-OBB-015")
 
@@ -20,9 +20,9 @@ def _caso():
         riga(5, ruolo="ente", padre="E1"),
         riga(6, ruolo="ente", e_repost=True),
     ]
-    inter = {1: interloc(1, risposta=5, minuti=90.0, esito="positivo", minuti_risoluzione=300.0),
-             2: interloc(2, reiterazione_di=101, stesso_argomento=True),
-             3: interloc(3, risposta=7, minuti=30.0, reiterazione_di=102, esito="negativo")}
+    inter = per_coppia(interloc(1, risposta=5, minuti=90.0, esito="positivo", minuti_risoluzione=300.0),
+                       interloc(2, reiterazione_di=101, stesso_argomento=True),
+                       interloc(3, risposta=7, minuti=30.0, reiterazione_di=102, esito="negativo"))
     return righe, inter
 
 
@@ -74,12 +74,12 @@ def _caso_risposte(ente="xyz", base=0):
         riga(b + 8, ente=ente, menzione="implicit"),
         riga(b + 9, ente=ente, ruolo="ente", padre="E1"),
     ]
-    inter = {b + 1: interloc(b + 1, risposta=b + 91, minuti=60.0),
-             b + 2: interloc(b + 2, risposta=b + 92, minuti=180.0),
-             b + 3: interloc(b + 3),
-             b + 4: interloc(b + 4, risposta=b + 94, minuti=30.0),
-             b + 5: interloc(b + 5),
-             b + 7: interloc(b + 7, risposta=b + 97, minuti=50.0)}
+    inter = per_coppia(interloc(b + 1, risposta=b + 91, minuti=60.0, ente=ente),
+                       interloc(b + 2, risposta=b + 92, minuti=180.0, ente=ente),
+                       interloc(b + 3, ente=ente),
+                       interloc(b + 4, risposta=b + 94, minuti=30.0, ente=ente),
+                       interloc(b + 5, ente=ente),
+                       interloc(b + 7, risposta=b + 97, minuti=50.0, ente=ente))
     return righe, inter
 
 
@@ -88,7 +88,7 @@ def _caso_due_enti():
     righe, inter = _caso_risposte()
     righe += [riga(101, ente="abc", interlocuzione=True),
               riga(102, ente="abc", menzione="implicit", interlocuzione=True)]
-    inter.update({101: interloc(101, risposta=191, minuti=20.0), 102: interloc(102)})
+    inter.update(per_coppia(interloc(101, risposta=191, minuti=20.0, ente="abc"), interloc(102, ente="abc")))
     return righe, inter
 
 
@@ -113,14 +113,14 @@ def test_risposta_su_tutte_senza_interlocuzioni_nessuna_divisione_per_zero():
 
 def test_risposta_su_tutte_con_interlocuzioni_ma_nessuna_risposta():
     righe = [riga(1, interlocuzione=True), riga(2, menzione="implicit", interlocuzione=True)]
-    i = ra.social(righe, {1: interloc(1), 2: interloc(2)})["interlocutions"]
+    i = ra.social(righe, per_coppia(interloc(1), interloc(2)))["interlocutions"]
     assert (i["explicit_answered_pct"], i["avg_first_response_minutes"]) == (0.0, None)
     assert (i["answered_pct"], i["avg_first_response_minutes_all"]) == (0.0, None)
 
 
 def test_solo_implicite_con_risposta_le_colonne_sulle_esplicite_restano_vuote():
     righe = [riga(1, menzione="implicit", interlocuzione=True), riga(2, menzione="implicit", interlocuzione=True)]
-    i = ra.social(righe, {1: interloc(1, risposta=9, minuti=45.0), 2: interloc(2)})["interlocutions"]
+    i = ra.social(righe, per_coppia(interloc(1, risposta=9, minuti=45.0), interloc(2)))["interlocutions"]
     assert (i["explicit_answered_pct"], i["avg_first_response_minutes"]) == (None, None)
     assert (i["answered_pct"], i["avg_first_response_minutes_all"]) == (50.0, 45.0)
 
@@ -182,12 +182,12 @@ def _caso_esiti():
     """6 interlocuzioni di `xyz`: 3 con risposta (positivo in 120 minuti, negativo, non determinato)
     e 3 senza (positivo, negativo, nessun esito)."""
     righe = [riga(n, interlocuzione=True) for n in (1, 2, 3, 4, 5, 6)]
-    inter = {1: interloc(1, risposta=11, minuti=60.0, esito="positivo", minuti_risoluzione=120.0),
-             2: interloc(2, risposta=12, minuti=30.0, esito="negativo"),
-             3: interloc(3, risposta=13, minuti=90.0, esito="non_determinato"),
-             4: interloc(4, esito="positivo"),
-             5: interloc(5, esito="negativo"),
-             6: interloc(6)}
+    inter = per_coppia(interloc(1, risposta=11, minuti=60.0, esito="positivo", minuti_risoluzione=120.0),
+                       interloc(2, risposta=12, minuti=30.0, esito="negativo"),
+                       interloc(3, risposta=13, minuti=90.0, esito="non_determinato"),
+                       interloc(4, esito="positivo"),
+                       interloc(5, esito="negativo"),
+                       interloc(6))
     return righe, inter
 
 

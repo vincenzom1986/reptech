@@ -235,7 +235,8 @@ def reiterazioni(coppie, giorni=7):
 
 
 def positivi_dopo_reiterazione(coppie, tab, giorni=7):
-    """Id dei post la cui interlocuzione ha esito positivo (dalla tabella) e che:
+    """Chiavi (id del post, ente) delle interlocuzioni, una per coppia contenuto + ente (D3), con
+    esito positivo (dalla tabella `tab`, per id del post) e che:
     - hanno almeno una reiterazione RICALCOLATA qui (un'interlocuzione che punta a loro come
       precedente) pubblicata prima del momento dell'esito, oppure
     - sono esse stesse una reiterazione sullo stesso argomento RICALCOLATA qui (hanno una precedente
@@ -243,15 +244,16 @@ def positivi_dopo_reiterazione(coppie, tab, giorni=7):
     È un insieme: ogni interlocuzione conta una volta anche se soddisfa entrambe le condizioni."""
     prec, prec_stesso = catena_reiterazioni(coppie, giorni)
     quando = {i: t for i, _, _, t, _ in _interlocuzioni(coppie)}
+    ente = {i: e for i, _, e, _, _ in _interlocuzioni(coppie)}
 
     def positiva(mid):
         riga = tab.get(mid)
         return riga is not None and riga.outcome == "positivo" and riga.outcome_at is not None
 
-    out = {figlia for figlia in prec_stesso if positiva(figlia)}
+    out = {(figlia, ente[figlia]) for figlia in prec_stesso if positiva(figlia)}
     for figlia, madre in prec.items():
         if positiva(madre) and quando[figlia] < _utc(tab[madre].outcome_at):
-            out.add(madre)
+            out.add((madre, ente[madre]))
     return out
 
 
@@ -349,7 +351,7 @@ def social(db, pid, mese, ente=None):
         "interlocuzioni_con_risposta": len(con_risp),
         "esito_positivo": sum(1 for i in in_tabella if i.outcome == "positivo"),
         "esito_positivo_con_risposta": len(positivi),
-        "esito_positivo_dopo_reiterazione": sum(1 for m, _ in ils if m.id in dopo_reit),
+        "esito_positivo_dopo_reiterazione": sum(1 for m, e in ils if (m.id, e.target_entity) in dopo_reit),
         "esito_positivo_pct": _quota(len(positivi), len(con_risp)),
         "tempo_medio_risoluzione_min": _media(i.resolution_minutes for i in positivi),
         "tempo_medio_intervento_min": _media(i.intervention_minutes for i in con_risp),

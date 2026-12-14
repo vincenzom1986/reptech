@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import pytest
 
 from app.reptech import analytics as ra
-from tests.conformita.scenari import articolo, interloc, riga
+from tests.conformita.scenari import articolo, interloc, per_coppia, riga
 
 pytestmark = pytest.mark.requisito("RF-WEB-DASH-GEN-OBB-002")
 U = timezone.utc
@@ -25,8 +25,8 @@ def _interlocuzioni():
     """A: 3 interlocuzioni, 2 con risposta in 10 e 30 minuti; B: 1 interlocuzione con risposta in 200."""
     righe = [riga(n, ente="xyz", interlocuzione=True) for n in (1, 2, 3)] + \
             [riga(4, ente="abc", interlocuzione=True)]
-    inter = {1: interloc(1, risposta=11, minuti=10.0), 2: interloc(2, risposta=12, minuti=30.0),
-             3: interloc(3), 4: interloc(4, risposta=14, minuti=200.0)}
+    inter = per_coppia(interloc(1, risposta=11, minuti=10.0), interloc(2, risposta=12, minuti=30.0),
+                       interloc(3), interloc(4, risposta=14, minuti=200.0, ente="abc"))
     return righe, inter
 
 

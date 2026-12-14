@@ -2,7 +2,7 @@
 import pytest
 
 from app.reptech import analytics as ra
-from tests.conformita.scenari import interloc, riga
+from tests.conformita.scenari import interloc, per_coppia, riga
 
 pytestmark = pytest.mark.requisito("RF-WEB-DASH-SOC-OBB-009")
 
@@ -10,11 +10,11 @@ pytestmark = pytest.mark.requisito("RF-WEB-DASH-SOC-OBB-009")
 def _caso():
     righe = [riga(n, interlocuzione=True) for n in (1, 2, 3, 4)] + \
             [riga(5, menzione="implicit", interlocuzione=True)]
-    inter = {1: interloc(1, risposta=11, minuti=60.0, esito="positivo", minuti_risoluzione=120.0),
-             2: interloc(2, risposta=12, minuti=180.0, esito="negativo"),
-             3: interloc(3, risposta=13, minuti=30.0, esito="in_privato", privato=True),
-             4: interloc(4),
-             5: interloc(5, risposta=15, minuti=600.0, esito="positivo", minuti_risoluzione=480.0)}
+    inter = per_coppia(interloc(1, risposta=11, minuti=60.0, esito="positivo", minuti_risoluzione=120.0),
+                       interloc(2, risposta=12, minuti=180.0, esito="negativo"),
+                       interloc(3, risposta=13, minuti=30.0, esito="in_privato", privato=True),
+                       interloc(4),
+                       interloc(5, risposta=15, minuti=600.0, esito="positivo", minuti_risoluzione=480.0))
     return righe, inter
 
 
@@ -44,7 +44,7 @@ def _caso_con_esiti_senza_risposta():
     righe, inter = _caso()
     righe += [riga(6, interlocuzione=True), riga(7, menzione="implicit", interlocuzione=True),
               riga(8, interlocuzione=True)]
-    inter.update({6: interloc(6, esito="positivo"), 7: interloc(7, esito="negativo"), 8: interloc(8)})
+    inter.update(per_coppia(interloc(6, esito="positivo"), interloc(7, esito="negativo"), interloc(8)))
     return righe, inter
 
 

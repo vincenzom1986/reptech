@@ -192,12 +192,12 @@ def test_un_post_dellente_non_collegato_non_e_un_intervento():
 def test_medie_dei_tre_tempi_sulle_interlocuzioni_con_risposta_che_hanno_il_valore():
     from app.reptech import analytics as ra
     from app.reptech import indicators as ind
-    from tests.conformita.scenari import interloc, riga
+    from tests.conformita.scenari import interloc, per_coppia, riga
     righe = [riga(n, interlocuzione=True) for n in (1, 2, 3, 4)]
-    inter = {1: interloc(1, risposta=11, minuti=30.0, minuti_intervento=60.0, minuti_risoluzione_ente=100.0),
-             2: interloc(2, risposta=12, minuti=40.0, minuti_intervento=120.0, minuti_conferma_utente=300.0),
-             3: interloc(3, risposta=13, minuti=50.0),
-             4: interloc(4)}
+    inter = per_coppia(interloc(1, risposta=11, minuti=30.0, minuti_intervento=60.0, minuti_risoluzione_ente=100.0),
+                       interloc(2, risposta=12, minuti=40.0, minuti_intervento=120.0, minuti_conferma_utente=300.0),
+                       interloc(3, risposta=13, minuti=50.0),
+                       interloc(4))
     i = ra.social(righe, inter)["interlocutions"]
     assert i["avg_intervention_minutes"] == 90.0                    # (60 + 120) / 2
     assert i["avg_entity_resolution_minutes"] == 100.0

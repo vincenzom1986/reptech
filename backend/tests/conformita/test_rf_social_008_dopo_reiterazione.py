@@ -15,7 +15,8 @@ import pytest
 from app.reptech import analytics as ra
 from app.reptech import indicators as ind
 from tests.conformita import ricalcolo
-from tests.conformita.scenari import interloc, riga
+from app.reptech.pairs import row_key
+from tests.conformita.scenari import interloc, per_coppia, riga
 
 pytestmark = pytest.mark.requisito("RF-SOCIAL-OBB-008")
 U = timezone.utc
@@ -68,7 +69,7 @@ def test_lunedi_mercoledi_risposta_giovedi_grazie_venerdi_il_lunedi_e_positivo_d
     assert inter[ids["lunedi"]].outcome_mention_id == ids["grazie"]
     # solo il lunedì ha una reiterazione (mercoledì) prima dell'esito (venerdì); dopo il mercoledì nessuna
     righe = ra.fetch_rows(db, pid, ra.ReptechFilters(), ra.entity_meta(db, pid))
-    i = ra.social(righe, ra.fetch_interlocutions(db, pid, {r.id for r in righe}))["interlocutions"]
+    i = ra.social(righe, ra.fetch_interlocutions(db, pid, {row_key(r) for r in righe}))["interlocutions"]
     assert (i["resolved_all"], i["resolved_after_reiteration"]) == (2, 1)
     for chiave in ("xyz", ind.SYSTEM_KEY):
         r = _righe_del_file(db, pid)[chiave]
@@ -114,8 +115,9 @@ def test_la_reiterazione_di_un_altro_mese_conta_per_linterlocuzione_del_mese(db,
     assert _righe_del_file(db, pid)[ind.SYSTEM_KEY]["esito_positivo_dopo_reiterazione"] == 0     # maggio
 
 
-def _tab(i, mention, quando, esito=None, esito_il=None, reiterazione_di=None, stesso_argomento=False):
-    return SimpleNamespace(id=i, mention_id=mention, opened_at=quando, outcome=esito, outcome_at=esito_il,
+def _tab(i, mention, quando, esito=None, esito_il=None, reiterazione_di=None, stesso_argomento=False, ente="xyz"):
+    """Riga della tabella `interlocution`, una per coppia contenuto + ente (D3)."""
+    return SimpleNamespace(id=i, mention_id=mention, entity_key=ente, opened_at=quando, outcome=esito, outcome_at=esito_il,
                            reiteration_of=reiterazione_di, reiteration_same_topic=stesso_argomento)
 
 
@@ -123,7 +125,7 @@ def test_regola_sulle_righe_della_tabella():
     lun, mer, ven = datetime(2026, 5, 4, 9), datetime(2026, 5, 6, 9), datetime(2026, 5, 8, 9)
     # 1: positivo venerdì con reiterazione mercoledì → conta; 2 (la reiterazione): positivo, nessuna dopo
     assert ra.positive_after_reiteration([_tab(1, 101, lun, "positivo", ven),
-                                          _tab(2, 102, mer, "positivo", ven, reiterazione_di=1)]) == {101}
+                                          _tab(2, 102, mer, "positivo", ven, reiterazione_di=1)]) == {(101, "xyz")}
     # esito negativo, in privato o assente: mai
     for esito in ("negativo", "in_privato", "non_determinato", None):
         assert ra.positive_after_reiteration([_tab(1, 101, lun, esito, ven if esito else None),
@@ -148,14 +150,14 @@ def test_reiterazione_sullo_stesso_argomento_con_esito_positivo_conta(db, db_org
     lun, mer = inter[ids["lunedi"]], inter[ids["mercoledi"]]
     assert (mer.reiteration_of, mer.reiteration_same_topic) == (lun.id, True)
     assert (lun.outcome, mer.outcome) == ("negativo", "positivo")
-    assert ra.positive_after_reiteration(inter.values()) == {ids["mercoledi"]}
+    assert ra.positive_after_reiteration(inter.values()) == {(ids["mercoledi"], "xyz")}
     righe = ra.fetch_rows(db, pid, ra.ReptechFilters(), ra.entity_meta(db, pid))
-    i = ra.social(righe, ra.fetch_interlocutions(db, pid, {r.id for r in righe}))["interlocutions"]
+    i = ra.social(righe, ra.fetch_interlocutions(db, pid, {row_key(r) for r in righe}))["interlocutions"]
     assert (i["resolved_all"], i["resolved_after_reiteration"]) == (1, 1)
     r = _righe_del_file(db, pid)[ind.SYSTEM_KEY]
     assert (r["esito_positivo"], r["esito_positivo_dopo_reiterazione"]) == (1, 1)
     assert ricalcolo.social(db, pid, "2026-05")["esito_positivo_dopo_reiterazione"] == 1
-    assert ricalcolo.positivi_dopo_reiterazione(ricalcolo.contenuti(db, pid), inter) == {ids["mercoledi"]}
+    assert ricalcolo.positivi_dopo_reiterazione(ricalcolo.contenuti(db, pid), inter) == {(ids["mercoledi"], "xyz")}
 
 
 def test_reiterazione_su_altro_argomento_con_esito_positivo_non_conta_da_sola(db, db_org_id):
@@ -170,27 +172,27 @@ def test_reiterazione_su_altro_argomento_con_esito_positivo_non_conta_da_sola(db
     lun, mer = inter[ids["lunedi"]], inter[ids["mercoledi"]]
     assert (mer.reiteration_of, mer.reiteration_same_topic) == (lun.id, False)
     assert (lun.outcome, mer.outcome) == ("positivo", "positivo")
-    assert ra.positive_after_reiteration(inter.values()) == {ids["lunedi"]}
+    assert ra.positive_after_reiteration(inter.values()) == {(ids["lunedi"], "xyz")}
     r = _righe_del_file(db, pid)[ind.SYSTEM_KEY]
     assert (r["esito_positivo"], r["esito_positivo_dopo_reiterazione"]) == (2, 1)
-    assert ricalcolo.positivi_dopo_reiterazione(ricalcolo.contenuti(db, pid), inter) == {ids["lunedi"]}
+    assert ricalcolo.positivi_dopo_reiterazione(ricalcolo.contenuti(db, pid), inter) == {(ids["lunedi"], "xyz")}
 
 
 def test_regola_reiterazione_sullo_stesso_argomento_sulle_righe_della_tabella():
     lun, mer, gio, ven = (datetime(2026, 5, d, 9) for d in (4, 6, 7, 8))
     # B riscrive A sullo stesso argomento e si chiude in positivo: conta B
     assert ra.positive_after_reiteration([_tab(1, 101, lun, "negativo", mer),
-                                          _tab(2, 102, mer, "positivo", ven, 1, True)]) == {102}
+                                          _tab(2, 102, mer, "positivo", ven, 1, True)]) == {(102, "xyz")}
     # su altro argomento B non conta da sola
     assert ra.positive_after_reiteration([_tab(1, 101, lun, "negativo", mer),
                                           _tab(2, 102, mer, "positivo", ven, 1, False)]) == set()
     # catena: A positiva con esito PRIMA di B non conta (B arriva dopo l'esito); B conta una volta
     assert ra.positive_after_reiteration([_tab(1, 101, lun, "positivo", lun.replace(hour=18)),
-                                          _tab(2, 102, mer, "positivo", ven, 1, True)]) == {102}
+                                          _tab(2, 102, mer, "positivo", ven, 1, True)]) == {(102, "xyz")}
     # catena: A positiva con esito DOPO B conta per la regola di prima; B per la sua; nessuna due volte
     tre = [_tab(1, 101, lun, "positivo", ven), _tab(2, 102, mer, "positivo", ven, 1, True),
            _tab(3, 103, gio, "positivo", ven, 2, True)]
-    assert ra.positive_after_reiteration(tre) == {101, 102, 103}
+    assert ra.positive_after_reiteration(tre) == {(101, "xyz"), (102, "xyz"), (103, "xyz")}
     # reiterazione sullo stesso argomento senza esito positivo: mai
     for esito in ("negativo", "in_privato", "non_determinato", None):
         assert ra.positive_after_reiteration([_tab(1, 101, lun),
@@ -199,10 +201,11 @@ def test_regola_reiterazione_sullo_stesso_argomento_sulle_righe_della_tabella():
 
 def test_indicatore_colonna_e_report():
     righe = [riga(n, interlocuzione=True) for n in (1, 2, 3, 4)]
-    inter = {1: interloc(1, risposta=11, minuti=60.0, esito="positivo", minuti_risoluzione=120.0, dopo_reiterazione=True),
-             2: interloc(2, esito="positivo", dopo_reiterazione=True),          # senza risposta dell'ente: conta
-             3: interloc(3, risposta=13, minuti=30.0, esito="positivo", minuti_risoluzione=90.0),
-             4: interloc(4, risposta=14, minuti=30.0, esito="negativo")}
+    inter = per_coppia(
+        interloc(1, risposta=11, minuti=60.0, esito="positivo", minuti_risoluzione=120.0, dopo_reiterazione=True),
+        interloc(2, esito="positivo", dopo_reiterazione=True),          # senza risposta dell'ente: conta
+        interloc(3, risposta=13, minuti=30.0, esito="positivo", minuti_risoluzione=90.0),
+        interloc(4, risposta=14, minuti=30.0, esito="negativo"))
     i = ra.social(righe, inter)["interlocutions"]
     assert (i["resolved_all"], i["resolved"], i["resolved_after_reiteration"]) == (3, 2, 2)
     assert ra.outcome_stats(inter.values())["resolved_after_reiteration"] == 2

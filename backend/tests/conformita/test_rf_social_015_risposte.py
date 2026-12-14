@@ -11,7 +11,7 @@ from app.reptech import analytics as ra
 from app.reptech import indicators as ind
 from app.reptech.interlocutions import match_responses
 from tests.conformita import ricalcolo
-from tests.conformita.scenari import G, MIN, T0, ep, il, interloc, riga
+from tests.conformita.scenari import G, MIN, T0, ep, il, interloc, per_coppia, riga
 
 pytestmark = pytest.mark.requisito("RF-SOCIAL-OBB-015")
 H = timedelta(hours=1)
@@ -79,8 +79,8 @@ def _caso_una_risposta_due_privati():
     righe = [riga(1, privato=True, interlocuzione=True, autore="anna"),
              riga(2, privato=True, interlocuzione=True, autore="bruno"),
              riga(5, ruolo="ente"), riga(6, ruolo="ente")]
-    inter = {1: interloc(1, risposta=5, minuti=60.0, metodo="heuristic"),
-             2: interloc(2, risposta=5, minuti=30.0, metodo="heuristic")}
+    inter = per_coppia(interloc(1, risposta=5, minuti=60.0, metodo="heuristic"),
+                       interloc(2, risposta=5, minuti=30.0, metodo="heuristic"))
     return righe, inter
 
 

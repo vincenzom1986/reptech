@@ -2,7 +2,8 @@
 
 Tre livelli:
 - regole pure di `interlocutions` (dizionari): `il`, `ep`, `up`;
-- indicatori di `analytics.social` a valle di etichette date (oggetti semplici): `riga`, `interloc`;
+- indicatori di `analytics.social` a valle di etichette date (oggetti semplici): `riga`, `interloc`,
+  `per_coppia`;
 - indicatori di `analytics.news` e del file news a valle di etichette date: `articolo`;
 - progetti su database: `progetto_cambio_perimetro` (vista annuale con cambio del Dizionario Enti).
 """
@@ -63,15 +64,21 @@ def articolo(i, ente="xyz", testata="Il Sole", giudizio="neutro", score=0.0, amb
 
 def interloc(mention_id, risposta=None, minuti=None, reiterazione_di=None, stesso_argomento=False, esito=None,
              minuti_risoluzione=None, privato=False, metodo="none", minuti_intervento=None,
-             minuti_risoluzione_ente=None, minuti_conferma_utente=None, dopo_reiterazione=False):
-    """Riga della tabella `interlocution`."""
+             minuti_risoluzione_ente=None, minuti_conferma_utente=None, dopo_reiterazione=False, ente="xyz"):
+    """Riga della tabella `interlocution`: una per coppia contenuto + ente (`ente`, D3)."""
     return SimpleNamespace(
-        mention_id=mention_id, response_mention_id=risposta, response_minutes=minuti,
+        mention_id=mention_id, entity_key=ente, response_mention_id=risposta, response_minutes=minuti,
         reiteration_of=reiterazione_di, reiteration_same_topic=stesso_argomento, outcome=esito,
         resolution_minutes=minuti_risoluzione, private_handoff=privato,
         intervention_minutes=minuti_intervento, entity_resolution_minutes=minuti_risoluzione_ente,
         user_confirmation_minutes=minuti_conferma_utente, resolved_after_reiteration=dopo_reiterazione,
         match_method=metodo if risposta is None else ("metadata" if metodo == "none" else metodo))
+
+
+def per_coppia(*interlocuzioni):
+    """Interlocuzioni per chiave di riga (`mention_id`, `entity_key`), come le restituisce
+    `analytics.fetch_interlocutions` e le cerca `analytics.social` (`pairs.row_key`)."""
+    return {(i.mention_id, i.entity_key): i for i in interlocuzioni}
 
 
 # --- progetto su database con cambio di perimetro (vista annuale) ----------------------------------
