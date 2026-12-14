@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { RdiOption } from "@/api";
-import { ReviewTable, type ReviewTableProps, namesFromOptions, rationaleNote, reviewTabs } from "./ReviewStep";
+import { ReviewTable, type ReviewTableProps, bulkNotice, namesFromOptions, rationaleNote, reviewTabs } from "./ReviewStep";
 import { bulkItems, currentValue, filterRows, llmValue, reasonsOf, removeTopic, rowStatus, topicChoices } from "./reviewTable";
 import { counts, review, sentimentCase, tmCase, topicCase } from "./testFixtures";
 
@@ -142,5 +142,25 @@ describe("tabella dei casi", () => {
     expect(view({ loadError: "rete giù" })).toContain("rete giù");
     expect(view({ review: review({ cases: [] }) })).toContain("Nessun caso incerto per questo task");
     expect(view({ review: review({ available: false, message: "giro vecchio" }) })).toContain("Giro eseguito prima della revisione");
+  });
+});
+
+describe("ritocchi della tabella", () => {
+  it("avviso massivo con singolare e plurale", () => {
+    expect(bulkNotice("restore", 1)).toBe("1 caso riportato alla decisione del modello.");
+    expect(bulkNotice("model", 3)).toBe("3 casi confermati come da modello.");
+    expect(bulkNotice("llm", 2, 1, "senza risposta dell'LLM")).toBe("2 casi impostati sulla risposta dell'LLM · 1 escluso (senza risposta dell'LLM).");
+    expect(bulkNotice("set", 1, 4, "oltre i 5 topic")).toBe("1 caso aggiornato · 4 esclusi (oltre i 5 topic).");
+  });
+  it("«in disaccordo» solo se modello e LLM dicono cose diverse", () => {
+    const empty = topicCase({ model: [], disagreement: true, evidence: { ...topicCase().evidence, llm_topics: [] } as never });
+    const html = view({ task: "topic", review: review({ task: "topic", cases: [empty], options: TOPIC_OPTS }) });
+    const caption = /<div class="text-xs text-muted-foreground">in disaccordo<\/div>/;
+    expect(html).not.toMatch(caption);
+    expect(html).toContain("d&#x27;accordo");
+    expect(view()).toMatch(caption);                              // sentiment: positivo contro negativo
+    expect(html).toContain("<strong>1 caso incerto</strong>");
+    expect(html).toContain("mostrato il caso più incerto su 3");
+    expect(html).toContain("1 caso mostrato");
   });
 });

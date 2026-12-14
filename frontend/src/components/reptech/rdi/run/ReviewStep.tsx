@@ -8,7 +8,7 @@ import { CaseDetails } from "./EvidencePanel";
 import { TASKS, fmtValue, pct } from "./format";
 import { MAX_TOPICS, toggleClosed } from "./reviewKeys";
 import { type BulkKind, ROW_FILTER_LABEL, type RowFilter, type RowStatus, STATUS_TEXT, bulkItems, currentValue, filterRows,
-  llmValue, reasonsOf, removeTopic, rowStatus, topicChoices } from "./reviewTable";
+  llmValue, reasonsOf, removeTopic, rowStatus, sameValue, topicChoices } from "./reviewTable";
 
 const msg = (e: unknown) => String((e as Error)?.message ?? e);
 const ID_PREFIX = "rdi-review";
@@ -171,8 +171,8 @@ export function ReviewTable(p: ReviewTableProps) {
       <div className="space-y-3">
         <div className="grid gap-4 rounded-lg border bg-card px-4 py-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
           <div className="space-y-1">
-            <p className="text-sm"><strong>{`${r.cases.length} casi incerti`}</strong>{` su ${TAB_LABEL[p.task].toLowerCase()} (${WHAT[p.task]})`}
-              {r.found > r.cases.length ? `: mostrati i ${r.cases.length} più incerti su ${r.found}` : ""}.</p>
+            <p className="text-sm"><strong>{r.cases.length === 1 ? "1 caso incerto" : `${r.cases.length} casi incerti`}</strong>{` su ${TAB_LABEL[p.task].toLowerCase()} (${WHAT[p.task]})`}
+              {r.found > r.cases.length ? (r.cases.length === 1 ? `: mostrato il caso più incerto su ${r.found}` : `: mostrati i ${r.cases.length} più incerti su ${r.found}`) : ""}.</p>
             <p className={typography.caption}>{`Perché sono qui: ${r.criterion}. I casi che non tocchi restano come ha deciso il modello; ogni decisione si salva subito e va nel registro.`}</p>
             {r.message && <p className={typography.caption}>{r.message}</p>}
             {note && <p className={typography.caption}>{note}</p>}
@@ -198,7 +198,7 @@ export function ReviewTable(p: ReviewTableProps) {
           </NativeSelect>
           <TextInput aria-label="Cerca nel testo o nell'id del post" placeholder="Cerca nel testo o nell'id del post" className="w-72"
             value={p.q} onChange={(e) => p.onQ(e.target.value)} />
-          <span className={typography.caption} aria-live="polite">{`${rows.length} casi mostrati`}</span>
+          <span className={typography.caption} aria-live="polite">{rows.length === 1 ? "1 caso mostrato" : `${rows.length} casi mostrati`}</span>
         </div>
         {p.notice && <InlineMessage tone="success">{p.notice}</InlineMessage>}
         {p.error && <InlineMessage tone="error">{p.error}</InlineMessage>}
@@ -228,7 +228,8 @@ export function ReviewTable(p: ReviewTableProps) {
               {rows.map((c) => {
                 const st = rowStatus(c);
                 const llm = llmValue(p.task, c, r.options);
-                const dis = hasLlm && llm !== null && c.disagreement;
+                // «in disaccordo» solo se i due valori mostrati sono davvero diversi
+                const dis = hasLlm && llm !== null && !sameValue(llm, c.model);
                 const prob = p.task === "sentiment" ? (c.evidence as RdiSentimentEvidence).local?.probability : null;
                 const isOpen = p.open.has(c.index);
                 const rowBusy = p.busy.has(c.index) || p.bulkBusy;
@@ -300,9 +301,16 @@ export function ReviewTable(p: ReviewTableProps) {
   );
 }
 
-const BULK_DONE: Record<BulkKind | "restore", string> = {
-  model: "confermati come da modello", llm: "impostati sulla risposta dell'LLM", set: "aggiornati", remove: "aggiornati", restore: "riportati alla decisione del modello",
+const BULK_DONE: Record<BulkKind | "restore", [string, string]> = {
+  model: ["confermato come da modello", "confermati come da modello"], llm: ["impostato sulla risposta dell'LLM", "impostati sulla risposta dell'LLM"],
+  set: ["aggiornato", "aggiornati"], remove: ["aggiornato", "aggiornati"], restore: ["riportato alla decisione del modello", "riportati alla decisione del modello"],
 };
+/** Avviso dopo un'azione massiva, con singolare e plurale. */
+export function bulkNotice(kind: BulkKind | "restore", n: number, skipped = 0, why = ""): string {
+  const one = n === 1;
+  const ex = skipped ? ` · ${skipped} ${skipped === 1 ? "escluso" : "esclusi"} (${why})` : "";
+  return `${n} ${one ? "caso" : "casi"} ${BULK_DONE[kind][one ? 0 : 1]}${ex}.`;
+}
 
 /** Passo 3: carica i casi del task, salva subito ogni decisione (anche massiva) e ricarica l'elenco.
  *  `initialTask`/`initialPost` servono a «Torna alla revisione» dalla Consegna: si apre il dettaglio di quel post. */
@@ -372,7 +380,7 @@ export function ReviewStep({ runId, initialTask, initialPost, llmModel }: {
     setBulkBusy(true); setError(null); setNotice(null);
     bulkRdiDecisions(runId, t, kind === "restore" ? "restore" : "save", items)
       .then((res) => {
-        setNotice(`${kind === "restore" ? res.removed : res.saved} casi ${BULK_DONE[kind]}${skipped ? ` · ${skipped} esclusi (${why})` : ""}.`);
+        setNotice(bulkNotice(kind, kind === "restore" ? res.removed : res.saved, skipped, why));
         setSelected(new Set());
         return refresh(t);
       })

@@ -7,7 +7,7 @@ export const ROW_FILTER_LABEL: Record<RowFilter, string> = { todo: "Da rivedere"
 export type RowStatus = "todo" | "confirmed" | "corrected";
 export const STATUS_TEXT: Record<RowStatus, string> = { todo: "da rivedere", confirmed: "confermato", corrected: "corretto" };
 
-const sameValue = (a: RdiValue, b: RdiValue) =>
+export const sameValue = (a: RdiValue, b: RdiValue) =>
   Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((x) => b.includes(x)) : a === b;
 
 /** Valore in vigore: la decisione salvata, altrimenti quello del modello. */
