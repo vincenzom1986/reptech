@@ -30,6 +30,8 @@ services:
       LLM_MODEL: ${LLM_MODEL:-anthropic/claude-sonnet-4-6}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # fonte automatica "apify" (attori social); vuoto = fonte non configurabile
+      APIFY_API_TOKEN: ${APIFY_API_TOKEN:-}
       # LLM: chiavi e Azure AI Foundry (anche per il worker, che esegue i giri RDI). Vuote = non usate.
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       AZURE_API_KEY: ${AZURE_API_KEY:-}

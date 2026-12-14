@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     # Fonti automatiche (RSS, GDELT): scheduler in background e accesso a host privati (solo sviluppo)
     sources_scheduler_enabled: bool = False  # env SOURCES_SCHEDULER_ENABLED
     sources_allow_private_hosts: bool = False  # env SOURCES_ALLOW_PRIVATE_HOSTS
+    apify_api_token: str | None = None  # env APIFY_API_TOKEN: fonte "apify" (attori social)
     # Conservazione dei dati (RNF-PRIV-OBB-004): job giornaliero che cancella i contenuti scaduti
     retention_scheduler_enabled: bool = False  # env RETENTION_SCHEDULER_ENABLED
     brand_name: str = "Research.Insight"        # env BRAND_NAME: nome del prodotto mostrato nell'interfaccia

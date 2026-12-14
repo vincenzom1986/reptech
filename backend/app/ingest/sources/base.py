@@ -74,7 +74,7 @@ def register(source: Source) -> Source:
 
 
 def get_source(kind: str) -> Source:
-    from app.ingest.sources import gdelt, rss  # noqa: F401 — registrazione dei connettori
+    from app.ingest.sources import apify, gdelt, rss  # noqa: F401 — registrazione dei connettori
     if kind not in SOURCES:
         raise ConfigError(f"Tipo di fonte sconosciuto: {kind!r}")
     return SOURCES[kind]
