@@ -16,6 +16,7 @@ const SOURCE_LABEL: Record<MailSettings["source"], string> = {
   interfaccia: "Si usa la configurazione di questa pagina",
   ambiente: "Si usa il server indicato nelle variabili d'ambiente dell'installazione",
   console: "Nessun server: le e-mail finiscono solo nel log, non vengono spedite",
+  nessuna: "Nessun server configurato: le e-mail non partono",
 };
 
 /** «Usa Gmail»: server, porta e sicurezza di Gmail; il mittente è l'account stesso. Il nome del mittente resta. */
@@ -33,6 +34,13 @@ export function toPayload(f: MailForm, password: string, clearPassword: boolean)
 
 export async function submitMail(f: MailForm, password: string, clearPassword: boolean): Promise<MailSettings> {
   return saveMailSettings(toPayload(f, password, clearPassword));
+}
+
+/** Modifiche nel modulo non ancora salvate (la prova usa sempre la configurazione salvata). */
+export function isDirty(f: MailForm | null, s: MailSettings | null, password: string, clearPassword: boolean): boolean {
+  if (!f || !s) return false;
+  const saved = formOf(s);
+  return password !== "" || clearPassword || (Object.keys(saved) as (keyof MailForm)[]).some((k) => String(f[k]) !== String(saved[k]));
 }
 
 export function formOf(s: MailSettings): MailForm {
@@ -71,8 +79,16 @@ export function MailFormView(p: MailFormViewProps) {
         <CardContent>
           {p.settings && (
             <p className="pt-2 text-sm">
-              <StatusBadge variant={p.settings.source === "console" ? "warning" : "success"}>{SOURCE_LABEL[p.settings.source]}</StatusBadge>
+              <StatusBadge variant={p.settings.source === "interfaccia" || p.settings.source === "ambiente" ? "success" : "warning"}>{SOURCE_LABEL[p.settings.source]}</StatusBadge>
             </p>
+          )}
+          {p.settings && !p.settings.enabled && (
+            <div className="pt-2">
+              <InlineMessage tone="error">
+                La configurazione di questa pagina non è attiva: spunta «Usa questa configurazione» e salva, altrimenti
+                {p.settings.env_configured ? " si usa il server delle variabili d'ambiente dell'installazione." : " le e-mail non partono."}
+              </InlineMessage>
+            </div>
           )}
           <div className="mt-3 max-w-2xl rounded-md border border-border p-3 text-sm text-muted-foreground">
             <p>
@@ -132,7 +148,7 @@ export function MailFormView(p: MailFormViewProps) {
         </CardContent>
       </Card>
       <Card>
-        <CardHeader title="E-mail di prova" description="Invia un messaggio con la configurazione salvata per verificare che arrivi." />
+        <CardHeader title="E-mail di prova" description="Invia un messaggio per verificare che arrivi. Se il modulo ha modifiche non salvate, prima le salva." />
         <CardContent>
           <div className="max-w-2xl pt-2">
             <FormField id="mail-test-to" label="Destinatario" inline>
@@ -189,6 +205,10 @@ export function MailAdmin() {
     setBusy(true);
     setTestMsg(null);
     try {
+      if (form && isDirty(form, settings, password, clearPassword)) {   // la prova usa la configurazione salvata
+        load(await submitMail(form, password, clearPassword));
+        setSaveMsg({ ok: true, text: "Impostazioni salvate prima della prova." });
+      }
       const r = await sendTestMail(testTo.trim());
       setTestMsg({ ok: r.ok, text: r.message });
     } catch (err) {

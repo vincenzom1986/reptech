@@ -8,7 +8,7 @@ vi.mock("@/api", () => ({
 }));
 
 import { saveMailSettings, type MailSettings } from "@/api";
-import { DEFAULT_FROM_NAME, EMPTY_FORM, MailFormView, gmailPreset, submitMail, toPayload } from "./MailAdmin";
+import { DEFAULT_FROM_NAME, EMPTY_FORM, MailFormView, gmailPreset, isDirty, submitMail, toPayload } from "./MailAdmin";
 
 const settings: MailSettings = {
   enabled: true, host: "smtp.gmail.com", port: 587, security: "starttls", username: "a@gmail.com",
@@ -51,5 +51,21 @@ describe("Posta in uscita", () => {
     const out = await submitMail({ ...EMPTY_FORM, host: "smtp.gmail.com", enabled: true }, "segreta", false);
     expect(saveMailSettings).toHaveBeenCalledWith(expect.objectContaining({ host: "smtp.gmail.com", password: "segreta" }));
     expect(out.password_set).toBe(true);
+  });
+
+  it("se la configurazione non è attiva lo dice, e dice quale server si userebbe", () => {
+    const off = view({ settings: { ...settings, enabled: false, source: "ambiente", env_configured: true } });
+    expect(off).toContain("non è attiva");
+    expect(off).toContain("variabili d&#x27;ambiente");
+    expect(view({ settings: { ...settings, enabled: false, source: "nessuna" } })).toContain("le e-mail non partono");
+    expect(view()).not.toContain("non è attiva");
+  });
+
+  it("riconosce le modifiche non salvate, che la prova salva prima di inviare", () => {
+    const f = { ...settings } as never;
+    expect(isDirty(f, settings, "", false)).toBe(false);
+    expect(isDirty({ ...settings, enabled: false } as never, settings, "", false)).toBe(true);
+    expect(isDirty(f, settings, "nuova", false)).toBe(true);
+    expect(isDirty(f, settings, "", true)).toBe(true);
   });
 });

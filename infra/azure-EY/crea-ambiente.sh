@@ -184,11 +184,11 @@ WEB_FQDN="$(az containerapp show -n "$APP_WEB" -g "$RG" --query properties.confi
 passo "Configurazione dell'api che dipende dall'URL pubblico"
 # APP_ENV=prod: niente dev_link nelle risposte (in dev il reset password restituirebbe
 # il link a chiunque conosca l'email dell'owner), cookie Secure, chiave di cifratura da env.
-# Prod pretende SMTP_HOST: senza un SMTP reale si mette un host irraggiungibile, quindi
-# registrazione, verifica, reset e inviti via email non funzionano (l'owner sì).
+# La posta in uscita si configura da Amministrazione › Posta in uscita (es. Gmail con password per le app).
+# SMTP_HOST resta facoltativo: si imposta solo se si vuole un server dall'ambiente (mai un host finto).
 az containerapp update -n "$APP_API" -g "$RG" --set-env-vars \
   "APP_ENV=prod" \
-  "SMTP_HOST=${SMTP_HOST:-smtp.non-configurato.invalid}" \
+  ${SMTP_HOST:+"SMTP_HOST=$SMTP_HOST"} \
   "APP_BASE_URL=https://${WEB_FQDN}" \
   "CORS_ORIGINS=https://${WEB_FQDN}" \
   "BRAND_NAME=RepTech" \

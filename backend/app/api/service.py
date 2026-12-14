@@ -241,8 +241,10 @@ def test_mail(body: MailTestIn, db: Session = Depends(get_db), ctx: AuthCtx = De
     to = body.to.strip().lower()
     if not service_config.EMAIL_RE.match(to):
         raise HTTPException(status_code=422, detail="L'indirizzo del destinatario non è valido.")
+    cfg = mail_config.stored(db, ctx.org_id)
     sender = mail_config.sender_for_org(db, ctx.org_id)
-    src = mail_config.source(mail_config.stored(db, ctx.org_id))
+    src = mail_config.source(cfg)
+    server = mail_config.server_label(cfg)
     name = mail_config.DEFAULT_FROM_NAME
     try:
         sender.send(to, f"{name} – e-mail di prova",
@@ -252,9 +254,10 @@ def test_mail(body: MailTestIn, db: Session = Depends(get_db), ctx: AuthCtx = De
             ok, message = False, ("Nessun server di posta configurato: l'e-mail è stata solo scritta nel log "
                                   "dell'applicazione, non spedita.")
         else:
-            ok, message = True, "E-mail di prova inviata: controlla la casella del destinatario (anche lo spam)."
+            ok, message = True, (f"E-mail di prova inviata con {server}: controlla la casella del destinatario "
+                                 "(anche lo spam).")
     except Exception as exc:      # l'esito va mostrato al Supervisor, non trasformato in un 500
-        ok, message = False, mail_config.describe_error(exc)
+        ok, message = False, f"{mail_config.describe_error(exc)} Server usato: {server}."
     audit.record(db, "service.mail", outcome="ok" if ok else "fail", user=ctx.user,
                  detail={"action": "prova", "to": to, "source": src})
     return {"ok": ok, "message": message, "source": src}

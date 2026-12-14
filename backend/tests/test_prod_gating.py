@@ -7,6 +7,8 @@ Tests for prod-gating of dev_link and secure-cookie (M5.2a Task 2).
 """
 from datetime import datetime, timedelta, timezone
 
+import smtplib
+
 import pytest
 from sqlalchemy.orm import sessionmaker
 
@@ -15,6 +17,22 @@ from app.models import Organization, User
 from app.models.auth import Session as DbSession
 from app.security.passwords import hash_password
 from app.security.tokens import new_token
+
+
+class _QuietSMTP:
+    """Server di posta di test: in produzione senza server l'invio fallisce apposta (email/org_config.py)."""
+    def __init__(self, *a, **k): pass
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def starttls(self, *a, **k): pass
+    def login(self, *a, **k): pass
+    def send_message(self, *a, **k): pass
+
+
+@pytest.fixture
+def mail_server(monkeypatch):
+    monkeypatch.setattr(settings, "smtp_host", "smtp.test.local")
+    monkeypatch.setattr(smtplib, "SMTP", _QuietSMTP)
 
 
 # ---------------------------------------------------------------------------
@@ -88,7 +106,7 @@ def test_devlink_present_in_dev(raw_client):
     assert r.status_code == 200 and r.json()["dev_link"]   # dev: link presente
 
 
-def test_devlink_suppressed_in_prod(raw_client, monkeypatch):
+def test_devlink_suppressed_in_prod(raw_client, monkeypatch, mail_server):
     monkeypatch.setattr(settings, "app_env", "prod")
     r = _register(raw_client, "prod1@t.io")
     assert r.status_code == 200 and r.json()["dev_link"] is None   # prod: soppresso
@@ -100,14 +118,14 @@ def test_password_reset_devlink_present_in_dev(raw_client):
     assert r.status_code == 200 and r.json()["dev_link"] is not None
 
 
-def test_password_reset_devlink_suppressed_in_prod(raw_client, monkeypatch):
+def test_password_reset_devlink_suppressed_in_prod(raw_client, monkeypatch, mail_server):
     _register(raw_client, "u@t.io")
     monkeypatch.setattr(settings, "app_env", "prod")
     r = raw_client.post("/auth/password-reset/request", json={"email": "u@t.io"})
     assert r.status_code == 200 and r.json()["dev_link"] is None
 
 
-def test_invite_devlink_suppressed_in_prod(raw_client, db_engine, monkeypatch):
+def test_invite_devlink_suppressed_in_prod(raw_client, db_engine, monkeypatch, mail_server):
     """In prod, POST /orgs/invitations returns dev_link is None."""
     _, admin_cookie = _make_org_with_admin(db_engine, org_name="InvOrg")
     raw_client.cookies.set(settings.session_cookie_name, admin_cookie)
@@ -136,7 +154,7 @@ def test_invite_devlink_present_in_dev(raw_client, db_engine):
 # Cookie Secure tests
 # ---------------------------------------------------------------------------
 
-def test_cookie_secure_in_prod(raw_client, db_engine, monkeypatch):
+def test_cookie_secure_in_prod(raw_client, db_engine, monkeypatch, mail_server):
     """Login in prod → Set-Cookie header contains 'Secure'."""
     _make_verified_user(db_engine, email="secure@t.io", password="pw12345678")
 

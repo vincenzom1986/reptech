@@ -1667,7 +1667,7 @@ export type MailSecurity = "starttls" | "ssl" | "none";
 export interface MailSettings {
   enabled: boolean; host: string; port: number; security: MailSecurity;
   username: string; from_address: string; from_name: string;
-  password_set: boolean; source: "interfaccia" | "ambiente" | "console"; env_configured: boolean;
+  password_set: boolean; source: "interfaccia" | "ambiente" | "console" | "nessuna"; env_configured: boolean;
 }
 export interface MailSettingsIn {
   enabled: boolean; host: string; port: number; security: MailSecurity;

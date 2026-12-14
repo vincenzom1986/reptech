@@ -3,7 +3,8 @@
 Le impostazioni stanno in `ServiceConfig.data["mail"]` (nessuna migrazione). La password è salvata cifrata
 (`crypto.encrypt`) e non esce mai dalle risposte: il client vede solo `password_set`.
 
-Precedenza dell'invio: configurazione dell'organizzazione se attiva → variabili d'ambiente SMTP_* → console.
+Precedenza dell'invio: configurazione dell'organizzazione se attiva → variabili d'ambiente SMTP_* → console
+(solo fuori produzione; in produzione, senza server, l'invio fallisce con un messaggio chiaro).
 """
 from __future__ import annotations
 
@@ -30,6 +31,19 @@ class MailConfigError(ValueError):
     pass
 
 
+class MailNotConfigured(RuntimeError):
+    """Produzione senza alcun server di posta: meglio un errore chiaro che un invio finto nel log."""
+
+
+class UnconfiguredSender:
+    def send(self, to: str, subject: str, body: str) -> str | None:
+        raise MailNotConfigured("posta in uscita non configurata")
+
+SOURCE_LABEL = {"interfaccia": "configurazione di Amministrazione › Posta in uscita",
+                "ambiente": "variabili d'ambiente dell'installazione",
+                "console": "nessun server (solo log)", "nessuna": "nessun server configurato"}
+
+
 def _row(db: Session, org_id: int) -> ServiceConfig | None:
     return db.query(ServiceConfig).filter(ServiceConfig.org_id == org_id).first()
 
@@ -41,10 +55,23 @@ def stored(db: Session, org_id: int) -> dict:
 
 
 def source(cfg: dict) -> str:
-    """Da dove partirebbe la posta: «interfaccia», «ambiente» (SMTP_HOST) o «console» (solo log)."""
+    """Da dove partirebbe la posta: «interfaccia», «ambiente» (SMTP_HOST), «console» (solo log, fuori
+    produzione) o «nessuna» (produzione senza server: l'invio fallisce)."""
     if cfg.get("enabled") and cfg.get("host"):
         return "interfaccia"
-    return "ambiente" if settings.smtp_host else "console"
+    if settings.smtp_host:
+        return "ambiente"
+    return "nessuna" if settings.is_prod else "console"
+
+
+def server_label(cfg: dict) -> str:
+    """Server effettivamente usato, per i messaggi al Supervisor (mai credenziali)."""
+    src = source(cfg)
+    if src == "interfaccia":
+        return f"{cfg['host']}:{cfg['port']}, {SOURCE_LABEL[src]}"
+    if src == "ambiente":
+        return f"{settings.smtp_host}:{settings.smtp_port}, {SOURCE_LABEL[src]}"
+    return SOURCE_LABEL[src]
 
 
 def public(db: Session, org_id: int) -> dict:
@@ -134,7 +161,9 @@ def sender_for_org(db: Session, org_id: int | None) -> EmailSender:
         cfg = stored(db, org_id)
         if source(cfg) == "interfaccia":
             return _from_cfg(cfg)
-    return SmtpEmailSender() if settings.smtp_host else ConsoleEmailSender()
+    if settings.smtp_host:
+        return SmtpEmailSender()
+    return UnconfiguredSender() if settings.is_prod else ConsoleEmailSender()
 
 
 class RecipientOrgSender:
@@ -151,6 +180,9 @@ class RecipientOrgSender:
 
 def describe_error(exc: BaseException) -> str:
     """Messaggio leggibile in italiano; non contiene mai la password."""
+    if isinstance(exc, MailNotConfigured):
+        return ("Posta in uscita non configurata: in Amministrazione › Posta in uscita compila il server, "
+                "spunta «Usa questa configurazione» e salva.")
     if isinstance(exc, smtplib.SMTPAuthenticationError):
         return ("Autenticazione rifiutata dal server di posta: controlla utente e password. Per Gmail serve la "
                 "verifica in due passaggi e una «password per le app», non la password dell'account.")

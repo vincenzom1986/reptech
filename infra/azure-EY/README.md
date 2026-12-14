@@ -46,12 +46,14 @@ az containerapp update -n ca-reptech-ml -g rg-reptech --image "$ACR_SERVER/repte
 
 - **`APP_ENV=prod`**: in `dev` l'app restituisce nella risposta i link di verifica e reset
   password, e su un URL pubblico chiunque conosca l'email dell'owner potrebbe prenderne
-  l'account. In `prod` serve `SMTP_HOST`: senza un SMTP reale è un host irraggiungibile,
-  quindi registrazione, reset e inviti via email **non funzionano**. Per abilitarli:
-  `SMTP_HOST=… crea-ambiente.sh` (più `SMTP_USER`/`SMTP_PASSWORD` con `az containerapp update`).
-  Effetto collaterale noto: `POST /auth/password-reset/request` risponde 500 se l'email esiste
-  (l'invio fallisce) e 200 se non esiste, quindi rivela quali email sono registrate. Nessun
-  link esce, ma si chiude solo con un SMTP vero o rendendo l'invio non bloccante nel codice.
+  l'account.
+- **Posta in uscita**: si configura da *Amministrazione › Posta in uscita* (server, porta,
+  STARTTLS/SSL, utente, password cifrata, mittente «EY RepTech»; pulsante «Usa Gmail» e
+  «Invia e-mail di prova»). Dal 14/12/2026 su Azure è attiva con Gmail e password per le app.
+  `SMTP_HOST` nell'ambiente è facoltativo e **non** va impostato a un host finto: senza alcun
+  server, in produzione inviti e reset falliscono con «Posta in uscita non configurata».
+  Effetto collaterale noto senza server: `POST /auth/password-reset/request` risponde con errore
+  se l'email esiste e 200 se non esiste, quindi rivela quali email sono registrate.
 - **Apify** (fonti automatiche social: TikTok, Instagram, Facebook, X, LinkedIn, Reddit): token
   condiviso con Venditometro, piano FREE da 5 $/mese. Si imposta con
   `APIFY_API_TOKEN=… infra/azure-EY/crea-ambiente.sh` (diventa il segreto `apify-api-token`).

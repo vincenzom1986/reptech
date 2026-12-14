@@ -187,3 +187,30 @@ def test_password_reset_uses_the_recipient_org_mail(client, db, db_org_id, fake_
     r = client.post("/auth/password-reset/request", json={"email": "persona@banca.it"})
     assert r.status_code == 200 and r.json()["dev_link"] is None       # spedita davvero, nessun link di sviluppo
     assert any(c[0] == "send" and c[2] == "persona@banca.it" for c in fake_smtp.calls)
+
+
+def test_test_email_names_the_server_used(client, fake_smtp, monkeypatch):
+    # configurazione della pagina non attiva → si usa l'ambiente, e il messaggio lo dice
+    monkeypatch.setattr(settings, "smtp_host", "smtp.non-configurato.invalid")
+    client.put("/service/mail", json={**GMAIL, "enabled": False})
+    monkeypatch.setattr(smtplib, "SMTP", lambda *a, **k: (_ for _ in ()).throw(__import__("socket").gaierror()))
+    r = client.post("/service/mail/test", json={"to": "dest@banca.it"}).json()
+    assert r["ok"] is False and r["source"] == "ambiente"
+    assert "smtp.non-configurato.invalid" in r["message"] and "variabili d'ambiente" in r["message"]
+    assert SECRET not in str(r)
+
+
+def test_test_email_success_names_the_server(client, fake_smtp):
+    client.put("/service/mail", json=GMAIL)
+    r = client.post("/service/mail/test", json={"to": "dest@banca.it"}).json()
+    assert r["ok"] is True and "smtp.gmail.com:587" in r["message"]
+
+
+def test_prod_without_any_server_fails_clearly(client, fake_smtp, monkeypatch):
+    monkeypatch.setattr(settings, "app_env", "prod")
+    r = client.post("/service/mail/test", json={"to": "dest@banca.it"}).json()
+    assert r["ok"] is False and r["source"] == "nessuna" and "Posta in uscita non configurata" in r["message"]
+    assert client.get("/service/mail").json()["source"] == "nessuna"
+    r = client.post("/orgs/invitations", json={"email": "nuovo@banca.it", "role": "member"})
+    assert r.status_code == 502 and "Posta in uscita non configurata" in r.json()["detail"]
+    assert all(i["email"] != "nuovo@banca.it" for i in client.get("/orgs/invitations").json())
