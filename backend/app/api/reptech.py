@@ -607,6 +607,8 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
                 .filter(MentionPrediction.model_id == f.model, MentionPrediction.mention_id.in_(page))}
     # una interlocuzione per coppia contenuto + ente (D3)
     ils = {(i.mention_id, i.entity_key): i for i in db.query(Interlocution).filter(Interlocution.mention_id.in_(page))}
+    # interlocuzione rimasta sul vecchio ente principale (pipeline fermata dopo lo stadio degli enti)
+    ils_principal = ra.principal_fallback(db, ils, {(e.mention_id, e.target_entity) for e in enr.values()})
     pairs = _evaluated_pairs(db, project_id, page) if f.model is None else {}
     focus = ra._entity_filter(f, meta) or set()
     resp_ids = [x for i in ils.values() for x in (i.response_mention_id, i.outcome_mention_id) if x]
@@ -646,11 +648,12 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
                 "sentiment_class": v.sentiment_class if v else None,
                 "sentiment_score": v.sentiment_score if v else None, "topic_primary": topic,
                 "tone": v.tone if v else None, "is_interlocution": v.is_interlocution if v else None,
-                "interlocution": interlocution(ils.get((mid, key)))}
+                "interlocution": interlocution(ils.get((mid, key))
+                                               or (ils_principal.get((mid, key)) if primary else None))}
     out = []
     for mid in page:
         m, e = mentions[mid], enr.get(mid)
-        il = ils.get((mid, e.target_entity)) if e else None
+        il = (ils.get((mid, e.target_entity)) or ils_principal.get((mid, e.target_entity))) if e else None
         s = pred.get(mid) if f.model is not None else e
         # una scheda per ente valutato (D11): quella dell'ente principale con la valutazione di primo
         # livello (con `f.model` le predizioni, che esistono solo per l'ente principale, D10), poi le

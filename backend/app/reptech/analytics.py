@@ -261,6 +261,38 @@ def fetch_interlocutions(db: Session, project_id: int, keys) -> dict[tuple, Inte
         if k in pairs or il.mention_id in ids:
             il.resolved_after_reiteration = k in after
             out[k] = il
+    for k, il in principal_fallback(db, {(il.mention_id, il.entity_key): il for il in every}, pairs).items():
+        il.resolved_after_reiteration = (il.mention_id, il.entity_key) in after
+        out[k] = il
+    return out
+
+
+def principal_fallback(db: Session, ils: dict[tuple, Interlocution], keys) -> dict[tuple, Interlocution]:
+    """Ripiego per la riga dell'ente principale senza la sua interlocuzione: {chiave: interlocuzione}.
+
+    Caso: lo stadio degli enti ha cambiato l'ente principale del contenuto (D13) e la pipeline si è
+    fermata prima delle interlocuzioni, che sono ancora sul vecchio ente. Per una chiave richiesta
+    (`mention_id`, ente) senza interlocuzione in `ils` (chiave → interlocuzione) si usa l'unica
+    interlocuzione del contenuto se: l'ente della chiave è il principale del contenuto e l'ente
+    dell'interlocuzione non ha più una coppia (un'interlocuzione di un'altra coppia presente resta
+    sua). Con più interlocuzioni sullo stesso contenuto nessun ripiego."""
+    from app.models import MentionEntity
+    by_mid: dict[int, list] = defaultdict(list)
+    for il in ils.values():
+        by_mid[il.mention_id].append(il)
+    cand = {k for k in keys if k not in ils and len(by_mid.get(k[0], ())) == 1}
+    if not cand:
+        return {}
+    mids = {k[0] for k in cand}
+    target = dict(db.query(MentionEnrichment.mention_id, MentionEnrichment.target_entity)
+                  .filter(MentionEnrichment.mention_id.in_(mids)))
+    named = {tuple(x) for x in db.query(MentionEntity.mention_id, MentionEntity.entity_key)
+             .filter(MentionEntity.mention_id.in_(mids))}
+    out = {}
+    for k in cand:
+        il = by_mid[k[0]][0]
+        if target.get(k[0]) == k[1] and (il.mention_id, il.entity_key) not in named:
+            out[k] = il
     return out
 
 

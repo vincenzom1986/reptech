@@ -157,3 +157,55 @@ def test_coppie_lette_solo_dal_progetto(client, db, db_org_id):
     v = next(x for x in voci if x["id"] == ids["u1"])
     assert [x["entity_key"] for x in v["evaluations"]] == ["a"]
 
+
+# --- interlocuzione dell'ente principale: ripiego dopo un cambio di principale ---------------------
+
+def _principale_cambiato(db, org_id):
+    """Un post a @bancaxyz con risposta e interlocuzione; poi un nuovo Dizionario Enti dà l'account
+    a «abc» e lo stadio degli enti cambia il principale, ma la pipeline si ferma prima delle
+    interlocuzioni: resta l'interlocuzione (contenuto, «xyz»), senza coppia «xyz»."""
+    from datetime import datetime, timezone
+
+    from app.models import Interlocution
+    from app.reptech.classifier import FakeReptechClassifier, run_classification
+    from app.reptech.enrich import run_entities
+    from app.reptech.interlocutions import run_interlocutions
+    from tests.reptech_helpers import add, make_project, upload
+    U = timezone.utc
+    pid, ds = make_project(db, org_id)
+    upload(db, pid)
+    m = add(db, pid, ds, "@bancaxyz conto bloccato aiuto", author="anna", external_id="P1")
+    add(db, pid, ds, "@anna ci scriva in DM", author="bancaxyz", parent_external_id="P1",
+        at=datetime(2026, 5, 4, 10, tzinfo=U))
+    run_entities(db, pid)
+    run_classification(db, pid, FakeReptechClassifier(lambda it: ("negativo", (), True)))
+    run_interlocutions(db, pid)
+    assert [(i.mention_id, i.entity_key) for i in db.query(Interlocution)] == [(m, "xyz")]
+    upload(db, pid, {"entities": [{"id": "abc", "denominazione": "Banca ABC", "account": {"x": ["bancaxyz"]}}]},
+           when=datetime(2026, 5, 1, tzinfo=U), apply_now=True)
+    run_entities(db, pid)
+    db.expire_all()
+    return pid, m
+
+
+def test_interlocuzione_del_principale_con_ripiego(client, db, db_org_id):
+    pid, m = _principale_cambiato(db, db_org_id)
+    inter = ra.fetch_interlocutions(db, pid, {(m, "abc")})
+    assert inter[(m, "abc")].entity_key == "xyz"
+    voci, _ = _lettore(client, pid)
+    v = next(x for x in voci if x["id"] == m)
+    assert v["entity"] == "abc" and v["interlocution"]["response_text"] == "@anna ci scriva in DM"
+    assert v["evaluations"][0]["interlocution"]["response_text"] == "@anna ci scriva in DM"
+
+
+def test_nessun_ripiego_se_l_interlocuzione_e_di_un_altra_coppia(client, db, db_org_id):
+    """L'interlocuzione di Beta (coppia presente, non principale) non passa ad Alfa, neanche con il
+    filtro per Alfa, che lascia fuori la riga di Beta."""
+    pid, ids = progetto_due_enti(db, db_org_id)
+    u1 = ids["u1"]
+    assert set(ra.fetch_interlocutions(db, pid, {(u1, "a"), (u1, "b")})) == {(u1, "b")}
+    assert ra.fetch_interlocutions(db, pid, {(u1, "a")}) == {}
+    voci, _ = _lettore(client, pid, entities="a")
+    v = next(x for x in voci if x["id"] == u1)
+    assert v["interlocution"] is None
+    assert {x["entity_key"]: x["interlocution"] is None for x in v["evaluations"]} == {"a": True, "b": False}
