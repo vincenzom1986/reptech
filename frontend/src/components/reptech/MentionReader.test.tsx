@@ -76,3 +76,20 @@ describe("MentionItem: una scheda per ente nominato (D11)", () => {
     expect(html).toContain("Banca Alfa · esplicita");
   });
 });
+
+describe("MentionItem: evidenze del contenuto con più valutazioni", () => {
+  const CON_EVIDENZE: ReptechMention = { ...VOCE, topic_evidence: ["conto bloccato"],
+    tone_evidence: ["ottima"], tone_confidence: 0.8 };
+
+  it("topic e tono riportano «(ente principale)» con più valutazioni", () => {
+    const html = renderToStaticMarkup(<MentionItem m={{ ...CON_EVIDENZE, evaluations: [ALFA, BETA] }} />);
+    expect(html).toContain("Topic determinato da: conto bloccato (ente principale)");
+    expect(html).toMatch(/da: ottima \(ente principale\)/);
+  });
+
+  it("con una sola valutazione nessun suffisso", () => {
+    const html = renderToStaticMarkup(<MentionItem m={{ ...CON_EVIDENZE, evaluations: [ALFA] }} />);
+    expect(html).toContain("Topic determinato da: conto bloccato</p>");
+    expect(html).not.toContain("(ente principale)");
+  });
+});

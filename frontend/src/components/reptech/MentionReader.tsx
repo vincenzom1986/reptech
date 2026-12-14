@@ -136,7 +136,7 @@ export function MentionItem({ m }: { m: ReptechMention }) {
       </div>
       {m.title && <p className="font-medium">{m.title}</p>}
       <p className="whitespace-pre-wrap">{m.text}</p>
-      {m.topic_evidence.length > 0 && <p className="text-xs text-muted-foreground">Topic determinato da: {m.topic_evidence.join(", ")}</p>}
+      {m.topic_evidence.length > 0 && <p className="text-xs text-muted-foreground">Topic determinato da: {m.topic_evidence.join(", ")}{multi ? " (ente principale)" : ""}</p>}
       {m.tone && m.tone !== "neutro" && (m.tone_evidence?.length ?? 0) > 0 && (
         <p className="text-xs text-muted-foreground">Tono «{TONE_LABEL[m.tone] ?? m.tone}» (confidenza {confidenceText(m.tone_confidence)}) da: {m.tone_evidence!.join(", ")}{multi ? " (ente principale)" : ""}</p>
       )}
