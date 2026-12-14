@@ -14,7 +14,8 @@ def _fmt(v) -> str:
 def _table(rows: list[dict], cols: list[str] | None = None) -> str:
     if not rows:
         return "_(nessuna)_\n"
-    cols = cols or list(rows[0].keys())
+    if cols is None:     # unione delle chiavi, in ordine di comparsa: le alternative LLM hanno parametri propri
+        cols = list(dict.fromkeys(k for row in rows for k in row))
     out = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
     for r in rows:
         # «|» o a capo dentro una cella spezzerebbero la tabella (nel .md e nel PDF)
@@ -51,6 +52,21 @@ _MIX = {
 }
 
 
+_API_PROVIDERS = ("azure", "openai", "cohere", "mistral", "gemini", "vertex_ai", "bedrock")
+
+
+def _embedding_text(model: str | None) -> str:
+    """Descrizione dell'embedding secondo dove gira davvero: servizio via API o modello locale."""
+    if not model:
+        return "nessun embedding (solo TF-IDF)"
+    if model.split("/", 1)[0] in _API_PROVIDERS:
+        where = ("servizio Azure AI Foundry, deployment dichiarato in zona UE" if model.startswith("azure/")
+                 else "servizio esterno via API")
+        return f"embedding di frase multilingue `{model}` ({where}; vettori normalizzati)"
+    return (f"embedding di frase multilingue `{model}` (modello locale sentence-transformers, eseguito "
+            "nell'ambiente di elaborazione; vettori normalizzati)")
+
+
 def _engine_text(engine: str, task: str) -> str:
     note = (" Sul training ogni post è stato valutato senza sé stesso tra gli esempi (leave-one-out), così le "
             "metriche sono confrontabili con la validazione incrociata dei motori locali. I post senza risposta "
@@ -60,6 +76,32 @@ def _engine_text(engine: str, task: str) -> str:
     if engine.startswith("llm:"):
         return _LLM[task] + note + "\n"
     return _LOCAL[task] + "\n"
+
+
+def _llm_used(cfg: dict) -> bool:
+    return bool(cfg.get("llm_model")) or str(cfg.get("embedding_model") or "").split("/", 1)[0] in _API_PROVIDERS
+
+
+def _repro_note(cfg: dict) -> str:
+    if not _llm_used(cfg):
+        return "; la ripetizione con gli stessi file e le stesse versioni dà gli stessi risultati"
+    return ("; la parte locale si ripete esattamente, quella che usa servizi via API (modello linguistico, "
+            "embedding) può variare leggermente: vedi «Riproducibilità»")
+
+
+def _repro_command(cfg: dict) -> str:
+    c = ["python -m app.reptech.rdi_cli run --train <training> --test <test> --taxonomy <tassonomia.json> "
+         "--out <cartella>"]
+    c.append(f"--embedding {cfg['embedding_model']}" if cfg.get("embedding_model") else "--no-embedding")
+    if cfg.get("llm_model"):
+        c.append(f"--llm-model {cfg['llm_model']}")
+    for key, opt in (("sentiment_engine", "--sentiment-engine"), ("topic_engine", "--topic-engine")):
+        if cfg.get(key) and cfg[key] != "auto":
+            c.append(f"{opt} {cfg[key]}")
+    if cfg.get("unclassified_mode") and cfg["unclassified_mode"] != "gold_positive":
+        c.append(f"--unclassified-mode {cfg['unclassified_mode']}")
+    c.append(f"--seed {cfg['seed']}")
+    return " ".join(c)
 
 
 def review_section(rv: dict) -> str:
@@ -72,6 +114,10 @@ def review_section(rv: dict) -> str:
     if rv["version"] == "model":
         a("Versione consegnata: **solo modello**. I file sono gli output dei modelli senza interventi umani. "
           "Non ci sono correzioni; i casi incerti individuati sono riportati per trasparenza.\n")
+    elif not rv["rows"] and not any(t["reviewed"] or t.get("others") for t in rv["tasks"].values()):
+        a("Versione consegnata: **con correzioni**, ma **nessun caso è stato rivisto** e non ci sono "
+          "correzioni: i file coincidono con gli output dei modelli. I casi incerti individuati sono riportati "
+          "per trasparenza.\n")
     else:
         a("Versione consegnata: **con correzioni**. Dopo l'elaborazione una persona ha rivisto i casi che i "
           "modelli segnalavano come incerti, con gli elementi usati dai modelli (probabilità, soglie, verdetto "
@@ -82,7 +128,8 @@ def review_section(rv: dict) -> str:
                "rivisti": t["reviewed"], "corretti": t["corrected"],
                "decisioni su altri post": t.get("others", 0)} for t in rv["tasks"].values()],
              ["task", "criterio", "casi incerti", "rivisti", "corretti", "decisioni su altri post"]))
-    if rv["version"] == "model":
+    if rv["version"] == "model" or not rv["rows"] and not any(
+            t["reviewed"] or t.get("others") for t in rv["tasks"].values()):
         a("Tutti i post sono rimasti come deciso dai modelli.\n")
         return "\n".join(L)
     a("### Registro delle correzioni\n")
@@ -129,10 +176,11 @@ def render(rep, llm_info: dict | None = None, review: dict | None = None) -> str
       "punteggio più alto, stimato in validazione incrociata con le tabelle di conversione metrica→punti "
       "dell'All. B.2 (sentiment: Precision e Recall sui negativi, F1 macro; topic analysis: Misclassification "
       "Rate misurato con la Hamming Loss e Unclassified Rate).")
-    a(f"- **Rappresentazione dei testi.** TF-IDF su parole (1-2 grammi) e caratteri (3-5 grammi) e/o embedding "
-      f"di frase multilingue `{cfg['embedding_model'] or 'nessuno'}` (sentence-transformers, vettori normalizzati). "
-      "Nessuna pulizia distruttiva del testo: minuscole solo nella vettorizzazione.")
-    a(f"- **Riproducibilità.** Seed {cfg['seed']} per fold, UMAP e NMF; il comando e le versioni sono in fondo.\n")
+    a(f"- **Rappresentazione dei testi.** TF-IDF su parole (1-2 grammi) e caratteri (3-5 grammi) e/o "
+      f"{_embedding_text(cfg['embedding_model'])}. Nessuna pulizia distruttiva del testo: minuscole solo nella "
+      "vettorizzazione.")
+    a(f"- **Riproducibilità.** Seed {cfg['seed']} per fold, UMAP e NMF; il comando e le versioni sono in fondo"
+      f"{_repro_note(cfg)}.\n")
 
     a("## Task 1 — Sentiment Analysis\n")
     a(f"Motore scelto: **{s.get('motore')}**, parametri {s.get('parametri')}.\n")
@@ -141,7 +189,9 @@ def render(rep, llm_info: dict | None = None, review: dict | None = None) -> str
     a(_engine_text(s.get("motore", ""), "sentiment"))
     if s.get("candidati"):
         a("Alternative valutate (metriche fuori-fold sul training, in %):\n")
-        a(_table(s["candidati"]))
+        params = ("motore", "punti_cv", "feature", "C", "esempi", "soglia_locale")
+        present = list(dict.fromkeys(k for row in s["candidati"] for k in row))
+        a(_table(s["candidati"], [c for c in params if c in present] + [c for c in present if c not in params]))
     if s.get("note"):
         a("Note: " + "; ".join(s["note"]) + "\n")
 
@@ -157,9 +207,11 @@ def render(rep, llm_info: dict | None = None, review: dict | None = None) -> str
       "insieme ai genitori che porterebbero).\n")
     if t.get("candidati"):
         a("Alternative valutate (metriche fuori-fold sul training, in %):\n")
-        a(_table(t["candidati"], [c for c in t["candidati"][0] if c in (
-            "motore", "punti_cv", "feature", "C", "fallback_top1", "hamming_loss", "misclassification_rate",
-            "unclassified_rate", "unclassified_rate_su_golden_con_topic", "micro_f1")]))
+        keep = ("motore", "punti_cv", "feature", "C", "fallback_top1", "esempi", "peso_llm", "soglia",
+                "hamming_loss", "misclassification_rate", "unclassified_rate",
+                "unclassified_rate_su_golden_con_topic", "micro_f1")
+        present = {k for row in t["candidati"] for k in row}
+        a(_table(t["candidati"], [c for c in keep if c in present]))
     if t.get("note"):
         a("Note: " + "; ".join(t["note"]) + "\n")
     a(f"Sul test: {t.get('test_senza_topic')} post senza topic, {t.get('topic_medi_test')} topic per post in media.\n")
@@ -202,8 +254,11 @@ def render(rep, llm_info: dict | None = None, review: dict | None = None) -> str
     a(_table([{"file": v["file"], "esito": "OK" if v["ok"] else "ERRORI", "errori": "; ".join(v["errori"][:5]),
                "dettagli": v["stat"]} for v in r["validation"]]))
     a("## Riproducibilità\n")
-    a("```\npython -m app.reptech.rdi_cli run --train <training> --test <test> --taxonomy <tassonomia.json> --out <cartella>"
-      f"{' --embedding ' + cfg['embedding_model'] if cfg['embedding_model'] else ' --no-embedding'} --seed {cfg['seed']}\n```\n")
+    a("```\n" + _repro_command(cfg) + "\n```\n")
+    if _llm_used(cfg):
+        a("La parte locale è riproducibile esattamente con lo stesso comando, gli stessi file e le stesse versioni. "
+          "Le risposte del modello linguistico, pur a temperatura 0, possono variare leggermente fra due "
+          "esecuzioni: quelle usate in questo giro sono conservate nel report dell'esecuzione.\n")
     a("Ambiente: " + ", ".join(f"{k} {v}" for k, v in env.items() if v) + ".\n")
     a("## Registro dell'esecuzione\n")
     a("```\n" + "\n".join(r["log"]) + "\n```\n")
