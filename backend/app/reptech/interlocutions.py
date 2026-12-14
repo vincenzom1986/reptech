@@ -61,6 +61,15 @@ Le tre durate citate sopra (7 giorni per la risposta per vicinanza, 7 per la rei
 l'esito) sono i valori predefiniti: per ciascun progetto le decide il RepTech Supervisor
 (`app/reptech/params.py`, parametri `response_window_days`, `reiteration_window_days`,
 `resolution_window_days`) e valgono dal ricalcolo successivo.
+
+Contenuto che nomina più enti (I4, D3, D9): l'interlocuzione è per coppia contenuto + ente. Un post
+che interpella due enti dà due interlocuzioni (una riga `interlocution` per (`mention_id`,
+`entity_key`)), ciascuna con la propria risposta, le proprie reiterazioni e il proprio esito. Nei
+dizionari delle funzioni qui sotto l'«id» di un'interlocuzione è la chiave della coppia e
+`mention_id` è l'id del post (se manca, l'id è anche l'id del post: un ente per testo); ogni
+confronto con un post usa l'id del post. Il collegamento «stesso ente, stesso canale» di un post
+successivo vale se il post nomina l'ente (ha una coppia per quell'ente) e il segnale usa il giudizio
+di quella coppia, se c'è, altrimenti quello del contenuto (D9).
 """
 from __future__ import annotations
 
@@ -68,9 +77,10 @@ import re
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
-from app.models import Interlocution, Mention, MentionEnrichment
+from app.models import Interlocution, Mention, MentionEnrichment, MentionEntity
 from app.reptech import params as rp
 from app.reptech.core import outcome as oc
 
@@ -93,6 +103,19 @@ def _naive(dt: datetime | None) -> datetime | None:
 
 def _ch(c: str | None) -> str:
     return (c or "").strip().lower()
+
+
+def _post_id(il: dict):
+    """Id del post di un'interlocuzione: `mention_id` se l'id è quello della coppia, altrimenti l'id."""
+    return il.get("mention_id", il["id"])
+
+
+def _named(u: dict) -> dict:
+    """{ente: giudizio della coppia o None} degli enti nominati dal post `u` (D9). Senza la chiave
+    `entities` il post nomina solo il suo ente principale (`target_entity`), senza giudizio di coppia."""
+    if "entities" in u:
+        return u["entities"]
+    return {u["target_entity"]: None} if u.get("target_entity") else {}
 
 
 def _user(d: dict) -> tuple[str, str]:
@@ -174,6 +197,9 @@ def _handle(h: str | None) -> str:
     return (h or "").strip().lstrip("@").lower()
 
 
+_NO_TOPIC = object()      # il post non è un'interlocuzione verso l'ente valutato
+
+
 def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, str]],
                     entity_posts: list[dict], user_posts: list[dict], reiterations: dict[int, int],
                     interlocution_topics: dict[int, str | None] | None = None,
@@ -190,21 +216,28 @@ def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, 
     collegamento e stessi segnali; senza segnali decisivi l'interlocuzione non compare nel risultato
     (resta senza esito) e non è mai «in privato».
 
-    `reiterations`: reiterazioni sullo stesso argomento (esito negativo della precedente).
-    `interlocution_topics`: {id: argomento principale} dei post dell'utente che sono a loro volta
-    interlocuzioni. Per questi il collegamento generico «stesso ente e stesso canale» vale solo se
-    l'argomento è presente e uguale a quello dell'interlocuzione valutata (come per la reiterazione
-    sullo stesso argomento); restano la risposta diretta e il thread. Gli altri post dell'utente sono
-    collegati come sempre."""
+    `reiterations`: reiterazioni sullo stesso argomento (esito negativo della precedente), fra chiavi
+    di interlocuzioni dello stesso ente.
+    `interlocution_topics`: argomento principale dei post dell'utente che sono a loro volta
+    interlocuzioni, per coppia ({(id del post, ente): argomento}) oppure, con un ente per testo, per
+    post ({id del post: argomento}). Per questi il collegamento generico «stesso ente e stesso canale»
+    vale solo se l'argomento della coppia verso l'ente valutato è presente e uguale a quello
+    dell'interlocuzione valutata (come per la reiterazione sullo stesso argomento); restano la
+    risposta diretta e il thread. Gli altri post dell'utente sono collegati come sempre.
+
+    Post dell'utente (`user_posts`): il collegamento «stesso ente» vale se il post nomina l'ente
+    dell'interlocuzione (`entities`, D9); il segnale usa il giudizio della coppia per quell'ente se
+    c'è, altrimenti `sentiment_class` del contenuto."""
     topics = interlocution_topics or {}
     ep = {p["id"]: p for p in entity_posts}
     by_author: dict[tuple[str, str], list[dict]] = defaultdict(list)     # utente = fonte + account
     for u in user_posts:
         if u["published_at"] is not None and _user(u)[1]:          # autore vuoto: nessuno
             by_author[_user(u)].append(u)
-    children: dict[int, set[int]] = defaultdict(set)
+    post_of = {il["id"]: _post_id(il) for il in interlocutions}
+    children: dict = defaultdict(set)              # {interlocuzione: id dei post che la reiterano}
     for cur, prev in reiterations.items():
-        children[prev].add(cur)
+        children[prev].add(post_of.get(cur, cur))
     out: dict[int, dict] = {}
     for il in interlocutions:
         resp = responses.get(il["id"])
@@ -223,18 +256,23 @@ def detect_outcomes(interlocutions: list[dict], responses: dict[int, tuple[int, 
         entity_events: list[tuple] = []      # (quando, id, segnale, testo) dei post dell'ente collegati
         mine = set()
         for u in by_author.get(_user(il), []) if _user(il)[1] else ():
-            if u["id"] == il["id"] or not (t0 < u["published_at"] <= t1):
+            if u["id"] == _post_id(il) or not (t0 < u["published_at"] <= t1):
                 continue
             reit = u["id"] in children[il["id"]]
+            named = _named(u)
+            tkey = (u["id"], il["entity_key"])
+            u_topic = topics[tkey] if tkey in topics else topics.get(u["id"], _NO_TOPIC)
             linked = (reit or (u.get("parent_external_id") in refs)
                       or (il.get("thread_id") and u.get("thread_id") == il["thread_id"])
-                      or (u.get("target_entity") == il["entity_key"] and _ch(u["channel"]) == _ch(il["channel"])
-                          and (u["id"] not in topics or _same_topic(topics[u["id"]], il.get("topic")))))
+                      or (il["entity_key"] in named and _ch(u["channel"]) == _ch(il["channel"])
+                          and (u_topic is _NO_TOPIC or _same_topic(u_topic, il.get("topic")))))
             if not linked:
                 continue
             if u.get("external_id"):
                 mine.add(u["external_id"])
-            sig = oc.NEGATIVE if reit else oc.user_signal(u.get("text"), u.get("sentiment_class"))
+            judgment = named.get(il["entity_key"])
+            sig = oc.NEGATIVE if reit else oc.user_signal(
+                u.get("text"), judgment if judgment is not None else u.get("sentiment_class"))
             events.append((u["published_at"], u["id"], sig))
         user_events = list(events)
         for p in entity_posts:
@@ -290,6 +328,11 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
     basta: resta sul contenuto anche quando una versione successiva del Dizionario Enti riconosce
     l'autore come account di un ente.
 
+    Un candidato per coppia contenuto + ente con `is_interlocution` vero, e una riga `interlocution`
+    per coppia (D3). Un contenuto valutato solo sulla propria riga (la coppia dell'ente principale non è
+    valutata o manca) vale per l'ente principale, come prima della valutazione per coppia; non si
+    duplica quando la coppia principale è valutata. Il numero restituito conta le coppie.
+
     Le tre finestre (risposta per vicinanza, reiterazione, esito) sono i parametri del progetto
     (`app/reptech/params.py`); a fine ricostruzione i valori usati e la versione delle regole vengono
     annotati sulla riga dei parametri (creata se manca)."""
@@ -297,25 +340,43 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
     response_window = timedelta(days=par["response_window_days"])
     reiteration_window = timedelta(days=par["reiteration_window_days"])
     resolution_window = timedelta(days=par["resolution_window_days"])
-    cand = (db.query(Mention.id, Mention.external_id, Mention.thread_id, Mention.author_handle,
-                     Mention.channel, Mention.published_at, MentionEnrichment.target_entity,
-                     MentionEnrichment.mention_kind, MentionEnrichment.topic_primary)
-            .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
-            .filter(MentionEnrichment.project_id == project_id, MentionEnrichment.is_interlocution.is_(True),
-                    MentionEnrichment.excluded_reason.is_(None),
-                    MentionEnrichment.target_entity.isnot(None),
-                    MentionEnrichment.author_role == "utente", MentionEnrichment.source_type == "post",
-                    Mention.spam.isnot(True), Mention.is_duplicate.isnot(True)).all())
+    scope = (MentionEnrichment.project_id == project_id, MentionEnrichment.excluded_reason.is_(None),
+             MentionEnrichment.author_role == "utente", MentionEnrichment.source_type == "post",
+             Mention.spam.isnot(True), Mention.is_duplicate.isnot(True))
+    cols = (Mention.id, Mention.external_id, Mention.thread_id, Mention.author_handle, Mention.channel,
+            Mention.published_at)
+    # candidati per coppia (D3): ogni coppia con `is_interlocution` vero; una coppia non valutata ha
+    # `is_interlocution` vuoto e non ne genera (D5)
+    by_pair = (db.query(*cols, MentionEntity.entity_key, MentionEntity.kind, MentionEntity.topic_primary)
+               .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
+               .join(MentionEntity, MentionEntity.mention_id == Mention.id)
+               .filter(*scope, MentionEntity.is_interlocution.is_(True)).all())
+    # contenuti valutati solo sulla riga del contenuto (dati precedenti alla valutazione per coppia, o
+    # scritti a mano): vale il contenuto per l'ente principale, se la sua coppia non è valutata o manca
+    primary = and_(MentionEntity.mention_id == Mention.id, MentionEntity.entity_key == MentionEnrichment.target_entity,
+                   MentionEntity.is_target.is_(True))
+    by_content = (db.query(*cols, MentionEnrichment.target_entity, MentionEnrichment.mention_kind,
+                           MentionEnrichment.topic_primary)
+                  .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
+                  .outerjoin(MentionEntity, primary)
+                  .filter(*scope, MentionEnrichment.is_interlocution.is_(True),
+                          MentionEnrichment.target_entity.isnot(None),
+                          or_(MentionEntity.id.is_(None),
+                              and_(MentionEntity.classified_at.is_(None), MentionEntity.is_interlocution.is_(None))))
+                  .all())
+    cand = {(r[0], r[6]): r for r in by_content}
+    cand.update({(r[0], r[6]): r for r in by_pair})
     posts = (db.query(Mention.id, Mention.external_id, Mention.parent_external_id, Mention.thread_id, Mention.channel,
                       Mention.published_at, Mention.text, MentionEnrichment.author_entity)
              .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
              .filter(MentionEnrichment.project_id == project_id, MentionEnrichment.author_role == "ente",
                      MentionEnrichment.excluded_reason.is_(None), Mention.spam.isnot(True)).all())
-    ils = [{"id": r.id, "external_id": (r.external_id or "").strip() or None,
-            "thread_id": (r.thread_id or "").strip() or None, "entity_key": r.target_entity,
+    # id = chiave della coppia (id del post, ente); mention_id = id del post
+    ils = [{"id": key, "mention_id": r.id, "external_id": (r.external_id or "").strip() or None,
+            "thread_id": (r.thread_id or "").strip() or None, "entity_key": key[1],
             "author": _handle(r.author_handle), "channel": r.channel,
-            "published_at": _naive(r.published_at), "topic": r.topic_primary, "kind": r.mention_kind or "implicit"}
-           for r in cand]
+            "published_at": _naive(r.published_at), "topic": r[8], "kind": r[7] or "implicit"}
+           for key, r in sorted(cand.items())]
     eps = [{"id": r.id, "entity_key": r.author_entity, "text": r.text,
             "external_id": (r.external_id or "").strip() or None,
             "parent_external_id": (r.parent_external_id or "").strip() or None,
@@ -337,6 +398,18 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
                                      MentionEnrichment.excluded_reason.is_(None), Mention.author_handle.isnot(None),
                                      Mention.spam.isnot(True), Mention.is_duplicate.isnot(True)))
               if (_ch(r.channel), _handle(r.author_handle)) in users]
+    # enti nominati da ciascun post, con il giudizio della coppia (D9). Una coppia non principale entra
+    # solo se è valutata (D5): prima del ricalcolo il post resta collegato come oggi, al solo ente
+    # principale
+    named: dict[int, dict] = defaultdict(dict)
+    for i in range(0, len(wanted), 500):
+        for r in (db.query(MentionEntity.mention_id, MentionEntity.entity_key, MentionEntity.sentiment_class)
+                  .join(MentionEnrichment, MentionEnrichment.mention_id == MentionEntity.mention_id)
+                  .filter(MentionEntity.mention_id.in_(wanted[i:i + 500]),
+                          or_(MentionEntity.classified_at.isnot(None),
+                              and_(MentionEntity.is_target.is_(True),
+                                   MentionEntity.entity_key == MentionEnrichment.target_entity)))):
+            named[r.mention_id][r.entity_key] = r.sentiment_class
     ups = []
     for i in range(0, len(wanted), 500):
         for r in (db.query(Mention.id, Mention.external_id, Mention.parent_external_id, Mention.thread_id,
@@ -344,22 +417,26 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
                            MentionEnrichment.target_entity, MentionEnrichment.sentiment_class)
                   .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
                   .filter(Mention.id.in_(wanted[i:i + 500]))):
+            entities = dict(named.get(r.id, {}))
+            if r.target_entity:
+                entities.setdefault(r.target_entity, None)      # ente principale senza coppia: il contenuto
             ups.append({"id": r.id, "external_id": (r.external_id or "").strip() or None,
                         "parent_external_id": (r.parent_external_id or "").strip() or None,
                         "thread_id": (r.thread_id or "").strip() or None, "author": _handle(r.author_handle),
                         "channel": r.channel, "published_at": _naive(r.published_at), "text": r.text,
-                        "target_entity": r.target_entity, "sentiment_class": r.sentiment_class})
+                        "target_entity": r.target_entity, "sentiment_class": r.sentiment_class,
+                        "entities": entities})
     outcomes = detect_outcomes(ils, responses, eps, ups, reiter_topic,   # negativo solo sullo stesso argomento
-                               interlocution_topics={il["id"]: il["topic"] for il in ils},
+                               interlocution_topics={il["id"]: il["topic"] for il in ils},   # per coppia
                                resolution_window=resolution_window)
 
     db.query(Interlocution).filter(Interlocution.project_id == project_id).delete(synchronize_session=False)
-    by_mention: dict[int, Interlocution] = {}
+    by_pair: dict[tuple, Interlocution] = {}         # una riga per coppia (D3)
     for il in ils:
         resp = responses.get(il["id"])
         resp_at = post_at.get(resp[0]) if resp else None
         row = Interlocution(
-            project_id=project_id, mention_id=il["id"], entity_key=il["entity_key"], kind=il["kind"],
+            project_id=project_id, mention_id=il["mention_id"], entity_key=il["entity_key"], kind=il["kind"],
             opened_at=il["published_at"], response_mention_id=resp[0] if resp else None, response_at=resp_at,
             response_minutes=round((resp_at - il["published_at"]).total_seconds() / 60, 1)
             if resp and resp_at and il["published_at"] else None,
@@ -380,10 +457,10 @@ def run_interlocutions(db: Session, project_id: int, job: dict | None = None) ->
                 row.entity_resolution_minutes = minutes(o.get("entity_resolution_at"))
                 row.user_confirmation_minutes = minutes(o.get("user_confirmation_at"))
         db.add(row)
-        by_mention[il["id"]] = row
+        by_pair[il["id"]] = row
     db.flush()
-    for cur, prev in reiter.items():
-        by_mention[cur].reiteration_of = by_mention[prev].id
+    for cur, prev in reiter.items():                  # stessa coppia utente + ente: punta alla riga precedente
+        by_pair[cur].reiteration_of = by_pair[prev].id
     rp.mark_applied(db, project_id, par, stage="interlocutions")
     db.commit()
     if job is not None:
