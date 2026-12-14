@@ -8,7 +8,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.deps import AuthCtx
@@ -36,6 +36,50 @@ class DecisionIn(BaseModel):
 def get_review(run_id: int, task: str = Query("sentiment", pattern=TASK_RE), db: Session = Depends(get_db),
                ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
     return RR.review_payload(db, _get_run(db, ctx, run_id, load=REVIEW_COLS), task)
+
+
+class BulkItem(BaseModel):
+    post_id: str
+    value: Any = None
+
+
+class BulkIn(BaseModel):
+    """Decisioni su più casi insieme: `save` salva il valore di ogni riga, `restore` toglie le decisioni."""
+    action: str = Field("save", pattern="^(save|restore)$")
+    items: list[BulkItem] = Field(..., min_length=1, max_length=5000)
+    note: str | None = None
+
+
+@router.post("/review/{task}/bulk")
+def bulk_decisions(run_id: int, task: TaskPath, body: BulkIn, db: Session = Depends(get_db),
+                   ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
+    """Tutte o nessuna: un valore non valido annulla l'intera operazione. Un solo evento di audit con i conteggi
+    (senza testi dei post), nella stessa transazione delle decisioni."""
+    run = _get_run(db, ctx, run_id, load=REVIEW_COLS)
+    ids = [i.post_id for i in body.items]
+    if len(set(ids)) != len(ids):
+        raise HTTPException(status_code=422, detail="Lo stesso post compare più volte nella selezione")
+    confirmed = corrected = removed = 0
+    try:
+        # un solo savepoint attorno a tutto: un errore annulla anche le scritture già fatte (con pysqlite il
+        # RELEASE di un savepoint aperto senza BEGIN conferma da solo, quello esterno lo impedisce)
+        with db.begin_nested():
+            for it in body.items:
+                if body.action == "restore":
+                    removed += RR.delete_decision(db, run, task, it.post_id)
+                    continue
+                row = RR.save_decision(db, run, task, it.post_id, it.value, body.note, _user(ctx))
+                confirmed += row.confirmed_model
+                corrected += not row.confirmed_model
+    except RR.ReviewError as exc:
+        db.rollback()
+        raise HTTPException(status_code=exc.status, detail=f"Nessuna decisione salvata: {exc}") from None
+    out = {"saved": confirmed + corrected, "confirmed": confirmed, "corrected": corrected, "removed": removed,
+           "counts": RR.counts(db, run)}
+    audit.record(db, "rdi.review", org_id=ctx.org_id, user=ctx.user,
+                 detail={"run": run.id, "task": task, "azione": "massiva " + ("ripristino" if body.action == "restore" else "decisione"),
+                         "casi": len(ids), "conferme": confirmed, "correzioni": corrected, "ripristini": removed})
+    return out
 
 
 @router.put("/review/{task}/{post_id:path}")

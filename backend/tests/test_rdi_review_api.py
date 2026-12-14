@@ -313,3 +313,71 @@ def test_other_org_runs_are_invisible(client, db):
         r = getattr(client, method)(url, **({"json": body} if body is not None else {}))
         assert r.status_code == 404, (method, url, r.status_code)
     assert db.query(RdiRun).count() == 1 and db.query(RdiCorrection).count() == 0
+
+
+def _last_review_event(db):
+    return db.query(AuditEvent).filter_by(event="rdi.review").order_by(AuditEvent.id.desc()).first()
+
+
+def test_bulk_save_and_restore_with_one_audit_event(client, db):
+    rid = _fake_done(client, db)
+    url = f"/rdi/runs/{rid}/review/sentiment/bulk"
+    before = db.query(AuditEvent).filter_by(event="rdi.review").count()
+    r = client.post(url, json={"action": "save", "items": [{"post_id": "1", "value": "positivo"},
+                                                           {"post_id": "2", "value": "negativo"}, {"post_id": "3", "value": "neutro"}]})
+    assert r.status_code == 200, r.text
+    assert {k: r.json()[k] for k in ("saved", "confirmed", "corrected", "removed")} == {"saved": 3, "confirmed": 1, "corrected": 2, "removed": 0}
+    assert db.query(RdiCorrection).filter_by(run_id=rid, task="sentiment").count() == 3
+    assert db.query(AuditEvent).filter_by(event="rdi.review").count() == before + 1
+    assert _last_review_event(db).detail == {"run": rid, "task": "sentiment", "azione": "massiva decisione", "casi": 3,
+                                             "conferme": 1, "correzioni": 2, "ripristini": 0}
+    back = client.post(url, json={"action": "restore", "items": [{"post_id": "1"}, {"post_id": "2"}]})
+    assert back.status_code == 200 and back.json()["removed"] == 2
+    db.expire_all()
+    assert [c.post_id for c in db.query(RdiCorrection).filter_by(run_id=rid, task="sentiment")] == ["3"]
+    assert _last_review_event(db).detail["azione"] == "massiva ripristino"
+
+
+def test_bulk_is_all_or_nothing(client, db):
+    rid = _fake_done(client, db)
+    url = f"/rdi/runs/{rid}/review/sentiment/bulk"
+    bad = client.post(url, json={"action": "save", "items": [{"post_id": "1", "value": "negativo"}, {"post_id": "2", "value": "boh"}]})
+    assert bad.status_code == 422 and bad.json()["detail"].startswith("Nessuna decisione salvata")
+    db.expire_all()
+    assert db.query(RdiCorrection).filter_by(run_id=rid).count() == 0
+    missing = client.post(url, json={"action": "save", "items": [{"post_id": "1", "value": "negativo"}, {"post_id": "999", "value": "neutro"}]})
+    assert missing.status_code == 422
+    dup = client.post(url, json={"action": "save", "items": [{"post_id": "1", "value": "neutro"}, {"post_id": "1", "value": "neutro"}]})
+    assert dup.status_code == 422 and "più volte" in dup.json()["detail"]
+    assert client.post(url, json={"action": "save", "items": []}).status_code == 422
+    assert client.post(url, json={"action": "boh", "items": [{"post_id": "1", "value": "neutro"}]}).status_code == 422
+    db.expire_all()
+    assert db.query(RdiCorrection).filter_by(run_id=rid).count() == 0
+
+
+def test_bulk_topics_and_conflicts(client, db):
+    rid = _fake_done(client, db)
+    ok = client.post(f"/rdi/runs/{rid}/review/topic/bulk", json={"action": "save", "items": [{"post_id": "3", "value": ["Mutui", "Surroga"]}]})
+    assert ok.status_code == 200 and ok.json()["confirmed"] == 1
+    db.get(RdiRun, rid).status = "running"
+    db.commit()
+    r = client.post(f"/rdi/runs/{rid}/review/sentiment/bulk", json={"action": "save", "items": [{"post_id": "1", "value": "neutro"}]})
+    assert r.status_code == 409
+    assert client.post("/rdi/runs/99999/review/sentiment/bulk", json={"action": "save", "items": [{"post_id": "1", "value": "neutro"}]}).status_code == 404
+
+
+def test_bulk_needs_supervisor(client, db, db_org_id):
+    from app.api.deps import AuthCtx, get_current_user
+    from app.main import app
+    from app.models import User
+    rid = _fake_done(client, db)
+    analyst = User(id=2, org_id=db_org_id, email="a@test.io", password_hash="x", name="A", role="analyst", email_verified=True)
+    app.dependency_overrides[get_current_user] = lambda: AuthCtx(user=analyst, org_id=db_org_id, role="analyst")
+    r = client.post(f"/rdi/runs/{rid}/review/sentiment/bulk", json={"action": "save", "items": [{"post_id": "1", "value": "neutro"}]})
+    assert r.status_code == 403
+    assert db.query(RdiCorrection).count() == 0
+
+
+def test_bulk_needs_login(raw_client):
+    r = raw_client.post("/rdi/runs/1/review/sentiment/bulk", json={"action": "save", "items": [{"post_id": "1", "value": "neutro"}]})
+    assert r.status_code == 401

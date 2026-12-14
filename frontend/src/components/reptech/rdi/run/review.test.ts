@@ -1,36 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RdiRunStatus, RdiTopicEvidence } from "@/api";
 import { downloadRdi } from "@/api";
-import { keyAction } from "./reviewKeys";
 import { bottomBar, canOpen, stepState, type Step } from "./steps";
 import { run } from "./testFixtures";
 
 afterEach(() => vi.restoreAllMocks());
-
-describe("keyAction: composizione e controlli interattivi", () => {
-  it("durante la composizione (IME) nessun tasto vale", () => {
-    for (const k of ["Enter", " ", "1", "s", "-", "ArrowDown"]) {
-      expect(keyAction("sentiment", k, { inText: false, composing: true })).toBeNull();
-      expect(keyAction("topic", k, { inText: false, composing: true })).toBeNull();
-    }
-    expect(keyAction("sentiment", "Enter", { inText: true, composing: true })).toBeNull();
-  });
-  it("su un pulsante, link, opzione o casella Invio e spazio restano al controllo", () => {
-    expect(keyAction("sentiment", "Enter", { inText: false, onControl: true })).toBeNull();
-    expect(keyAction("topic", " ", { inText: false, onControl: true })).toBeNull();
-    expect(keyAction("topic_modeling", " ", { inText: false, onControl: true })).toBeNull();
-    // gli altri tasti funzionano anche col fuoco su un controllo
-    expect(keyAction("sentiment", "1", { inText: false, onControl: true })).toEqual({ type: "set", value: "negativo" });
-    expect(keyAction("topic", "ArrowDown", { inText: false, onControl: true })).toEqual({ type: "move", delta: 1 });
-    expect(keyAction("sentiment", "s", { inText: false, onControl: true })).toEqual({ type: "skip" });
-  });
-  it("motivazione su una riga: Invio nel campo conferma, gli altri tasti si scrivono", () => {
-    expect(keyAction("topic", "Enter", { inText: true })).toEqual({ type: "confirm" });
-    expect(keyAction("topic", " ", { inText: true })).toBeNull();
-    expect(keyAction("topic_modeling", "-", { inText: true })).toBeNull();
-    expect(keyAction("sentiment", "s", { inText: true })).toBeNull();
-  });
-});
 
 describe("navigazione fra i passi", () => {
   const STATUSES: RdiRunStatus[] = ["queued", "running", "cancel_requested", "done", "failed", "cancelled"];

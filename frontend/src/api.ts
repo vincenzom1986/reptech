@@ -1588,6 +1588,12 @@ export async function deleteRdiDecision(id: number, task: RdiTask, postId: strin
   const r = await apiFetch(reviewUrl(id, task, postId), { method: "DELETE" });
   if (!r.ok) await jsonOrError(r, "ripristino");
 }
+/** Decisioni su più casi in una sola operazione (tutte o nessuna): `save` con il valore di ogni post, `restore` le toglie. */
+export interface RdiBulkResult { saved: number; confirmed: number; corrected: number; removed: number; counts: RdiCounts }
+export const bulkRdiDecisions = async (id: number, task: RdiTask, action: "save" | "restore",
+  items: { post_id: string; value?: RdiValue }[], note?: string | null) =>
+  jsonOrError<RdiBulkResult>(await apiFetch(`/rdi/runs/${id}/review/${task}/bulk`,
+    { ...rdiJson, body: JSON.stringify({ action, items, note: note?.trim() || null }) }), "decisione massiva");
 export const listRdiCorrections = async (id: number) =>
   jsonOrError<RdiCorrectionRow[]>(await apiFetch(`/rdi/runs/${id}/corrections`), "registro");
 export const getRdiDelivery = async (id: number, version: RdiVersion) =>

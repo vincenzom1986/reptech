@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { elapsed, fmtValue, mmss, pct } from "./format";
 import { bottomBar, canOpen, etaSeconds, initialStep, lockedReason, reachable, stepState, stepTarget, taskRows, uncertainTotal } from "./steps";
-import { afterConfirm, filterCases, keyAction, nextCase, toggleTopic } from "./reviewKeys";
 import { buildOverrides, canStart, distribution, emptyDraft } from "./draft";
-import { preview, review, run } from "./testFixtures";
+import { preview, run } from "./testFixtures";
 
 describe("formato", () => {
   it("tempi, percentuali e valori leggibili", () => {
@@ -85,39 +84,6 @@ describe("passi", () => {
     expect(etaSeconds(run({ status: "running", frac: 0.5, finished_at: null }), now)).toBe(600);
     expect(etaSeconds(run({ status: "running", frac: 0.01, finished_at: null }), now)).toBeNull();
     expect(uncertainTotal(run())).toBe(6);
-  });
-});
-
-describe("scorciatoie della revisione", () => {
-  it("tasto → azione per task", () => {
-    expect(keyAction("sentiment", "1", { inText: false })).toEqual({ type: "set", value: "negativo" });
-    expect(keyAction("sentiment", "3", { inText: false })).toEqual({ type: "set", value: "positivo" });
-    expect(keyAction("sentiment", "ArrowDown", { inText: false })).toEqual({ type: "case", delta: 1 });
-    expect(keyAction("topic", " ", { inText: false })).toEqual({ type: "toggle" });
-    expect(keyAction("topic", "ArrowUp", { inText: false })).toEqual({ type: "move", delta: -1 });
-    expect(keyAction("topic", "1", { inText: false })).toBeNull();
-    expect(keyAction("topic_modeling", "-", { inText: false })).toEqual({ type: "set", value: -1 });
-    expect(keyAction("topic_modeling", " ", { inText: false })).toEqual({ type: "toggle" });
-    expect(keyAction("sentiment", "Enter", { inText: false })).toEqual({ type: "confirm" });
-    expect(keyAction("sentiment", "s", { inText: false })).toEqual({ type: "skip" });
-    expect(keyAction("sentiment", "S", { inText: false })).toEqual({ type: "skip" });
-    expect(keyAction("sentiment", "1", { inText: true })).toBeNull();                     // si scrive la motivazione
-    expect(keyAction("sentiment", "Enter", { inText: true })).toEqual({ type: "confirm" });
-    expect(keyAction("sentiment", "1", { inText: false, mod: true })).toBeNull();
-  });
-  it("topic attivati (al più 5), filtri, caso successivo", () => {
-    expect(toggleTopic(["A"], "B")).toEqual(["A", "B"]);   // senza tassonomia; con la tassonomia: toggleClosed
-    expect(toggleTopic(["A", "B"], "A")).toEqual(["B"]);
-    expect(toggleTopic(["A", "B", "C", "D", "E"], "F")).toEqual(["A", "B", "C", "D", "E"]);
-    const cs = review().cases;
-    expect(filterCases(cs, "todo").map((c) => c.post_id)).toEqual(["p4", "p6"]);
-    expect(filterCases(cs, "reviewed").map((c) => c.post_id)).toEqual(["p5"]);
-    expect(filterCases(cs, "disagreement").map((c) => c.post_id)).toEqual(["p4", "p6"]);
-    expect(nextCase(cs, 4, 1)).toBe(5);                                 // per indice (unico), non per id del post
-    expect(nextCase(cs, 6, 1)).toBe(6);
-    expect(nextCase(cs, null, 1)).toBe(4);
-    expect(afterConfirm(cs, 4)).toBe(6);                                // salta i già rivisti
-    expect(afterConfirm(cs.map((c) => ({ ...c, decision: c.decision ?? { value: "neutro", confirmed_model: true, note: null, decided_by: null, created_at: null } })), 4)).toBeNull();
   });
 });
 

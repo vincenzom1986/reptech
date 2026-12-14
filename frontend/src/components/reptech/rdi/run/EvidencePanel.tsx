@@ -169,3 +169,22 @@ export function EvidencePanel({ task, c, position, names, llmModel }: {
     </div>
   );
 }
+
+/** Dettagli di un caso sotto la riga della tabella: perché è incerto e gli esempi a confronto, affiancati. */
+export function CaseDetails({ task, c, llmModel }: { task: RdiTask; c: RdiCase; llmModel?: string | null }) {
+  return (
+    <div className="grid gap-4 xl:grid-cols-2">
+      <Card>
+        <CardHeader title="Perché è incerto" description={caseMeta(task, c)} />
+        <CardContent className="space-y-3">
+          {task === "sentiment" && <SentimentWhy e={c.evidence as RdiSentimentEvidence} llmModel={llmModel} />}
+          {task === "topic" && <TopicWhy e={c.evidence as RdiTopicEvidence} model={Array.isArray(c.model) ? c.model : []} />}
+          {task === "topic_modeling" && <TmWhy e={c.evidence as RdiTmEvidence} />}
+        </CardContent>
+      </Card>
+      {task === "topic_modeling"
+        ? <RepresentativesCard items={(c.evidence as RdiTmEvidence).representatives} />
+        : <SimilarCard items={(c.evidence as RdiSentimentEvidence | RdiTopicEvidence).similar} />}
+    </div>
+  );
+}
