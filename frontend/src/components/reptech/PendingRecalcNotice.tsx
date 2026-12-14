@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import type { PendingRecalcReason } from "@/api";
 
 /** Avviso «dati da ricalcolare» con i motivi dati dal server (regole del motore aggiornate, parametri
- *  modificati, elenco degli account non privati modificato). */
+ *  modificati, elenco degli account non privati modificato, valutazioni per ente da fare). L'etichetta
+ *  si mostra così come arriva. */
 export function PendingRecalcNotice({ reasons, children }: { reasons: PendingRecalcReason[]; children?: ReactNode }) {
   const why = reasons.map((r) => r.label).join(", ");
   return (

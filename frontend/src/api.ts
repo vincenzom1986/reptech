@@ -976,6 +976,15 @@ export interface ReptechMention extends ToneFields {
     outcome_at?: string | null; outcome_by?: "ente" | "utente" | null; outcome_note?: string | null;
     /** tempi dall'interlocuzione: intervento dell'ente, risoluzione dichiarata dall'ente, conferma dell'utente */
     intervention_at?: string | null; intervention_minutes?: number | null; entity_resolution_minutes?: number | null; user_confirmation_minutes?: number | null };
+  /** una scheda per ente valutato (D11): prima l'ente filtrato, poi l'ente principale, poi gli altri. I post
+   *  degli enti ne hanno una sola, sull'ente autore. Facoltativa per le risposte dei server precedenti. */
+  evaluations?: ReptechEvaluation[];
+}
+/** Valutazione di un contenuto per un ente nominato (coppia contenuto-ente). */
+export interface ReptechEvaluation {
+  entity_key: string | null; entity_name: string | null; kind: string | null; is_primary: boolean;
+  sentiment_class: SentimentClass | null; sentiment_score: number | null; topic_primary: string | null;
+  tone: string | null; is_interlocution: boolean | null; interlocution: ReptechMention["interlocution"];
 }
 
 export interface Anomaly {
@@ -1317,7 +1326,9 @@ export const auditEventTypes = async () =>
 // --- Parametri del motore RepTech (finestre di tempo decise dal Supervisore) ---
 
 /** Motivo per cui i dati vanno ricalcolati («Ricalcola»). */
-export interface PendingRecalcReason { id: "regole" | "parametri" | "elenco"; label: string }
+/** Motivo per cui i dati sono da ricalcolare; `label` arriva già pronta dal server (per «valutazioni» con il
+ *  numero, es. «3 valutazioni per ente da fare»). */
+export interface PendingRecalcReason { id: "regole" | "parametri" | "elenco" | "valutazioni"; label: string }
 export type EngineParamKey = "response_window_days" | "reiteration_window_days" | "resolution_window_days";
 /** Le tre finestre (interi) più i valori del «tipo di account» dichiarato dalla fonte che significano «non privato». */
 export type EngineParamValues = Record<EngineParamKey, number> & { non_private_author_types: string[] };
