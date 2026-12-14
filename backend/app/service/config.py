@@ -122,6 +122,7 @@ def save(db: Session, org_id: int, data: dict, who: str | None) -> dict:
     if row is None:
         row = ServiceConfig(org_id=org_id, data=cfg)
         db.add(row)
-    row.data, row.updated_by = cfg, who
+    mail = (row.data or {}).get("mail")      # posta in uscita: sezione a parte (app.email.org_config), da non perdere
+    row.data, row.updated_by = ({**cfg, "mail": mail} if mail is not None else cfg), who
     db.commit()
     return cfg

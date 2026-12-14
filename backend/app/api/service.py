@@ -5,6 +5,7 @@
 - `GET  /service/helpdesk`          contatti dell'Help Desk (tutti)                              RNF-LIV-OBB-006
 - `GET/POST /service/support`       richieste di assistenza: le proprie; tutte per il Supervisor
 - `GET/PUT /service/config`         configurazione parametrica (Supervisor)
+- `GET/PUT /service/mail`, `POST /service/mail/test`   posta in uscita (SMTP) e e-mail di prova (Supervisor)
 - `GET  /service/manuals`, `GET /service/manuals/{key}.pdf`   manuali per profilo                RNF-DOC-OBB-001
 - `GET  /service/directory/imports`, `POST /service/directory/{kind}`   flussi anagrafica/ruoli  RNF-INT-OBB-004/005
 """
@@ -20,7 +21,8 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import AuthCtx, get_current_user, require_role
 from app.db import get_db
-from app.email.sender import ConsoleEmailSender, EmailSender, get_email_sender as _default_get_email_sender
+from app.email import org_config as mail_config
+from app.email.sender import ConsoleEmailSender, EmailSender
 from app.models import DirectoryImport, MaintenanceNotice, SupportRequest
 from app.security import audit
 from app.service import config as service_config
@@ -31,8 +33,8 @@ SUPERVISOR = require_role("admin")
 MIN_NOTICE_HOURS = 24
 
 
-def get_email_sender() -> EmailSender:
-    return _default_get_email_sender()
+def get_email_sender(db: Session = Depends(get_db), ctx: AuthCtx = Depends(get_current_user)) -> EmailSender:
+    return mail_config.sender_for_org(db, ctx.org_id)
 
 
 def _who(ctx: AuthCtx) -> str | None:
@@ -207,6 +209,55 @@ def put_config(body: dict, db: Session = Depends(get_db), ctx: AuthCtx = Depends
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     audit.record(db, "service.config", user=ctx.user, detail={"sections": sorted(body.keys())})
     return cfg
+
+
+# --- posta in uscita ----------------------------------------------------------------------------
+
+class MailTestIn(BaseModel):
+    to: str = Field(min_length=3, max_length=320)
+
+
+@router.get("/mail")
+def get_mail(db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
+    return mail_config.public(db, ctx.org_id)
+
+
+@router.put("/mail")
+def put_mail(body: dict, db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
+    try:
+        out = mail_config.save(db, ctx.org_id, body, _who(ctx))
+    except mail_config.MailConfigError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    # mai la password nel registro: solo se è stata cambiata o cancellata
+    pw = "cancellata" if body.get("clear_password") else "cambiata" if body.get("password") else "invariata"
+    audit.record(db, "service.mail", user=ctx.user,
+                 detail={"action": "salvata", "enabled": out["enabled"], "host": out["host"], "port": out["port"],
+                         "security": out["security"], "from": out["from_address"], "password": pw})
+    return out
+
+
+@router.post("/mail/test")
+def test_mail(body: MailTestIn, db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
+    to = body.to.strip().lower()
+    if not service_config.EMAIL_RE.match(to):
+        raise HTTPException(status_code=422, detail="L'indirizzo del destinatario non è valido.")
+    sender = mail_config.sender_for_org(db, ctx.org_id)
+    src = mail_config.source(mail_config.stored(db, ctx.org_id))
+    name = mail_config.DEFAULT_FROM_NAME
+    try:
+        sender.send(to, f"{name} – e-mail di prova",
+                    f"Questa è un'e-mail di prova inviata da {name} ({_who(ctx) or 'Supervisor'}).\n"
+                    "Se la ricevi, la posta in uscita è configurata correttamente.")
+        if src == "console":
+            ok, message = False, ("Nessun server di posta configurato: l'e-mail è stata solo scritta nel log "
+                                  "dell'applicazione, non spedita.")
+        else:
+            ok, message = True, "E-mail di prova inviata: controlla la casella del destinatario (anche lo spam)."
+    except Exception as exc:      # l'esito va mostrato al Supervisor, non trasformato in un 500
+        ok, message = False, mail_config.describe_error(exc)
+    audit.record(db, "service.mail", outcome="ok" if ok else "fail", user=ctx.user,
+                 detail={"action": "prova", "to": to, "source": src})
+    return {"ok": ok, "message": message, "source": src}
 
 
 # --- manuali ------------------------------------------------------------------------------------

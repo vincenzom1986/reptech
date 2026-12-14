@@ -28,7 +28,7 @@ describe("menu RepTech", () => {
 
   it("Assistenza è per tutti; flussi, avvisi e Help Desk stanno in Amministrazione e non dipendono dallo spazio di lavoro", () => {
     expect(allowed("rt-support", false, "reptech")).toBe(true);
-    for (const s of ["rt-cfg-directory", "rt-cfg-notices", "rt-cfg-helpdesk"] as const) {
+    for (const s of ["rt-cfg-directory", "rt-cfg-notices", "rt-cfg-helpdesk", "rt-cfg-mail"] as const) {
       expect(groupOf(s)?.id).toBe("admin");
       expect(allowed(s, false, "reptech")).toBe(false);
       expect(allowed(s, true, "reptech")).toBe(true);
@@ -38,6 +38,7 @@ describe("menu RepTech", () => {
     expect(isOrgSection("rt-support")).toBe(true);
     expect(isOrgSection("rt-home")).toBe(false);
     expect(sectionTitle("rt-cfg-notices", "reptech")).toBe("Amministrazione › Avvisi di manutenzione");
+    expect(sectionTitle("rt-cfg-mail", "reptech")).toBe("Amministrazione › Posta in uscita");
   });
 });
 

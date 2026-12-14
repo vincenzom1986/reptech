@@ -61,9 +61,9 @@ def main(argv: list[str] | None = None) -> int:
     db = SessionLocal()
     try:
         if args.cmd == "password-notices":
-            from app.email.sender import get_email_sender
+            from app.email.org_config import RecipientOrgSender
             from app.security import password_policy
-            print(json.dumps({"sent": password_policy.notify_expiring(db, get_email_sender())}))
+            print(json.dumps({"sent": password_policy.notify_expiring(db, RecipientOrgSender(db))}))
             return 0
         org_id = _org_id(db, args.org)
         if args.cmd in ("import-users", "import-roles"):

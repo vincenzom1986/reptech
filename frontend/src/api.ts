@@ -1662,6 +1662,26 @@ export const getServiceConfig = async () => jsonOrError<ServiceConfig>(await api
 export const saveServiceConfig = async (patch: unknown) =>
   jsonOrError<ServiceConfig>(await apiFetch("/service/config", svcBody("PUT", patch)), "configurazione");
 
+export type MailSecurity = "starttls" | "ssl" | "none";
+/** Posta in uscita dell'organizzazione: la password non torna mai dal server, solo `password_set`. */
+export interface MailSettings {
+  enabled: boolean; host: string; port: number; security: MailSecurity;
+  username: string; from_address: string; from_name: string;
+  password_set: boolean; source: "interfaccia" | "ambiente" | "console"; env_configured: boolean;
+}
+export interface MailSettingsIn {
+  enabled: boolean; host: string; port: number; security: MailSecurity;
+  username: string; from_address: string; from_name: string;
+  /** vuota o assente = resta quella salvata */
+  password?: string; clear_password?: boolean;
+}
+export const getMailSettings = async () => jsonOrError<MailSettings>(await apiFetch("/service/mail"), "posta in uscita");
+export const saveMailSettings = async (body: MailSettingsIn) =>
+  jsonOrError<MailSettings>(await apiFetch("/service/mail", svcBody("PUT", body)), "posta in uscita");
+export const sendTestMail = async (to: string) =>
+  jsonOrError<{ ok: boolean; message: string; source: string }>(
+    await apiFetch("/service/mail/test", svcBody("POST", { to })), "e-mail di prova");
+
 export interface Manual { key: string; title: string; filename: string }
 export const listManuals = async () => jsonOrError<Manual[]>(await apiFetch("/service/manuals"), "manuali");
 export const manualUrl = (key: string) => `${BASE}/service/manuals/${key}.pdf`;

@@ -135,7 +135,11 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
         "- Avvisi di manutenzione: l'avviso di indisponibilità compare a tutti in cima alla pagina, con data e ora "
         "di inizio e di fine, e parte via e-mail ai referenti indicati. Il preavviso previsto è di almeno 24 ore: "
         "un avviso con meno di 24 ore si pubblica comunque, ma il sistema lo segnala.\n"
-        "- Help Desk: numeri, orari e casella mostrati agli utenti in «Assistenza» e richieste ricevute dal form.")},
+        "- Help Desk: numeri, orari e casella mostrati agli utenti in «Assistenza» e richieste ricevute dal form.\n"
+        "- Posta in uscita: server SMTP con cui partono inviti, reset delle password, avvisi e richieste "
+        "all'Help Desk. «Usa Gmail» precompila smtp.gmail.com, porta 587, STARTTLS: per Gmail serve la verifica "
+        "in due passaggi e una password per le app, e il mittente deve coincidere con l'account. La password "
+        "non viene mai mostrata; \"Invia e-mail di prova\" verifica la configurazione.")},
     ("settings", "tutti"): {"title": "Impostazioni", "body": (
         "Profilo e preferenze. Il Supervisor gestisce anche membri, inviti e chiavi dei modelli linguistici dell'organizzazione.")},
     ("dashboard", "tutti"): {"title": "Dashboard", "body": "Indicatori di ascolto del progetto: volumi, sentiment, canali, temi e picchi."},

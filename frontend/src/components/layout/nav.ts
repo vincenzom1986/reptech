@@ -4,7 +4,7 @@
 import {
   ArrowDownToLine, ArrowUpFromLine, BarChart3, BookOpen, BrainCircuit, Building2, CalendarRange, ClipboardCheck,
   Database, FileText, FlaskConical, GitCompare, History, Home, MessageCircleQuestion, MessagesSquare,
-  Newspaper, Scale, ScrollText, Tags, Users, Boxes, Archive, LifeBuoy, Wrench, Headset, IdCard,
+  Newspaper, Scale, ScrollText, Tags, Users, Boxes, Archive, LifeBuoy, Wrench, Headset, IdCard, Mail,
 } from "lucide-react";
 
 export type Section =
@@ -20,8 +20,8 @@ export type Section =
   | "rt-inter-up" | "rt-inter-down"
   // Amministrazione (ex Configurazione)
   | "rt-cfg-help" | "rt-cfg-rules" | "rt-cfg-audit" | "rt-cfg-retention"
-  // Requisiti di servizio: assistenza (tutti), flussi anagrafica/ruoli, avvisi di manutenzione, Help Desk
-  | "rt-support" | "rt-cfg-directory" | "rt-cfg-notices" | "rt-cfg-helpdesk";
+  // Requisiti di servizio: assistenza (tutti), flussi anagrafica/ruoli, avvisi di manutenzione, Help Desk, posta
+  | "rt-support" | "rt-cfg-directory" | "rt-cfg-notices" | "rt-cfg-helpdesk" | "rt-cfg-mail";
 
 export type Mode = "reptech" | "listening";
 export type Icon = typeof Database;
@@ -66,6 +66,7 @@ export const GROUPS: NavGroupDef[] = [
     { id: "rt-cfg-rules", label: "Controlli sui campi", icon: ScrollText },
     { id: "rt-cfg-notices", label: "Avvisi di manutenzione", icon: Wrench, org: true },
     { id: "rt-cfg-helpdesk", label: "Help Desk", icon: Headset, org: true },
+    { id: "rt-cfg-mail", label: "Posta in uscita", icon: Mail, org: true },
     { id: "rt-cfg-audit", label: "Registro di sicurezza", icon: History },
     { id: "rt-cfg-retention", label: "Conservazione dei dati", icon: Archive },
   ] },

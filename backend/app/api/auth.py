@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import get_db
-from app.email.sender import EmailSender, get_email_sender as _default_get_email_sender
+from app.email import org_config as mail_config
+from app.email.sender import EmailSender
 from app.models import Organization, User
 from app.models.auth import AuthToken, Invitation, Session as DbSession
 from app.schemas.auth import (
@@ -28,8 +29,9 @@ from app.security.password_policy import PasswordPolicyError
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-def get_email_sender() -> EmailSender:
-    return _default_get_email_sender()
+def get_email_sender(db: Session = Depends(get_db)) -> EmailSender:
+    """Fuori sessione: posta dell'organizzazione del destinatario, se è un utente noto (vedi RecipientOrgSender)."""
+    return mail_config.RecipientOrgSender(db)
 
 
 def _set_password(db: Session, user: User, pw: str, *, assigned: bool = False) -> None:

@@ -47,6 +47,7 @@ const SettingsPanel = lazy(() => import("@/components/settings/SettingsPanel").t
 const SupportPage = lazy(() => import("@/components/service/SupportPage").then((m) => ({ default: m.SupportPage })));
 const NoticesAdmin = lazy(() => import("@/components/service/NoticesAdmin").then((m) => ({ default: m.NoticesAdmin })));
 const HelpdeskAdmin = lazy(() => import("@/components/service/HelpdeskAdmin").then((m) => ({ default: m.HelpdeskAdmin })));
+const MailAdmin = lazy(() => import("@/components/service/MailAdmin").then((m) => ({ default: m.MailAdmin })));
 const DirectoryAdmin = lazy(() => import("@/components/service/DirectoryAdmin").then((m) => ({ default: m.DirectoryAdmin })));
 
 const MONITOR_TAB = { "rt-mon-play": "playground", "rt-mon-bias": "bias", "rt-mon-models": "models" } as const;
@@ -183,6 +184,8 @@ function AppInner() {
             <NoticesAdmin onChanged={() => setNoticesKey((k) => k + 1)} />
           ) : section === "rt-cfg-helpdesk" ? (
             <HelpdeskAdmin />
+          ) : section === "rt-cfg-mail" ? (
+            <MailAdmin />
           ) : section === "rt-cfg-directory" ? (
             <DirectoryAdmin />
           ) : !loaded ? (

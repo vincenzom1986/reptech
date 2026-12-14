@@ -5,7 +5,8 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import get_db
-from app.email.sender import EmailSender, get_email_sender as _default_get_email_sender
+from app.email import org_config as mail_config
+from app.email.sender import EmailSender
 from app.models import User
 from app.models.auth import Invitation as InvitationModel
 from app.schemas.orgs import InvitationCreate, MemberPatch
@@ -17,8 +18,9 @@ from app.security import audit
 router = APIRouter(prefix="/orgs", tags=["orgs"])
 
 
-def get_email_sender() -> EmailSender:
-    return _default_get_email_sender()
+def get_email_sender(db: Session = Depends(get_db), ctx: AuthCtx = Depends(get_current_user)) -> EmailSender:
+    """Posta dell'organizzazione dell'invito («Posta in uscita»), altrimenti SMTP_* d'ambiente, altrimenti console."""
+    return mail_config.sender_for_org(db, ctx.org_id)
 
 
 # ---------------------------------------------------------------------------
@@ -68,10 +70,20 @@ def create_invitation(
     db.add(invitation)
     db.commit()
     db.refresh(invitation)
-    audit.record(db, "org.invite", user=ctx.user, detail={"email": email, "role": body.role})
 
     link = f"{settings.app_base_url}/auth/accept-invite?token={plain}"
-    sent = email_sender.send(email, "Invito", link)
+    try:
+        sent = email_sender.send(email, f"Invito a {mail_config.DEFAULT_FROM_NAME}", link)
+    except Exception as exc:
+        # l'invito non partito non deve restare «in attesa»: bloccherebbe un nuovo invito alla stessa e-mail
+        db.delete(invitation)
+        db.commit()
+        audit.record(db, "org.invite", outcome="fail", user=ctx.user,
+                     detail={"email": email, "role": body.role, "error": type(exc).__name__})
+        raise HTTPException(status_code=502, detail=(
+            f"Invito non inviato: {mail_config.describe_error(exc)} Controlla «Amministrazione › Posta in "
+            "uscita» e riprova.")) from exc
+    audit.record(db, "org.invite", user=ctx.user, detail={"email": email, "role": body.role})
     dev_link = None if settings.is_prod else sent
 
     return {"id": invitation.id, "dev_link": dev_link}
