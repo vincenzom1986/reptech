@@ -87,25 +87,88 @@ OFF_TOPIC = {
 }
 INCIDENTAL = ["Sono passato davanti alla banca e ho preso un caffè.", "Ho incontrato un amico che lavora in banca."]
 
+IRONIC = {"Complimenti davvero, terzo mese che aspetto per {a}. Bravissimi.",
+          "Fantastico, {a} bloccato di nuovo proprio oggi. Che efficienza!"}
+# Frammenti che descrivono un danno: con le cornici positive o neutre generiche danno frasi senza senso
+# («Ottima esperienza con un sms di phishing»). Con `coerente` usano cornici dedicate.
+HARMFUL = {"una truffa", "un addebito non autorizzato", "un finto operatore", "un sms di phishing",
+           "una mail falsa della banca", "un link fraudolento"}
+HARMFUL_FRAMES = {
+    "positivo": ["Grazie alla banca: hanno fermato {a} in tempo.", "Per fortuna la banca ha bloccato subito {a}, ottimo servizio.",
+                 "Temevo {a}, ma la banca mi ha aiutato benissimo."],
+    "neutro": ["Mi hanno segnalato {a}: a chi devo rivolgermi?", "Leggo che in questi giorni circola {a}.",
+               "Qualcuno sa cosa fare in caso di {a}?"],
+}
+# Frammenti che non reggono un tono positivo: in un post positivo si usa un altro frammento dello stesso tema.
+NOT_POSITIVE = {"l'aumento dei tassi": "la rata a tasso variabile"}
 
-def _post(rng: random.Random) -> tuple[str, str, list[str]]:
-    sent = rng.choices(["negativo", "positivo", "neutro"], weights=[45, 25, 30])[0]
+
+_PREP = [(" da il ", " dal "), (" su il ", " sul "), (" di il ", " del "), (" a il ", " al "),
+         (" da la ", " dalla "), (" su la ", " sulla "), (" di la ", " della "), (" a la ", " alla "),
+         (" da l'", " dall'"), (" su l'", " sull'"), (" di l'", " dell'"), (" a l'", " all'"),
+         (" da gli ", " dagli "), (" su gli ", " sugli "), (" di gli ", " degli "), (" a gli ", " agli "),
+         (" da le ", " dalle "), (" su le ", " sulle "), (" di le ", " delle "), (" a le ", " alle ")]
+
+
+def _preposizioni(text: str) -> str:
+    """Preposizioni articolate: le cornici incollano «da» + «il servizio» → «dal servizio»."""
+    for a, b in _PREP:
+        text = text.replace(a, b)
+    return text
+
+
+class KitOptions:
+    """Parametri della generazione: mix del sentiment (pesi), quota di post fuori tema e di ironia fra i negativi,
+    coerenza fra tono e tema. I valori predefiniti sono quelli dei kit A/B/C."""
+
+    def __init__(self, *, negativo: float = 45, positivo: float = 25, neutro: float = 30, fuori_tema: float = 0.10,
+                 incidentali: float = 0.03, ironia: float | None = None, coerente: bool = True):
+        if min(negativo, positivo, neutro) < 0 or negativo + positivo + neutro <= 0:
+            raise ValueError("mix del sentiment non valido")
+        if not (0 <= fuori_tema <= 1 and 0 <= incidentali <= 1 and fuori_tema + incidentali <= 1):
+            raise ValueError("quote di fuori tema non valide")
+        if ironia is not None and not 0 <= ironia <= 1:
+            raise ValueError("quota di ironia non valida")
+        self.weights = [negativo, positivo, neutro]
+        self.fuori_tema, self.incidentali, self.ironia, self.coerente = fuori_tema, incidentali, ironia, coerente
+
+
+def _post(rng: random.Random, opt: KitOptions | None = None) -> tuple[str, str, list[str]]:
+    opt = opt or KitOptions()
+    sent = rng.choices(["negativo", "positivo", "neutro"], weights=opt.weights)[0]
     r = rng.random()
-    if r < 0.10:
+    if r < opt.fuori_tema:
         return rng.choice(OFF_TOPIC[sent]), sent, []
-    if r < 0.13:
+    if r < opt.fuori_tema + opt.incidentali:
         return rng.choice(INCIDENTAL), "neutro", []                    # riferimento incidentale
     k = rng.choices([1, 2], weights=[65, 35])[0]
     picked = rng.sample(TAXONOMY, k)
     frag = [rng.choice(t[4]) for t in picked]
+    if opt.coerente and sent == "positivo":
+        frag = [NOT_POSITIVE.get(f, f) for f in frag]
     a, b = frag[0], frag[1] if k > 1 else rng.choice(TAXONOMY[10][4])
     if k == 1 and "{b}" in " ".join(FRAMES[sent]):
         frames = [f for f in FRAMES[sent] if "{b}" not in f]
     else:
         frames = [f for f in FRAMES[sent] if ("{b}" in f) == (k > 1)] or FRAMES[sent]
-    text = rng.choice(frames).format(a=a, b=b, A=a[:1].upper() + a[1:])
+    if sent == "negativo" and opt.ironia is not None:
+        ironic = rng.random() < opt.ironia
+        frames = [f for f in frames if (f in IRONIC) == ironic] or frames
+    if opt.coerente and sent in HARMFUL_FRAMES and any(f in HARMFUL for f in frag):
+        if k > 1:                                                      # il frammento dannoso va per primo
+            picked, frag = ([picked[1], picked[0]], [frag[1], frag[0]]) if frag[1] in HARMFUL else (picked, frag)
+            a = frag[0]
+        frames = HARMFUL_FRAMES[sent]
+        picked = picked[:1]                                            # le cornici dedicate citano un solo tema
+    frame = rng.choice(frames)
+    if opt.coerente:                       # «bloccato» non concorda con tutti i temi
+        frame = frame.replace("Fantastico, {a} bloccato di nuovo", "Fantastico, di nuovo problemi con {a}")
+    text = frame.format(a=a, b=b, A=a[:1].upper() + a[1:])
+    if opt.coerente:
+        text = _preposizioni(text)
     if rng.random() < 0.3:
-        text += rng.choice([" #banca", " Qualcuno ha avuto lo stesso problema?", " @banca_help", " 😡" if sent == "negativo" else " 🙂"])
+        tail = " 😡" if sent == "negativo" else " 🙂" if sent == "positivo" or not opt.coerente else " #info"
+        text += rng.choice([" #banca", " Qualcuno ha avuto lo stesso problema?", " @banca_help", tail])
     topics = [t[0] for t in picked]
     for t in picked:
         if t[1] and t[2] and t[1] not in topics:
@@ -151,9 +214,9 @@ def _xlsx(rows: list[list]) -> bytes:
 
 
 def build_kit(out_dir: str | Path, variant: str = "A", *, n_train: int = 300, n_test: int = 600,
-              seed: int = 7) -> dict[str, Path]:
+              seed: int = 7, options: KitOptions | None = None) -> dict[str, Path]:
     rng = random.Random(seed)
-    posts = [_post(rng) for _ in range(n_train + n_test)]
+    posts = [_post(rng, options) for _ in range(n_train + n_test)]
     train, test = posts[:n_train], posts[n_train:]
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -193,14 +256,14 @@ def build_kit(out_dir: str | Path, variant: str = "A", *, n_train: int = 300, n_
     return files
 
 
-def kit_files(variant: str = "A", *, seed: int = 7, n_train: int = 300, n_test: int = 600
-              ) -> dict[str, tuple[str, bytes]]:
+def kit_files(variant: str = "A", *, seed: int = 7, n_train: int = 300, n_test: int = 600,
+              options: KitOptions | None = None) -> dict[str, tuple[str, bytes]]:
     """Come `build_kit`, ma in memoria: {"train"|"test"|"taxonomy"|"golden": (nome file, byte)}.
     Serve alla «Prova generale» del prodotto, che genera i kit sul server."""
     import tempfile
     with tempfile.TemporaryDirectory(prefix="rdi_kit_") as tmp:
         return {k: (p.name, p.read_bytes()) for k, p in build_kit(tmp, variant, n_train=n_train, n_test=n_test,
-                                                                    seed=seed).items()}
+                                                                    seed=seed, options=options).items()}
 
 
 def main(argv=None) -> None:

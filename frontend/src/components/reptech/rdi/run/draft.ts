@@ -25,9 +25,10 @@ export function distribution(t: RdiTablePreview | null) {
   return { sentiment: s.sort((a, b) => b[1] - a[1]).map(([k, n]) => [k, n, Math.round((n / tot) * 100)] as [string, number, number]),
            topics: (t?.topic_piu_frequenti ?? []) as [string, number][], none: t?.senza_topic ?? 0 };
 }
-/** Bozza con i file di un kit di prova (golden compreso). */
-export function kitDraft(d: Draft, kit: RdiKit): Draft {
+const AUTO_LABEL = /^(Kit di prova|Dati sintetici) /;
+/** Bozza con i file di un kit di prova o di dati sintetici (golden compreso). Un nome scritto a mano resta. */
+export function kitDraft(d: Draft, kit: RdiKit, label?: string): Draft {
   const f = (k: keyof RdiKit["files"]) => (kit.files[k] ? kitFile(kit.files[k]!) : null);
   return { ...d, train: f("train"), test: f("test"), taxonomy: f("taxonomy"), golden: f("golden"),
-    label: d.label || `Kit di prova ${kit.variant}`, trainCols: {}, testCols: {}, colsTouched: false };
+    label: d.label && !AUTO_LABEL.test(d.label) ? d.label : label ?? `Kit di prova ${kit.variant}`, trainCols: {}, testCols: {}, colsTouched: false };
 }

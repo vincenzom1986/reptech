@@ -19,7 +19,7 @@ const full = { ...emptyDraft(), train: file("training.xlsx"), test: file("test.c
   opts: { sentiment_engine: "auto" }, trainCols: { id: "ID", text: "Post", sentiment: "Sent", topic: "Topic" }, testCols: { id: "id", text: "testo" } };
 const view = (over: Partial<Parameters<typeof DataStepView>[0]> = {}) => renderToStaticMarkup(
   <DataStepView draft={full} onChange={noop} preview={preview()} previewBusy={false} settings={SETTINGS} busy={false}
-    onReread={noop} onRetryPreview={noop} onKit={noop} onRehearsal={noop} {...over} />);
+    onReread={noop} onRetryPreview={noop} onSynthetic={noop} onRehearsal={noop} {...over} />);
 
 describe("passo Dati", () => {
   it("tre file con quanto è stato capito, anteprima di 6 righe, colonne riconosciute", () => {
@@ -55,15 +55,17 @@ describe("passo Dati", () => {
     const box = html.slice(html.indexOf('id="rdi-llm_topic_names"') - 200, html.indexOf('id="rdi-llm_topic_names-help"'));
     expect(box).not.toMatch(/>(Sì|No)</);
   });
-  it("colonna destra: configurazione, dati reali, distribuzione, kit di prova", () => {
+  it("colonna destra: configurazione, dati reali, distribuzione, generatore di dati sintetici", () => {
     const html = view();
     expect(html).toContain("Configurazione del giro");
     expect(html).toContain('id="rdi-sentiment_engine"');
     expect(html).toContain('id="rdi-dati-reali"');
     expect(html).toContain("Negativo 50% (1500)");
     expect(html).toContain("Carte (800)");
-    expect(html).toContain("Usa un kit di prova");
-    expect(html).toContain("Kit B (Excel)");
+    expect(html).toContain("Genera dati sintetici");
+    expect(html).toContain("B · Excel");
+    expect(html).toContain("Genera e carica");
+    expect(html).toContain("Prova generale (A, B, C e Foundry spento)");
   });
   it("errori dell'anteprima e rilettura con le colonne scelte", () => {
     const html = view({ preview: preview({ ok: false, errors: ["Training: colonna del testo non trovata"] }),

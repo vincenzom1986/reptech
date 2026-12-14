@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { RdiPreview, RdiRun, RdiSettingsResponse, RdiVersion } from "@/api";
-import { cancelRdiRun, downloadRdi, getRdiKit, getRdiRun, getRdiSettings, previewRdi, retryRdiRun, startRdiRehearsal, startRdiRun } from "@/api";
+import { cancelRdiRun, downloadRdi, generateRdiSynthetic, getRdiRun, getRdiSettings, previewRdi, retryRdiRun, startRdiRehearsal, startRdiRun } from "@/api";
 import { ErrorBlock, InlineMessage, TableSkeleton } from "@/design-system";
 import { saveBlob } from "@/lib/reptechFormat";
 import { BottomBar, StepScrollArea } from "./BottomBar";
@@ -99,7 +99,7 @@ export function RunWorkspace({ runId, onExit, onOpenRun, onRehearsalStarted }: {
     setStartError(null);
     if (draftFiles(draft)) readPreview(false);
     else { previewSeq.current++; setPreview(null); setPreviewError(null); setPreviewBusy(false); }
-  }, [draft.train, draft.test, draft.taxonomy]);              // eslint-disable-line react-hooks/exhaustive-deps
+  }, [draft.train, draft.test, draft.taxonomy, draft.golden]);              // eslint-disable-line react-hooks/exhaustive-deps
 
   const wrap = (p: Promise<unknown>, prefix = "") => {
     setBusy(true); setErr(null);
@@ -140,7 +140,7 @@ export function RunWorkspace({ runId, onExit, onOpenRun, onRehearsalStarted }: {
       <DataStepView draft={draft} onChange={(p) => { setStartError(null); setDraft((d) => ({ ...d, ...p })); }} preview={preview} previewBusy={previewBusy}
         previewError={previewError} onRetryPreview={() => readPreview(false)} startError={startError}
         settings={settings} busy={busy} onReread={() => readPreview(true)}
-        onKit={(v) => wrap(getRdiKit(v).then((k) => setDraft((d) => kitDraft(d, k))), "Kit di prova non disponibile: ")}
+        onSynthetic={(p) => wrap(generateRdiSynthetic(p).then((k) => setDraft((d) => kitDraft(d, k, k.label))), "Dati sintetici non generati: ")}
         onRehearsal={() => wrap(startRdiRehearsal(true).then(() => (onRehearsalStarted ?? onExit)()), "Prova generale non avviata: ")} />);
   } else if (step === 1) {
     body = <ProcessingView run={run} now={now} />;

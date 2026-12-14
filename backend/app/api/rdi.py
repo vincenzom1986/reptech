@@ -15,7 +15,7 @@ import zipfile
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, defer
 
 from app.api.deps import AuthCtx, require_role
@@ -188,11 +188,14 @@ def status(db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) ->
 
 @router.post("/preview")
 async def preview(train: UploadFile = File(...), test: UploadFile = File(...), taxonomy: UploadFile = File(...),
+                  golden: UploadFile | None = File(None),
                   train_columns: str | None = Form(None), test_columns: str | None = Form(None),
                   ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
     tr, te, tx = await _read(train, "Training"), await _read(test, "Test"), await _read(taxonomy, "Tassonomia")
+    gd = await _read(golden, "Golden") if golden is not None else None
     return J.preview(tr[1], tr[0], te[1], te[0], tx[1], tx[0],
-                     _json_form(train_columns, "train_columns") or None, _json_form(test_columns, "test_columns") or None)
+                     _json_form(train_columns, "train_columns") or None, _json_form(test_columns, "test_columns") or None,
+                     golden=gd)
 
 
 @router.post("/runs", status_code=202)
@@ -243,6 +246,35 @@ def kit(variant: str, ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
         raise HTTPException(status_code=404, detail="Kit sconosciuto: A, B o C")
     files = kit_files(spec[0], seed=spec[1])
     return {"variant": spec[0], "label": spec[2],
+            "files": {k: {"name": n, "data": base64.b64encode(b).decode("ascii")} for k, (n, b) in files.items()}}
+
+
+class SyntheticIn(BaseModel):
+    formato: str = Field("A", pattern="^[ABCabc]$")
+    n_train: int = Field(300, ge=20, le=5000)
+    n_test: int = Field(600, ge=20, le=5000)
+    seed: int = Field(7, ge=0, le=2**31 - 1)
+    negativo: float = Field(45, ge=0, le=100)
+    positivo: float = Field(25, ge=0, le=100)
+    neutro: float = Field(30, ge=0, le=100)
+    fuori_tema: float = Field(0.10, ge=0, le=0.9)
+    ironia: float | None = Field(None, ge=0, le=1)
+    coerente: bool = True
+
+
+@router.post("/synthetic")
+def synthetic(body: SyntheticIn, ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
+    """Dati sintetici con parametri (formato dei file, quantità, mix, fuori tema, ironia): training, test,
+    tassonomia e golden generati in memoria con regole fisse, senza modelli linguistici né costi."""
+    from app.reptech.core.rdi.kit import KitOptions, kit_files
+    try:
+        opt = KitOptions(negativo=body.negativo, positivo=body.positivo, neutro=body.neutro,
+                         fuori_tema=body.fuori_tema, ironia=body.ironia, coerente=body.coerente)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    v = body.formato.upper()
+    files = kit_files(v, seed=body.seed, n_train=body.n_train, n_test=body.n_test, options=opt)
+    return {"variant": v, "label": f"Dati sintetici {v} · seme {body.seed}",
             "files": {k: {"name": n, "data": base64.b64encode(b).decode("ascii")} for k, (n, b) in files.items()}}
 
 

@@ -1,17 +1,16 @@
 import { Fragment } from "react";
 import { AlertTriangle } from "lucide-react";
-import type { RdiColumns, RdiPreview, RdiRun, RdiSettingsResponse, RdiTablePreview, RdiValues } from "@/api";
+import type { RdiColumns, RdiPreview, RdiRun, RdiSettingsResponse, RdiSyntheticParams, RdiTablePreview, RdiValues } from "@/api";
 import { Button, Card, CardContent, CardHeader, EmptyState, InlineMessage, NativeSelect, TableSkeleton, TextInput,
   typography } from "@/design-system";
 import { FileInput } from "@/components/ui/file-input";
 import { FieldControl } from "../RdiConfig";
 import { type Draft, RUN_KEYS, distribution } from "./draft";
+import { DataViewer } from "./DataViewer";
+import { SyntheticCard } from "./Synthetic";
 
 const ACCEPT_TABLE = ".csv,.tsv,.txt,.xlsx,.json";
 const ROLE_LABEL: Record<string, string> = { id: "Identificativo", text: "Testo", sentiment: "Sentiment", topic: "Topic" };
-export const KITS: { variant: "A" | "B" | "C"; label: string }[] = [
-  { variant: "A", label: "Kit A (CSV ;)" }, { variant: "B", label: "Kit B (Excel)" }, { variant: "C", label: "Kit C (CSV , + JSON)" },
-];
 
 export function FileSlot({ label, accept, file, onFile, info }: {
   label: string; accept: string; file: File | null; onFile: (f: File | null) => void; info?: string | null;
@@ -142,28 +141,17 @@ export function DistributionCard({ t }: { t: RdiTablePreview | null }) {
   );
 }
 
-export function KitCard({ busy, onKit, onRehearsal }: { busy: boolean; onKit: (v: "A" | "B" | "C") => void; onRehearsal: () => void }) {
-  return (
-    <Card>
-      <CardHeader title="Usa un kit di prova" description="File finti generati sul server, con il golden: per provare il percorso senza materiale della Banca" />
-      <CardContent className="flex flex-wrap gap-2 py-4">
-        {KITS.map((k) => <Button key={k.variant} size="sm" variant="outline" disabled={busy} onClick={() => onKit(k.variant)}>{k.label}</Button>)}
-        <Button size="sm" variant="ghost" disabled={busy} onClick={onRehearsal}>Prova generale (A, B, C e Foundry spento)</Button>
-      </CardContent>
-    </Card>
-  );
-}
-
 function trainInfo(p: RdiPreview | null): string | null {
   const t = p?.train;
   return t ? `${t.name} · ${t.righe} righe · testo «${t.colonne.text ?? "?"}», sentiment «${t.colonne.sentiment ?? "?"}», topic «${t.colonne.topic ?? "?"}»` : null;
 }
 
-/** Passo 1: file, quanto è stato capito, anteprima e colonne; a destra configurazione del giro, dati reali, distribuzione, kit. */
-export function DataStepView({ draft, onChange, preview, previewBusy, settings, busy, onReread, onRetryPreview, onKit, onRehearsal,
+/** Passo 1: file, quanto è stato capito, anteprima, colonne e dati completi; a destra configurazione del giro, dati reali,
+ *  distribuzione e generatore di dati sintetici. */
+export function DataStepView({ draft, onChange, preview, previewBusy, settings, busy, onReread, onRetryPreview, onSynthetic, onRehearsal,
   startError, previewError }: {
   draft: Draft; onChange: (p: Partial<Draft>) => void; preview: RdiPreview | null; previewBusy: boolean;
-  settings: RdiSettingsResponse | null; busy: boolean; onReread: () => void; onKit: (v: "A" | "B" | "C") => void; onRehearsal: () => void;
+  settings: RdiSettingsResponse | null; busy: boolean; onReread: () => void; onSynthetic: (p: RdiSyntheticParams) => void; onRehearsal: () => void;
   /** Rilancia la lettura dei file dopo un errore dell'anteprima. */
   onRetryPreview: () => void;
   /** La lettura dei file non è riuscita (rete, server): l'anteprima manca. */
@@ -204,13 +192,14 @@ export function DataStepView({ draft, onChange, preview, previewBusy, settings, 
           {preview.test && <PreviewCard title="Test" t={preview.test} roles={["id", "text"]} cols={draft.testCols}
             onCol={(r, c) => onChange({ testCols: { ...draft.testCols, [r]: c }, colsTouched: true })} />}
           {draft.colsTouched && <Button size="sm" variant="outline" disabled={previewBusy} onClick={onReread}>Rileggi con queste colonne</Button>}
+          {(preview.train?.righe_tutte || preview.test?.righe_tutte) && <DataViewer preview={preview} />}
         </>}
       </div>
       <div className="space-y-4">
         <RunConfigCard settings={settings} values={draft.opts} onChange={(k, v) => onChange({ opts: { ...draft.opts, [k]: v } })} />
         <RealDataCard checked={draft.realData} onChange={(v) => onChange({ realData: v })} />
         <DistributionCard t={preview?.train ?? null} />
-        <KitCard busy={busy} onKit={onKit} onRehearsal={onRehearsal} />
+        <SyntheticCard busy={busy} onGenerate={onSynthetic} onRehearsal={onRehearsal} />
       </div>
     </div>
   );

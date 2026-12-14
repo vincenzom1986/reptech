@@ -242,7 +242,8 @@ def llm_params(values: dict) -> dict:
 # --- anteprima ---------------------------------------------------------------------------------
 
 def preview(train: bytes, train_name: str, test: bytes, test_name: str, taxonomy: bytes, taxonomy_name: str,
-            train_columns: dict | None = None, test_columns: dict | None = None) -> dict:
+            train_columns: dict | None = None, test_columns: dict | None = None,
+            golden: tuple[str, bytes] | None = None) -> dict:
     """Cosa verrà letto: tassonomia, colonne riconosciute, conteggi, anomalie, prime righe.
     Ogni parte riporta il proprio errore senza bloccare le altre (l'utente vede tutto in una volta)."""
     from app.reptech.core.rdi import dataset as D
@@ -265,7 +266,10 @@ def preview(train: bytes, train_name: str, test: bytes, test_name: str, taxonomy
                 "separatore": t.delimiter, "codifica": t.encoding, "intestazione": t.header,
                 "colonne": ds.columns, "righe": len(recs), "avvisi": ds.issues[:50], "avvisi_totali": len(ds.issues),
                 "esempi": [{"id": r.id, "testo": r.text[:300], "sentiment": r.sentiment,
-                            "topic": r.topics} for r in recs[:6]]}
+                            "topic": r.topics} for r in recs[:6]],
+                # tutte le righe, per controllare i dati nella pagina (testo intero fino a 2000 caratteri)
+                "righe_tutte": [{"id": r.id, "testo": r.text[:2000], "sentiment": r.sentiment, "topic": r.topics}
+                                for r in recs]}
         if kind == "train":
             info["sentiment"] = dict(Counter(r.sentiment for r in recs if r.sentiment))
             topics = Counter(t for r in recs for t in (r.topics or []))
@@ -282,6 +286,23 @@ def preview(train: bytes, train_name: str, test: bytes, test_name: str, taxonomy
         out["test"] = _table(D.load_test(D.read_table(test, test_name), test_columns), "test")
     except Exception as exc:                                     # noqa: BLE001
         out["errors"].append(f"Test: {exc}")
+    out["golden"] = None
+    if golden is not None and tax is not None:
+        # etichette attese del test (solo prove interne): si affiancano alle righe del test per controllarle
+        try:
+            g = {r.id: r for r in D.load_golden(D.read_table(golden[1], golden[0]), tax).records}
+            if out["test"]:
+                for row in out["test"]["righe_tutte"]:
+                    ref = g.get(row["id"])
+                    row["sentiment_atteso"] = ref.sentiment if ref else None
+                    row["topic_atteso"] = ref.topics if ref else None
+                ids = {row["id"] for row in out["test"]["righe_tutte"]}
+                out["golden"] = {"name": golden[0], "righe": len(g), "senza_test": len(set(g) - ids),
+                                 "test_senza_golden": len(ids - set(g))}
+            else:
+                out["golden"] = {"name": golden[0], "righe": len(g), "senza_test": len(g), "test_senza_golden": 0}
+        except Exception as exc:                                 # noqa: BLE001
+            out["errors"].append(f"Golden: {exc}")
     if out["train"] and out["test"]:
         tr_ids = {r["id"] for r in out["train"]["esempi"]}
         if tr_ids & {r["id"] for r in out["test"]["esempi"]}:

@@ -95,7 +95,8 @@ def test_review_routes_are_for_supervisors_only(client, db, db_org_id):
     calls = [("get", f"/rdi/runs/{rid}/review", None), ("put", f"/rdi/runs/{rid}/review/sentiment/2", {"value": "neutro"}),
              ("delete", f"/rdi/runs/{rid}/review/sentiment/2", None), ("get", f"/rdi/runs/{rid}/corrections", None),
              ("get", f"/rdi/runs/{rid}/delivery", None), ("get", f"/rdi/runs/{rid}/download", None),
-             ("post", f"/rdi/runs/{rid}/retry", None), ("get", "/rdi/kit/A", None)]
+             ("post", f"/rdi/runs/{rid}/retry", None), ("get", "/rdi/kit/A", None),
+             ("post", "/rdi/synthetic", {})]
     for method, url, body in calls:
         r = getattr(client, method)(url, **({"json": body} if body is not None else {}))
         assert r.status_code == 403, (method, url, r.status_code)

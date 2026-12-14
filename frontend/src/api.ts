@@ -1439,10 +1439,18 @@ export interface RdiTablePreview {
   name: string; formato: string; separatore: string | null; codifica: string | null; intestazione: string[];
   colonne: Record<string, string | null>; righe: number; avvisi: string[]; avvisi_totali: number;
   esempi: { id: string; testo: string; sentiment: string | null; topic: string[] | null }[];
+  /** Tutte le righe lette (testo fino a 2000 caratteri); nel test, con il golden, anche le etichette attese. */
+  righe_tutte?: RdiDataRow[];
   sentiment?: Record<string, number>; topic_piu_frequenti?: [string, number][]; senza_topic?: number;
+}
+export interface RdiDataRow {
+  id: string; testo: string; sentiment: string | null; topic: string[] | null;
+  sentiment_atteso?: string | null; topic_atteso?: string[] | null;
 }
 export interface RdiPreview {
   ok: boolean; errors: string[];
+  /** Golden letto insieme al test (solo prove interne). */
+  golden?: null | { name: string; righe: number; senza_test: number; test_senza_golden: number };
   taxonomy: null | { name: string; topic: number; macro_topic: number; specificazioni: number; con_propagazione: number;
     profondita_max: number; avvisi: string[]; nodi: { nome: string; padre: string | null; propagazione: boolean }[] };
   train: RdiTablePreview | null; test: RdiTablePreview | null;
@@ -1585,6 +1593,13 @@ export const listRdiCorrections = async (id: number) =>
 export const getRdiDelivery = async (id: number, version: RdiVersion) =>
   jsonOrError<RdiDelivery>(await apiFetch(`/rdi/runs/${id}/delivery?version=${version}`), "consegna");
 export const getRdiKit = async (variant: string) => jsonOrError<RdiKit>(await apiFetch(`/rdi/kit/${variant}`), "kit di prova");
+/** Parametri dei dati sintetici: generati sul server con regole fisse, senza modelli linguistici né costi. */
+export interface RdiSyntheticParams {
+  formato: "A" | "B" | "C"; n_train: number; n_test: number; seed: number;
+  negativo: number; positivo: number; neutro: number; fuori_tema: number; ironia: number | null; coerente: boolean;
+}
+export const generateRdiSynthetic = async (p: RdiSyntheticParams) =>
+  jsonOrError<RdiKit>(await apiFetch("/rdi/synthetic", { ...rdiJson, body: JSON.stringify(p) }), "dati sintetici");
 /** File di un kit (base64) come `File` del browser, da usare come un file scelto a mano. */
 export function kitFile(f: RdiKitFile): File {
   const bin = atob(f.data);
