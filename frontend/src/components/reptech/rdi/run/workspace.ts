@@ -63,7 +63,7 @@ export const reviewMountKey = (t: ReviewTarget | null) => (t ? `review:${t.task}
 
 /** Perché «Avvia elaborazione» è bloccato oltre al caso generico (file mancanti → motivo della barra). */
 export function startReasonFor(d: Draft, p: RdiPreview | null, previewBusy: boolean, previewError: string | null): string | undefined {
-  if (!draftFiles(d)) return undefined;
+  if (!draftFiles(d)) return d.source === null ? "Scegli da dove arrivano i dati" : d.source === "synthetic" ? "Genera i dati sintetici" : undefined;
   if (previewBusy) return "Lettura dei file in corso…";
   if (!p) return previewError ? "Lettura dei file non riuscita: usa «Rileggi»" : undefined;
   if (p.ok) return undefined;

@@ -1,11 +1,12 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import type { RdiColumns, RdiPreview, RdiRun, RdiSettingsResponse, RdiSyntheticParams, RdiTablePreview, RdiValues } from "@/api";
 import { Button, Card, CardContent, CardHeader, EmptyState, InlineMessage, NativeSelect, TableSkeleton, TextInput,
   typography } from "@/design-system";
 import { FileInput } from "@/components/ui/file-input";
 import { FieldControl } from "../RdiConfig";
-import { type Draft, RUN_KEYS, distribution } from "./draft";
+import { type DataSource, type Draft, RUN_KEYS, distribution } from "./draft";
+import { cn } from "@/lib/utils";
 import { DataViewer } from "./DataViewer";
 import { SyntheticCard } from "./Synthetic";
 
@@ -146,11 +147,81 @@ function trainInfo(p: RdiPreview | null): string | null {
   return t ? `${t.name} · ${t.righe} righe · testo «${t.colonne.text ?? "?"}», sentiment «${t.colonne.sentiment ?? "?"}», topic «${t.colonne.topic ?? "?"}»` : null;
 }
 
-/** Passo 1: file, quanto è stato capito, anteprima, colonne e dati completi; a destra configurazione del giro, dati reali,
- *  distribuzione e generatore di dati sintetici. */
-export function DataStepView({ draft, onChange, preview, previewBusy, settings, busy, onReread, onRetryPreview, onSynthetic, onRehearsal,
+/** Tappa numerata del passo Dati: numero, titolo, spiegazione breve e contenuto. */
+function Stage({ n, title, description, children, muted }: { n: number; title: string; description: string; children?: ReactNode; muted?: boolean }) {
+  return (
+    <section aria-labelledby={`rdi-tappa-${n}`} className={cn("rounded-lg border bg-card p-5", muted && "opacity-60")}>
+      <div className="mb-4 flex items-start gap-3">
+        <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">{n}</span>
+        <div>
+          <h2 id={`rdi-tappa-${n}`} className="text-base font-semibold">{title}</h2>
+          <p className={typography.caption}>{description}</p>
+        </div>
+      </div>
+      {children && <div className="space-y-4 sm:pl-10">{children}</div>}
+    </section>
+  );
+}
+
+const SOURCES: { value: DataSource; title: string; when: string; what: string }[] = [
+  { value: "bank", title: "File della Banca", when: "Il giorno della prova",
+    what: "Carichi training, test e tassonomia ricevuti dal Portale Gare. Il giro è segnato come «dati reali»: solo deployment in zona UE." },
+  { value: "synthetic", title: "Dati sintetici", when: "Per provare il percorso",
+    what: "Il sistema genera training, test, tassonomia e golden con i parametri che scegli. Nessun costo, nessun dato reale." },
+];
+
+/** Scelta della fonte: due schede grandi, una sola attiva (gruppo di radio). */
+export function SourceChoice({ value, onChange }: { value: DataSource | null; onChange: (s: DataSource) => void }) {
+  return (
+    <fieldset className="grid gap-3 md:grid-cols-2">
+      <legend className="sr-only">Da dove arrivano i dati</legend>
+      {SOURCES.map((o) => {
+        const on = value === o.value;
+        return (
+          <label key={o.value} className={cn("flex cursor-pointer gap-3 rounded-lg border-2 p-4 transition-colors",
+            on ? "border-primary bg-accent/40" : "border-border hover:border-primary/50")}>
+            <input type="radio" name="rdi-fonte" value={o.value} checked={on} onChange={() => onChange(o.value)}
+              className="mt-1 h-4 w-4 accent-[hsl(var(--primary))]" />
+            <span className="space-y-1">
+              <span className="block font-semibold">{o.title}</span>
+              <span className="block text-xs font-medium uppercase tracking-wide text-primary">{o.when}</span>
+              <span className={cn("block", typography.caption)}>{o.what}</span>
+            </span>
+          </label>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+/** Riepilogo di quanto è stato letto: una riga per file con l'esito. */
+function ReadSummary({ preview }: { preview: RdiPreview }) {
+  const t = preview.taxonomy;
+  const rows: [string, string | null][] = [
+    ["Training", preview.train ? `${preview.train.righe} post etichettati` : null],
+    ["Test", preview.test ? `${preview.test.righe} post da classificare` : null],
+    ["Tassonomia", t ? `${t.topic} topic (${t.macro_topic} macro-topic, ${t.specificazioni} specificazioni), ${t.con_propagazione} con propagazione` : null],
+    ["Golden", preview.golden ? `${preview.golden.righe} etichette attese per il test` : "nessuno (facoltativo)"],
+  ];
+  return (
+    <dl className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      {rows.map(([k, v]) => (
+        <div key={k} className="rounded-md border px-3 py-2">
+          <dt className={typography.label}>{k}</dt>
+          <dd className="text-sm">{v ?? "—"}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Passo 1 in tre tappe: 1) nome e configurazioni del giro, 2) da dove arrivano i dati (file della Banca, con «dati reali»,
+ *  o dati sintetici), 3) controllo di quanto è stato letto, colonne e tutte le righe; l'avvio è nella barra in basso. */
+export function DataStepView({ draft, onChange, onSource, preview, previewBusy, settings, busy, onReread, onRetryPreview, onSynthetic, onRehearsal,
   startError, previewError }: {
   draft: Draft; onChange: (p: Partial<Draft>) => void; preview: RdiPreview | null; previewBusy: boolean;
+  /** Cambio della fonte dei dati (toglie i file dell'altra fonte). */
+  onSource: (s: DataSource) => void;
   settings: RdiSettingsResponse | null; busy: boolean; onReread: () => void; onSynthetic: (p: RdiSyntheticParams) => void; onRehearsal: () => void;
   /** Rilancia la lettura dei file dopo un errore dell'anteprima. */
   onRetryPreview: () => void;
@@ -160,51 +231,84 @@ export function DataStepView({ draft, onChange, preview, previewBusy, settings, 
   startError?: string | null;
 }) {
   const tax = preview?.taxonomy;
+  const src = draft.source;
+  const loaded = !!(draft.train && draft.test && draft.taxonomy);
   const full = !!preview && !!(preview.train?.righe_tutte || preview.test?.righe_tutte);
+  const colsOpen = draft.colsTouched || (!!preview && !preview.ok);
+  let check: ReactNode;
+  if (!loaded) {
+    check = <EmptyState title={src === "synthetic" ? "Genera i dati sintetici" : "Carica training, test e tassonomia"}
+      description={src === "synthetic" ? "Imposta i parametri nella tappa 2 e premi «Genera e carica»: i dati compaiono qui."
+        : "CSV (separatore ; , o tab, qualunque codifica), Excel o JSON: le colonne si riconoscono da sole e qui si possono correggere."} />;
+  } else if (previewBusy && !preview) {
+    check = <TableSkeleton rows={6} label="Lettura dei file" />;
+  } else if (!preview) {
+    check = previewError ? (
+      <div className="flex flex-wrap items-center gap-3">
+        <InlineMessage tone="error">{previewError}</InlineMessage>
+        <Button size="sm" variant="outline" onClick={onRetryPreview}>Rileggi</Button>
+      </div>
+    ) : <p className={typography.muted}>Anteprima non disponibile</p>;
+  } else {
+    check = <>
+      {preview.errors.map((e) => <InlineMessage key={e} tone="error">{e}</InlineMessage>)}
+      {preview.ok && <InlineMessage tone="success">Dati letti correttamente: controlla le righe qui sotto, poi premi «Avvia elaborazione».</InlineMessage>}
+      <ReadSummary preview={preview} />
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <details open={colsOpen} className="rounded-md border px-4 py-3">
+          <summary className="cursor-pointer text-sm font-medium">Colonne riconosciute e prime righe (da correggere solo se sbagliate)</summary>
+          <div className="mt-3 space-y-3">
+            {preview.train && <PreviewCard title="Training" t={preview.train} roles={["id", "text", "sentiment", "topic"]} cols={draft.trainCols}
+              onCol={(r, c) => onChange({ trainCols: { ...draft.trainCols, [r]: c }, colsTouched: true })} />}
+            {preview.test && <PreviewCard title="Test" t={preview.test} roles={["id", "text"]} cols={draft.testCols}
+              onCol={(r, c) => onChange({ testCols: { ...draft.testCols, [r]: c }, colsTouched: true })} />}
+            {draft.colsTouched && <Button size="sm" variant="outline" disabled={previewBusy} onClick={onReread}>Rileggi con queste colonne</Button>}
+          </div>
+        </details>
+        <DistributionCard t={preview.train ?? null} />
+      </div>
+      {full && <DataViewer preview={preview} />}
+    </>;
+  }
   return (
-    <div className="space-y-6">
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <div className="space-y-4">
-        {startError && <InlineMessage tone="error">{startError.startsWith("Giro con dati reali bloccato") ? startError : `Errore: ${startError}`}</InlineMessage>}
-        <div className="grid gap-2">
-          <FileSlot label="Training (etichettato)" accept={ACCEPT_TABLE} file={draft.train} onFile={(f) => onChange({ train: f })} info={trainInfo(preview)} />
-          <FileSlot label="Test (da classificare)" accept={ACCEPT_TABLE} file={draft.test} onFile={(f) => onChange({ test: f })}
-            info={preview?.test ? `${preview.test.name} · ${preview.test.righe} righe` : null} />
-          <FileSlot label="Tassonomia (JSON)" accept=".json" file={draft.taxonomy} onFile={(f) => onChange({ taxonomy: f })}
-            info={tax ? `${tax.topic} topic (${tax.macro_topic} macro-topic, ${tax.specificazioni} specificazioni), ${tax.con_propagazione} con propagazione` : null} />
-          <FileSlot label="Golden (facoltativo, solo prove interne)" accept={ACCEPT_TABLE} file={draft.golden} onFile={(f) => onChange({ golden: f })} />
-          <label className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="font-medium">Nome del giro (facoltativo)</span>
-            <TextInput className="w-72" value={draft.label} placeholder="es. Prova 17/12 – dataset Banca" onChange={(e) => onChange({ label: e.target.value })} />
-          </label>
-        </div>
-        {!draft.train || !draft.test || !draft.taxonomy ? (
-          <EmptyState title="Carica training, test e tassonomia" description="CSV (separatore ; , o tab, qualunque codifica), Excel o JSON: le colonne si riconoscono da sole e qui sotto si possono correggere." />
-        ) : previewBusy && !preview ? <TableSkeleton rows={6} label="Lettura dei file" /> : !preview ? (
-          previewError ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <InlineMessage tone="error">{previewError}</InlineMessage>
-              <Button size="sm" variant="outline" onClick={onRetryPreview}>Rileggi</Button>
-            </div>
-          ) : <p className={typography.muted}>Anteprima non disponibile</p>
-        ) : <>
-          {preview.errors.map((e) => <InlineMessage key={e} tone="error">{e}</InlineMessage>)}
-          {preview.train && <PreviewCard title="Training" t={preview.train} roles={["id", "text", "sentiment", "topic"]} cols={draft.trainCols}
-            onCol={(r, c) => onChange({ trainCols: { ...draft.trainCols, [r]: c }, colsTouched: true })} />}
-          {preview.test && <PreviewCard title="Test" t={preview.test} roles={["id", "text"]} cols={draft.testCols}
-            onCol={(r, c) => onChange({ testCols: { ...draft.testCols, [r]: c }, colsTouched: true })} />}
-          {draft.colsTouched && <Button size="sm" variant="outline" disabled={previewBusy} onClick={onReread}>Rileggi con queste colonne</Button>}
-        </>}
-      </div>
-      <div className="space-y-4">
+    <div className="space-y-5">
+      {startError && <InlineMessage tone="error">{startError.startsWith("Giro con dati reali bloccato") ? startError : `Errore: ${startError}`}</InlineMessage>}
+      <p className={cn("rounded-lg bg-muted/50 px-4 py-3", typography.caption)}>
+        <strong className="text-foreground">Come si procede.</strong>{" "}
+        Prepari il giro in tre tappe: imposti nome e configurazioni, scegli da dove arrivano i dati, li controlli e premi «Avvia elaborazione» in basso a destra.
+        Dopo l'avvio il giro passa da solo all'Elaborazione; a fine elaborazione c'è la Revisione dei casi incerti, poi la Consegna dei file.
+      </p>
+      <Stage n={1} title="Imposta il giro" description="Nome e configurazioni dei motori: partono dal profilo attivo (Modelli AI) e le modifiche valgono solo per questo giro.">
+        <label className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-medium">Nome del giro (facoltativo)</span>
+          <TextInput className="w-80" value={draft.label} placeholder="es. Prova 17/12 – dataset Banca" onChange={(e) => onChange({ label: e.target.value })} />
+        </label>
         <RunConfigCard settings={settings} values={draft.opts} onChange={(k, v) => onChange({ opts: { ...draft.opts, [k]: v } })} />
-        <RealDataCard checked={draft.realData} onChange={(v) => onChange({ realData: v })} />
-        <DistributionCard t={preview?.train ?? null} />
-        <SyntheticCard busy={busy} onGenerate={onSynthetic} onRehearsal={onRehearsal} />
-      </div>
-    </div>
-    {/* a tutta larghezza: i testi dei post si leggono senza andare a capo parola per parola */}
-    {full && preview && <DataViewer preview={preview} />}
+      </Stage>
+      <Stage n={2} title="Da dove arrivano i dati?" description="Scegli una delle due strade: cambiando strada i file dell'altra si tolgono.">
+        <SourceChoice value={src} onChange={onSource} />
+        {src === "bank" && <>
+          <div className="grid gap-2">
+            <FileSlot label="Training (etichettato)" accept={ACCEPT_TABLE} file={draft.train} onFile={(f) => onChange({ train: f })} info={trainInfo(preview)} />
+            <FileSlot label="Test (da classificare)" accept={ACCEPT_TABLE} file={draft.test} onFile={(f) => onChange({ test: f })}
+              info={preview?.test ? `${preview.test.name} · ${preview.test.righe} righe` : null} />
+            <FileSlot label="Tassonomia (JSON)" accept=".json" file={draft.taxonomy} onFile={(f) => onChange({ taxonomy: f })}
+              info={tax ? `${tax.topic} topic (${tax.macro_topic} macro-topic, ${tax.specificazioni} specificazioni), ${tax.con_propagazione} con propagazione` : null} />
+            <FileSlot label="Golden (facoltativo, solo prove interne)" accept={ACCEPT_TABLE} file={draft.golden} onFile={(f) => onChange({ golden: f })} />
+          </div>
+          <RealDataCard checked={draft.realData} onChange={(v) => onChange({ realData: v })} />
+        </>}
+        {src === "synthetic" && <>
+          {loaded && <InlineMessage tone="success">{`Dati generati: ${draft.label || "dati sintetici"}. Puoi cambiare i parametri e rigenerare.`}</InlineMessage>}
+          <SyntheticCard busy={busy} onGenerate={onSynthetic} onRehearsal={onRehearsal} />
+          <p className={typography.caption}>Dati sintetici: il giro non è segnato come «dati reali», quindi può usare qualunque deployment configurato.</p>
+        </>}
+      </Stage>
+      <Stage n={3} title="Controlla i dati e avvia" muted={!src}
+        description={src ? "Quanto è stato letto, le colonne riconosciute, la distribuzione e tutte le righe. Se è tutto a posto premi «Avvia elaborazione» in basso a destra."
+          : "Disponibile dopo la scelta della tappa 2."}>
+        {src && check}
+      </Stage>
     </div>
   );
 }

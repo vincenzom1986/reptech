@@ -102,7 +102,9 @@ describe("motivo dell'avvio bloccato", () => {
   const f = (n: string) => new File(["x"], n);
   const files = { ...emptyDraft(), train: f("t.csv"), test: f("x.csv"), taxonomy: f("j.json") };
   it("senza file vale il motivo generico della barra", () => {
-    expect(startReasonFor(emptyDraft(), null, false, null)).toBeUndefined();
+    expect(startReasonFor(emptyDraft(), null, false, null)).toBe("Scegli da dove arrivano i dati");
+    expect(startReasonFor({ ...emptyDraft(), source: "synthetic" }, null, false, null)).toBe("Genera i dati sintetici");
+    expect(startReasonFor({ ...emptyDraft(), source: "bank" }, null, false, null)).toBeUndefined();
   });
   it("lettura in corso, lettura fallita, errori dell'anteprima", () => {
     expect(startReasonFor(files, null, true, null)).toBe("Lettura dei file in corso…");

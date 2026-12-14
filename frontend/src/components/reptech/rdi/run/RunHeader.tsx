@@ -6,7 +6,7 @@ import { Stepper } from "./Stepper";
 import type { Step } from "./steps";
 
 export function runSubtitle(run: RdiRun | null): string {
-  if (!run) return "Carica i file, controlla cosa è stato letto e avvia l'elaborazione";
+  if (!run) return "Imposta il giro, scegli i dati (file della Banca o sintetici), controllali e avvia l'elaborazione";
   return [`Training ${run.files.train}`, `test ${run.files.test}`, `tassonomia ${run.files.taxonomy}`,
     run.profile ? `profilo ${run.profile}` : ""].filter(Boolean).join(" · ");
 }

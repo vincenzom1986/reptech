@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { RdiField, RdiSettingsResponse } from "@/api";
 import { DataStepView, DataSummary } from "./DataStep";
-import { emptyDraft } from "./draft";
+import { emptyDraft, switchSource } from "./draft";
 import { preview, run } from "./testFixtures";
 
 const noop = () => {};
@@ -15,10 +15,10 @@ const SETTINGS: RdiSettingsResponse = {
   values: { sentiment_engine: "auto" }, defaults: {}, models: [],
 };
 const file = (n: string) => new File(["x"], n);
-const full = { ...emptyDraft(), train: file("training.xlsx"), test: file("test.csv"), taxonomy: file("tassonomia.json"),
+const full = { ...emptyDraft(), source: "bank" as const, train: file("training.xlsx"), test: file("test.csv"), taxonomy: file("tassonomia.json"),
   opts: { sentiment_engine: "auto" }, trainCols: { id: "ID", text: "Post", sentiment: "Sent", topic: "Topic" }, testCols: { id: "id", text: "testo" } };
 const view = (over: Partial<Parameters<typeof DataStepView>[0]> = {}) => renderToStaticMarkup(
-  <DataStepView draft={full} onChange={noop} preview={preview()} previewBusy={false} settings={SETTINGS} busy={false}
+  <DataStepView draft={full} onChange={noop} onSource={noop} preview={preview()} previewBusy={false} settings={SETTINGS} busy={false}
     onReread={noop} onRetryPreview={noop} onSynthetic={noop} onRehearsal={noop} {...over} />);
 
 describe("passo Dati", () => {
@@ -55,17 +55,51 @@ describe("passo Dati", () => {
     const box = html.slice(html.indexOf('id="rdi-llm_topic_names"') - 200, html.indexOf('id="rdi-llm_topic_names-help"'));
     expect(box).not.toMatch(/>(Sì|No)</);
   });
-  it("colonna destra: configurazione, dati reali, distribuzione, generatore di dati sintetici", () => {
+  it("tappe: configurazione per prima, poi dati, poi controllo; dati reali solo con i file della Banca", () => {
     const html = view();
+    expect(html).toContain("3000 post etichettati");
+    expect(html).toContain("Dati letti correttamente");
     expect(html).toContain("Configurazione del giro");
     expect(html).toContain('id="rdi-sentiment_engine"');
     expect(html).toContain('id="rdi-dati-reali"');
     expect(html).toContain("Negativo 50% (1500)");
     expect(html).toContain("Carte (800)");
+    expect(html).not.toContain("Genera e carica");
+    expect(html.indexOf("Imposta il giro")).toBeLessThan(html.indexOf("Configurazione del giro"));
+    expect(html.indexOf("Configurazione del giro")).toBeLessThan(html.indexOf("Da dove arrivano i dati?"));
+    expect(html.indexOf("Da dove arrivano i dati?")).toBeLessThan(html.indexOf("Controlla i dati e avvia"));
+  });
+  it("dati sintetici: generatore al posto dei file, niente «dati reali»", () => {
+    const html = view({ draft: { ...emptyDraft(), source: "synthetic" }, preview: null });
     expect(html).toContain("Genera dati sintetici");
     expect(html).toContain("B · Excel");
     expect(html).toContain("Genera e carica");
     expect(html).toContain("Prova generale (A, B, C e Foundry spento)");
+    expect(html).not.toContain("Training (etichettato)");
+    expect(html).not.toContain('id="rdi-dati-reali"');
+    expect(html).toContain("Genera i dati sintetici");
+    const done = view({ draft: { ...full, source: "synthetic", label: "Dati sintetici A · seme 7" } });
+    expect(done).toContain("Dati generati: Dati sintetici A · seme 7");
+  });
+  it("prima della scelta: configurazione e due strade, controllo in attesa", () => {
+    const html = view({ draft: emptyDraft(), preview: null });
+    expect(html).toContain("File della Banca");
+    expect(html).toContain("Dati sintetici");
+    expect((html.match(/type="radio"/g) ?? []).length).toBe(2);
+    expect(html).not.toContain("checked");
+    expect((html.match(/Disponibile dopo la scelta della tappa 2/g) ?? []).length).toBe(1);
+    expect(html).toContain("Configurazione del giro");
+    expect(html).not.toContain("Scegli file");
+    expect(html).not.toContain("Genera e carica");
+  });
+  it("cambio di fonte: via i file dell'altra, dati reali secondo la fonte, nome automatico tolto", () => {
+    const syn = { ...full, source: "synthetic" as const, golden: file("golden.csv"), label: "Dati sintetici A · seme 7" };
+    const bank = switchSource(syn, "bank");
+    expect([bank.train, bank.test, bank.taxonomy, bank.golden]).toEqual([null, null, null, null]);
+    expect(bank.realData).toBe(true);
+    expect(bank.label).toBe("");
+    expect(switchSource({ ...bank, label: "Prova mia" }, "synthetic")).toMatchObject({ realData: false, label: "Prova mia", source: "synthetic" });
+    expect(switchSource(bank, "bank")).toBe(bank);
   });
   it("errori dell'anteprima e rilettura con le colonne scelte", () => {
     const html = view({ preview: preview({ ok: false, errors: ["Training: colonna del testo non trovata"] }),
@@ -87,8 +121,8 @@ describe("passo Dati", () => {
     expect(view({ preview: null })).toContain("Anteprima non disponibile");
     expect(view({ preview: null, previewBusy: true })).not.toContain("Anteprima non disponibile");
   });
-  it("senza file: invito a caricarli", () => {
-    const html = view({ draft: emptyDraft(), preview: null });
+  it("file della Banca senza file: invito a caricarli", () => {
+    const html = view({ draft: { ...emptyDraft(), source: "bank" }, preview: null });
     expect(html).toContain("Carica training, test e tassonomia");
     expect((html.match(/Nessun file/g) ?? []).length).toBe(4);
     expect(html).not.toContain("✓");

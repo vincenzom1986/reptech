@@ -42,7 +42,8 @@ describe("elenco dei giri", () => {
     setNavIntent("rt-rdi", "new");
     const html = renderToStaticMarkup(<RdiSection />);
     expect(html).toContain("Avvia elaborazione");
-    expect(html).toContain("Carica training, test e tassonomia");
+    expect(html).toContain("Da dove arrivano i dati?");
+    expect(html).toContain("Scegli da dove arrivano i dati");
     expect(html).toContain('aria-current="step"');
   });
   it("area di lavoro: l'area che scorre viene prima della barra, non la contiene", () => {

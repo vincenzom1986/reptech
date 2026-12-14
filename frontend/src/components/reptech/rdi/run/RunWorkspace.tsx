@@ -9,7 +9,7 @@ import { DeliveryStep } from "./DeliveryStep";
 import { ProcessingView } from "./ProcessingStep";
 import { ReviewStep } from "./ReviewStep";
 import { RunHeader } from "./RunHeader";
-import { type Draft, RUN_KEYS, buildOverrides, canStart, draftFiles, emptyDraft, kitDraft } from "./draft";
+import { type Draft, RUN_KEYS, buildOverrides, canStart, draftFiles, emptyDraft, kitDraft, switchSource } from "./draft";
 import { ACTIVE } from "./format";
 import { type ActionId, STEPS, type Step, bottomBar, initialStep } from "./steps";
 import { type ReviewTarget, backToReview, llmModelName, navTarget, reviewMountKey, startReasonFor,
@@ -138,6 +138,7 @@ export function RunWorkspace({ runId, onExit, onOpenRun, onRehearsalStarted }: {
   } else if (step === 0 || !run) {
     body = run ? <DataSummary run={run} /> : (
       <DataStepView draft={draft} onChange={(p) => { setStartError(null); setDraft((d) => ({ ...d, ...p })); }} preview={preview} previewBusy={previewBusy}
+        onSource={(s) => { setStartError(null); setDraft((d) => switchSource(d, s)); }}
         previewError={previewError} onRetryPreview={() => readPreview(false)} startError={startError}
         settings={settings} busy={busy} onReread={() => readPreview(true)}
         onSynthetic={(p) => wrap(generateRdiSynthetic(p).then((k) => setDraft((d) => kitDraft(d, k, k.label))), "Dati sintetici non generati: ")}

@@ -48,45 +48,51 @@ export function SyntheticCard({ busy, onGenerate, onRehearsal }: {
   return (
     <Card>
       <CardHeader title="Genera dati sintetici"
-        description="Training, test, tassonomia e golden costruiti sul server con regole fisse (nessun modello linguistico, nessun costo). Servono a provare il percorso, non a misurare la qualità." />
-      <CardContent className="space-y-3 py-4">
-        <label htmlFor="syn-formato" className="block space-y-1">
-          <span className={typography.label}>Formato dei file</span>
-          <NativeSelect id="syn-formato" value={p.formato} onChange={(e) => set({ formato: e.target.value as RdiSyntheticParams["formato"] })}>
-            {FORMATS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
-          </NativeSelect>
-        </label>
-        <div className="grid grid-cols-2 gap-2">
-          <NumberField id="syn-train" label="Post di training" value={p.n_train} min={20} max={5000} onChange={(v) => set({ n_train: v })} />
-          <NumberField id="syn-test" label="Post di test" value={p.n_test} min={20} max={5000} onChange={(v) => set({ n_test: v })} />
-        </div>
-        <fieldset className="space-y-1">
-          <legend className={typography.label}>Mix del sentiment (pesi)</legend>
-          <div className="grid grid-cols-3 gap-2">
-            <NumberField id="syn-neg" label="Negativo" value={p.negativo} min={0} max={100} onChange={(v) => set({ negativo: v })} />
-            <NumberField id="syn-pos" label="Positivo" value={p.positivo} min={0} max={100} onChange={(v) => set({ positivo: v })} />
-            <NumberField id="syn-neu" label="Neutro" value={p.neutro} min={0} max={100} onChange={(v) => set({ neutro: v })} />
+        description="Training, test, tassonomia e golden costruiti con regole fisse (nessun modello linguistico, nessun costo). Servono a provare il percorso, non a misurare la qualità dei modelli." />
+      <CardContent className="space-y-4 py-4">
+        <div className="grid gap-6 md:grid-cols-2">
+          <div className="space-y-3">
+            <label htmlFor="syn-formato" className="block space-y-1">
+              <span className={typography.label}>Formato dei file</span>
+              <NativeSelect id="syn-formato" value={p.formato} onChange={(e) => set({ formato: e.target.value as RdiSyntheticParams["formato"] })}>
+                {FORMATS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+              </NativeSelect>
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <NumberField id="syn-train" label="Post di training" value={p.n_train} min={20} max={5000} onChange={(v) => set({ n_train: v })} />
+              <NumberField id="syn-test" label="Post di test" value={p.n_test} min={20} max={5000} onChange={(v) => set({ n_test: v })} />
+            </div>
+            <div className="flex items-end gap-2">
+              <NumberField id="syn-seed" label="Seme (stesso seme = stessi dati)" value={p.seed} min={0} max={2147483647} onChange={(v) => set({ seed: v })} />
+              <Button size="sm" variant="outline" onClick={() => set({ seed: Math.floor(Math.random() * 1_000_000) })}>Nuovo seme</Button>
+            </div>
           </div>
-        </fieldset>
-        <div className="grid grid-cols-2 gap-2">
-          <NumberField id="syn-off" label="Fuori tema" suffix="%" value={pct(p.fuori_tema)} min={0} max={90}
-            onChange={(v) => set({ fuori_tema: v / 100 })} />
-          <NumberField id="syn-irony" label="Ironia fra i negativi" suffix="%" value={p.ironia === null ? Number.NaN : pct(p.ironia)} min={0} max={100}
-            onChange={(v) => set({ ironia: Number.isNaN(v) ? null : v / 100 })} />
+          <div className="space-y-3">
+            <fieldset className="space-y-1">
+              <legend className={typography.label}>Mix del sentiment (pesi)</legend>
+              <div className="grid grid-cols-3 gap-2">
+                <NumberField id="syn-neg" label="Negativo" value={p.negativo} min={0} max={100} onChange={(v) => set({ negativo: v })} />
+                <NumberField id="syn-pos" label="Positivo" value={p.positivo} min={0} max={100} onChange={(v) => set({ positivo: v })} />
+                <NumberField id="syn-neu" label="Neutro" value={p.neutro} min={0} max={100} onChange={(v) => set({ neutro: v })} />
+              </div>
+            </fieldset>
+            <div className="grid grid-cols-2 gap-2">
+              <NumberField id="syn-off" label="Fuori tema" suffix="%" value={pct(p.fuori_tema)} min={0} max={90}
+                onChange={(v) => set({ fuori_tema: v / 100 })} />
+              <NumberField id="syn-irony" label="Ironia fra i negativi" suffix="%" value={p.ironia === null ? Number.NaN : pct(p.ironia)} min={0} max={100}
+                onChange={(v) => set({ ironia: Number.isNaN(v) ? null : v / 100 })} />
+            </div>
+            <p className={typography.caption}>Ironia vuota: come nei kit A, B e C (circa una frase negativa su cinque).</p>
+            <div className="flex items-center gap-2">
+              <input id="syn-coerente" type="checkbox" className="h-4 w-4 accent-[hsl(var(--primary))]" checked={p.coerente}
+                aria-describedby="syn-coerente-help" onChange={(e) => set({ coerente: e.target.checked })} />
+              <label htmlFor="syn-coerente" className="text-sm font-medium">Tono coerente con il tema</label>
+            </div>
+            <p id="syn-coerente-help" className={`ml-6 ${typography.caption}`}>
+              Evita frasi come «Ottima esperienza con un sms di phishing» e corregge le preposizioni. Senza spunta: generatore dei kit originali.
+            </p>
+          </div>
         </div>
-        <p className={typography.caption}>Ironia vuota: come nei kit A, B e C (circa una frase negativa su cinque).</p>
-        <div className="flex items-end gap-2">
-          <NumberField id="syn-seed" label="Seme" value={p.seed} min={0} max={2147483647} onChange={(v) => set({ seed: v })} />
-          <Button size="sm" variant="outline" onClick={() => set({ seed: Math.floor(Math.random() * 1_000_000) })}>Nuovo seme</Button>
-        </div>
-        <div className="flex items-center gap-2">
-          <input id="syn-coerente" type="checkbox" className="h-4 w-4 accent-[hsl(var(--primary))]" checked={p.coerente}
-            aria-describedby="syn-coerente-help" onChange={(e) => set({ coerente: e.target.checked })} />
-          <label htmlFor="syn-coerente" className="text-sm font-medium">Tono coerente con il tema</label>
-        </div>
-        <p id="syn-coerente-help" className={`ml-6 ${typography.caption}`}>
-          Evita frasi come «Ottima esperienza con un sms di phishing» e corregge le preposizioni. Senza spunta: generatore dei kit originali.
-        </p>
         {error && <InlineMessage tone="error">{error}</InlineMessage>}
         <div className="flex flex-wrap gap-2">
           <Button size="sm" disabled={busy || !!error} onClick={() => onGenerate(p)}>Genera e carica</Button>
