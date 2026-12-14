@@ -451,3 +451,81 @@ def test_secondo_calcolo_legge_le_finestre_applicate(db, db_org_id):
     assert ricalcolo.finestre(db, pid)["reiteration_window_days"] == 7        # salvato, non applicato
     _ricalcola(db, pid)
     assert ricalcolo.finestre(db, pid)["reiteration_window_days"] == 3
+
+
+# --- valutazioni per ente da fare (I23, D5) -------------------------------------------------------
+
+def _due_enti_valutati(db, org_id, testi=("@bancaxyz ottima, @banca_abc non funziona",)):
+    """Contenuti che nominano due enti, classificati; poi le coppie non principali tornano da
+    valutare (come dopo la migrazione, D4)."""
+    from app.models import MentionEntity
+    from app.reptech.classifier import FakeReptechClassifier, run_classification
+    from app.reptech.enrich import run_entities
+    from app.reptech.pairs import EVAL_FIELDS
+    from tests.reptech_helpers import ENTI
+    pid, ds = make_project(db, org_id)
+    upload(db, pid, ENTI)
+    ids = [add(db, pid, ds, t) for t in testi]
+    run_entities(db, pid)
+    run_classification(db, pid, FakeReptechClassifier(lambda it: ("neutro", (), False)))
+    for c in db.query(MentionEntity).filter(MentionEntity.entity_key == "abc"):
+        for f in EVAL_FIELDS:
+            setattr(c, f, None)
+    db.commit()
+    return pid, ids
+
+
+def _label(db, pid, key):
+    return next((r["label"] for r in rp.pending_out(db, pid)["pending_reasons"] if r["id"] == key), None)
+
+
+def test_una_valutazione_per_ente_da_fare(db, db_org_id):
+    pid, _ = _due_enti_valutati(db, db_org_id)
+    assert rp.pending_evaluations(db, pid) == 1
+    assert rp.pending_reasons(db, pid)[-1] == "valutazioni"
+    assert _label(db, pid, "valutazioni") == "1 valutazione per ente da fare"
+    assert "1 valutazione per ente da fare" in rp.pending_text(db, pid)
+
+
+def test_piu_valutazioni_per_ente_da_fare_in_coda_agli_altri_motivi(db, db_org_id):
+    pid, _ = _due_enti_valutati(db, db_org_id, ("@bancaxyz ottima, @banca_abc non funziona",
+                                                "@bancaxyz lenta, @banca_abc gentile"))
+    assert rp.pending_evaluations(db, pid) == 2
+    assert rp.pending_reasons(db, pid) == ["regole", "valutazioni"]
+    assert _label(db, pid, "valutazioni") == "2 valutazioni per ente da fare"
+    assert rp.pending_text(db, pid) == ("dati da ricalcolare (regole del motore aggiornate, "
+                                        "2 valutazioni per ente da fare): serve «Ricalcola»")
+
+
+def test_contenuto_mai_classificato_nessuna_valutazione_da_fare(db, db_org_id):
+    from app.reptech.enrich import run_entities
+    from tests.reptech_helpers import ENTI
+    pid, ds = make_project(db, db_org_id)
+    upload(db, pid, ENTI)
+    add(db, pid, ds, "@bancaxyz ottima, @banca_abc non funziona")
+    run_entities(db, pid)
+    assert rp.pending_evaluations(db, pid) == 0
+    assert "valutazioni" not in rp.pending_reasons(db, pid)
+
+
+def test_contenuto_escluso_o_di_un_ente_non_conta(db, db_org_id):
+    from app.models import MentionEnrichment
+    pid, (m,) = _due_enti_valutati(db, db_org_id)
+    e = db.get(MentionEnrichment, m)
+    e.excluded_reason = "fuori perimetro"
+    db.commit()
+    assert rp.pending_evaluations(db, pid) == 0
+    e.excluded_reason, e.author_role = None, "ente"
+    db.commit()
+    assert rp.pending_evaluations(db, pid) == 0
+
+
+def test_dopo_la_classificazione_il_motivo_sparisce(db, db_org_id):
+    from app.reptech.classifier import FakeReptechClassifier, run_classification
+    pid, _ = _due_enti_valutati(db, db_org_id)
+    assert "valutazioni" in rp.pending_reasons(db, pid)
+    run_classification(db, pid, FakeReptechClassifier(lambda it: ("neutro", (), False)))
+    assert rp.pending_evaluations(db, pid) == 0
+    assert "valutazioni" not in rp.pending_reasons(db, pid)
+    _ricalcola(db, pid)
+    assert rp.pending_out(db, pid) == {"pending_recalc": False, "pending_reasons": []}

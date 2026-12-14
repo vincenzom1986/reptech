@@ -18,7 +18,8 @@ Senza riga, o senza `_applied`, i dati sono stati calcolati con i predefiniti.
 Dati da ricalcolare (`pending_reasons`): oltre ai valori salvati non applicati, contano la versione
 delle regole del motore (`RULES_VERSION`, annotata da ciascuno stadio: dopo un aggiornamento del
 software che cambia le regole i dati esistenti vanno ricalcolati) e le modifiche all'elenco degli
-account non privati (`NON_PRIVATE_REV_KEY`, azzerata dal ricalcolo dello stadio degli enti).
+account non privati (`NON_PRIVATE_REV_KEY`, azzerata dal ricalcolo dello stadio degli enti) e le
+valutazioni per ente ancora da fare sui contenuti già classificati (`pending_evaluations`, I4, D5).
 """
 from __future__ import annotations
 
@@ -43,8 +44,10 @@ STAGES = ("entities", "interlocutions")
 # `_applied`); lo stadio degli enti annota in `_applied` quella letta all'inizio dell'esecuzione.
 NON_PRIVATE_REV_KEY = "_non_private_rev"
 # Motivi per cui i dati vanno ricalcolati, nell'ordine in cui si mostrano
+# (l'etichetta di `valutazioni` si compone con il numero in `reason_label`)
 PENDING_REASONS = {"regole": "regole del motore aggiornate", "parametri": "parametri modificati",
-                   "elenco": "elenco account non privati modificato"}
+                   "elenco": "elenco account non privati modificato",
+                   "valutazioni": "valutazioni per ente da fare"}
 _ASCII_DIGITS = re.compile(r"[0-9]+")
 
 
@@ -172,7 +175,14 @@ def pending_reasons(db: Session, project_id: int) -> list[str]:
     - `regole`: almeno uno stadio non ha annotato la versione corrente delle regole (anche: progetto
       mai ricalcolato, o ricalcolato prima che la versione esistesse);
     - `parametri`: i valori salvati non sono quelli applicati;
-    - `elenco`: l'elenco degli account non privati è cambiato dopo l'ultimo stadio degli enti."""
+    - `elenco`: l'elenco degli account non privati è cambiato dopo l'ultimo stadio degli enti;
+    - `valutazioni`: ci sono coppie contenuto + ente da valutare su contenuti già classificati
+      (`pending_evaluations`, D5)."""
+    return _reasons(db, project_id)[0]
+
+
+def _reasons(db: Session, project_id: int) -> tuple[list[str], int]:
+    """(motivi, valutazioni per ente da fare): un solo conteggio per chi compone anche le etichette."""
     row = get_row(db, project_id)
     stored = (row.params or {}) if row is not None and isinstance(row.params, dict) else {}
     used = stored.get(APPLIED_KEY) if isinstance(stored.get(APPLIED_KEY), dict) else {}
@@ -184,7 +194,37 @@ def pending_reasons(db: Session, project_id: int) -> list[str]:
         out.append("parametri")
     if (stored.get(NON_PRIVATE_REV_KEY) or 0) != (used.get(NON_PRIVATE_REV_KEY) or 0):
         out.append("elenco")
-    return out
+    evaluations = pending_evaluations(db, project_id)
+    if evaluations:
+        out.append("valutazioni")
+    return out, evaluations
+
+
+def pending_evaluations(db: Session, project_id: int) -> int:
+    """Valutazioni per ente da fare (I4, D5): coppie contenuto + ente che «Ricalcola» classificherebbe
+    (gli stessi candidati di `classifier._pairs_to_classify`: contenuto di un utente verso un ente,
+    non escluso, con testo, coppia con `classified_at` vuoto, esclusa la coppia principale di un
+    contenuto che ha già un giudizio), limitate ai contenuti già classificati
+    (`MentionEnrichment.classified_at` non vuoto). I contenuti mai classificati non contano: sono
+    il lavoro ordinario della classificazione, non dati da ricalcolare. Una sola COUNT, senza
+    caricare righe."""
+    from sqlalchemy import func
+
+    from app.models import MentionEnrichment, MentionEntity
+    from app.reptech.classifier import _pairs_to_classify    # import qui: evita il ciclo di import
+    return (_pairs_to_classify(db, project_id)
+            .filter(MentionEnrichment.classified_at.isnot(None))
+            .with_entities(func.count(MentionEntity.id)).scalar() or 0)
+
+
+def reason_label(reason: str, evaluations: int = 0) -> str:
+    """Etichetta del motivo; quella di `valutazioni` riporta il numero («1 valutazione per ente da
+    fare», «N valutazioni per ente da fare»)."""
+    if reason != "valutazioni":
+        return PENDING_REASONS[reason]
+    if evaluations == 1:
+        return "1 valutazione per ente da fare"
+    return f"{evaluations} {PENDING_REASONS[reason]}"
 
 
 def pending(db: Session, project_id: int) -> bool:
@@ -194,17 +234,17 @@ def pending(db: Session, project_id: int) -> bool:
 
 def pending_out(db: Session, project_id: int) -> dict:
     """Per le API: `pending_recalc` e i motivi con la loro etichetta."""
-    reasons = pending_reasons(db, project_id)
+    reasons, evaluations = _reasons(db, project_id)
     return {"pending_recalc": bool(reasons),
-            "pending_reasons": [{"id": r, "label": PENDING_REASONS[r]} for r in reasons]}
+            "pending_reasons": [{"id": r, "label": reason_label(r, evaluations)} for r in reasons]}
 
 
 def pending_text(db: Session, project_id: int) -> str:
     """Stato dei dati per file e report."""
-    reasons = pending_reasons(db, project_id)
+    reasons, evaluations = _reasons(db, project_id)
     if not reasons:
         return "aggiornati all'ultimo ricalcolo"
-    return f"dati da ricalcolare ({', '.join(PENDING_REASONS[r] for r in reasons)}): serve «Ricalcola»"
+    return f"dati da ricalcolare ({', '.join(reason_label(r, evaluations) for r in reasons)}): serve «Ricalcola»"
 
 
 def non_private_revision(db: Session, project_id: int) -> int:
