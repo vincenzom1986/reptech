@@ -221,9 +221,14 @@ def render(rep, llm_info: dict | None = None, review: dict | None = None) -> str
       f"**{m.get('numero_topic')}**; post outlier (`-1`): {m.get('outlier')}.\n")
     if m.get("errore"):
         a(f"> Il task è fallito ({m['errore']}): è stato usato il ripiego dichiarato.\n")
-    a("Pipeline BERTopic: embedding di frase dei testi del test → riduzione UMAP (5 dimensioni, coseno) → "
-      "clustering HDBSCAN → rappresentazione c-TF-IDF con stopword italiane. Le parole chiave sono le prime 10 "
-      "della rappresentazione del topic prodotta dal metodo, in ordine di rilevanza, senza aggiunte manuali. "
+    a("Sono messi in gara due metodi, ciascuno con più configurazioni e più modi di scegliere le parole chiave, e "
+      "si tiene la combinazione con più punti stimati (tabella delle alternative qui sotto). "
+      + ("Pipeline NMF: TF-IDF dei testi del test con stopword italiane → fattorizzazione NMF; ogni componente è "
+         "un topic. " if str(m.get("metodo", "")).startswith("nmf") else
+         "Pipeline BERTopic: embedding di frase dei testi del test → riduzione UMAP (5 dimensioni, coseno) → "
+         "clustering HDBSCAN → rappresentazione c-TF-IDF con stopword italiane. ")
+      + "Le parole chiave (fino a 10) sono scelte solo tra i termini più rilevanti del topic prodotti dal metodo, "
+      "con la regola indicata sotto, senza aggiunte manuali. "
       "Cluster con le stesse tre parole principali sono fusi; gli id sono rinumerati 0..k-1 per numerosità. "
       f"Regola di assegnazione: {m.get('regola_assegnazione')}. Il nome del topic è "
       f"{'proposto da un modello linguistico a partire dalle sole parole chiave' if str((m.get('parametri') or {}).get('nomi', '')).startswith('llm:') else 'composto dalle prime tre parole chiave'}.\n")

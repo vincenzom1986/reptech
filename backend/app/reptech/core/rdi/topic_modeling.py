@@ -1,11 +1,12 @@
 """Task 3 — Topic Modeling sul corpus del dataset di test (§5; consentito dal §2, senza etichette).
 
-Metodo principale: BERTopic (embedding di frase → UMAP → HDBSCAN → c-TF-IDF), seed fisso.
-Ripiego: NMF su TF-IDF (solo scikit-learn), stesso formato d'uscita.
+Due metodi in gara, stesso formato d'uscita, seed fisso: BERTopic (embedding di frase → UMAP → HDBSCAN →
+c-TF-IDF) e NMF su TF-IDF (solo scikit-learn, quindi anche ripiego se mancano gli embedding).
 
 Regole del §5 applicate qui:
-- le parole chiave sono le prime 10 della rappresentazione c-TF-IDF (o dei pesi NMF), in ordine
-  di rilevanza, senza duplicati e senza aggiunte;
+- le parole chiave (fino a 10) vengono solo dai termini del topic (c-TF-IDF o pesi NMF), senza
+  duplicati e senza aggiunte; il modo di sceglierle è una delle varianti di `REPRESENTATIONS`,
+  dichiarata nella regola del modello;
 - una sola assegnazione per post; per NMF il topic dominante è l'argmax dei pesi (regola
   dichiarata); -1 = outlier di HDBSCAN (o documento senza parole utili per NMF);
 - id interi contigui 0..k-1, in ordine di numerosità decrescente;
@@ -23,10 +24,16 @@ from app.reptech.core import points as P
 from app.reptech.core.text import tokenize
 
 N_WORDS = 10
+N_CANDIDATES = 50          # termini del topic tra cui si scelgono le parole (varianti «bm25» e «cooc»)
+MIN_WORD_DOCS = 3          # «cooc»: post in cui una parola deve comparire per essere scelta
 EXTRA_STOPWORDS = frozenset("""
 dall dell nell sull all coll quest quell dev nessun qualcun qualcuno
 sto sta stai stiamo stanno faccio fare fatto posso puoi può possono devo deve abbia abbiamo
 ieri oggi domani ancora sempre già tre due uno così anche però invece perché quindi
+stesso stessa stessi stesse altro altra altri altre qualche alcuni alcune pure certo siano sarà saranno
+veniva venivano quali volta volte tutta molta proprio mentre davvero purtroppo comunque infatti finalmente
+nessuna nessuno nulla niente qualcosa ormai appena circa quasi troppo meno allora dunque oltre verso presso
+tramite riesco riesce voglio vorrei vuole dovuto dovevo potuto avuto detto dice fanno fatta sembra pare credo penso
 """.split())
 
 
@@ -112,9 +119,64 @@ def _finalize(method, params, raw_assign: Sequence[int | None], raw_words: dict[
                       q, tm_points(q), rule)
 
 
-REPRESENTATIONS = ("ctfidf", "keybert", "mmr")
+def cooccurrence_words(candidates: dict[int, list[str]], docs: Sequence[str], *, k: int = N_WORDS,
+                       rank_weight: float = 0.3, reuse_penalty: float = 0.3,
+                       min_docs: int = MIN_WORD_DOCS) -> dict[int, list[str]]:
+    """Sceglie fino a `k` parole tra i candidati di ogni topic (già in ordine di rilevanza), privilegiando
+    quelle che compaiono negli stessi post: si parte dal primo candidato e si aggiunge ogni volta quello con
+    NPMI medio più alto verso le parole già scelte. `rank_weight` dà un lieve vantaggio ai candidati più
+    rilevanti, `reuse_penalty` sfavorisce le parole già prese da un topic precedente (diversità).
+    I candidati presenti in meno di `min_docs` post entrano solo se gli altri non bastano: una parola vista
+    in uno o due post (spesso un refuso) non descrive il topic, anche se «co-occorre» sempre.
+    Non aggiunge parole e non dipende da modelli: è deterministica."""
+    import math
+
+    n = max(1, len(docs))
+    where: dict[str, set[int]] = {}
+    for i, d in enumerate(docs):
+        for w in set(tokenize(d)):
+            where.setdefault(w, set()).add(i)
+
+    def npmi(a: str, b: str) -> float:
+        A, B = where.get(a), where.get(b)
+        both = len(A & B) if A and B else 0
+        if not both:
+            return -1.0
+        if both == n:
+            return 1.0
+        p = both / n
+        return math.log(p / (len(A) / n * len(B) / n)) / -math.log(p)
+
+    out: dict[int, list[str]] = {}
+    used: set[str] = set()
+    for t in sorted(candidates):
+        every = list(dict.fromkeys(w for w in candidates[t] if w))
+        cands = [w for w in every if len(where.get(w, ())) >= min_docs]
+        chosen = cands[:1]
+        while len(chosen) < min(k, len(cands)):
+            best, best_score = None, -math.inf
+            for rank, w in enumerate(cands):
+                if w in chosen:
+                    continue
+                score = (sum(npmi(w, c) for c in chosen) / len(chosen) - rank_weight * rank / len(cands)
+                         - (reuse_penalty if w in used else 0.0))
+                if score > best_score:                   # a parità resta il candidato più rilevante
+                    best, best_score = w, score
+            chosen.append(best)
+        chosen += [w for w in every if w not in chosen][:max(0, k - len(chosen))]   # rari: solo per completare
+        out[t] = chosen
+        used.update(chosen)
+    return out
+
+
+REPRESENTATIONS = ("ctfidf", "bm25", "cooc", "keybert", "mmr")
 REPRESENTATION_RULE = {
     "ctfidf": "prime 10 parole c-TF-IDF",
+    "bm25": "prime 10 parole c-TF-IDF con pesatura BM25",
+    "cooc": f"10 parole scelte tra i primi {N_CANDIDATES} termini c-TF-IDF (pesatura BM25) del topic: si parte dal "
+            "termine più rilevante e si aggiunge ogni volta quello che compare più spesso negli stessi post delle "
+            "parole già scelte (NPMI medio), con un lieve vantaggio ai termini più rilevanti e una penalità a "
+            "quelli già usati da un altro topic",
     "keybert": "prime 10 parole tra i 100 candidati c-TF-IDF, riordinate per somiglianza semantica al topic "
                "(KeyBERTInspired)",
     "mmr": "prime 10 parole c-TF-IDF riordinate con Maximal Marginal Relevance (meno parole quasi sinonime)",
@@ -135,9 +197,10 @@ def fit_bertopic_variants(docs: Sequence[str], embeddings, *, min_topic_size: in
                           representations: Sequence[str] = ("ctfidf",)) -> list[TopicModel]:
     """Un solo clustering (UMAP+HDBSCAN, seed fisso) e più modi di scegliere le 10 parole chiave: le
     assegnazioni sono identiche tra le varianti, cambiano solo le parole (quindi coherence/diversity).
-    Le varianti diverse da c-TF-IDF servono il modello di embedding per le parole (`word_model`)."""
+    «keybert» e «mmr» servono il modello di embedding per le parole (`word_model`); «bm25» e «cooc» no."""
     import numpy as np
     from bertopic import BERTopic
+    from bertopic.vectorizers import ClassTfidfTransformer
     from hdbscan import HDBSCAN
     from sklearn.feature_extraction.text import CountVectorizer
     from umap import UMAP
@@ -153,17 +216,32 @@ def fit_bertopic_variants(docs: Sequence[str], embeddings, *, min_topic_size: in
     model = BERTopic(embedding_model=word_model, vectorizer_model=vec, umap_model=umap, hdbscan_model=hdb,
                      language="multilingual", nr_topics=nr_topics, top_n_words=N_WORDS)
     topics, _ = model.fit_transform(docs, embeddings=np.asarray(embeddings))
+    ctfidf = {int(t): [w for w, _ in (model.get_topic(t) or []) if w] for t in set(topics) if t != -1}
     assign = [int(t) for t in topics]
-    out = []
+    ids = [t for t in set(assign) if t != -1]
+
+    def current() -> dict[int, list[str]]:
+        return {int(t): [w for w, _ in (model.get_topic(t) or []) if w] for t in ids}
+
+    out, done, bm25 = [], set(), None
     for kind in representations:
-        if kind != "ctfidf":
+        if kind in done or kind not in REPRESENTATION_RULE:
+            continue
+        if kind in ("keybert", "mmr"):
             if word_model is None:
                 continue
             model.update_topics(docs, top_n_words=N_WORDS, vectorizer_model=vec,
                                 representation_model=_representation(kind, seed))
-        elif out:                                        # già calcolata al fit
-            continue
-        words = {int(t): [w for w, _ in (model.get_topic(t) or []) if w] for t in set(assign) if t != -1}
+            words = current()
+        elif kind == "ctfidf":
+            words = ctfidf
+        else:                                            # bm25, cooc: stessi candidati (BM25, primi 50)
+            if bm25 is None:
+                model.update_topics(docs, top_n_words=N_CANDIDATES, vectorizer_model=vec,
+                                    ctfidf_model=ClassTfidfTransformer(bm25_weighting=True))
+                bm25 = current()
+            words = cooccurrence_words(bm25, docs) if kind == "cooc" else bm25
+        done.add(kind)
         out.append(_finalize("bertopic", {"min_topic_size": size, "nr_topics": nr_topics, "seed": seed,
                                           "parole": kind},
                              assign, words, docs,
@@ -178,7 +256,8 @@ def fit_bertopic(docs: Sequence[str], embeddings, *, min_topic_size: int = 10, s
                                  nr_topics=nr_topics)[0]
 
 
-def fit_nmf(docs: Sequence[str], *, k: int = 10, seed: int = 42) -> TopicModel:
+def fit_nmf(docs: Sequence[str], *, k: int = 10, seed: int = 42, cooc: bool = False) -> TopicModel:
+    """`cooc=True`: le 10 parole si scelgono per co-occorrenza tra i primi 50 termini di ogni componente."""
     import numpy as np
     from sklearn.decomposition import NMF
     from sklearn.feature_extraction.text import TfidfVectorizer
@@ -191,17 +270,24 @@ def fit_nmf(docs: Sequence[str], *, k: int = 10, seed: int = 42) -> TopicModel:
     nmf = NMF(n_components=k, init="nndsvd", random_state=seed, max_iter=500)
     W = nmf.fit_transform(X)
     vocab = np.array(vec.get_feature_names_out())
-    words = {t: list(vocab[np.argsort(-nmf.components_[t])[:N_WORDS]]) for t in range(k)}
+    top = N_CANDIDATES if cooc else N_WORDS
+    words = {t: [str(w) for w in vocab[np.argsort(-nmf.components_[t])[:top]]] for t in range(k)}
+    if cooc:
+        words = cooccurrence_words(words, docs)
     assign = [int(W[i].argmax()) if W[i].max() > 0 else -1 for i in range(len(docs))]
-    return _finalize("nmf", {"k": k, "seed": seed}, assign, words, docs,
-                     "topic dominante = argmax dei pesi NMF del documento; -1 = documento senza termini utili")
+    return _finalize("nmf", {"k": k, "seed": seed, "parole": "cooc" if cooc else "pesi"}, assign, words, docs,
+                     "topic dominante = argmax dei pesi NMF del documento; -1 = documento senza termini utili; "
+                     "parole: " + (f"10 scelte per co-occorrenza tra i primi {N_CANDIDATES} termini del componente "
+                                   "(stessa regola di «cooc»)" if cooc else "prime 10 per peso NMF"))
 
 
 def run_topic_modeling(docs: Sequence[str], embeddings=None, *, seed: int = 42,
                        sizes: Sequence[int] = (5, 10, 15), nmf_ks: Sequence[int] = (8, 12, 16),
                        word_model=None, representations: Sequence[str] = REPRESENTATIONS,
                        log: Callable[[str], None] = lambda m: None) -> tuple[TopicModel, list[dict]]:
-    """Prova BERTopic (se ci sono embedding) e NMF; tiene il modello con più punti."""
+    """Mette in gara BERTopic (se ci sono embedding) e NMF, ciascuno con le sue varianti di parole chiave, e
+    tiene il modello con più punti: nessuno dei due vince su tutti i corpus (NMF regge meglio i testi molto
+    ripetitivi, BERTopic quelli vari), e NMF resta il ripiego se BERTopic non parte."""
     tried: list[TopicModel] = []
     table: list[dict] = []
     if embeddings is not None:
@@ -211,10 +297,10 @@ def run_topic_modeling(docs: Sequence[str], embeddings=None, *, seed: int = 42,
                                                    word_model=word_model, representations=representations))
             except Exception as exc:                      # noqa: BLE001 — si passa al ripiego
                 log(f"BERTopic min_topic_size={s} fallito: {exc}")
-    if not tried or all(m.n_topics < 2 for m in tried):
-        for k in nmf_ks:
+    for k in nmf_ks:
+        for cooc in (False, True) if "cooc" in representations else (False,):
             try:
-                tried.append(fit_nmf(docs, k=k, seed=seed))
+                tried.append(fit_nmf(docs, k=k, seed=seed, cooc=cooc))
             except Exception as exc:                      # noqa: BLE001
                 log(f"NMF k={k} fallito: {exc}")
     if not tried:
