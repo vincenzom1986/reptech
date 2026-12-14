@@ -574,3 +574,25 @@ def test_ricalcola_classifica_le_valutazioni_arretrate(db, db_org_id, monkeypatc
     seen = _pipeline(db, pid, monkeypatch, backlog=True)
     assert len(seen) == attese == 1                      # «Ricalcola» fa esattamente quelle contate
     assert rp.pending_evaluations(db, pid) == 0 == _coppie_da_valutare(db, pid)
+
+
+def test_spam_e_duplicati_esclusi_dalle_valutazioni_arretrate(db, db_org_id, monkeypatch):
+    """Coppie arretrate e conteggio dell'avviso escludono spam e duplicati degli utenti (le righe che
+    gli indicatori non mostrerebbero mai); la classificazione ordinaria dei contenuti nuovi non cambia."""
+    from app.models import Dataset, Mention, MentionEnrichment
+    pid, (a, b, c) = _due_enti_valutati(db, db_org_id, ("@bancaxyz ottima, @banca_abc non funziona",
+                                                        "@bancaxyz lenta, @banca_abc gentile",
+                                                        "@bancaxyz chiusa, @banca_abc aperta"))
+    assert rp.pending_evaluations(db, pid) == 3
+    db.get(Mention, a).spam = True
+    db.get(Mention, b).is_duplicate = True
+    ds = db.query(Dataset.id).filter(Dataset.project_id == pid).scalar()
+    nuovo = add(db, pid, ds, "@bancaxyz spam, @banca_abc spam", spam=True)
+    db.commit()
+    assert rp.pending_evaluations(db, pid) == 1
+    seen = _pipeline(db, pid, monkeypatch, backlog=True)
+    # la coppia arretrata di c e le due coppie del contenuto nuovo (spam: classificato come sempre)
+    assert len(seen) == 3
+    assert db.get(MentionEnrichment, nuovo).classified_at is not None
+    assert rp.pending_evaluations(db, pid) == 0
+    assert _coppie_da_valutare(db, pid) == 2                # quelle di a (spam) e b (duplicato)

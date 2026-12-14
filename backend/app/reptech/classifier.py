@@ -243,8 +243,11 @@ def _eligible(db: Session, project_id: int):
 
 def _backlog_filters():
     """Condizioni SQL delle coppie arretrate (D5, D15): contenuto già classificato
-    (`MentionEnrichment.classified_at` non vuoto)."""
-    return (MentionEnrichment.classified_at.isnot(None),)
+    (`MentionEnrichment.classified_at` non vuoto), né spam né duplicato, come le righe che
+    `analytics.fetch_rows` mostra per i contenuti degli utenti. Per i contenuti nuovi la
+    classificazione ordinaria non guarda spam e duplicati (comportamento di sempre)."""
+    return (MentionEnrichment.classified_at.isnot(None), Mention.spam.isnot(True),
+            Mention.is_duplicate.isnot(True))
 
 
 def _pairs_to_classify(db: Session, project_id: int, *, backlog: bool = False):

@@ -567,7 +567,7 @@ l'ente verso cui si giudica. Decisioni del committente I4 e I16 (anche per le ne
 - **avviso «dati da ricalcolare»**. Finché ci sono coppie da valutare, il riquadro «Parametri del
   motore» (Amministrazione → Acquisizione dati) avvisa «dati da ricalcolare» con il motivo
   «N valutazioni per ente da fare». Contano solo le coppie dei contenuti degli utenti, non esclusi,
-  con testo e già classificati. L'avviso sparisce dopo «Ricalcola».
+  né spam né duplicati, con testo e già classificati. L'avviso sparisce dopo «Ricalcola».
 - **«Ricalcola» ha un costo se si usa la chiave del modello linguistico**. Valuta tutte le coppie da
   fare: una chiamata al modello per ogni valutazione. Con il classificatore di ripiego (senza chiave)
   non costa nulla. Prima di avviarlo, contare le valutazioni indicate nell'avviso e chiedere l'assenso

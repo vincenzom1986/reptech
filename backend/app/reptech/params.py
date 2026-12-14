@@ -203,7 +203,7 @@ def _reasons(db: Session, project_id: int) -> tuple[list[str], int]:
 def pending_evaluations(db: Session, project_id: int) -> int:
     """Valutazioni per ente da fare (I4, D5): le coppie arretrate che solo «Ricalcola» classifica
     (D15), cioè i candidati di `classifier._pairs_to_classify(backlog=True)` sui contenuti già
-    classificati (`classifier._backlog_filters`). I contenuti mai classificati
+    classificati, né spam né duplicati (`classifier._backlog_filters`). I contenuti mai classificati
     non contano: sono il lavoro ordinario della classificazione, non dati da ricalcolare. Una sola
     COUNT, senza caricare righe."""
     from sqlalchemy import func
