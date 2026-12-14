@@ -84,8 +84,14 @@ def spearman(xs: list[float], ys: list[float]) -> float | None:
 
 
 def year_block(rows, stats: dict[str, dict], meta: dict[str, dict], keys: list[str]) -> dict:
-    """Indicatori di un anno. `rows` = righe di `analytics.fetch_rows` dell'anno."""
-    posts = Counter(r.target_entity for r in rows if r.source_type == "post" and r.author_role == "utente")
+    """Indicatori di un anno. `rows` = righe di `analytics.fetch_rows` dell'anno, una per valutazione.
+
+    Per ente contano tutte le sue valutazioni (D7): post e interlocuzioni, quindi anche ottili, mediane
+    e correlazioni. Nei totali dell'anno i post si contano per contenuto, una volta sola, e le
+    interlocuzioni per valutazione (D8)."""
+    from app.reptech.pairs import distinct_contents
+    user = [r for r in rows if r.source_type == "post" and r.author_role == "utente"]
+    posts = Counter(r.target_entity for r in user)
     ils = Counter(r.target_entity for r in rows
                   if r.source_type == "post" and r.author_role == "utente" and r.is_interlocution)
     ents = []
@@ -112,7 +118,7 @@ def year_block(rows, stats: dict[str, dict], meta: dict[str, dict], keys: list[s
         correlations[f] = {"spearman": spearman([a for a, _ in pairs], [b for _, b in pairs]), "n": len(pairs)}
     return {"entities": sorted(ents, key=lambda x: (-(x["interlocutions_100k"] or -1), x["entity"])),
             "medians": medians, "correlations": correlations,
-            "totals": {"posts": sum(posts.values()), "interlocutions": sum(ils.values()),
+            "totals": {"posts": len(distinct_contents(user)), "interlocutions": sum(ils.values()),
                        "entities_with_stats": sum(e["has_stats"] for e in ents)}}
 
 

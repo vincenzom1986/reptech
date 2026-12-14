@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.reptech import analytics as ra
 from app.reptech.core.labels import SENTIMENT_CLASSES, score_to_class
+from app.reptech.pairs import row_key
 
 KINDS = ("social", "news")
 SYSTEM_KEY = "SISTEMA"
@@ -273,7 +274,7 @@ def build(db: Session, project_id: int, kind: str, month: str) -> tuple[list[tup
         by[r.target_entity].append(r)
     keys = [SYSTEM_KEY] + sorted(set(meta) | {k for k in by if k})
     if kind == "social":
-        inter = ra.fetch_interlocutions(db, project_id, {r.id for r in rows})
+        inter = ra.fetch_interlocutions(db, project_id, {row_key(r) for r in rows})   # per coppia (D3)
         hist = ra.fetch_rows(db, project_id, ra.ReptechFilters(), meta)
         anomalies = ra.detect_social_anomalies(hist, meta, {month})
         replies = ra.entity_replies_to_private(db, project_id, rows, inter)

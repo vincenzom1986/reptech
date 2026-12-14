@@ -16,6 +16,7 @@ from app.metrics import graph_cache
 from app.models import DictionaryUpload, Project
 from app.reptech import analytics as ra
 from app.reptech import dictionaries_store as ds
+from app.reptech.pairs import row_key
 
 router = APIRouter(prefix="/projects/{project_id}/reptech", tags=["reptech"])
 
@@ -344,7 +345,7 @@ def _cached(db: Session, endpoint: str, project_id: int, f: ra.ReptechFilters, c
 def _load(db: Session, project_id: int, f: ra.ReptechFilters):
     meta = ra.entity_meta(db, project_id)
     rows = ra.fetch_rows(db, project_id, f, meta)
-    inter = ra.fetch_interlocutions(db, project_id, {r.id for r in rows})
+    inter = ra.fetch_interlocutions(db, project_id, {row_key(r) for r in rows})   # per coppia (D3)
     return rows, inter, meta
 
 
@@ -542,7 +543,12 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
                      general_topic: int | None = Query(None),
                      search: str | None = Query(None, description="ricerca libera nel testo e nel titolo"),
                      db: Session = Depends(get_db), ctx: AuthCtx = Depends(get_current_user)) -> list[dict]:
-    """Testo completo dei contenuti che soddisfano i criteri (RF-WEB-DASH-SOC-OBB-010, NEWS-OBB-005)."""
+    """Testo completo dei contenuti che soddisfano i criteri (RF-WEB-DASH-SOC-OBB-010, NEWS-OBB-005).
+
+    Una voce per contenuto (D11): un contenuto compare se almeno una delle sue valutazioni (righe di
+    `fetch_rows`, una per coppia contenuto + ente) corrisponde ai filtri; `X-Total-Count` conta i
+    contenuti e la paginazione è sui contenuti distinti. `evaluations` ha una scheda per ente valutato,
+    ciascuna con la sua interlocuzione; i campi di primo livello restano quelli dell'ente principale."""
     from app.models import Interlocution, Mention, MentionEnrichment
     _reptech_project(db, project_id, ctx)
     if kind not in MENTION_KINDS:
@@ -572,13 +578,23 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
     picked = [r for r in rows if sel(r) and (not kw or kw in (r.topic_evidence or []))
               and (general_topic is None or r.topic_general == general_topic)
               and (found is None or r.id in found)]
+    # contenuti distinti (D11): prima gli id ordinati e paginati, poi le valutazioni di quegli id
+    by_id: dict[int, list] = {}
+    for r in picked:
+        by_id.setdefault(r.id, []).append(r)
+    contents = [v[0] for v in by_id.values()]
     if order == "sentiment":
-        # dal più negativo (RF-WEB-DASH-NEWS-OBB-003/004): score crescente, senza score in fondo
-        picked.sort(key=lambda r: (r.sentiment_score is None, r.sentiment_score or 0, -r.id))
+        # dal più negativo (RF-WEB-DASH-NEWS-OBB-003/004): score crescente, senza score in fondo; un
+        # contenuto si colloca con la più negativa delle sue valutazioni che corrispondono ai filtri
+        def worst(mid):
+            scores = [r.sentiment_score for r in by_id[mid] if r.sentiment_score is not None]
+            return min(scores) if scores else None
+        key = {mid: worst(mid) for mid in by_id}
+        contents.sort(key=lambda r: (key[r.id] is None, key[r.id] or 0, -r.id))
     else:
-        picked.sort(key=lambda r: (r.published_at is None, r.published_at), reverse=True)
-    response.headers["X-Total-Count"] = str(len(picked))
-    page = [r.id for r in picked[offset:offset + limit]]
+        contents.sort(key=lambda r: (r.published_at is None, r.published_at), reverse=True)
+    response.headers["X-Total-Count"] = str(len(contents))
+    page = [r.id for r in contents[offset:offset + limit]]
     if not page:
         return []
     mentions = {m.id: m for m in db.query(Mention).filter(Mention.id.in_(page))}
@@ -588,7 +604,10 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
         from app.models import MentionPrediction
         pred = {p.mention_id: p for p in db.query(MentionPrediction)
                 .filter(MentionPrediction.model_id == f.model, MentionPrediction.mention_id.in_(page))}
-    ils = {i.mention_id: i for i in db.query(Interlocution).filter(Interlocution.mention_id.in_(page))}
+    # una interlocuzione per coppia contenuto + ente (D3)
+    ils = {(i.mention_id, i.entity_key): i for i in db.query(Interlocution).filter(Interlocution.mention_id.in_(page))}
+    pairs = _evaluated_pairs(db, page) if f.model is None else {}
+    focus = ra._entity_filter(f, meta) or set()
     resp_ids = [x for i in ils.values() for x in (i.response_mention_id, i.outcome_mention_id) if x]
     responses = {m.id: m for m in db.query(Mention).filter(Mention.id.in_(resp_ids))} if resp_ids else {}
     # chi ha pubblicato il contenuto che dà l'esito, per spiegare gli esiti positivi senza risposta (Q17)
@@ -598,11 +617,51 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
 
     def iso(dt):
         return dt.replace(tzinfo=None).isoformat() if dt else None
+
+    def interlocution(il):
+        if il is None:
+            return None
+        r = responses.get(il.response_mention_id) if il.response_mention_id else None
+        return {
+            "response_text": r.text if r else None, "response_at": iso(il.response_at),
+            "response_minutes": il.response_minutes, "match_method": il.match_method,
+            "outcome": il.outcome, "private_handoff": bool(il.private_handoff),
+            "outcome_text": responses[il.outcome_mention_id].text
+            if il.outcome_mention_id in responses else None,
+            "outcome_at": iso(il.outcome_at),
+            # autore del contenuto che dà l'esito: «ente» o «utente» (None senza contenuto)
+            "outcome_by": roles.get(il.outcome_mention_id),
+            "outcome_note": ra.outcome_note(il, roles.get(il.outcome_mention_id), response_window_days),
+            "resolution_minutes": il.resolution_minutes,
+            "intervention_at": iso(il.intervention_at), "intervention_minutes": il.intervention_minutes,
+            "entity_resolution_minutes": il.entity_resolution_minutes,
+            "user_confirmation_minutes": il.user_confirmation_minutes,
+            "reiteration": il.reiteration_of is not None,
+            "reiteration_same_topic": bool(il.reiteration_same_topic)}
+
+    def card(mid, key, kind, primary, v, topic):
+        return {"entity_key": key, "entity_name": meta.get(key, {}).get("name") if key else None,
+                "kind": kind, "is_primary": primary,
+                "sentiment_class": v.sentiment_class if v else None,
+                "sentiment_score": v.sentiment_score if v else None, "topic_primary": topic,
+                "tone": v.tone if v else None, "is_interlocution": v.is_interlocution if v else None,
+                "interlocution": interlocution(ils.get((mid, key)))}
     out = []
     for mid in page:
-        m, e, il = mentions[mid], enr.get(mid), ils.get(mid)
+        m, e = mentions[mid], enr.get(mid)
+        il = ils.get((mid, e.target_entity)) if e else None
         s = pred.get(mid) if f.model is not None else e
-        r = responses.get(il.response_mention_id) if il and il.response_mention_id else None
+        # una scheda per ente valutato (D11): quella dell'ente principale con la valutazione di primo
+        # livello (con `f.model` le predizioni, che esistono solo per l'ente principale, D10), poi le
+        # altre coppie valutate dei contenuti degli utenti (D5, D6). Prima l'ente filtrato, se c'è,
+        # poi il principale, poi gli altri per chiave
+        evaluations = []
+        if e is not None:
+            evaluations.append(card(mid, e.target_entity, e.mention_kind, True, s, e.topic_primary))
+            if e.author_role == "utente":
+                evaluations += [card(mid, p.entity_key, p.kind, False, p, p.topic_primary)
+                                for p in pairs.get(mid, ()) if p.entity_key != e.target_entity]
+        evaluations.sort(key=lambda c: (c["entity_key"] not in focus, not c["is_primary"], c["entity_key"] or ""))
         out.append({
             "id": m.id, "text": m.text, "title": m.title, "url": m.url, "channel": m.channel,
             "language": m.language, "language_origin": e.language_origin if e else None, "author": m.author_handle, "published_at": iso(m.published_at),
@@ -624,23 +683,19 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
             "tone": s.tone if s else None, "tone_confidence": s.tone_confidence if s else None,
             "tone_evidence": (s.tone_evidence or []) if s else [], "tone_source": s.tone_source if s else None,
             "sentiment_refined_from": s.sentiment_refined_from if s else None,
-            "interlocution": None if il is None else {
-                "response_text": r.text if r else None, "response_at": iso(il.response_at),
-                "response_minutes": il.response_minutes, "match_method": il.match_method,
-                "outcome": il.outcome, "private_handoff": bool(il.private_handoff),
-                "outcome_text": responses[il.outcome_mention_id].text
-                if il.outcome_mention_id in responses else None,
-                "outcome_at": iso(il.outcome_at),
-                # autore del contenuto che dà l'esito: «ente» o «utente» (None senza contenuto)
-                "outcome_by": roles.get(il.outcome_mention_id),
-                "outcome_note": ra.outcome_note(il, roles.get(il.outcome_mention_id), response_window_days),
-                "resolution_minutes": il.resolution_minutes,
-                "intervention_at": iso(il.intervention_at), "intervention_minutes": il.intervention_minutes,
-                "entity_resolution_minutes": il.entity_resolution_minutes,
-                "user_confirmation_minutes": il.user_confirmation_minutes,
-                "reiteration": il.reiteration_of is not None,
-                "reiteration_same_topic": bool(il.reiteration_same_topic)},
+            "interlocution": interlocution(il),
+            "evaluations": evaluations,
         })
+    return out
+
+
+def _evaluated_pairs(db: Session, ids: list[int]) -> dict[int, list]:
+    """Coppie contenuto + ente valutate (`classified_at` non vuoto, D5) dei contenuti dati, per contenuto."""
+    from app.models import MentionEntity
+    out: dict[int, list] = {}
+    for p in (db.query(MentionEntity).filter(MentionEntity.mention_id.in_(ids), MentionEntity.classified_at.isnot(None))
+              .order_by(MentionEntity.mention_id, MentionEntity.entity_key)):
+        out.setdefault(p.mention_id, []).append(p)
     return out
 
 
