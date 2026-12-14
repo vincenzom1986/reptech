@@ -33,10 +33,10 @@ export function latestRehearsal(runs: RdiRun[]): RdiRun[] {
 /** Scaletta del giorno della prova (runbook): le spunte restano nel browser. */
 export const SCALETTA: { id: string; quando: string; cosa: string }[] = [
   { id: "semafori", quando: "Prima", cosa: "Semafori verdi: worker ML acceso, modello linguistico con chiave, embedding già nel worker" },
-  { id: "connessione", quando: "Prima", cosa: "«Prova connessione» riuscita in Amministrazione › Modelli AI" },
+  { id: "connessione", quando: "Prima", cosa: "«Prova connessione» riuscita in Amministrazione › Modelli AI › Connessioni; deployment dichiarati «Data Zone UE»; nessun giro in coda o in corso" },
   { id: "generale", quando: "Prima", cosa: "Prova generale superata: kit A, B, C e Foundry spento" },
   { id: "file", quando: "Minuti 0-5", cosa: "Scaricare training, test e tassonomia dal Portale Gare; Classificazione testi → Nuovo giro: colonne e tassonomia riconosciute nel passo Dati" },
-  { id: "avvio", quando: "Minuti 5-20", cosa: "«Avvia elaborazione» con LLM; in parallelo un secondo giro solo locale come riserva" },
+  { id: "avvio", quando: "Minuti 5-20", cosa: "Prima il giro di riserva solo locale («Dati reali» spuntata, modello LLM vuoto), poi il giro con LLM: il worker esegue un giro alla volta, in ordine di avvio" },
   { id: "controlli", quando: "Minuti 20-35", cosa: "Revisione dei casi incerti (facoltativa), prima i disaccordi: i casi non rivisti restano come deciso dal modello" },
   { id: "consegna", quando: "Minuti 35-45", cosa: "Consegna: controlli §7 verdi sulla versione scelta; firma digitale di metodologia.pdf; caricamento dei tre CSV e del PDF firmato; «Trasmetti Risposta»" },
   { id: "margine", quando: "Minuti 45-60", cosa: "Margine. Se il giro non chiude: «Solo modello» del giro di riserva, oppure piano B dal worker (rerun --local-only, vedi runbook)" },

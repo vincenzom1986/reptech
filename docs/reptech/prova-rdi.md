@@ -44,7 +44,8 @@ Se il semaforo «Worker ML» non è verde:
 La configurazione predefinita dei giri (modello LLM `azure/<deployment>`, endpoint e versione API di
 Foundry, timeout, parallelismo, motori, embedding, cluster, Unclassified Rate, seme) è in **Amministrazione ›
 Modelli AI** (solo amministratori). In *Connessioni › Deployment* si dichiarano i deployment con la
-residenza dei dati («Data Zone UE» o «Global»); «Prova» su un deployment, o «Prova tutti» in
+residenza dei dati («Data Zone UE» o «Global»). «Prova connessione» nel riquadro «Azure AI Foundry» di
+*Connessioni*, «Prova» su un deployment, o «Prova tutti» in
 *Diagnostica*, fa una chiamata reale e riporta la latenza. I profili raccolgono configurazioni pronte
 (per esempio «Foundry spento»). In *Motori RDI* il gruppo **Revisione** decide quali casi sono incerti:
 margine del sentiment 15 (= 0,15), banda attorno alla soglia dei topic 15 (= ±15% della soglia),
@@ -134,8 +135,8 @@ backend e worker devono avere **la stessa `APP_ENCRYPTION_KEY`**: altrimenti il 
 il giro parte senza LLM (il registro del giro lo dice). Endpoint e versione API si impostano anche da
 Amministrazione › Modelli AI.
 
-Prova della connessione: Amministrazione › Modelli AI › Connessioni › Deployment › «Prova» (oppure
-«Prova tutti» in Diagnostica), o un `run` con `--llm-model`.
+Prova della connessione: Amministrazione › Modelli AI › Connessioni › «Prova connessione» (riquadro
+«Azure AI Foundry»), oppure «Prova» su un deployment, «Prova tutti» in Diagnostica, o un `run` con `--llm-model`.
 
 ## Comandi
 
@@ -193,7 +194,7 @@ generato da LLM), `python -m reptech_ml.rdi score --out <dir> --golden <golden> 
 
 | Minuti | Azione |
 |---|---|
-| prima | Semafori verdi; **coda vuota** (nessun giro «In coda» o «In esecuzione»: altrimenti aprirlo e «Interrompi»); deployment dichiarati «Data Zone UE» e «Conformità» verde in Amministrazione › Modelli AI › Diagnostica; «Prova tutti» riuscita; Prova generale superata (kit A, B, C e Foundry spento) |
+| prima | Semafori verdi; **coda vuota** (nessun giro «In coda» o «In esecuzione»: altrimenti aprirlo e «Interrompi»); deployment dichiarati «Data Zone UE» e «Conformità» verde in Amministrazione › Modelli AI › Diagnostica; «Prova connessione» (o «Prova tutti») riuscita; Prova generale superata (kit A, B, C e Foundry spento) |
 | 0-5 | Scaricare i tre file dal portale; Monitoraggio dei modelli › Valutazione su dataset → Nuovo giro: colonne e tassonomia riconosciute nel passo Dati? Spuntare «Dati reali (materiale della Banca d'Italia)» |
 | 5-7 | **Prima** il giro di riserva solo locale: «Solo modelli locali» per sentiment e topic, «Modello LLM» vuoto, embedding locale (E5) → «Avvia elaborazione» (circa 1 minuto) |
 | 7-20 | **Poi** il giro principale con LLM: Nuovo giro con gli stessi file e la spunta → «Avvia elaborazione» (≈ 5-10 min). Parte quando il worker ha finito il giro di riserva |
