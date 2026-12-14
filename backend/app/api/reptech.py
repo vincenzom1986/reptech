@@ -136,10 +136,11 @@ def delete_dictionary(project_id: int, upload_id: int, db: Session = Depends(get
 def start_enrich(project_id: int, db: Session = Depends(get_db),
                  ctx: AuthCtx = Depends(require_role("admin"))) -> dict:
     """Ricalcola l'arricchimento (enti, sentiment/topic, interlocuzioni). Riservato al Supervisor:
-    la classificazione usa l'LLM configurato per l'organizzazione (costo)."""
+    la classificazione usa l'LLM configurato per l'organizzazione (costo). È l'unico avvio che valuta
+    anche le coppie arretrate dei contenuti già classificati (D15)."""
     from app.api.reptech_jobs import start_enrichment_background
     _reptech_project(db, project_id, ctx)
-    job = start_enrichment_background(project_id, ctx.org_id)
+    job = start_enrichment_background(project_id, ctx.org_id, backlog=True)    # anche le arretrate (D15)
     return _job_out(job)
 
 

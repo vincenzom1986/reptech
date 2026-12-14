@@ -289,9 +289,10 @@ def exclusive(project_id: int, org_id: int | None, fn: Callable[[], dict]) -> di
     finally:
         with rj._LOCK:
             rerun = job.get("rerun")
+            backlog = bool(job.pop("rerun_backlog", False))      # «Ricalcola» chiesto nel frattempo (D15)
             job["rerun"] = False
         if rerun:
-            rj.start_enrichment_background(project_id, org_id)
+            rj.start_enrichment_background(project_id, org_id, backlog=backlog)
 
 
 def delete_matching(db: Session, project: Project, ids: list[int], by_kind: dict[str, int]) -> dict:

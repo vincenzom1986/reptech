@@ -201,19 +201,17 @@ def _reasons(db: Session, project_id: int) -> tuple[list[str], int]:
 
 
 def pending_evaluations(db: Session, project_id: int) -> int:
-    """Valutazioni per ente da fare (I4, D5): coppie contenuto + ente che «Ricalcola» classificherebbe
-    (gli stessi candidati di `classifier._pairs_to_classify`: contenuto di un utente verso un ente,
-    non escluso, con testo, coppia con `classified_at` vuoto, esclusa la coppia principale di un
-    contenuto che ha già un giudizio), limitate ai contenuti già classificati
-    (`MentionEnrichment.classified_at` non vuoto). I contenuti mai classificati non contano: sono
-    il lavoro ordinario della classificazione, non dati da ricalcolare. Una sola COUNT, senza
-    caricare righe."""
+    """Valutazioni per ente da fare (I4, D5): le coppie arretrate che solo «Ricalcola» classifica
+    (D15), cioè i candidati di `classifier._pairs_to_classify(backlog=True)` sui contenuti già
+    classificati (`classifier._backlog_filters`). I contenuti mai classificati
+    non contano: sono il lavoro ordinario della classificazione, non dati da ricalcolare. Una sola
+    COUNT, senza caricare righe."""
     from sqlalchemy import func
 
-    from app.models import MentionEnrichment, MentionEntity
-    from app.reptech.classifier import _pairs_to_classify    # import qui: evita il ciclo di import
-    return (_pairs_to_classify(db, project_id)
-            .filter(MentionEnrichment.classified_at.isnot(None))
+    from app.models import MentionEntity
+    from app.reptech.classifier import _backlog_filters, _pairs_to_classify    # import qui: evita il ciclo
+    return (_pairs_to_classify(db, project_id, backlog=True)
+            .filter(*_backlog_filters())
             .with_entities(func.count(MentionEntity.id)).scalar() or 0)
 
 

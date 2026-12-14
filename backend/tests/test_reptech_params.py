@@ -524,8 +524,53 @@ def test_dopo_la_classificazione_il_motivo_sparisce(db, db_org_id):
     from app.reptech.classifier import FakeReptechClassifier, run_classification
     pid, _ = _due_enti_valutati(db, db_org_id)
     assert "valutazioni" in rp.pending_reasons(db, pid)
-    run_classification(db, pid, FakeReptechClassifier(lambda it: ("neutro", (), False)))
+    run_classification(db, pid, FakeReptechClassifier(lambda it: ("neutro", (), False)), backlog=True)
     assert rp.pending_evaluations(db, pid) == 0
     assert "valutazioni" not in rp.pending_reasons(db, pid)
     _ricalcola(db, pid)
     assert rp.pending_out(db, pid) == {"pending_recalc": False, "pending_reasons": []}
+
+
+def _pipeline(db, pid, monkeypatch, **kw):
+    """Pipeline completa con un classificatore di prova; ritorna i testi mandati al classificatore."""
+    from app.reptech import pipeline
+    from app.reptech.classifier import FakeReptechClassifier
+    seen = []
+
+    def label(it):
+        seen.append(it.text_masked)
+        return ("neutro", (), False)
+    monkeypatch.setattr(pipeline, "CLASSIFIER_FACTORY", lambda: FakeReptechClassifier(label))
+    pipeline.run_pipeline(db, pid, {}, **kw)
+    return seen
+
+
+def _coppie_da_valutare(db, pid):
+    from app.models import MentionEntity
+    return db.query(MentionEntity).filter(MentionEntity.project_id == pid,
+                                          MentionEntity.classified_at.is_(None)).count()
+
+
+def test_avvio_automatico_non_classifica_le_valutazioni_arretrate(db, db_org_id, monkeypatch):
+    """D15: dopo un import (o un nuovo dizionario, o la conservazione) la pipeline classifica solo i
+    contenuti nuovi, con tutte le loro coppie; le coppie arretrate dei contenuti già classificati
+    restano da valutare finché l'utente non avvia «Ricalcola»."""
+    pid, _ = _due_enti_valutati(db, db_org_id)
+    from app.models import Dataset
+    nuovo = add(db, pid, db.query(Dataset.id).filter(Dataset.project_id == pid).scalar(),
+                "@bancaxyz lenta, @banca_abc gentile")
+    assert rp.pending_evaluations(db, pid) == 1
+    seen = _pipeline(db, pid, monkeypatch)
+    assert len(seen) == 2                                # le due coppie del contenuto nuovo
+    from app.models import MentionEntity
+    assert db.query(MentionEntity).filter(MentionEntity.mention_id == nuovo,
+                                          MentionEntity.classified_at.is_(None)).count() == 0
+    assert rp.pending_evaluations(db, pid) == 1 == _coppie_da_valutare(db, pid)
+
+
+def test_ricalcola_classifica_le_valutazioni_arretrate(db, db_org_id, monkeypatch):
+    pid, _ = _due_enti_valutati(db, db_org_id)
+    attese = rp.pending_evaluations(db, pid)
+    seen = _pipeline(db, pid, monkeypatch, backlog=True)
+    assert len(seen) == attese == 1                      # «Ricalcola» fa esattamente quelle contate
+    assert rp.pending_evaluations(db, pid) == 0 == _coppie_da_valutare(db, pid)

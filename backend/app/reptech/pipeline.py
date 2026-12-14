@@ -36,7 +36,10 @@ def _pick_classifier(db: Session, project_id: int):
     return CLASSIFIER_FACTORY()
 
 
-def run_pipeline(db: Session, project_id: int, job: dict) -> None:
+def run_pipeline(db: Session, project_id: int, job: dict, *, backlog: bool = False) -> None:
+    """Enti → esclusioni → classificazione → argomenti → tono → interlocuzioni. `backlog` vero solo
+    da «Ricalcola» (D15): la classificazione valuta anche le coppie arretrate dei contenuti già
+    classificati (`classifier._pairs_to_classify`)."""
     from app.ai.models import NoProviderConfiguredError, resolve_default_model
     from app.reptech.classifier import run_classification
 
@@ -58,12 +61,14 @@ def run_pipeline(db: Session, project_id: int, job: dict) -> None:
                 if classifier.model is None:
                     from app.reptech.classifier import LiteLLMReptechClassifier
                     classifier = LiteLLMReptechClassifier(model=default)
-            stats = run_classification(db, project_id, classifier, org_id=org_id, job=job)
+            stats = run_classification(db, project_id, classifier, org_id=org_id, job=job,
+                                       backlog=backlog)
             job["classified"], job["failed"] = stats["done"], stats["failed"]
         except NoProviderConfiguredError:
             # ripiego deterministico: nessun costo né rete, dichiarato come tale
             from app.reptech.core.lexicon import LexiconReptechClassifier
-            stats = run_classification(db, project_id, LexiconReptechClassifier(), org_id=org_id, job=job)
+            stats = run_classification(db, project_id, LexiconReptechClassifier(), org_id=org_id, job=job,
+                                       backlog=backlog)
             job["classified"], job["failed"] = stats["done"], stats["failed"]
             job["warning"] = ("Nessuna chiave LLM configurata: sentiment e interlocuzioni stimati con il "
                               "classificatore lessicale di ripiego (meno accurato). Aggiungi una chiave in "

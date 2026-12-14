@@ -160,7 +160,8 @@ def test_pairs_classified_once(db, db_org_id):
 
 
 def test_after_migration_only_missing_pairs(db, db_org_id):
-    """Dopo la migrazione contenuto e coppia principale sono valutati, le altre coppie no (D4)."""
+    """Dopo la migrazione contenuto e coppia principale sono valutati, le altre coppie no (D4): solo
+    «Ricalcola» (`backlog`, D15) le valuta, gli avvii automatici no."""
     from app.reptech.pairs import EVAL_FIELDS
     pid, _, m = _due_enti(db, db_org_id)
     run_classification(db, pid, FakeReptechClassifier(_per_ente))
@@ -168,8 +169,10 @@ def test_after_migration_only_missing_pairs(db, db_org_id):
     for f in EVAL_FIELDS:
         setattr(b, f, None)
     db.commit()
+    auto = FakeReptechClassifier(_per_ente)
+    assert run_classification(db, pid, auto) == {"done": 0, "failed": 0} and auto.seen == []
     clf, job = FakeReptechClassifier(_per_ente), {}
-    stats = run_classification(db, pid, clf, job=job)
+    stats = run_classification(db, pid, clf, job=job, backlog=True)
     assert stats == {"done": 1, "failed": 0} and job["total"] == 1
     assert [i.text_masked for i in clf.seen] == ["@[ENTE_ALTRO] ottima, @[ENTE_TARGET] non funziona"]
     assert _coppia(db, m, "abc").sentiment_class == "negativo"

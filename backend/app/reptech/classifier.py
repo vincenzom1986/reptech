@@ -13,7 +13,7 @@ import bisect
 from datetime import datetime, timezone
 from typing import Callable, Protocol
 
-from sqlalchemy import and_
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.models import DictionaryUpload, Mention, MentionEnrichment, MentionEntity
@@ -241,16 +241,30 @@ def _eligible(db: Session, project_id: int):
             .filter(MentionEnrichment.project_id == project_id, *_user_content_filters()))
 
 
-def _pairs_to_classify(db: Session, project_id: int):
+def _backlog_filters():
+    """Condizioni SQL delle coppie arretrate (D5, D15): contenuto già classificato
+    (`MentionEnrichment.classified_at` non vuoto)."""
+    return (MentionEnrichment.classified_at.isnot(None),)
+
+
+def _pairs_to_classify(db: Session, project_id: int, *, backlog: bool = False):
     """Coppie contenuto + ente da valutare (I4): contenuti di `_user_content_filters` e coppia con
     `classified_at` vuoto. La coppia principale di un contenuto che ha già un giudizio non si
-    rifà: è il caso di dati scritti fuori dallo stadio degli enti, che restano come prima."""
-    return (db.query(MentionEntity, MentionEnrichment, Mention.text, Mention.published_at, Mention.title)
-            .join(MentionEnrichment, MentionEnrichment.mention_id == MentionEntity.mention_id)
-            .join(Mention, Mention.id == MentionEntity.mention_id)
-            .filter(MentionEntity.project_id == project_id, MentionEntity.classified_at.is_(None),
-                    ~and_(_principal(), MentionEnrichment.sentiment_class.isnot(None)),
-                    *_user_content_filters()))
+    rifà: è il caso di dati scritti fuori dallo stadio degli enti, che restano come prima.
+
+    Senza `backlog` solo le coppie dei contenuti non ancora classificati (tutte le loro coppie): è il
+    lavoro ordinario degli avvii automatici. Con `backlog` (solo «Ricalcola», D15) anche le coppie
+    arretrate dei contenuti già classificati (`_backlog_filters`), per esempio le coppie non
+    principali dopo la migrazione o dopo `registry.activate`: sono quelle che conta
+    `params.pending_evaluations`."""
+    q = (db.query(MentionEntity, MentionEnrichment, Mention.text, Mention.published_at, Mention.title)
+         .join(MentionEnrichment, MentionEnrichment.mention_id == MentionEntity.mention_id)
+         .join(Mention, Mention.id == MentionEntity.mention_id)
+         .filter(MentionEntity.project_id == project_id, MentionEntity.classified_at.is_(None),
+                 ~and_(_principal(), MentionEnrichment.sentiment_class.isnot(None)),
+                 *_user_content_filters()))
+    fresh = MentionEnrichment.classified_at.is_(None)
+    return q.filter(or_(fresh, and_(*_backlog_filters())) if backlog else fresh)
 
 
 def _contents_without_principal(db: Session, project_id: int):
@@ -350,17 +364,18 @@ def _write_label(row, lbl: Label, masked: str, source_type: str, published, vers
 
 def run_classification(db: Session, project_id: int, classifier: ReptechClassifier, *,
                        org_id: int | None = None, job: dict | None = None,
-                       activate_if_none: bool = True) -> dict:
+                       activate_if_none: bool = True, backlog: bool = False) -> dict:
     """Classifica le coppie contenuto + ente ancora da valutare (I4), ciascuna con il testo mascherato
     verso il proprio ente. L'esito si scrive sulla coppia; quella dell'ente principale si copia sul
     contenuto (D2) e si registra come predizione del modello (registro, RF-IA-RETR-OBB-001, D10).
     Batch fallito → coppie lasciate da valutare (ritentate al prossimo run). Ritorna {done, failed};
-    `job["total"]` conta le valutazioni da fare."""
+    `job["total"]` conta le valutazioni da fare. `backlog` vero solo da «Ricalcola» (D15): anche le
+    coppie arretrate dei contenuti già classificati (`_pairs_to_classify`)."""
     from app.reptech import registry
     model = registry.register(db, project_id, classifier, activate_if_none=activate_if_none)
     ents = _Versions(db, project_id)
     topic_versions = _TopicVersions(db, project_id)
-    pairs = _pairs_to_classify(db, project_id)
+    pairs = _pairs_to_classify(db, project_id, backlog=backlog)
     legacy = _contents_without_principal(db, project_id)
     stats = {"done": 0, "failed": 0}
     if job is not None:

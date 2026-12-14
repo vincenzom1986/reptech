@@ -571,7 +571,9 @@ l'ente verso cui si giudica. Decisioni del committente I4 e I16 (anche per le ne
 - **«Ricalcola» ha un costo se si usa la chiave del modello linguistico**. Valuta tutte le coppie da
   fare: una chiamata al modello per ogni valutazione. Con il classificatore di ripiego (senza chiave)
   non costa nulla. Prima di avviarlo, contare le valutazioni indicate nell'avviso e chiedere l'assenso
-  del responsabile. Il servizio non lo avvia mai da solo.
+  del responsabile. Il servizio non lo avvia mai da solo: gli arricchimenti automatici (dopo un
+  import, un nuovo dizionario o una cancellazione per conservazione) valutano solo i contenuti
+  nuovi, con tutti i loro enti, e lasciano le valutazioni arretrate a «Ricalcola».
 - **cosa cambia nei numeri dopo «Ricalcola»**:
   - nella vista di un ente compaiono anche i contenuti che lo nominano senza esserne l'ente
     principale, con la valutazione verso quell'ente. Lo stesso vale per la tabella degli enti, per i

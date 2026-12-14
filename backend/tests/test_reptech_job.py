@@ -94,3 +94,39 @@ def test_status_idle_and_member_cannot_start(client):
     m = User(id=3, org_id=1, email="m@t.io", password_hash="x", name="M", role="member", email_verified=True)
     app.dependency_overrides[get_current_user] = lambda: AuthCtx(user=m, org_id=m.org_id, role="member")
     assert client.post(f"/projects/{pid}/reptech/enrich").status_code == 403
+
+
+def _registra_backlog(monkeypatch, db_engine):
+    """run_pipeline finto che annota il valore di `backlog` di ogni giro."""
+    seen = []
+    monkeypatch.setattr(reptech_jobs, "_spawn", lambda target: target())
+    monkeypatch.setattr(reptech_jobs, "_SESSION_FACTORY", sessionmaker(bind=db_engine))
+    monkeypatch.setattr(pipeline, "run_pipeline", lambda db, pid, job, backlog=False: seen.append(backlog))
+    return seen
+
+
+def test_ricalcola_classifica_anche_le_valutazioni_arretrate(client, monkeypatch, db_engine):
+    """D15: solo «Ricalcola» (POST …/enrich) valuta le coppie arretrate dei contenuti già classificati;
+    import e nuovo dizionario avviano la pipeline senza."""
+    seen = _registra_backlog(monkeypatch, db_engine)
+    pid = client.post("/projects", json={"name": "RT", "kind": "reptech"}).json()["id"]
+    assert client.post(f"/projects/{pid}/reptech/enrich").status_code == 202
+    assert seen == [True]
+    assert _dict(client, pid, ENTI, "enti").status_code == 201
+    _ingest(client, pid)
+    assert seen == [True, False, False]
+
+
+def test_ricalcola_durante_un_giro_lo_ripete_con_le_arretrate(monkeypatch, db_engine):
+    seen = []
+    monkeypatch.setattr(reptech_jobs, "_SESSION_FACTORY", sessionmaker(bind=db_engine))
+
+    def run(db, pid, job, backlog=False):
+        seen.append(backlog)
+        if len(seen) == 1:            # «Ricalcola» arriva mentre gira il giro dell'import
+            reptech_jobs.start_enrichment_background(pid, 1, backlog=True)
+            reptech_jobs.start_enrichment_background(pid, 1)
+    monkeypatch.setattr(pipeline, "run_pipeline", run)
+    monkeypatch.setattr(reptech_jobs, "_spawn", lambda target: target())
+    reptech_jobs.start_enrichment_background(43, 1)
+    assert seen == [False, True]
