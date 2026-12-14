@@ -202,8 +202,8 @@ export function InterlocutionBox({ i }: { i: NonNullable<ReptechMention["interlo
         </p>
       )}
       {i.reiteration && <p className="mt-1 font-medium text-neg">{i.reiteration_same_topic
-        ? "Reiterazione: l'utente aveva già scritto a questo ente, sullo stesso argomento, entro la finestra di reiterazione (7 giorni, se non modificata)"
-        : "Reiterazione: l'utente aveva già scritto a questo ente entro la finestra di reiterazione (7 giorni, se non modificata), non sullo stesso argomento"}</p>}
+        ? "Reiterazione: l'utente aveva già scritto a questo ente, sullo stesso argomento, entro la finestra di reiterazione impostata dal Supervisor"
+        : "Reiterazione: l'utente aveva già scritto a questo ente entro la finestra di reiterazione impostata dal Supervisor, non sullo stesso argomento"}</p>}
     </div>
   );
 }

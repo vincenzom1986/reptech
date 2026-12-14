@@ -90,7 +90,9 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
         "Caricamento degli export (Brandwatch, Sprinklr: CSV, Excel, ZIP) con mappatura guidata delle colonne. "
         "Dopo la conferma parte l'arricchimento automatico: enti, esclusioni, sentiment, tono, topic e interlocuzioni.")},
     ("dati", "supervisor"): {"title": "Acquisizione dati — funzioni del Supervisor", "body": (
-        "Il Supervisor configura anche le fonti automatiche (feed RSS delle testate, GDELT) e può rilanciare l'arricchimento.\n\n"
+        "Il Supervisor configura anche le fonti automatiche (feed RSS delle testate, GDELT e Apify, che raccoglie post "
+        "da TikTok, Instagram, Facebook, X, LinkedIn e Reddit con un attore Apify; serve il token Apify sul server) "
+        "e può rilanciare l'arricchimento.\n\n"
         "- Parametri del motore: le finestre di tempo per la risposta per vicinanza, la reiterazione e l'esito "
         "(giorni interi tra 1 e 90; predefiniti 7, 7 e 14) e i tipi di account che la fonte dichiara e che non sono utenti privati "
         "(un valore per riga). Dopo una modifica i dati cambiano solo con «Ricalcola».\n"
@@ -131,7 +133,8 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
         "caricamento manuale di un file con anteprima, tracciato dei file. I ruoli degli utenti della Banca non "
         "si modificano a mano.\n"
         "- Avvisi di manutenzione: l'avviso di indisponibilità compare a tutti in cima alla pagina, con data e ora "
-        "di inizio e di fine, e parte via e-mail ai referenti indicati; va pubblicato almeno 24 ore prima.\n"
+        "di inizio e di fine, e parte via e-mail ai referenti indicati. Il preavviso previsto è di almeno 24 ore: "
+        "un avviso con meno di 24 ore si pubblica comunque, ma il sistema lo segnala.\n"
         "- Help Desk: numeri, orari e casella mostrati agli utenti in «Assistenza» e richieste ricevute dal form.")},
     ("settings", "tutti"): {"title": "Impostazioni", "body": (
         "Profilo e preferenze. Il Supervisor gestisce anche membri, inviti e chiavi dei modelli linguistici dell'organizzazione.")},
