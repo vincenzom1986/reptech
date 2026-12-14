@@ -140,8 +140,10 @@ def test_apply_tone_backfills_and_recomputes_history(db, seeded, monkeypatch):
     pid, ids = seeded
     run_classification(db, pid, FakeReptechClassifier(_fake))
     assert apply_tone(db, pid) == 0                          # già calcolato: nessun cambio
-    for e in db.query(MentionEnrichment).filter_by(project_id=pid):
-        e.tone = e.tone_source = e.tone_confidence = e.tone_evidence = None      # storico senza tono
+    from app.models import MentionEntity
+    # storico senza tono: sul contenuto e sulla sua coppia (la migrazione copia l'uno sull'altra, D4)
+    for e in [*db.query(MentionEnrichment).filter_by(project_id=pid), *db.query(MentionEntity).filter_by(project_id=pid)]:
+        e.tone = e.tone_source = e.tone_confidence = e.tone_evidence = None
         if e.sentiment_refined_from:
             e.sentiment_class, e.sentiment_refined_from = e.sentiment_refined_from, None
     db.commit()
@@ -233,3 +235,32 @@ def test_social_tone_breakdown():
     out = tone_breakdown(rows)
     assert [t["tone"] for t in out] == ["rabbia", "richiesta", "neutro"]          # neutro in fondo
     assert (out[0]["count"], out[0]["pct"], out[0]["avg_score"], out[0]["negative_pct"]) == (2, 50.0, -0.75, 100.0)
+
+
+def test_apply_tone_per_pair_copies_only_principal(db, db_org_id, monkeypatch):
+    """Tono per coppia (I4): ogni coppia usa il testo mascherato verso il proprio ente; il contenuto
+    prende solo quello della coppia principale (D2)."""
+    from app.models import MentionEntity
+    pid, ds = make_project(db, db_org_id)
+    upload(db, pid, ENTI)
+    m = add(db, pid, ds, "@bancaxyz ottima, @banca_abc non funziona")          # principale: xyz
+    run_entities(db, pid)
+    run_classification(db, pid, FakeReptechClassifier(lambda it: ("negativo", (), True)))
+    seen = []
+
+    def regole(text):
+        seen.append(text)
+        if "[ENTE_TARGET] non funziona" in (text or ""):
+            return tn.ToneResult("rabbia", 0.9, ("non funziona",), tn.RULES_VERSION)
+        return tn.ToneResult("neutro", 0.5, (), tn.RULES_VERSION)
+    monkeypatch.setattr(tn, "detect_tone", regole)
+    assert apply_tone(db, pid) == 2
+    assert sorted(seen) == ["@[ENTE_ALTRO] ottima, @[ENTE_TARGET] non funziona",
+                            "@[ENTE_TARGET] ottima, @[ENTE_ALTRO] non funziona"]
+    db.expire_all()
+    pairs = {p.entity_key: p for p in db.query(MentionEntity).filter_by(mention_id=m)}
+    e = db.get(MentionEnrichment, m)
+    assert (pairs["abc"].tone, pairs["abc"].sentiment_class, pairs["abc"].sentiment_refined_from) == (
+        "rabbia", "fortemente negativo", "negativo")
+    assert (pairs["xyz"].tone, pairs["xyz"].sentiment_class) == ("neutro", "negativo")
+    assert (e.tone, e.sentiment_class, e.sentiment_refined_from) == ("neutro", "negativo", None)

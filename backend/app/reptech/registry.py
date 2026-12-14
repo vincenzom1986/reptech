@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.models import MentionEnrichment, MentionPrediction, ReptechModel
+from app.models import MentionEnrichment, MentionEntity, MentionPrediction, ReptechModel
 
 REBUILDABLE = ("llm", "lexicon")          # backend ricostruibili dai soli parametri salvati
 
@@ -141,9 +141,14 @@ def ensure_registry(db: Session, project_id: int, batch: int = 2000) -> int:
 def activate(db: Session, project_id: int, model_id: int, job: dict | None = None, batch: int = 1000) -> int:
     """Attiva un modello: le sue predizioni sostituiscono i risultati della dashboard (righe senza
     predizione di quel modello restano col modello precedente), poi topic e interlocuzioni si
-    ricalcolano. Ritorna le righe aggiornate."""
+    ricalcolano. Ritorna le righe aggiornate.
+
+    D14: le predizioni esistono solo per l'ente principale. Si scrivono sul contenuto e sulla sua
+    coppia principale; le altre coppie del progetto tornano da valutare (tutti i campi di valutazione
+    vuoti), così nessun indicatore mescola i giudizi di due modelli."""
     from app.reptech.classifier import TONE_FIELDS, apply_tone, apply_topic_rules
     from app.reptech.interlocutions import run_interlocutions
+    from app.reptech.pairs import EVAL_FIELDS, copy_eval
     m = get_model(db, project_id, model_id)
     if m is None:
         raise ValueError("modello non trovato")
@@ -157,6 +162,8 @@ def activate(db: Session, project_id: int, model_id: int, job: dict | None = Non
         if not chunk:
             break
         last_id = chunk[-1][0].mention_id
+        principal = {(pe.mention_id, pe.entity_key): pe for pe in db.query(MentionEntity).filter(
+            MentionEntity.mention_id.in_([e.mention_id for e, _ in chunk]), MentionEntity.is_target.is_(True))}
         for e, p in chunk:
             e.sentiment_class, e.sentiment_score = p.sentiment_class, p.sentiment_score
             e.sentiment_score_method = p.sentiment_score_method
@@ -165,8 +172,19 @@ def activate(db: Session, project_id: int, model_id: int, job: dict | None = Non
                 setattr(e, f, getattr(p, f))
             e.model_versions = {**(e.model_versions or {}), "sentiment": m.version, "llm_topics": list(p.llm_topics or [])}
             e.classified_at = now
+            pair = principal.get((e.mention_id, e.target_entity))
+            if pair is not None:
+                copy_eval(e, pair)
             n += 1
         db.commit()
+    # le altre coppie (non dell'ente principale) tornano da valutare
+    is_principal = (db.query(E.mention_id).filter(E.mention_id == MentionEntity.mention_id,
+                                                  E.target_entity == MentionEntity.entity_key).exists())
+    (db.query(MentionEntity)
+     .filter(MentionEntity.project_id == project_id,
+             ~(MentionEntity.is_target.is_(True) & is_principal))
+     .update({f: None for f in EVAL_FIELDS}, synchronize_session=False))
+    db.commit()
     _set_active_flag(db, project_id, model_id)
     db.commit()
     if job is not None:
