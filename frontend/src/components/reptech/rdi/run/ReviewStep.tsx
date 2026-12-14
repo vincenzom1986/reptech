@@ -151,7 +151,8 @@ function BulkBar({ task, n, options, names, busy, onBulk, onClear }: {
 
 /** Passo 3, solo presentazione: una tabella dei casi incerti con decisione sulla riga, dettagli a richiesta e azioni massive. */
 export function ReviewTable(p: ReviewTableProps) {
-  const r = p.review;
+  // al cambio di scheda, finché non arrivano i casi del nuovo task, quelli vecchi non si mostrano con le regole del nuovo
+  const r = p.review && p.review.task === p.task ? p.review : null;
   let body: ReactNode;
   if (p.loadError) body = <ErrorBlock message={p.loadError} onRetry={p.onRetry} />;
   else if (!r) body = <TableSkeleton rows={6} label="Caricamento dei casi" />;
@@ -381,7 +382,7 @@ export function ReviewStep({ runId, initialTask, initialPost, llmModel }: {
 
   const view: ReviewTableProps = useMemo(() => ({
     task, review, loadError, status, reason, q, selected, open, busy, bulkBusy, error, notice, llmModel,
-    onTask: (t: RdiTask) => { setTask(t); setSelected(new Set()); setOpen(new Set()); setReason(""); setQ(""); setStatus("todo"); setError(null); setNotice(null); },
+    onTask: (t: RdiTask) => { setTask(t); setReview(null); setSelected(new Set()); setOpen(new Set()); setReason(""); setQ(""); setStatus("todo"); setError(null); setNotice(null); },
     onRetry: () => setReload((x) => x + 1),
     onStatus: setStatus, onReason: setReason, onQ: setQ,
     onSelect: (idx: number[], on: boolean) => setSelected((s) => { const n = new Set(s); idx.forEach((i) => (on ? n.add(i) : n.delete(i))); return n; }),
