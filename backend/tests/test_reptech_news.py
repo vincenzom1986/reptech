@@ -168,3 +168,47 @@ def test_social_anomaly_ignores_count_noise():
     # crescita sotto il raddoppio: non "repentina"
     assert detect_social_anomalies(_posts("xyz", [20, 20, 20, 20, 36]), META) == []
     assert [a["value"] for a in detect_social_anomalies(_posts("xyz", [20, 20, 20, 20, 45]), META)] == [45]
+
+
+# --- articolo che nomina più enti (I16, D8) ---------------------------------------------------------
+
+def _coppie(src, valutazioni, primo=True, **kw):
+    """Righe di lettura di un contenuto con una valutazione per ente: stesso id, `is_primary` sulla prima."""
+    i = next(_ids)
+    out = []
+    for n, (ent, cls) in enumerate(valutazioni):
+        r = row(src=src, ent=ent, cls=cls, **kw)
+        r.id, r.is_primary = i, primo and n == 0
+        out.append(r)
+    return out
+
+
+def test_news_article_naming_two_entities_counted_once():
+    rows = (_coppie("news", [("xyz", "positivo"), ("abc", "negativo")], topic="truffe", ev=["phishing"], gen=1)
+            + _coppie("news", [("xyz", "neutro")], at=(2026, 6, 1)))
+    out = news(rows, {1: {"label": "phishing"}})
+    t = out["totals"]
+    assert (t["articles"], t["tutela"], t["tutela_pct"], t["unassigned_general"]) == (2, 1, 50.0, 1)
+    assert t["avg_score"] == 0.0                                       # (0.4 − 0.4 + 0) / 3 valutazioni
+    sent = {s["class"]: (s["count"], s["pct"]) for s in out["sentiment"]}
+    assert sent["negativo"] == (1, 33.3) and sent["positivo"] == (1, 33.3)
+    amb = {a["topic"]: a for a in out["ambiti"]}
+    assert (amb["truffe"]["count"], amb["truffe"]["pct"]) == (2, 66.7)
+    assert [(g["topic"], g["count"]) for g in out["general"]] == [(1, 1)]
+    assert out["monthly_sentiment"][0]["total"] == 2
+
+
+def test_comparison_and_topic_detail_two_entities():
+    rows = (_coppie("post", [("xyz", "positivo"), ("abc", "negativo")], topic="app", channel="Twitter")
+            + _coppie("news", [("xyz", "negativo"), ("abc", "negativo")], topic="app"))
+    out = comparison(rows)
+    assert (out["totals"]["posts"], out["totals"]["articles"]) == (1, 1)
+    assert out["totals"]["posts_score"] == 0.0 and out["totals"]["articles_score"] == -0.4
+    assert out["monthly"][0]["posts"] == 1 and out["monthly"][0]["articles"] == 1
+    neg = next(s for s in out["sentiment"] if s["class"] == "negativo")
+    assert (neg["posts"], neg["articles"], neg["posts_pct"], neg["articles_pct"]) == (1, 2, 50.0, 100.0)
+    d = topic_detail(rows, "app", META)
+    assert (d["totals"]["posts"], d["totals"]["articles"]) == (1, 1)
+    assert d["sentiment"]["negativo"] == 3
+    assert {e["entity"]: (e["posts"], e["articles"]) for e in d["entities"]} == {"xyz": (1, 1), "abc": (1, 1)}
+    assert d["monthly"] == [{"month": "2026-05", "posts": 1, "articles": 1}]

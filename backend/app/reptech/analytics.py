@@ -9,12 +9,13 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import or_
+from sqlalchemy import Boolean, literal, or_
 from sqlalchemy.orm import Session
 
 from app.models import DictionaryUpload, EntityStats, Interlocution, Mention, MentionEnrichment, SupervisedEntity
 from app.reptech.core import outcome as oc
 from app.reptech.core.labels import NEGATIVE_CLASSES, SENTIMENT_CLASSES
+from app.reptech.pairs import distinct_contents, row_key
 
 TOP_N = 10
 _IN_CHUNK = 500               # id per istruzione IN (limite dei parametri: SQLite 999)
@@ -99,15 +100,57 @@ def _entity_filter(f: ReptechFilters, meta: dict[str, dict]) -> set[str] | None:
     return keys
 
 
-def fetch_rows(db: Session, project_id: int, f: ReptechFilters, meta: dict[str, dict]):
-    """Righe per gli indicatori. Con `f.model` sentiment e interlocuzione vengono dalle predizioni
-    di quel modello del registro (stesse mention, stessi filtri): confronto tra versioni e verifica
-    del retraining. Enti, topic a regole e abbinamento delle risposte restano quelli correnti."""
-    from app.models import MentionPrediction
+def _where(q, project_id: int, f: ReptechFilters, meta: dict[str, dict], ent, topic, sent, score):
+    """Filtri comuni delle due parti di `fetch_rows`, sulle colonne della riga: ente (`ent`),
+    argomento (`topic`), giudizio (`sent`) e score (`score`) sono quelli della valutazione della riga."""
     E, M = MentionEnrichment, Mention
-    S = E
-    if f.model is not None:
-        S = MentionPrediction
+    q = q.filter(M.project_id == project_id, M.spam.isnot(True),
+                 # promo/duplicati esclusi solo per gli utenti: le risposte standard del customer care
+                 # dell'ente ("@utente ci scriva in DM") sono testi ripetuti ma sono risposte vere
+                 or_(E.author_role == "ente", M.is_duplicate.isnot(True)),
+                 E.excluded_reason.is_(None),        # fuori dal dataset di interesse (RF-NEWS-OBB-002)
+                 E.target_entity.isnot(None))
+    rng = f.date_range()
+    if rng:
+        q = q.filter(M.published_at >= rng[0], M.published_at < rng[1])
+    keys = _entity_filter(f, meta)
+    if keys is not None:
+        q = q.filter(ent.in_(keys))
+    if f.topics:
+        q = q.filter(topic.in_(f.topics))
+    if f.sentiments:
+        q = q.filter(sent.in_(f.sentiments))
+    if f.score_min is not None:
+        q = q.filter(score >= f.score_min)
+    if f.score_max is not None:
+        q = q.filter(score <= f.score_max)
+    if f.channels:
+        q = q.filter(M.channel.in_(f.channels))
+    if f.langs:
+        q = q.filter(M.language.in_(f.langs))
+    return q
+
+
+def fetch_rows(db: Session, project_id: int, f: ReptechFilters, meta: dict[str, dict]):
+    """Righe per gli indicatori: una per valutazione (coppia contenuto + ente, I4).
+
+    - Una riga per contenuto, come prima delle coppie: ente principale (`target_entity`) e
+      valutazione del contenuto, che per la coppia principale ne è la copia (D2); `is_primary` vero.
+      Comprende i post degli enti, una riga sola sull'ente autore e senza giudizio (D6).
+    - Una riga per ogni altra coppia **valutata** (`classified_at` non vuoto, D5) dei contenuti degli
+      utenti (D6): `target_entity` e `mention_kind` della coppia, valutazione della coppia,
+      `is_primary` falso. Gli argomenti non supervisionati (`topic_general`) restano del contenuto (D10).
+
+    I filtri per ente e categoria agiscono sull'ente della riga; quelli per argomento, giudizio e score
+    sulla valutazione della riga. Con un solo ente per testo le righe sono quelle di prima.
+
+    Con `f.model` sentiment e interlocuzione vengono dalle predizioni di quel modello del registro
+    (stesse mention, stessi filtri): confronto tra versioni e verifica del retraining. Le predizioni
+    esistono solo per l'ente principale (D10): una riga per contenuto. Enti, topic a regole e
+    abbinamento delle risposte restano quelli correnti."""
+    from app.models import MentionEntity, MentionPrediction
+    E, M, P = MentionEnrichment, Mention, MentionEntity
+    S = E if f.model is None else MentionPrediction
     q = (db.query(M.id, M.published_at, M.channel, M.language, M.likes, M.shares, M.parent_external_id,
                   M.author_handle,
                   E.source_type, E.author_role, E.author_entity, E.is_private_user, E.target_entity,
@@ -115,40 +158,32 @@ def fetch_rows(db: Session, project_id: int, f: ReptechFilters, meta: dict[str, 
                   S.sentiment_score.label("sentiment_score"), S.is_interlocution.label("is_interlocution"),
                   E.topic_primary, E.topic_evidence, E.topic_general,
                   S.tone.label("tone"), S.sentiment_refined_from.label("sentiment_refined_from"),
-                  E.is_repost, E.mentions_user)
+                  E.is_repost, E.mentions_user, literal(True, Boolean).label("is_primary"))
          .join(E, E.mention_id == M.id))
     if f.model is not None:
         q = q.outerjoin(S, (S.mention_id == M.id) & (S.model_id == f.model))
-    q = (q
-         .filter(M.project_id == project_id, M.spam.isnot(True),
-                 # promo/duplicati esclusi solo per gli utenti: le risposte standard del customer care
-                 # dell'ente ("@utente ci scriva in DM") sono testi ripetuti ma sono risposte vere
-                 or_(E.author_role == "ente", M.is_duplicate.isnot(True)),
-                 E.excluded_reason.is_(None),        # fuori dal dataset di interesse (RF-NEWS-OBB-002)
-                 E.target_entity.isnot(None)))
-    rng = f.date_range()
-    if rng:
-        q = q.filter(M.published_at >= rng[0], M.published_at < rng[1])
-    keys = _entity_filter(f, meta)
-    if keys is not None:
-        q = q.filter(E.target_entity.in_(keys))
-    if f.topics:
-        q = q.filter(E.topic_primary.in_(f.topics))
-    if f.sentiments:
-        q = q.filter(S.sentiment_class.in_(f.sentiments))
-    if f.score_min is not None:
-        q = q.filter(S.sentiment_score >= f.score_min)
-    if f.score_max is not None:
-        q = q.filter(S.sentiment_score <= f.score_max)
-    if f.channels:
-        q = q.filter(M.channel.in_(f.channels))
-    if f.langs:
-        q = q.filter(M.language.in_(f.langs))
-    return q.all()
+    rows = _where(q, project_id, f, meta, E.target_entity, E.topic_primary, S.sentiment_class,
+                  S.sentiment_score).all()
+    if f.model is not None:
+        return rows
+    pairs = (db.query(M.id, M.published_at, M.channel, M.language, M.likes, M.shares, M.parent_external_id,
+                      M.author_handle,
+                      E.source_type, E.author_role, E.author_entity, E.is_private_user,
+                      P.entity_key.label("target_entity"), P.kind.label("mention_kind"),
+                      P.sentiment_class, P.sentiment_score, P.is_interlocution,
+                      P.topic_primary, P.topic_evidence, E.topic_general,
+                      P.tone, P.sentiment_refined_from,
+                      E.is_repost, E.mentions_user, literal(False, Boolean).label("is_primary"))
+             .join(E, E.mention_id == M.id)
+             .join(P, P.mention_id == M.id)
+             # la coppia dell'ente principale è già la riga del contenuto
+             .filter(E.author_role == "utente", P.classified_at.isnot(None), P.entity_key != E.target_entity))
+    return rows + _where(pairs, project_id, f, meta, P.entity_key, P.topic_primary, P.sentiment_class,
+                         P.sentiment_score).all()
 
 
-def positive_after_reiteration(ils) -> set[int]:
-    """Id dei post (`mention_id`) delle interlocuzioni con esito positivo per cui l'utente ha dovuto
+def positive_after_reiteration(ils) -> set[tuple]:
+    """Chiavi (`mention_id`, `entity_key`) delle interlocuzioni (una per coppia contenuto + ente, D3) con esito positivo per cui l'utente ha dovuto
     riscrivere. Vale l'una o l'altra condizione (ogni interlocuzione conta al più una volta):
     - almeno una reiterazione che punta a loro (`reiteration_of`, di qualunque argomento) pubblicata
       prima del contenuto che dà l'esito;
@@ -163,7 +198,7 @@ def positive_after_reiteration(ils) -> set[int]:
     for il in ils:
         if il.reiteration_of and il.opened_at is not None:
             children[il.reiteration_of].append(il.opened_at)
-    return {il.mention_id for il in ils
+    return {(il.mention_id, il.entity_key) for il in ils
             if il.outcome == oc.POSITIVE and il.outcome_at is not None
             and (bool(getattr(il, "reiteration_same_topic", False))
                  or any(t < il.outcome_at for t in children.get(il.id, ())))}
@@ -205,18 +240,25 @@ def outcome_note(il, outcome_role: str | None, response_window_days: int) -> str
         date=il.outcome_at.strftime("%d/%m/%Y"))
 
 
-def fetch_interlocutions(db: Session, project_id: int, row_ids: set[int]) -> dict[int, Interlocution]:
-    """Interlocuzioni dei post dati. Ogni riga porta `resolved_after_reiteration` (non è una colonna:
+def fetch_interlocutions(db: Session, project_id: int, keys) -> dict[tuple, Interlocution]:
+    """Interlocuzioni delle righe date, per chiave (`mention_id`, `entity_key`) (D3, `pairs.row_key`).
+
+    `keys` contiene chiavi di riga (`row_key`); un id di contenuto da solo vale per tutte le
+    interlocuzioni di quel contenuto. Ogni riga porta `resolved_after_reiteration` (non è una colonna:
     si ricava qui dall'intera tabella del progetto, vedi `positive_after_reiteration`)."""
-    if not row_ids:
+    keys = set(keys)
+    if not keys:
         return {}
+    pairs = {k for k in keys if isinstance(k, tuple)}
+    ids = keys - pairs
     every = db.query(Interlocution).filter(Interlocution.project_id == project_id).all()
     after = positive_after_reiteration(every)
     out = {}
     for il in every:
-        if il.mention_id in row_ids:
-            il.resolved_after_reiteration = il.mention_id in after
-            out[il.mention_id] = il
+        k = (il.mention_id, il.entity_key)
+        if k in pairs or il.mention_id in ids:
+            il.resolved_after_reiteration = k in after
+            out[k] = il
     return out
 
 
@@ -276,19 +318,29 @@ def _authors(rows, top_n: int = 10) -> dict:
     iniziale, maiuscole e spazi ai bordi: `Anna`, `anna` e `@anna` sulla stessa fonte sono un utente);
     lo stesso nome su due fonti sono due utenti. Un autore vuoto dopo la normalizzazione non conta.
     Nell'elenco dei più attivi la fonte accompagna il nome (`channel`); il nome è la forma scritta
-    più frequente e, a parità, quella del primo post (data, poi id)."""
+    più frequente e, a parità, quella del primo post (data, poi id).
+
+    Con una riga per valutazione (I4) i post si contano per contenuto, una volta sola (D8), e gli enti
+    di un utente sono quelli di tutte le sue valutazioni: basta un post che nomina due enti per essere
+    un utente che si rivolge a più enti (D12)."""
     from app.reptech.enrich import norm_channel, norm_handle
     posts: Counter = Counter()                      # chiave: (fonte, account) normalizzati
     ents: dict[tuple, set] = defaultdict(set)
     shown: dict[str, str] = {}                      # fonte come scritta nei dati, per l'elenco
     forms: dict[tuple, Counter] = defaultdict(Counter)
     first: dict[tuple, tuple] = {}                  # (utente, forma) → (data, id) del primo post
+    seen: set = set()                               # contenuti già contati
     for r in rows:
         h = norm_handle(r.author_handle)
         if not h:
             continue
         ch = (r.channel or "").strip()
         u = (norm_channel(ch), h)
+        if r.target_entity:
+            ents[u].add(r.target_entity)
+        if r.id in seen:
+            continue
+        seen.add(r.id)
         shown.setdefault(u[0], ch)
         posts[u] += 1
         form = (r.author_handle or "").strip()
@@ -296,8 +348,6 @@ def _authors(rows, top_n: int = 10) -> dict:
         when = (0, r.published_at, r.id) if r.published_at is not None else (1, None, r.id)
         if (u, form) not in first or when < first[(u, form)]:
             first[(u, form)] = when
-        if r.target_entity:
-            ents[u].add(r.target_entity)
 
     def name(u):
         return min(forms[u], key=lambda f: (-forms[u][f], first[(u, f)]))
@@ -310,7 +360,7 @@ def _authors(rows, top_n: int = 10) -> dict:
                     for u in top]}
 
 
-def entity_replies_to_private(db: Session, project_id: int, rows, inter: dict[int, Interlocution]) -> set[int]:
+def entity_replies_to_private(db: Session, project_id: int, rows, inter: dict[tuple, Interlocution]) -> set[int]:
     """Post degli enti che rispondono a un post di un utente privato: il post padre (per id) è di un
     utente privato, oppure il post è la risposta abbinata a un'interlocuzione di un utente privato.
 
@@ -321,8 +371,8 @@ def entity_replies_to_private(db: Session, project_id: int, rows, inter: dict[in
     Il risultato è un insieme di post dell'ente: un post che è la risposta di più interlocuzioni
     (RF-SOCIAL-OBB-015) vi compare una volta e conta una volta."""
     by_id = {r.id: r for r in rows}
-    out = {il.response_mention_id for mid, il in inter.items()
-           if il.response_mention_id and getattr(by_id.get(mid), "is_private_user", False)}
+    out = {il.response_mention_id for il in inter.values()
+           if il.response_mention_id and getattr(by_id.get(il.mention_id), "is_private_user", False)}
     ente_ids = sorted({r.id for r in rows if r.author_role == "ente"})
     E, I, M = MentionEnrichment, Interlocution, Mention
     for i in range(0, len(ente_ids), _IN_CHUNK):          # a blocchi: limite dei parametri dei database
@@ -433,50 +483,59 @@ def tone_breakdown(rows) -> list[dict]:
     return sorted(out, key=lambda x: (x["tone"] == NEUTRAL, -x["count"], x["tone"]))
 
 
-def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | None = None,
+def social(rows, inter: dict[tuple, Interlocution], general: dict[int, dict] | None = None,
            anomalies: list[dict] | None = None, replies_to_private: set[int] | None = None) -> dict:
-    """`replies_to_private`: da `entity_replies_to_private` (serve il DB per i post padre e per le
+    """Sezione social. `rows` ha una riga per valutazione (`fetch_rows`), `inter` è per chiave di riga
+    (`fetch_interlocutions`). D8: volumi, tipo di menzione, popolarità, utenti e argomenti non
+    supervisionati si contano per contenuto (`distinct_contents`); giudizi, score, argomenti, tono e
+    interlocuzioni (con risposte ed esiti) per valutazione. `posts.evaluations` è il numero di valutazioni.
+
+    `replies_to_private`: da `entity_replies_to_private` (serve il DB per i post padre e per le
     interlocuzioni fuori periodo). Se assente, il ripiego è limitato alle interlocuzioni passate in
     `inter` il cui post è tra `rows`: una risposta a un'interlocuzione di un altro periodo non è
     riconosciuta. Chi ha il database deve passare `replies_to_private`."""
-    user = [r for r in rows if _is_user_post(r)]
-    private = [r for r in user if r.is_private_user]
-    explicit = [r for r in user if r.mention_kind == "explicit"]
-    implicit = [r for r in user if r.mention_kind == "implicit"]
+    user = [r for r in rows if _is_user_post(r)]                 # valutazioni
+    posts = distinct_contents(user)                              # contenuti
+    private_ev = [r for r in user if r.is_private_user]
+    private = [r for r in posts if r.is_private_user]
+    explicit = [r for r in posts if r.mention_kind == "explicit"]
+    implicit = [r for r in posts if r.mention_kind == "implicit"]
     ente_posts = [r for r in rows if r.source_type == "post" and r.author_role == "ente"]
     if replies_to_private is None:
         by_id = {r.id: r for r in rows}
-        replies_to_private = {il.response_mention_id for mid, il in inter.items()
-                              if il.response_mention_id and getattr(by_id.get(mid), "is_private_user", False)}
+        replies_to_private = {il.response_mention_id for il in inter.values()
+                              if il.response_mention_id
+                              and getattr(by_id.get(il.mention_id), "is_private_user", False)}
     to_users = [r for r in ente_posts if r.parent_external_id or getattr(r, "mentions_user", None)
                 or r.id in replies_to_private]
     no_repost = [r for r in ente_posts if not getattr(r, "is_repost", None)]
     by_m_ente = Counter(_month(r.published_at) for r in ente_posts)
     ils = [r for r in user if r.is_interlocution]
-    il_rows = [inter[r.id] for r in ils if r.id in inter]
+    il_rows = [inter[row_key(r)] for r in ils if row_key(r) in inter]
     ex_ils = [r for r in ils if r.mention_kind == "explicit"]
-    answered_ex = [r for r in ex_ils if r.id in inter and inter[r.id].response_mention_id]
-    answered_all = [r for r in ils if r.id in inter and inter[r.id].response_mention_id]
+    answered_ex = [r for r in ex_ils if row_key(r) in inter and inter[row_key(r)].response_mention_id]
+    answered_all = [r for r in ils if row_key(r) in inter and inter[row_key(r)].response_mention_id]
+    ils_contents = distinct_contents(ils)
     reiter = [il for il in il_rows if il.reiteration_of]
     reiter_topic = [il for il in reiter if getattr(il, "reiteration_same_topic", False)]
     return {
         "posts": {
-            "total": len(user), "private": len(private),
+            "total": len(posts), "evaluations": len(user), "private": len(private),
             "explicit": len(explicit), "implicit": len(implicit),
             "explicit_private": sum(r.is_private_user for r in explicit),
             "implicit_private": sum(r.is_private_user for r in implicit),
-            "implicit_pct": _pct(len(implicit), len(user)),
-            "monthly": _monthly_by_kind(user),
+            "implicit_pct": _pct(len(implicit), len(posts)),
+            "monthly": _monthly_by_kind(posts),
             "sentiment": _sentiment_split(user), "avg_score": _avg(r.sentiment_score for r in user),
-            "avg_score_private": _avg(r.sentiment_score for r in private),
+            "avg_score_private": _avg(r.sentiment_score for r in private_ev),
             "topics": _topics_breakdown(user),
-            "topics_private": _topics_breakdown(private),
-            "general_topics": _general_breakdown(user, general or {}),
+            "topics_private": _topics_breakdown(private_ev),
+            "general_topics": _general_breakdown(posts, general or {}),
             "tones": tone_breakdown(user),
             "authors": _authors(user),
             "tone_refined": sum(1 for r in user if getattr(r, "sentiment_refined_from", None)),
             "popularity": {"explicit": _popularity(explicit), "implicit": _popularity(implicit),
-                           "all": _popularity(user),
+                           "all": _popularity(posts),
                            "explicit_private": _popularity([r for r in explicit if r.is_private_user]),
                            "implicit_private": _popularity([r for r in implicit if r.is_private_user]),
                            "private": _popularity(private)},
@@ -494,16 +553,16 @@ def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | Non
             "reiterations": len(reiter), "reiterations_pct": _pct(len(reiter), len(ils)),
             "reiterations_same_topic": len(reiter_topic),
             "topics": _topics_breakdown(ils), "sentiment": _sentiment_split(ils),
-            "general_topics": _general_breakdown(ils, general or {}),
+            "general_topics": _general_breakdown(ils_contents, general or {}),
             "tones": tone_breakdown(ils),
             "authors": _authors(ils),
             "avg_score": _avg(r.sentiment_score for r in ils),
-            "popularity": _popularity(ils),
+            "popularity": _popularity(ils_contents),
             "explicit_answered": len(answered_ex), "explicit_answered_pct": _pct(len(answered_ex), len(ex_ils)),
-            "avg_first_response_minutes": _avg(inter[r.id].response_minutes for r in answered_ex),
+            "avg_first_response_minutes": _avg(inter[row_key(r)].response_minutes for r in answered_ex),
             # le stesse due misure su TUTTE le interlocuzioni (esplicite e implicite); il conteggio è `answered`
             "answered_pct": _pct(len(answered_all), len(ils)),
-            "avg_first_response_minutes_all": _avg(inter[r.id].response_minutes for r in answered_all),
+            "avg_first_response_minutes_all": _avg(inter[row_key(r)].response_minutes for r in answered_all),
             "response_methods": dict(Counter(il.match_method for il in il_rows)),
             **outcome_stats(il_rows),
             # esito positivo su TUTTE le interlocuzioni (con o senza risposta); `resolved_pct` resta su quelle con risposta
@@ -513,7 +572,9 @@ def social(rows, inter: dict[int, Interlocution], general: dict[int, dict] | Non
     }
 
 
-def home(rows, inter: dict[int, Interlocution], meta: dict, stats: dict[str, dict]) -> dict:
+def home(rows, inter: dict[tuple, Interlocution], meta: dict, stats: dict[str, dict]) -> dict:
+    """Home. Totali di post e articoli per contenuto, interlocuzioni e argomenti per valutazione (D8);
+    classifiche per ente sulle righe di quell'ente (D7)."""
     user = [r for r in rows if _is_user_post(r)]
     ils = [r for r in user if r.is_interlocution]
     news = [r for r in rows if r.source_type == "news"]
@@ -526,13 +587,14 @@ def home(rows, inter: dict[int, Interlocution], meta: dict, stats: dict[str, dic
             ex_by[r.target_entity].append(r)
     explicit_chart = []
     for k, v in ex_by.items():
-        unanswered = sum(1 for r in v if not (r.id in inter and inter[r.id].response_mention_id))
+        unanswered = sum(1 for r in v if not (row_key(r) in inter and inter[row_key(r)].response_mention_id))
         explicit_chart.append({"entity": k, "name": meta.get(k, {}).get("name", k), "explicit": len(v),
                                "unanswered": unanswered, "reclami": (stats.get(k) or {}).get("reclami"),
                                "negative_pct": _pct(sum(_is_neg(r) for r in v), len(v))})
     explicit_chart.sort(key=lambda x: (-x["explicit"], x["entity"]))
     return {
-        "totals": {"posts": len(user), "interlocutions": len(ils), "articles": len(news)},
+        "totals": {"posts": len(distinct_contents(user)), "interlocutions": len(ils),
+                   "articles": len(distinct_contents(news))},
         "posts": {"top_volume": posts_vol, "top_negative": posts_neg},
         "interlocutions": {"top_volume": il_vol, "top_negative": il_neg},
         "explicit_chart": explicit_chart[:TOP_N],
@@ -541,7 +603,8 @@ def home(rows, inter: dict[int, Interlocution], meta: dict, stats: dict[str, dic
     }
 
 
-def entities_table(rows, inter: dict[int, Interlocution], meta: dict) -> list[dict]:
+def entities_table(rows, inter: dict[tuple, Interlocution], meta: dict) -> list[dict]:
+    """Una riga per ente, con tutte le valutazioni di quell'ente (D7): un contenuto vi compare al più una volta."""
     by: dict[str, list] = defaultdict(list)
     for r in rows:
         by[r.target_entity].append(r)
@@ -551,8 +614,8 @@ def entities_table(rows, inter: dict[int, Interlocution], meta: dict) -> list[di
         user = [r for r in v if _is_user_post(r)]
         ils = [r for r in user if r.is_interlocution]
         ex = [r for r in ils if r.mention_kind == "explicit"]
-        answered = [r for r in ex if r.id in inter and inter[r.id].response_mention_id]
-        outc = outcome_stats([inter[r.id] for r in ils if r.id in inter])
+        answered = [r for r in ex if row_key(r) in inter and inter[row_key(r)].response_mention_id]
+        outc = outcome_stats([inter[row_key(r)] for r in ils if row_key(r) in inter])
         m = meta.get(k, {})
         out.append({
             "entity": k, "name": m.get("name", k), "category": m.get("category"), "abi": m.get("abi"),
@@ -562,7 +625,7 @@ def entities_table(rows, inter: dict[int, Interlocution], meta: dict) -> list[di
             "articles": sum(r.source_type == "news" for r in v),
             "avg_score": _avg(r.sentiment_score for r in user),
             "response_rate": _pct(len(answered), len(ex)),
-            "avg_first_response_minutes": _avg(inter[r.id].response_minutes for r in answered),
+            "avg_first_response_minutes": _avg(inter[row_key(r)].response_minutes for r in answered),
             "resolved_pct": outc["resolved_pct"], "avg_resolution_minutes": outc["avg_resolution_minutes"],
         })
     return sorted(out, key=lambda x: (-x["posts"], -x["articles"], x["entity"]))
@@ -684,17 +747,23 @@ def detect_social_anomalies(rows, meta: dict, months_in_scope: set[str] | None =
 
 def news(rows, general: dict[int, dict], anomalies: list[dict] | None = None) -> dict:
     """Sezione news database (RF-WEB-DASH-NEWS-OBB-001…004, RF-NEWS-OBB-006).
-    Ambiti di tutela = topic del Dizionario Tematico; topic generali = cluster non supervisionati."""
-    arts = [r for r in rows if _is_news(r)]
-    total = len(arts)
+    Ambiti di tutela = topic del Dizionario Tematico; topic generali = cluster non supervisionati.
+
+    Un articolo che nomina più enti ha una valutazione per ente (I16): articoli, articoli di tutela e
+    topic generali si contano per articolo (D8, D10); giudizi, score e ambiti per valutazione, con le
+    percentuali sul numero di valutazioni."""
+    arts = [r for r in rows if _is_news(r)]                      # valutazioni
+    contents = distinct_contents(arts)                           # articoli
+    total, n_eval = len(contents), len(arts)
     tutela = [r for r in arts if r.topic_primary]
     split = _sentiment_split(arts)
     ambiti = _topics_breakdown(arts)
     by_topic: dict[str, list] = defaultdict(list)
     for r in arts:
         by_topic[r.topic_primary or "__none__"].append(r)
-    ambiti = [{**a, "pct": _pct(a["count"], total), "keywords": _keywords(by_topic[a["topic"]])[:15]} for a in ambiti]
-    gen = _general_breakdown(arts, general)
+    ambiti = [{**a, "pct": _pct(a["count"], n_eval), "keywords": _keywords(by_topic[a["topic"]])[:15]}
+              for a in ambiti]
+    gen = _general_breakdown(contents, general)
     by_m: dict[str, Counter] = defaultdict(Counter)
     for r in arts:
         m = _month(r.published_at)
@@ -709,13 +778,14 @@ def news(rows, general: dict[int, dict], anomalies: list[dict] | None = None) ->
         if m:
             t = r.topic_primary if r.topic_primary in series else ("__other__" if r.topic_primary else "__none__")
             by_mt[m][t] += 1
+    n_tutela = len(distinct_contents(tutela))
     return {
-        "totals": {"articles": total, "tutela": len(tutela), "tutela_pct": _pct(len(tutela), total),
+        "totals": {"articles": total, "tutela": n_tutela, "tutela_pct": _pct(n_tutela, total),
                    "avg_score": _avg(r.sentiment_score for r in arts),
                    "avg_score_tutela": _avg(r.sentiment_score for r in tutela),
                    "sentiment_tutela": _sentiment_split(tutela),
                    "unassigned_general": total - sum(g["count"] for g in gen)},
-        "sentiment": [{"class": c, "count": split[c], "pct": _pct(split[c], total)} for c in SENTIMENT_CLASSES],
+        "sentiment": [{"class": c, "count": split[c], "pct": _pct(split[c], n_eval)} for c in SENTIMENT_CLASSES],
         "ambiti": ambiti,
         "general": gen,
         "monthly_sentiment": monthly,
@@ -736,7 +806,8 @@ def _top_counts(values, n=TOP_SOURCES) -> list[dict]:
 
 def comparison(rows) -> dict:
     """Sezione comparativa (RF-WEB-DASH-COMP-OBB-001): post degli utenti vs articoli nel tempo e per
-    classe di sentiment, con i volumi per fonte (canale social / testata)."""
+    classe di sentiment, con i volumi per fonte (canale social / testata). Volumi per contenuto, score e
+    classi di sentiment (con i volumi per fonte) per valutazione (D8)."""
     posts = [r for r in rows if _is_user_post(r)]
     arts = [r for r in rows if _is_news(r)]
     by_m: dict[str, dict[str, list]] = defaultdict(lambda: {"posts": [], "articles": []})
@@ -745,7 +816,8 @@ def comparison(rows) -> dict:
             m = _month(r.published_at)
             if m:
                 by_m[m][key].append(r)
-    monthly = [{"month": m, "posts": len(v["posts"]), "articles": len(v["articles"]),
+    monthly = [{"month": m, "posts": len(distinct_contents(v["posts"])),
+                "articles": len(distinct_contents(v["articles"])),
                 "posts_score": _avg(r.sentiment_score for r in v["posts"]),
                 "articles_score": _avg(r.sentiment_score for r in v["articles"])}
                for m, v in sorted(by_m.items())]
@@ -757,7 +829,7 @@ def comparison(rows) -> dict:
                           "posts_pct": _pct(len(p), len(posts)), "articles_pct": _pct(len(a), len(arts)),
                           "posts_by_source": _top_counts(r.channel for r in p),
                           "articles_by_source": _top_counts(r.author_handle for r in a)})
-    return {"totals": {"posts": len(posts), "articles": len(arts),
+    return {"totals": {"posts": len(distinct_contents(posts)), "articles": len(distinct_contents(arts)),
                        "posts_score": _avg(r.sentiment_score for r in posts),
                        "articles_score": _avg(r.sentiment_score for r in arts)},
             "monthly": monthly, "sentiment": sentiment}
@@ -765,7 +837,9 @@ def comparison(rows) -> dict:
 
 def topic_detail(rows, topic: str, meta: dict) -> dict:
     """Approfondimento su un ambito di tutela (RF-WEB-DASH-HOME-OBB-005): concentrazione degli enti,
-    andamento di post e articoli, sentiment e parole chiave che hanno determinato la classificazione."""
+    andamento di post e articoli, sentiment e parole chiave che hanno determinato la classificazione.
+    L'ambito è quello della valutazione: post e articoli (anche nel mese) si contano per contenuto,
+    interlocuzioni, sentiment, enti e parole chiave per valutazione (D8)."""
     sel = [r for r in rows if r.topic_primary == topic and (_is_user_post(r) or _is_news(r))]
     posts = [r for r in sel if _is_user_post(r)]
     arts = [r for r in sel if _is_news(r)]
@@ -777,11 +851,11 @@ def topic_detail(rows, topic: str, meta: dict) -> dict:
              "negative_pct": _pct(sum(_is_neg(x) for x in v), len(v)), "avg_score": _avg(x.sentiment_score for x in v)}
             for k, v in by_ent.items() if k]
     by_m: dict[str, Counter] = defaultdict(Counter)
-    for r in sel:
+    for r in distinct_contents(sel):
         m = _month(r.published_at)
         if m:
             by_m[m]["articles" if _is_news(r) else "posts"] += 1
-    return {"topic": topic, "totals": {"posts": len(posts), "articles": len(arts),
+    return {"topic": topic, "totals": {"posts": len(distinct_contents(posts)), "articles": len(distinct_contents(arts)),
                                        "interlocutions": sum(bool(r.is_interlocution) for r in posts),
                                        "avg_score": _avg(r.sentiment_score for r in sel)},
             "sentiment": _sentiment_split(sel),
@@ -814,14 +888,18 @@ def topic_names(db: Session, project_id: int) -> dict[str, str]:
 
 
 def filters_meta(db: Session, project_id: int, meta: dict) -> dict:
-    """Valori disponibili per i menu dei filtri."""
+    """Valori disponibili per i menu dei filtri. Gli argomenti comprendono quelli delle coppie valutate (I4)."""
+    from app.models import MentionEntity
     E, M = MentionEnrichment, Mention
     base = db.query(M).join(E, E.mention_id == M.id).filter(M.project_id == project_id, E.target_entity.isnot(None))
     months = sorted({_month(d) for (d,) in base.with_entities(M.published_at).distinct() if d})
     return {
         "entities": sorted(meta.values(), key=lambda m: m["name"]),
         "categories": sorted({m["category"] for m in meta.values() if m.get("category")}),
-        "topics": sorted({t for (t,) in base.with_entities(E.topic_primary).distinct() if t}),
+        "topics": sorted({t for (t,) in base.with_entities(E.topic_primary).distinct() if t}
+                         | {t for (t,) in db.query(MentionEntity.topic_primary).distinct()
+                            .filter(MentionEntity.project_id == project_id, MentionEntity.classified_at.isnot(None))
+                            if t}),
         "channels": sorted({c for (c,) in base.with_entities(M.channel).distinct() if c}),
         "langs": sorted({x for (x,) in base.with_entities(M.language).distinct() if x}),
         "months": months, "years": sorted({m[:4] for m in months}),
