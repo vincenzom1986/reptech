@@ -41,9 +41,13 @@ export function DataViewer({ preview }: { preview: RdiPreview }) {
   const cur = Math.min(page, pages - 1);
   const shown = filtered.slice(cur * PAGE, cur * PAGE + PAGE);
   const update = (patch: Partial<ViewerFilter>) => { setF((x) => ({ ...x, ...patch })); setPage(0); };
+  const count = (n: number | undefined) => (n === undefined ? undefined : (
+    <span className="ml-1 rounded-full bg-accent px-2 text-[11px] tabular-nums text-accent-foreground">
+      <span aria-hidden="true">{n}</span><span className="sr-only">{`${n} post`}</span>
+    </span>));
   const tabs = [
-    { key: "train" as const, label: "Training", badge: preview.train ? String(preview.train.righe) : undefined },
-    { key: "test" as const, label: "Test", badge: preview.test ? String(preview.test.righe) : undefined },
+    { key: "train" as const, label: "Training", badge: count(preview.train?.righe) },
+    { key: "test" as const, label: "Test", badge: count(preview.test?.righe) },
   ];
   const testNote = which === "test" ? (preview.golden
     ? `Etichette attese dal golden «${preview.golden.name}»${preview.golden.test_senza_golden ? ` · ${preview.golden.test_senza_golden} post senza golden` : ""}`
@@ -55,7 +59,7 @@ export function DataViewer({ preview }: { preview: RdiPreview }) {
         <UnderlineTabs value={which} onChange={(k) => { setWhich(k); setPage(0); }} tabs={tabs} ariaLabel="Dati da visualizzare" idPrefix="rdi-dati" />
         <UnderlineTabPanel value={which} idPrefix="rdi-dati" className="space-y-3">
           {testNote && <p className={typography.caption}>{testNote}</p>}
-          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_160px_220px]">
+          <div className="grid gap-2 md:grid-cols-[minmax(240px,1fr)_180px_260px]">
             <TextInput aria-label="Cerca nel testo o nell'id" placeholder="Cerca nel testo o nell'id" value={f.q} onChange={(e) => update({ q: e.target.value })} />
             <NativeSelect aria-label="Filtra per sentiment" value={f.sentiment} disabled={!labelled} onChange={(e) => update({ sentiment: e.target.value })}>
               <option value="">Tutti i sentiment</option>
@@ -72,9 +76,9 @@ export function DataViewer({ preview }: { preview: RdiPreview }) {
             <table className="w-full table-fixed text-xs">
               <caption className="sr-only">{`${which === "train" ? "Training" : "Test"}: pagina ${cur + 1} di ${pages}`}</caption>
               <thead className={typography.label}><tr>
-                <th scope="col" className="w-20 py-1 text-left">id</th><th scope="col" className="text-left">testo</th>
-                {labelled && <th scope="col" className="w-24 text-left">{which === "train" ? "sentiment" : "sentiment atteso"}</th>}
-                {labelled && <th scope="col" className="w-56 text-left">{which === "train" ? "topic" : "topic attesi"}</th>}
+                <th scope="col" className="w-16 py-1 text-left">id</th><th scope="col" className="text-left">testo</th>
+                {labelled && <th scope="col" className="w-28 text-left">{which === "train" ? "sentiment" : "sentiment atteso"}</th>}
+                {labelled && <th scope="col" className="w-64 text-left">{which === "train" ? "topic" : "topic attesi"}</th>}
               </tr></thead>
               <tbody className="divide-y">
                 {shown.map((r, i) => (

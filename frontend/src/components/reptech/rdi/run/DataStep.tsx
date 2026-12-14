@@ -160,7 +160,9 @@ export function DataStepView({ draft, onChange, preview, previewBusy, settings, 
   startError?: string | null;
 }) {
   const tax = preview?.taxonomy;
+  const full = !!preview && !!(preview.train?.righe_tutte || preview.test?.righe_tutte);
   return (
+    <div className="space-y-6">
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="space-y-4">
         {startError && <InlineMessage tone="error">{startError.startsWith("Giro con dati reali bloccato") ? startError : `Errore: ${startError}`}</InlineMessage>}
@@ -192,7 +194,6 @@ export function DataStepView({ draft, onChange, preview, previewBusy, settings, 
           {preview.test && <PreviewCard title="Test" t={preview.test} roles={["id", "text"]} cols={draft.testCols}
             onCol={(r, c) => onChange({ testCols: { ...draft.testCols, [r]: c }, colsTouched: true })} />}
           {draft.colsTouched && <Button size="sm" variant="outline" disabled={previewBusy} onClick={onReread}>Rileggi con queste colonne</Button>}
-          {(preview.train?.righe_tutte || preview.test?.righe_tutte) && <DataViewer preview={preview} />}
         </>}
       </div>
       <div className="space-y-4">
@@ -201,6 +202,9 @@ export function DataStepView({ draft, onChange, preview, previewBusy, settings, 
         <DistributionCard t={preview?.train ?? null} />
         <SyntheticCard busy={busy} onGenerate={onSynthetic} onRehearsal={onRehearsal} />
       </div>
+    </div>
+    {/* a tutta larghezza: i testi dei post si leggono senza andare a capo parola per parola */}
+    {full && preview && <DataViewer preview={preview} />}
     </div>
   );
 }
