@@ -65,8 +65,9 @@ def test_registro_ricostruito_dalle_righe_esistenti_conserva_il_metodo(db, db_or
 
 
 def test_cambio_di_ente_azzera_score_e_metodo(db, db_org_id):
-    from app.reptech.enrich import _RESET_ON_TARGET_CHANGE
-    assert "sentiment_score" in _RESET_ON_TARGET_CHANGE and "sentiment_score_method" in _RESET_ON_TARGET_CHANGE
+    # al cambio di ente il contenuto prende tutti i campi di valutazione della nuova coppia (D13)
+    from app.reptech.pairs import EVAL_FIELDS
+    assert "sentiment_score" in EVAL_FIELDS and "sentiment_score_method" in EVAL_FIELDS
 
 
 def test_playground_riporta_il_metodo(db, db_org_id):

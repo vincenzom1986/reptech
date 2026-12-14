@@ -10,8 +10,11 @@ Per ogni mention si usa la versione del Dizionario Enti in vigore alla data di p
   `non_private_reason`: «elenco:<categoria>» o «fonte:<tipo dichiarato>»; l'elenco prevale. Enti e
   articoli non cambiano. Elenco e parametro si leggono una volta a ogni esecuzione: tolta una voce
   e rieseguito lo stadio, l'autore torna privato.
-Se il target di una mention cambia (nuovo dizionario), sentiment/topic "verso l'ente" vengono
-azzerati e ricalcolati dallo stadio B; se non cambia si conservano (niente costo LLM ripetuto).
+Le coppie contenuto + ente (`mention_entity`) si aggiornano per (contenuto, ente) e non si ricreano:
+la valutazione di ogni coppia si conserva, e si cancellano solo le coppie di enti non più nominati.
+Se il target di una mention cambia (nuovo dizionario), sul contenuto si copia la valutazione della
+coppia del nuovo ente principale (D13), che può anche essere vuota: in quel caso la ricalcola lo
+stadio B. Se il target non cambia la valutazione si conserva (niente costo LLM ripetuto).
 
 Lingua (RF-SOCIAL-OBB-011): questo stadio scorre già tutti i contenuti del progetto e crea la riga di
 arricchimento, quindi fissa qui anche la lingua. Se la fonte la indica resta quella (origine
@@ -36,11 +39,9 @@ from app.reptech.core import language as lg
 from app.reptech.core.entities import EntityHit, EntityMatcher, target_of
 from app.reptech.core.sources import content_of, source_type_of
 from app.reptech.dictionaries_store import entities_of
+from app.reptech.pairs import EVAL_FIELDS, copy_eval
 
 BATCH = 1000
-_RESET_ON_TARGET_CHANGE = ("sentiment_class", "sentiment_score", "sentiment_score_method", "sentiment_rationale", "is_interlocution",
-                           "topic_primary", "topics", "topic_evidence", "model_versions", "classified_at",
-                           "tone", "tone_confidence", "tone_evidence", "tone_source", "sentiment_refined_from")
 
 
 @dataclass
@@ -168,7 +169,10 @@ def run_entities(db: Session, project_id: int, job: dict | None = None) -> int:
         ids = [r.id for r in chunk]
         existing = {e.mention_id: e for e in
                     db.query(MentionEnrichment).filter(MentionEnrichment.mention_id.in_(ids))}
-        db.query(MentionEntity).filter(MentionEntity.mention_id.in_(ids)).delete(synchronize_session=False)
+        # coppie già scritte: si aggiornano per (contenuto, ente) e conservano la valutazione (I4)
+        pairs = {(p.mention_id, p.entity_key): p for p in
+                 db.query(MentionEntity).filter(MentionEntity.mention_id.in_(ids))}
+        seen: set[tuple[int, str]] = set()
         lang_updates = []          # lingue da scrivere su Mention (dedotte o normalizzate)
         for r in chunk:
             day = r.published_at.date() if r.published_at else None
@@ -180,16 +184,30 @@ def run_entities(db: Session, project_id: int, job: dict | None = None) -> int:
                 res = classify_entities(content_of(r.title, r.text, source_type_of(r.channel)), r.author_handle,
                                         r.channel, matcher, handles)
             for h in res.hits:
-                db.add(MentionEntity(project_id=project_id, mention_id=r.id, entity_key=h.entity_id,
-                                     kind=h.kind, is_target=(h.entity_id == res.target),
-                                     upload_id=up.id if up else None))
+                key = (r.id, h.entity_id)
+                if key in seen:          # stesso ente due volte nei risultati: vale il primo
+                    continue
+                seen.add(key)
+                pair = pairs.get(key)
+                if pair is None:
+                    pair = pairs[key] = MentionEntity(project_id=project_id, mention_id=r.id,
+                                                      entity_key=h.entity_id)
+                    db.add(pair)
+                pair.kind, pair.is_target = h.kind, (h.entity_id == res.target)
+                pair.upload_id = up.id if up else None
             enr = existing.get(r.id)
             if enr is None:
                 enr = MentionEnrichment(mention_id=r.id, project_id=project_id)
                 db.add(enr)
             elif enr.target_entity != res.target:
-                for col in _RESET_ON_TARGET_CHANGE:
-                    setattr(enr, col, None)
+                # D13: il contenuto prende la valutazione della coppia del nuovo ente principale;
+                # se la coppia non c'è (o il target è vuoto) i campi tornano vuoti, come prima
+                new_pair = pairs.get((r.id, res.target)) if res.target is not None else None
+                if new_pair is not None:
+                    copy_eval(new_pair, enr)
+                else:
+                    for col in EVAL_FIELDS:
+                        setattr(enr, col, None)
             enr.source_type, enr.author_role = res.source_type, res.author_role
             enr.author_entity = res.author_entity
             enr.is_private_user, enr.non_private_reason = private_status(
@@ -214,6 +232,10 @@ def run_entities(db: Session, project_id: int, job: dict | None = None) -> int:
                 enr.language_origin = lg.DEDUCED
                 if lang != r.language:
                     lang_updates.append({"id": r.id, "language": lang})
+        # coppie di enti non più nominati: dopo gli aggiornamenti, chiavi diverse da quelle scritte
+        for key, pair in pairs.items():
+            if key not in seen:
+                db.delete(pair)
         if lang_updates:
             db.bulk_update_mappings(Mention, lang_updates)
         db.commit()
