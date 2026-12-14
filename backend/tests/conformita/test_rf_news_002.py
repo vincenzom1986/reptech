@@ -162,6 +162,22 @@ def test_righe_escluse_fuori_dagli_indicatori(db, db_org_id):
     assert {r.id for r in righe} == {ids["con_ambito"], ids["originale"]}
 
 
+def test_articolo_a_piu_enti_rimasto_conta_per_ogni_ente(db, db_org_id):
+    """L'articolo con cinque enti che resta (tocca un ambito di tutela) dà, dopo la valutazione, una riga
+    per ciascuno dei cinque enti, non solo per il primo nominato (I4, I16, D5); gli articoli esclusi
+    non ne danno nessuna."""
+    from app.reptech.analytics import ReptechFilters, entity_meta, fetch_rows
+    from app.reptech.classifier import FakeReptechClassifier, run_classification
+
+    pid, ids = _articoli(db, db_org_id)
+    run_classification(db, pid, FakeReptechClassifier(lambda it: ("neutro", (), False)))
+    righe = fetch_rows(db, pid, ReptechFilters(), entity_meta(db, pid))
+    assert sorted(r.target_entity for r in righe if r.id == ids["con_ambito"]) == \
+        ["alfa", "beta", "delta", "gamma", "omega"]
+    assert sum(r.is_primary for r in righe if r.id == ids["con_ambito"]) == 1
+    assert {r.id for r in righe} == {ids["con_ambito"], ids["originale"]}
+
+
 @pytest.mark.parametrize("motivo,etichetta", [("no_title", "titolo assente"),
                                               ("title_only", "corpo assente (solo titolo)")])
 def test_etichette_dei_nuovi_motivi(motivo, etichetta):

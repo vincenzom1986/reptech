@@ -157,7 +157,8 @@ def test_reiterazione_sullo_stesso_argomento_con_esito_positivo_conta(db, db_org
     r = _righe_del_file(db, pid)[ind.SYSTEM_KEY]
     assert (r["esito_positivo"], r["esito_positivo_dopo_reiterazione"]) == (1, 1)
     assert ricalcolo.social(db, pid, "2026-05")["esito_positivo_dopo_reiterazione"] == 1
-    assert ricalcolo.positivi_dopo_reiterazione(ricalcolo.contenuti(db, pid), inter) == {(ids["mercoledi"], "xyz")}
+    tab = ricalcolo.tabella_interlocuzioni(db, pid)                 # per (id del post, ente), D3
+    assert ricalcolo.positivi_dopo_reiterazione(ricalcolo.valutazioni(db, pid), tab) == {(ids["mercoledi"], "xyz")}
 
 
 def test_reiterazione_su_altro_argomento_con_esito_positivo_non_conta_da_sola(db, db_org_id):
@@ -175,7 +176,8 @@ def test_reiterazione_su_altro_argomento_con_esito_positivo_non_conta_da_sola(db
     assert ra.positive_after_reiteration(inter.values()) == {(ids["lunedi"], "xyz")}
     r = _righe_del_file(db, pid)[ind.SYSTEM_KEY]
     assert (r["esito_positivo"], r["esito_positivo_dopo_reiterazione"]) == (2, 1)
-    assert ricalcolo.positivi_dopo_reiterazione(ricalcolo.contenuti(db, pid), inter) == {(ids["lunedi"], "xyz")}
+    tab = ricalcolo.tabella_interlocuzioni(db, pid)                 # per (id del post, ente), D3
+    assert ricalcolo.positivi_dopo_reiterazione(ricalcolo.valutazioni(db, pid), tab) == {(ids["lunedi"], "xyz")}
 
 
 def test_regola_reiterazione_sullo_stesso_argomento_sulle_righe_della_tabella():

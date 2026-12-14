@@ -58,7 +58,8 @@ def test_file_news_coerente_con_la_dashboard():
 
 
 def test_con_due_enti_il_sistema_e_la_somma():
-    """Con due enti la riga di sistema somma gli articoli dei due."""
+    """Con due enti e articoli diversi la riga di sistema somma gli articoli dei due. Un articolo che
+    nomina entrambi conta una volta nel sistema (I16, D8): vedi RF-NEWS-OBB-006."""
     righe = _articoli("xyz") + _articoli("abc", base=10)
     sistema = news_row(righe, SYSTEM_KEY, META, NOMI, GENERALI, [])
     enti = [news_row([r for r in righe if r.target_entity == k], k, META, NOMI, GENERALI, []) for k in ("xyz", "abc")]

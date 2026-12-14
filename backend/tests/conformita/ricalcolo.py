@@ -60,6 +60,18 @@ Definizioni dichiarate (scritte dalla descrizione delle colonne, non copiate dal
   valori presenti; la media è il totale diviso il numero di post del gruppo che hanno il valore
   (due decimali), vuota se nessuno lo ha; lo zero dichiarato è un valore presente. «Post con repost
   / like disponibili»: post degli utenti verso l'ente che hanno il valore.
+
+Contenuti che nominano più enti (I4, I16): l'unità di valutazione è la coppia contenuto + ente
+(`valutazioni`), ricostruita qui dalle tabelle `mention_entity` e `mention_enrichment`:
+- la coppia dell'ente principale c'è sempre; le altre coppie di un contenuto di un utente solo se
+  valutate (D5); un post di un ente è una riga sola sull'ente autore, senza valutazione (D6);
+- la valutazione della coppia principale è quella scritta sulla coppia; se la coppia non è valutata
+  (dati precedenti alla valutazione per coppia) vale quella del contenuto;
+- volumi, popolarità, utenti distinti e post espliciti/impliciti si contano per contenuto, con il
+  tipo di menzione dell'ente principale; giudizi, score, argomenti, interlocuzioni, risposte, esiti,
+  reiterazioni e tempi per valutazione (D8). Per un ente si contano le sue coppie (D7);
+- interlocuzioni, risposte, reiterazioni ed esiti hanno la chiave (id del post, ente) (D3); le
+  reiterazioni sono per stesso utente e stesso ente, con l'argomento della coppia (D9).
 """
 from __future__ import annotations
 
@@ -67,6 +79,7 @@ import json
 import math
 import re
 import statistics
+from collections import defaultdict
 from datetime import date, timedelta, timezone
 from fractions import Fraction
 
@@ -139,6 +152,69 @@ def contenuti(db, pid):
     return out
 
 
+class Valutazione:
+    """Valutazione di una coppia contenuto + ente: ente, tipo di menzione e valutazione propri
+    (`target_entity`, `mention_kind`, `sentiment_class`, `sentiment_score`, `is_interlocution`,
+    `topic_primary`); ogni altro campo (fonte, ruolo dell'autore, ...) è del contenuto."""
+    CAMPI = ("sentiment_class", "sentiment_score", "is_interlocution", "topic_primary")
+
+    def __init__(self, contenuto, ente, tipo, fonte, principale):
+        self._contenuto = contenuto
+        self.target_entity, self.mention_kind, self.principale = ente, tipo, principale
+        for c in self.CAMPI:
+            setattr(self, c, getattr(fonte, c))
+
+    def __getattr__(self, nome):
+        return getattr(self.__dict__["_contenuto"], nome)
+
+
+def valutazioni(db, pid, tutti=None):
+    """Valutazioni del dataset di interesse, una per coppia contenuto + ente: [(mention, Valutazione)].
+
+    - post di un ente: una riga sola, sull'ente autore, senza valutazione per coppia (D6);
+    - contenuto di un utente (post o articolo): la coppia dell'ente principale sempre, con la
+      valutazione della coppia se è valutata, altrimenti con quella del contenuto (dati di prima);
+      ogni altra coppia solo se valutata (`classified_at` non vuoto, D5), in ordine di ente."""
+    tutti = contenuti(db, pid) if tutti is None else tutti
+    coppie = defaultdict(dict)
+    for c in db.query(MentionEntity).filter(MentionEntity.project_id == pid):
+        coppie[c.mention_id][c.entity_key] = c
+    out = []
+    for m, e in tutti:
+        if e.author_role != "utente":
+            out.append((m, Valutazione(e, e.target_entity, e.mention_kind, e, True)))
+            continue
+        sue = coppie.get(m.id, {})
+        p = sue.get(e.target_entity)
+        valutata = p is not None and p.classified_at is not None
+        out.append((m, Valutazione(e, e.target_entity, p.kind if p is not None else e.mention_kind,
+                                   p if valutata else e, True)))
+        for k in sorted(sue):
+            if k != e.target_entity and sue[k].classified_at is not None:
+                out.append((m, Valutazione(e, k, sue[k].kind, sue[k], False)))
+    return out
+
+
+def per_contenuto(righe):
+    """Una riga per contenuto (D8): quella dell'ente principale se c'è, altrimenti la prima; ordine
+    della prima comparsa."""
+    scelte = {}
+    for m, v in righe:
+        if m.id not in scelte or (getattr(v, "principale", True) and not getattr(scelte[m.id][1], "principale", True)):
+            scelte[m.id] = (m, v)
+    return list(scelte.values())
+
+
+def _chiave(m, v):
+    """Chiave di una valutazione e della sua interlocuzione: (id del post, ente) (D3)."""
+    return m.id, v.target_entity
+
+
+def tabella_interlocuzioni(db, pid):
+    """Righe della tabella `interlocution` del motore per (id del post, ente)."""
+    return {(i.mention_id, i.entity_key): i for i in db.query(Interlocution).filter(Interlocution.project_id == pid)}
+
+
 def mesi(coppie):
     return sorted({m.published_at.strftime("%Y-%m") for m, _ in coppie if m.published_at})
 
@@ -196,14 +272,17 @@ def _utente(m):
 
 
 def _interlocuzioni(coppie):
-    """(id, utente, ente, quando, argomento) delle interlocuzioni: post di utenti marcati come tali."""
-    return [(m.id, _utente(m), e.target_entity, _utc(m.published_at), e.topic_primary)
+    """(chiave, utente, ente, quando, argomento) delle interlocuzioni: valutazioni di post di utenti
+    marcate come tali, con chiave (id del post, ente) e argomento della valutazione (D3, D9). Accetta
+    le valutazioni (`valutazioni`) o i contenuti (`contenuti`: una valutazione per contenuto)."""
+    return [(_chiave(m, e), _utente(m), e.target_entity, _utc(m.published_at), e.topic_primary)
             for m, e in coppie
             if e.source_type == "post" and e.author_role == "utente" and e.is_interlocution]
 
 
 def catena_reiterazioni(coppie, giorni=7):
-    """(precedente, precedente sullo stesso argomento): {id: id dell'interlocuzione precedente}.
+    """(precedente, precedente sullo stesso argomento): {chiave: chiave dell'interlocuzione
+    precedente}, con chiave (id del post, ente).
     La precedente è la più recente dello stesso utente verso lo stesso ente, pubblicata prima (non
     nello stesso istante) ed entro `giorni`; sullo stesso argomento, la più recente con l'argomento
     presente e uguale. A parità di istante vale l'id più alto (ultima inserita)."""
@@ -229,14 +308,15 @@ def catena_reiterazioni(coppie, giorni=7):
 
 
 def reiterazioni(coppie, giorni=7):
-    """(tutte, stesso argomento): id dei post che riaprono verso lo stesso ente entro `giorni`."""
+    """(tutte, stesso argomento): chiavi (id del post, ente) delle interlocuzioni che riaprono verso
+    lo stesso ente entro `giorni`."""
     prec, prec_stesso = catena_reiterazioni(coppie, giorni)
     return set(prec), set(prec_stesso)
 
 
 def positivi_dopo_reiterazione(coppie, tab, giorni=7):
     """Chiavi (id del post, ente) delle interlocuzioni, una per coppia contenuto + ente (D3), con
-    esito positivo (dalla tabella `tab`, per id del post) e che:
+    esito positivo (dalla tabella `tab`, per chiave (id del post, ente)) e che:
     - hanno almeno una reiterazione RICALCOLATA qui (un'interlocuzione che punta a loro come
       precedente) pubblicata prima del momento dell'esito, oppure
     - sono esse stesse una reiterazione sullo stesso argomento RICALCOLATA qui (hanno una precedente
@@ -244,42 +324,51 @@ def positivi_dopo_reiterazione(coppie, tab, giorni=7):
     È un insieme: ogni interlocuzione conta una volta anche se soddisfa entrambe le condizioni."""
     prec, prec_stesso = catena_reiterazioni(coppie, giorni)
     quando = {i: t for i, _, _, t, _ in _interlocuzioni(coppie)}
-    ente = {i: e for i, _, e, _, _ in _interlocuzioni(coppie)}
 
-    def positiva(mid):
-        riga = tab.get(mid)
+    def positiva(chiave):
+        riga = tab.get(chiave)
         return riga is not None and riga.outcome == "positivo" and riga.outcome_at is not None
 
-    out = {(figlia, ente[figlia]) for figlia in prec_stesso if positiva(figlia)}
+    out = {figlia for figlia in prec_stesso if positiva(figlia)}
     for figlia, madre in prec.items():
         if positiva(madre) and quando[figlia] < _utc(tab[madre].outcome_at):
-            out.add((madre, ente[madre]))
+            out.add(madre)
     return out
 
 
 def social(db, pid, mese, ente=None):
-    tutti = contenuti(db, pid)
+    """Indicatori social del mese, per un ente (le sue coppie, D7) o di sistema. Volumi, popolarità e
+    utenti per contenuto; giudizi, score, interlocuzioni ed esiti per valutazione (D8)."""
+    tutte = valutazioni(db, pid)
     giorni_reiterazione = finestre(db, pid)["reiteration_window_days"]
-    reit, reit_arg = reiterazioni(tutti, giorni_reiterazione)
-    tab = {i.mention_id: i for i in db.query(Interlocution).filter(Interlocution.project_id == pid)}
+    reit, reit_arg = reiterazioni(tutte, giorni_reiterazione)
+    tab = tabella_interlocuzioni(db, pid)
     elenco, tipi = account_non_privati(db, pid), tipi_non_privati(db, pid)
-    nel_mese = [(m, e) for m, e in tutti
+    nel_mese = [(m, v) for m, v in tutte
                 if m.published_at is not None and m.published_at.strftime("%Y-%m") == mese
-                and (ente is None or e.target_entity == ente)]
-    utenti = [(m, e) for m, e in nel_mese if e.source_type == "post" and e.author_role == "utente"]
-    privati = [(m, e) for m, e in utenti if e_privato(m, e, elenco, tipi)]
-    espl = [(m, e) for m, e in utenti if e.mention_kind == "explicit"]
-    impl = [(m, e) for m, e in utenti if e.mention_kind == "implicit"]
-    ils = [(m, e) for m, e in utenti if e.is_interlocution]
-    ils_espl = [(m, e) for m, e in ils if e.mention_kind == "explicit"]
-    con_risp = [tab[m.id] for m, _ in ils if m.id in tab and tab[m.id].response_mention_id]
-    espl_risp = [tab[m.id] for m, _ in ils_espl if m.id in tab and tab[m.id].response_mention_id]
+                and (ente is None or v.target_entity == ente)]
+    # valutazioni dei post degli utenti, e gli stessi post contati una volta (D8)
+    valutati = [(m, v) for m, v in nel_mese if v.source_type == "post" and v.author_role == "utente"]
+    utenti = per_contenuto(valutati)
+    privati = [(m, v) for m, v in utenti if e_privato(m, v, elenco, tipi)]
+    privati_valutati = [(m, v) for m, v in valutati if e_privato(m, v, elenco, tipi)]
+    espl = [(m, v) for m, v in utenti if v.mention_kind == "explicit"]
+    impl = [(m, v) for m, v in utenti if v.mention_kind == "implicit"]
+    ils = [(m, v) for m, v in valutati if v.is_interlocution]
+    ils_espl = [(m, v) for m, v in ils if v.mention_kind == "explicit"]
+
+    def riga(m, v):
+        return tab.get(_chiave(m, v))
+
+    con_risp = [riga(m, v) for m, v in ils if riga(m, v) is not None and riga(m, v).response_mention_id]
+    espl_risp = [riga(m, v) for m, v in ils_espl if riga(m, v) is not None and riga(m, v).response_mention_id]
     positivi = [i for i in con_risp if i.outcome == "positivo"]
-    in_tabella = [tab[m.id] for m, _ in ils if m.id in tab]
-    dopo_reit = positivi_dopo_reiterazione(tutti, tab, giorni_reiterazione)
-    dell_ente = [(m, e) for m, e in nel_mese if e.source_type == "post" and e.author_role == "ente"]
-    espl_priv = [(m, e) for m, e in espl if e_privato(m, e, elenco, tipi)]
-    impl_priv = [(m, e) for m, e in impl if e_privato(m, e, elenco, tipi)]
+    in_tabella = [riga(m, v) for m, v in ils if riga(m, v) is not None]
+    dopo_reit = positivi_dopo_reiterazione(tutte, tab, giorni_reiterazione)
+    dell_ente = [(m, v) for m, v in nel_mese if v.source_type == "post" and v.author_role == "ente"]
+    espl_priv = [(m, v) for m, v in espl if e_privato(m, v, elenco, tipi)]
+    impl_priv = [(m, v) for m, v in impl if e_privato(m, v, elenco, tipi)]
+    ils_contenuti = per_contenuto(ils)
 
     # post dell'ente: a chi sono rivolti. Si guarda tutto il progetto, non solo il mese né solo il
     # dataset di interesse: la domanda può essere del mese prima.
@@ -296,25 +385,27 @@ def social(db, pid, mese, ente=None):
         if i.response_mention_id and privato_per_id.get(i.mention_id):
             risposte_a_privati.add(i.response_mention_id)
     verso_utenti, a_privati = 0, 0
-    for m, e in dell_ente:
+    for m, v in dell_ente:
         padre = _testo(m.parent_external_id)
-        if padre or e.mentions_user or m.id in risposte_a_privati:
+        if padre or v.mentions_user or m.id in risposte_a_privati:
             verso_utenti += 1
         if m.id in risposte_a_privati or (padre and privato_per_esterno.get(padre)):
             a_privati += 1
 
-    # utenti: quanti post ciascuno, verso quanti enti. Lo stesso utente è lo stesso nome di account
-    # sulla stessa fonte (piattaforma), nelle forme confrontabili (`_nome`: senza `@` iniziale,
-    # maiuscole e spazi ai bordi): lo stesso nome su due fonti sono due utenti; un nome vuoto non conta.
+    # utenti: quanti post ciascuno (contenuti), verso quanti enti (tutte le valutazioni: basta un post
+    # che nomina due enti, D12). Lo stesso utente è lo stesso nome di account sulla stessa fonte
+    # (piattaforma), nelle forme confrontabili (`_nome`: senza `@` iniziale, maiuscole e spazi ai bordi):
+    # lo stesso nome su due fonti sono due utenti; un nome vuoto non conta.
     post_per_utente, enti_per_utente = {}, {}
-    for m, e in utenti:
-        if not _nome(m.author_handle):
-            continue
-        u = ((m.channel or "").strip().lower(), _nome(m.author_handle))
-        post_per_utente[u] = post_per_utente.get(u, 0) + 1
-        enti_per_utente.setdefault(u, set()).add(e.target_entity)
+    for m, _ in utenti:
+        if _nome(m.author_handle):
+            u = _utente(m)
+            post_per_utente[u] = post_per_utente.get(u, 0) + 1
+    for m, v in valutati:
+        if _nome(m.author_handle):
+            enti_per_utente.setdefault(_utente(m), set()).add(v.target_entity)
     return {
-        **{"n_" + c.replace(" ", "_"): sum(1 for _, e in utenti if e.sentiment_class == c) for c in CLASSI},
+        **{"n_" + c.replace(" ", "_"): sum(1 for _, v in valutati if v.sentiment_class == c) for c in CLASSI},
         "esito_negativo": sum(1 for i in in_tabella if i.outcome == "negativo"),
         "esito_negativo_con_risposta": sum(1 for i in con_risp if i.outcome == "negativo"),
         "passate_in_privato": sum(1 for i in con_risp if i.private_handoff),
@@ -336,13 +427,13 @@ def social(db, pid, mese, ente=None):
         "post_espliciti_privati": len(espl_priv),
         "post_impliciti_privati": len(impl_priv),
         "quota_impliciti_pct": _quota(len(impl), len(utenti)),
-        "score_medio_post": _media(e.sentiment_score for _, e in utenti),
-        "score_medio_privati": _media(e.sentiment_score for _, e in privati),
+        "score_medio_post": _media(v.sentiment_score for _, v in valutati),
+        "score_medio_privati": _media(v.sentiment_score for _, v in privati_valutati),
         "interlocuzioni": len(ils), "interlocuzioni_esplicite": len(ils_espl),
         "interlocuzioni_implicite": len(ils) - len(ils_espl),
-        "reiterazioni": sum(1 for m, _ in ils if m.id in reit),
-        "reiterazioni_stesso_argomento": sum(1 for m, _ in ils if m.id in reit_arg),
-        "reiterazioni_pct": _quota(sum(1 for m, _ in ils if m.id in reit), len(ils)),
+        "reiterazioni": sum(1 for m, v in ils if _chiave(m, v) in reit),
+        "reiterazioni_stesso_argomento": sum(1 for m, v in ils if _chiave(m, v) in reit_arg),
+        "reiterazioni_pct": _quota(sum(1 for m, v in ils if _chiave(m, v) in reit), len(ils)),
         "esplicite_con_risposta": len(espl_risp),
         "esplicite_con_risposta_pct": _quota(len(espl_risp), len(ils_espl)),
         "interlocuzioni_con_risposta_pct": _quota(len(con_risp), len(ils)),
@@ -351,24 +442,24 @@ def social(db, pid, mese, ente=None):
         "interlocuzioni_con_risposta": len(con_risp),
         "esito_positivo": sum(1 for i in in_tabella if i.outcome == "positivo"),
         "esito_positivo_con_risposta": len(positivi),
-        "esito_positivo_dopo_reiterazione": sum(1 for m, e in ils if (m.id, e.target_entity) in dopo_reit),
+        "esito_positivo_dopo_reiterazione": sum(1 for m, v in ils if _chiave(m, v) in dopo_reit),
         "esito_positivo_pct": _quota(len(positivi), len(con_risp)),
         "tempo_medio_risoluzione_min": _media(i.resolution_minutes for i in positivi),
         "tempo_medio_intervento_min": _media(i.intervention_minutes for i in con_risp),
         "tempo_medio_risoluzione_ente_min": _media(i.entity_resolution_minutes for i in con_risp),
         "tempo_medio_conferma_utente_min": _media(i.user_confirmation_minutes for i in con_risp),
-        "score_medio_interlocuzioni": _media(e.sentiment_score for _, e in ils),
+        "score_medio_interlocuzioni": _media(v.sentiment_score for _, v in ils),
         "repost_totali": sum(m.shares or 0 for m, _ in utenti),
         "like_totali": sum(m.likes or 0 for m, _ in utenti),
         "repost_medi": _media_noti(_repost_noti(utenti)),
         "like_medi": _media_noti(_like_noti(utenti)),
         "post_con_repost_disponibili": len(_repost_noti(utenti)),
         "post_con_like_disponibili": len(_like_noti(utenti)),
-        "repost_interlocuzioni": sum(m.shares or 0 for m, _ in ils),
-        "like_interlocuzioni": sum(m.likes or 0 for m, _ in ils),
+        "repost_interlocuzioni": sum(m.shares or 0 for m, _ in ils_contenuti),
+        "like_interlocuzioni": sum(m.likes or 0 for m, _ in ils_contenuti),
         "post_ente": len(dell_ente),
-        "post_ente_senza_repost": sum(1 for _, e in dell_ente if not e.is_repost),
-        "post_ente_citazione_utente": sum(1 for _, e in dell_ente if e.mentions_user),
+        "post_ente_senza_repost": sum(1 for _, v in dell_ente if not v.is_repost),
+        "post_ente_citazione_utente": sum(1 for _, v in dell_ente if v.mentions_user),
         "utenti_distinti": len(post_per_utente),
     }
 
@@ -383,7 +474,9 @@ def _cita(testo, nome):
 
 def risposte_attese(db, pid):
     """Prima risposta attesa per ogni interlocuzione, ricalcolata da zero con le regole del servizio:
-    {id del post: (id della risposta o None, metodo, minuti o None)}.
+    {(id del post, ente): (id della risposta o None, metodo, minuti o None)}, una per coppia
+    contenuto + ente (D3): un post che interpella due enti ha due interlocuzioni, e ciascuna cerca la
+    risposta tra i post del proprio ente.
 
     Candidati: post dell'account dell'ente interpellato (fuori spam e contenuti esclusi), pubblicati
     dopo l'interlocuzione. «metadata»: risposta diretta dichiarata dalla fonte (padre = id esterno
@@ -393,9 +486,8 @@ def risposte_attese(db, pid):
     «metadata» prima di «heuristic», poi l'id più basso; lo stesso post dell'ente può rispondere a più
     interlocuzioni."""
     finestra = timedelta(days=finestre(db, pid)["response_window_days"])
-    tutti = contenuti(db, pid)
-    domande = [(m, e) for m, e in tutti
-               if e.source_type == "post" and e.author_role == "utente" and e.is_interlocution]
+    domande = [(m, v) for m, v in valutazioni(db, pid)
+               if v.source_type == "post" and v.author_role == "utente" and v.is_interlocution]
     dell_ente = [(m, e) for m, e in db.query(Mention, MentionEnrichment)
                  .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id)
                  .filter(Mention.project_id == pid)
@@ -421,19 +513,19 @@ def risposte_attese(db, pid):
             chiave = (tr, 0 if metodo == "metadata" else 1, r.id)
             if migliore is None or chiave < migliore[0]:
                 migliore = (chiave, metodo, tr - t0)
-        out[d.id] = ((migliore[0][2], migliore[1], round(migliore[2].total_seconds() / 60, 1))
+        out[_chiave(d, de)] = ((migliore[0][2], migliore[1], round(migliore[2].total_seconds() / 60, 1))
                      if migliore else (None, "none", None))
     return out
 
 
 def controlla_risposte(db, pid):
     """Differenze tra l'abbinamento ricalcolato (`risposte_attese`) e la tabella del motore:
-    [(id del post, descrizione)], vuota se coincidono."""
+    [((id del post, ente), descrizione)], vuota se coincidono."""
     attese = risposte_attese(db, pid)
-    tab = {i.mention_id: (i.response_mention_id, i.match_method, i.response_minutes)
-           for i in db.query(Interlocution).filter(Interlocution.project_id == pid)}
+    tab = {k: (i.response_mention_id, i.match_method, i.response_minutes)
+           for k, i in tabella_interlocuzioni(db, pid).items()}
     problemi = []
-    for mid in sorted(set(attese) | set(tab)):
+    for mid in sorted(set(attese) | set(tab), key=lambda k: (k[0], k[1] or "")):
         if mid not in tab:
             problemi.append((mid, "interlocuzione mancante nella tabella del motore"))
         elif mid not in attese:
@@ -444,7 +536,9 @@ def controlla_risposte(db, pid):
 
 
 def controlla_esiti(db, pid):
-    """Regole strutturali degli esiti, verificate con risposte e reiterazioni ricalcolate qui:
+    """Regole strutturali degli esiti, verificate con risposte e reiterazioni ricalcolate qui, per
+    interlocuzione (id del post, ente) (D3); le reiterazioni sono dello stesso utente verso lo stesso
+    ente, con l'argomento della coppia (D9):
     - senza risposta: né «in privato» né «non determinato», nessun passaggio in privato, nessun tempo
       di risoluzione, intervento, risoluzione dichiarata o conferma dell'utente;
     - una reiterazione sullo stesso argomento (ricalcolata) che punta all'interlocuzione e cade dopo
@@ -454,13 +548,13 @@ def controlla_esiti(db, pid):
       alla smentita)."""
     fin = finestre(db, pid)
     giorni_esito = timedelta(days=fin["resolution_window_days"])
-    tutti = contenuti(db, pid)
+    tutti = valutazioni(db, pid)
     _, prec_stesso = catena_reiterazioni(tutti, fin["reiteration_window_days"])
     quando = {i: t for i, _, _, t, _ in _interlocuzioni(tutti)}
     attese = risposte_attese(db, pid)
     per_id = {m.id: m for m, _ in db.query(Mention, MentionEnrichment)
               .join(MentionEnrichment, MentionEnrichment.mention_id == Mention.id).filter(Mention.project_id == pid)}
-    tab = {i.mention_id: i for i in db.query(Interlocution).filter(Interlocution.project_id == pid)}
+    tab = tabella_interlocuzioni(db, pid)
     problemi = []
     for mid, i in tab.items():
         risposta = attese.get(mid, (None,))[0]
@@ -497,10 +591,13 @@ def controlla_esiti(db, pid):
 #   corto, titolo assente o corto, corpo che ripete il titolo, rubriche di mercato e rassegne, più di
 #   4 enti senza un ambito del Dizionario Tematico (parole chiave lette dal file del dizionario
 #   caricato, abbinamento scritto qui), duplicati;
-# - gli indicatori del mese per ente e di sistema (`news`).
+# - gli indicatori del mese per ente e di sistema (`news`). Un articolo che nomina più enti ha una
+#   valutazione per ente (I16, `valutazioni`): articoli e articoli di tutela si contano per articolo,
+#   una volta sola; giudizi, score e ambiti per valutazione, con le quote degli ambiti sul numero di
+#   valutazioni (D8). Per un ente si contano le sue valutazioni (D7).
 # Che cosa è LETTO dal motore: gli enti trovati in ogni articolo (tabella `mention_entity`, servono
 # per la soglia dei 4 enti), l'ente di riferimento, giudizio, score e ambito principale di ogni
-# articolo (scritti dall'arricchimento).
+# articolo e di ogni coppia articolo + ente (scritti dall'arricchimento e dalla classificazione).
 # ====================================================================================================
 
 CANALI_NEWS = {"news", "online news", "notizie", "stampa", "press", "print", "editorial"}
@@ -696,8 +793,8 @@ def nomi_ambiti(db, pid):
 
 
 def ambiti_conteggi(articoli):
-    """[(ambito o "__none__", articoli, quota %)]: per numero di articoli decrescente, a parità per id
-    dell'ambito; gli articoli senza ambito in fondo."""
+    """[(ambito o "__none__", valutazioni, quota %)] sulle valutazioni date (una per coppia articolo +
+    ente): per numero decrescente, a parità per id dell'ambito; le valutazioni senza ambito in fondo."""
     conta = {}
     for _, e in articoli:
         a = e.topic_primary or "__none__"
@@ -707,23 +804,26 @@ def ambiti_conteggi(articoli):
 
 
 def articoli_del_mese(db, pid, mese, ente=None):
-    return [(m, e) for m, e in contenuti(db, pid)
+    """Valutazioni degli articoli del mese (una per coppia articolo + ente), di un ente o di tutti."""
+    return [(m, e) for m, e in valutazioni(db, pid)
             if e_articolo(m) and m.published_at is not None and m.published_at.strftime("%Y-%m") == mese
             and (ente is None or e.target_entity == ente)]
 
 
 def news(db, pid, mese, ente=None, nomi=None):
-    """Indicatori news del mese (per un ente o di sistema), con i nomi delle colonne del file."""
-    arts = articoli_del_mese(db, pid, mese, ente)
+    """Indicatori news del mese (per un ente o di sistema), con i nomi delle colonne del file.
+    Articoli per articolo; giudizi, score e ambiti per valutazione (I16, D8)."""
+    arts = articoli_del_mese(db, pid, mese, ente)                  # valutazioni
     tutela = [(m, e) for m, e in arts if e.topic_primary]
+    n_articoli, n_tutela = len(per_contenuto(arts)), len(per_contenuto(tutela))
     medio_tutela = _media(e.sentiment_score for _, e in tutela)
     nomi = nomi_ambiti(db, pid) if nomi is None else nomi
     ambiti = ambiti_conteggi(arts)
     primi = [(a, n) for a, n, _ in ambiti if a != "__none__"][:3]
     out = {
-        "articoli": len(arts),
-        "articoli_tutela": len(tutela),
-        "articoli_tutela_pct": _quota(len(tutela), len(arts)),
+        "articoli": n_articoli,
+        "articoli_tutela": n_tutela,
+        "articoli_tutela_pct": _quota(n_tutela, n_articoli),
         "score_medio": _media(e.sentiment_score for _, e in arts),
         "score_medio_tutela": medio_tutela,
         "giudizio_medio_tutela": giudizio(medio_tutela),
@@ -752,7 +852,7 @@ def news_contro_dashboard(client, db, pid, mesi_da_vedere=None):
     """Confronto con l'API News della dashboard, per ogni mese, per il sistema e per ogni ente con
     articoli o nel Dizionario Enti: [(mese, ente, indicatore, dashboard, ricalcolo)]."""
     differenze = []
-    tutti = contenuti(db, pid)
+    tutti = valutazioni(db, pid)
     enti_con_articoli = {e.target_entity for m, e in tutti if e_articolo(m)}
     for mese in mesi_da_vedere or news_mesi(db, pid):
         for ente in [None] + sorted(enti_con_articoli):
@@ -786,7 +886,9 @@ def news_contro_dashboard(client, db, pid, mesi_da_vedere=None):
 #   vecchia se nessuna lo è), con chiavi, nomi e categorie letti dalla tabella degli enti di quella
 #   versione; nome e categoria mostrati dall'ultima versione, se l'ente non c'è più da quella dell'anno;
 # - post e interlocuzioni per ente e anno (stessa definizione di «post» della vista annuale: contenuto
-#   del dataset di interesse, tipo «post», scritto da un utente, dell'anno, verso un ente del perimetro);
+#   del dataset di interesse, tipo «post», scritto da un utente, dell'anno, verso un ente del perimetro).
+#   Per ente contano le sue valutazioni (D7, `valutazioni`); nei totali dell'anno i post si contano per
+#   contenuto, una volta sola, e le interlocuzioni per valutazione (D8);
 # - valori ogni 100.000 rapporti, mediane (`statistics.median`), ottili a rango centrato (decisione
 #   I21, ranghi medi calcolati qui), correlazione di Spearman (Pearson sui ranghi, scritta qui), totali.
 # Che cosa è LETTO dal motore: ente di riferimento, tipo di contenuto, ruolo dell'autore e
@@ -892,19 +994,20 @@ def annuale(db, pid, anno, tutti=None, ultima=None):
     """Blocco di un anno della vista annuale, con le stesse chiavi del motore (senza `not_in_perimeter`,
     che dipende dagli altri anni: vedi `vista_annuale`). Nessun filtro per ente, categoria, fonte o
     lingua."""
-    tutti = contenuti(db, pid) if tutti is None else tutti
+    tutti = valutazioni(db, pid) if tutti is None else tutti
     ultima = _ultima_versione(db, pid) if ultima is None else ultima
     valido_dal, enti_anno = perimetro(db, pid, anno)
     banca = {}
     for s in db.query(EntityStats).filter(EntityStats.project_id == pid, EntityStats.year == anno):
         banca[s.entity_key] = {c: getattr(s, c) for c in CAMPI_BANCA}
-    post, interlocuzioni = {}, {}
+    post, interlocuzioni, contenuti_anno = {}, {}, set()
     for m, e in tutti:
         if m.published_at is None or _utc(m.published_at).year != anno:
             continue
         if e.target_entity not in enti_anno or e.source_type != "post" or e.author_role != "utente":
             continue
         post[e.target_entity] = post.get(e.target_entity, 0) + 1
+        contenuti_anno.add(m.id)
         if e.is_interlocution:
             interlocuzioni[e.target_entity] = interlocuzioni.get(e.target_entity, 0) + 1
     righe = {}
@@ -936,7 +1039,7 @@ def annuale(db, pid, anno, tutti=None, ultima=None):
                 ys.append(r[c + "_100k"])
         correlazioni[c] = {"spearman": spearman(xs, ys), "n": len(xs)}
     return {"entities": righe, "medians": mediane, "correlations": correlazioni,
-            "totals": {"posts": sum(post.values()), "interlocutions": totale_interlocuzioni,
+            "totals": {"posts": len(contenuti_anno), "interlocutions": totale_interlocuzioni,
                        "entities_with_stats": sum(1 for r in righe.values() if r["has_stats"])},
             "perimeter": {"effective_from": valido_dal.isoformat() if valido_dal else None,
                           "entities": len(enti_anno)}}
@@ -952,7 +1055,7 @@ def vista_annuale(db, pid, anno=None):
     if anno is None:
         return {"year": None, "years": [], "available_years": [], "by_year": {}}
     anni = [anno - 2, anno - 1, anno]
-    tutti, ultima = contenuti(db, pid), _ultima_versione(db, pid)
+    tutti, ultima = valutazioni(db, pid), _ultima_versione(db, pid)
     blocchi = {a: annuale(db, pid, a, tutti, ultima) for a in anni}
     visti = set()
     for b in blocchi.values():

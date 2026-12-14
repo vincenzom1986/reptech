@@ -60,12 +60,13 @@ def test_abbinamento_ricalcolato_su_casi_scritti_a_mano(db, db_org_id):
         "entrambi": ("@bruno @carla ci scrivete in DM?", "bancaxyz", _g(5, 12), {}),
     })
     attese = ricalcolo.risposte_attese(db, pid)
+    # una interlocuzione per coppia contenuto + ente (D3): chiave (id del post, ente)
     assert attese == {
-        ids["anna"]: (ids["dir_anna"], "metadata", 12960.0),      # 9 giorni
-        ids["dario"]: (ids["cit_dario"], "heuristic", 60.0),
-        ids["annamaria"]: (None, "none", None),
-        ids["bruno"]: (ids["entrambi"], "heuristic", 180.0),
-        ids["carla"]: (ids["entrambi"], "heuristic", 120.0),
+        (ids["anna"], "xyz"): (ids["dir_anna"], "metadata", 12960.0),      # 9 giorni
+        (ids["dario"], "xyz"): (ids["cit_dario"], "heuristic", 60.0),
+        (ids["annamaria"], "xyz"): (None, "none", None),
+        (ids["bruno"], "xyz"): (ids["entrambi"], "heuristic", 180.0),
+        (ids["carla"], "xyz"): (ids["entrambi"], "heuristic", 120.0),
     }
     assert ricalcolo.controlla_risposte(db, pid) == []           # il motore fa lo stesso
     assert ricalcolo.controlla_esiti(db, pid) == []
@@ -81,7 +82,7 @@ def test_controlla_risposte_segnala_una_differenza(db, db_org_id):
     riga.response_minutes = 61.0
     db.commit()
     assert ricalcolo.controlla_risposte(db, pid) == [
-        (ids["anna"], f"motore ({ids['r']}, 'heuristic', 61.0) ricalcolo ({ids['r']}, 'heuristic', 60.0)")]
+        ((ids["anna"], "xyz"), f"motore ({ids['r']}, 'heuristic', 61.0) ricalcolo ({ids['r']}, 'heuristic', 60.0)")]
 
 
 def test_controlla_esiti_segnala_le_violazioni(db, db_org_id):
@@ -91,11 +92,13 @@ def test_controlla_esiti_segnala_le_violazioni(db, db_org_id):
         "mer": ("@bancaxyz conto ancora bloccato KO", "anna", _g(6), {}),
         "solo": ("@bancaxyz app KO", "bruno", _g(4), {}),
     })
-    r = {x.mention_id: x for x in db.query(Interlocution).filter_by(project_id=pid)}
+    r = {x.mention_id: x for x in db.query(Interlocution).filter_by(project_id=pid)}    # un ente per post
     assert r[ids["lun"]].outcome == "negativo" and ricalcolo.controlla_esiti(db, pid) == []
     r[ids["lun"]].outcome = "positivo"                       # come se la reiterazione non contasse
     r[ids["solo"]].outcome, r[ids["solo"]].resolution_minutes = "non_determinato", 5.0
     db.commit()
     assert sorted(ricalcolo.controlla_esiti(db, pid)) == sorted([
-        (ids["solo"], "esito «non_determinato» senza risposta"), (ids["solo"], "resolution_minutes senza risposta"),
-        (ids["lun"], f"esito «positivo» nonostante la reiterazione sullo stesso argomento {ids['mer']}")])
+        ((ids["solo"], "xyz"), "esito «non_determinato» senza risposta"),
+        ((ids["solo"], "xyz"), "resolution_minutes senza risposta"),
+        ((ids["lun"], "xyz"),
+         f"esito «positivo» nonostante la reiterazione sullo stesso argomento {(ids['mer'], 'xyz')}")])
