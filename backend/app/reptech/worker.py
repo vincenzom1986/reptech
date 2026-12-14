@@ -2,8 +2,10 @@
 interattiva) e la coda `topic_model_run` (topic modelling non supervisionato).
 
 Avvio: `python -m app.reptech.worker` (immagine `Dockerfile.ml` con torch/BERTopic, servizio compose
-`ml-worker` sotto il profilo `ml`). Un worker per installazione: all'avvio le run rimaste `running`
-tornano in coda. Il backend web non dipende da torch: accoda soltanto.
+`ml-worker` sotto il profilo `ml`). Un worker per installazione. I giri della valutazione su dataset
+rimasti a metà (worker spento, riavviato o sostituito da una nuova revisione) tornano in coda da soli:
+all'avvio e poi ogni `ORPHAN_CHECK_SECONDS`, appena il loro battito è fermo da `rdi_jobs.ORPHAN_SECONDS`.
+Il backend web non dipende da torch: accoda soltanto.
 """
 from __future__ import annotations
 
@@ -15,6 +17,21 @@ from app.db import SessionLocal
 from app.reptech.topic_model import claim_next_run, get_topic_modeler, process_run, requeue_stale
 
 logger = logging.getLogger("reptech.worker")
+ORPHAN_CHECK_SECONDS = 60
+
+
+def check_orphans(session_factory=SessionLocal) -> int:
+    """Rimette in coda i giri RDI fermi (da chiamare solo a worker libero). Mai bloccante per il ciclo."""
+    from app.reptech import rdi_jobs
+    try:
+        with session_factory() as db:
+            n = rdi_jobs.requeue_orphans(db)
+        if n:
+            logger.warning("rdi: %s giri fermi rimessi in coda", n)
+        return n
+    except Exception:  # noqa: BLE001 — DB momentaneamente irraggiungibile: si riprova al controllo dopo
+        logger.exception("rdi: controllo dei giri fermi non riuscito")
+        return 0
 
 
 def run_rdi_once(session_factory=SessionLocal, **kw) -> bool:
@@ -54,13 +71,16 @@ def main() -> None:  # pragma: no cover — loop infinito
         info = rdi_jobs.worker_info()
         rdi_jobs.beat(db, "ml", info)
     logger.info("worker ML avviato (embedding=%s, lavori rimessi in coda=%s)", settings.topic_embedding, n)
-    last_beat = time.monotonic()
+    last_beat = last_check = time.monotonic()
     while True:
         try:
             if time.monotonic() - last_beat > 20:
                 with SessionLocal() as db:
                     rdi_jobs.beat(db, "ml")
                 last_beat = time.monotonic()
+            if time.monotonic() - last_check > ORPHAN_CHECK_SECONDS:
+                check_orphans()
+                last_check = time.monotonic()
             if not run_once():
                 time.sleep(settings.topic_worker_poll_seconds)
         except Exception:  # noqa: BLE001 — DB momentaneamente irraggiungibile: si riprova

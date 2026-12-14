@@ -12,6 +12,7 @@ import io
 import logging
 import re
 import os
+import socket
 import tempfile
 import threading
 import time
@@ -29,6 +30,9 @@ logger = logging.getLogger("reptech.rdi")
 MAX_FILE_BYTES = 20 * 1024 * 1024
 STALE_HEARTBEAT_SECONDS = 120
 LIVE_LLM_SECONDS = 5.0          # aggiornamento dei contatori LLM dal vivo fra un passo e l'altro del runner
+RUN_BEAT_SECONDS = 30.0         # battito del giro in corso, anche durante i passi lunghi senza avanzamento
+ORPHAN_SECONDS = 300            # giro senza battito da tanto: il worker che lo eseguiva non c'è più
+MAX_RESUMES = 2                 # riprese automatiche; oltre, il giro si chiude come fallito
 ACTIVE = ("queued", "running", "cancel_requested")
 
 EMBEDDINGS = [
@@ -362,26 +366,82 @@ def create_rehearsal(db: Session, org_id: int, *, foundry_down: bool, user: str 
                        label=f"Prova generale · {name}", user=user) for v, seed, name, ov in cases]
 
 
-def claim_next(db: Session) -> RdiRun | None:
+def worker_id() -> str:
+    """Identità del processo worker: in Azure ogni replica (e ogni revisione) ha il suo hostname."""
+    return f"{socket.gethostname()}:{os.getpid()}"
+
+
+def claim_next(db: Session, worker: str | None = None) -> RdiRun | None:
     run = (db.query(RdiRun).filter(RdiRun.status == "queued").order_by(RdiRun.id)
            .with_for_update(skip_locked=True).first())
     if run is None:
         db.rollback()
         return None
+    prev = run.progress or {}
     run.status, run.started_at = "running", _now()
-    run.progress = {"stage": "avvio del giro", "frac": 0.0, "log": []}
+    run.progress = {"stage": "avvio del giro", "frac": 0.0, "log": list(prev.get("log") or [])[-20:],
+                    "worker": worker or worker_id(), "battito": _now().isoformat(),
+                    "riprese": int(prev.get("riprese") or 0)}
     db.commit()
     return run
 
 
-def requeue_stale(db: Session) -> int:
-    """All'avvio del worker: i giri rimasti a metà tornano in coda; quelli da annullare si chiudono."""
-    db.query(RdiRun).filter(RdiRun.status == "cancel_requested").update(
-        {RdiRun.status: "cancelled", RdiRun.finished_at: _now()}, synchronize_session=False)
-    n = db.query(RdiRun).filter(RdiRun.status == "running").update(
-        {RdiRun.status: "queued", RdiRun.started_at: None}, synchronize_session=False)
+def _last_beat(run: RdiRun) -> datetime | None:
+    raw = (run.progress or {}).get("battito")
+    when = None
+    if raw:
+        try:
+            when = datetime.fromisoformat(raw)
+        except (TypeError, ValueError):
+            when = None
+    when = when or run.started_at
+    if when is not None and when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return when
+
+
+def requeue_orphans(db: Session, *, stale_seconds: float | None = None) -> int:
+    """Giri `running`/`cancel_requested` senza battito da più di `stale_seconds` (il worker che li eseguiva
+    si è fermato: riavvio, nuova revisione, memoria esaurita): i primi tornano in coda, i secondi si
+    chiudono come annullati. Dopo `MAX_RESUMES` riprese il giro si chiude come fallito, perché un giro che
+    ferma sempre il worker non deve ripetersi all'infinito. Va chiamata solo da un worker libero.
+    Ritorna quanti giri sono tornati in coda."""
+    limit = ORPHAN_SECONDS if stale_seconds is None else stale_seconds
+    now = _now()
+    n = 0
+    for run in db.query(RdiRun).filter(RdiRun.status.in_(("running", "cancel_requested"))).all():
+        beat_at = _last_beat(run)
+        if beat_at is not None and (now - beat_at).total_seconds() <= limit:
+            continue
+        p = dict(run.progress or {})
+        log = list(p.get("log") or [])
+        quiet = f"nessun segnale dal worker da oltre {int(limit // 60) or 1} minuti"
+        if run.status == "cancel_requested":
+            run.status, run.finished_at = "cancelled", now
+            p.update(stage="annullato", frac=1.0, log=log + [f"annullamento chiuso: {quiet}"])
+        elif int(p.get("riprese") or 0) >= MAX_RESUMES:
+            run.status, run.finished_at = "failed", now
+            run.error = (f"Il worker si è interrotto {MAX_RESUMES + 1} volte durante questo giro ({quiet}): "
+                         "giro chiuso. Si può riprovare.")
+            p.update(stage="fallito", frac=1.0, log=log + [run.error])
+        else:
+            run.status, run.started_at = "queued", None
+            p.update(stage="in coda", frac=0.0, riprese=int(p.get("riprese") or 0) + 1,
+                     log=log + [f"rimesso in coda in automatico: {quiet} (ripresa {int(p.get('riprese') or 0) + 1}"
+                                f" di {MAX_RESUMES})"])
+            n += 1
+        p.pop("worker", None)
+        run.progress = p
+        logger.warning("rdi: giro %s senza battito (%s) → %s", run.id, beat_at, run.status)
     db.commit()
     return n
+
+
+def requeue_stale(db: Session) -> int:
+    """All'avvio del worker: i giri rimasti a metà tornano in coda, quelli da annullare si chiudono. Stesso
+    criterio del controllo periodico: un giro con battito recente è di un'altra replica ancora viva (durante
+    il cambio di revisione la vecchia lavora ancora per qualche istante) e non va eseguito due volte."""
+    return requeue_orphans(db)
 
 
 def cancel(db: Session, run: RdiRun) -> RdiRun:
@@ -487,7 +547,7 @@ def _llm_stats(llm) -> dict | None:
             "secondi_medi": round(secs / calls, 2) if calls else None}
 
 
-def process(session_factory, run_id: int, *, runner=None, embedder=None, llm=None) -> str:
+def process(session_factory, run_id: int, *, runner=None, embedder=None, llm=None, worker: str | None = None) -> str:
     """Esegue un giro già reclamato. L'avanzamento si scrive con sessioni brevi (al più ogni 2 s) così
     l'interfaccia lo vede mentre il giro va avanti; lì si legge anche la richiesta di annullamento."""
     from app.reptech.core.rdi import runner as R
@@ -518,19 +578,34 @@ def process(session_factory, run_id: int, *, runner=None, embedder=None, llm=Non
     state: dict = {"stage": None, "frac": 0.0, "llm": None}
     lock = threading.Lock()              # scritture dell'avanzamento: thread del giro e timer dei contatori LLM
     stop = threading.Event()
+    me = worker or worker_id()
+    owned = [True]                       # False se il giro è stato ripreso da un altro worker
+    written = [time.monotonic()]
+    with session_factory() as s:
+        r0 = s.get(RdiRun, run_id)
+        base = {k: v for k, v in (r0.progress or {}).items() if k in ("riprese",)}
+        earlier = list((r0.progress or {}).get("log") or [])
+    log[:0] = earlier                    # le righe delle riprese precedenti restano nel registro
 
     def _write(from_timer: bool = False) -> bool:
-        """Scrive l'avanzamento dallo stato in memoria; True se è stato chiesto l'annullamento."""
+        """Scrive l'avanzamento dallo stato in memoria (con il battito); True se il giro va interrotto:
+        annullamento richiesto, oppure giro ripreso da un altro worker (allora non si scrive nulla)."""
         with lock:
             if from_timer and stop.is_set():
                 return False
             state["llm"] = _llm_stats(llm)
             with session_factory() as s:
                 r = s.get(RdiRun, run_id)
+                owner = (r.progress or {}).get("worker")
+                if r.status not in ("running", "cancel_requested") or owner not in (None, me):
+                    owned[0] = False
+                    return True
                 r.progress = {"stage": state["stage"], "frac": round(state["frac"], 3), "log": log[-200:],
-                              "incerti": dict(live.get("incerti", {})), "llm": state["llm"]}
+                              "incerti": dict(live.get("incerti", {})), "llm": state["llm"],
+                              "worker": me, "battito": _now().isoformat(), **base}
                 cancelled = r.status == "cancel_requested"
                 beat(s, "ml")                                    # anche durante un giro lungo
+            written[0] = time.monotonic()
             return cancelled
 
     def progress(msg: str, frac: float) -> None:
@@ -544,19 +619,21 @@ def process(session_factory, run_id: int, *, runner=None, embedder=None, llm=Non
             raise R.RunCancelled()
 
     def _tick() -> None:
-        """Le chiamate all'LLM durano minuti senza passi del runner: i contatori si aggiornano qui."""
+        """Le chiamate all'LLM e i passi lunghi (topic modeling) durano minuti senza passi del runner: qui si
+        aggiornano i contatori LLM e, almeno ogni `RUN_BEAT_SECONDS`, il battito del giro."""
         while not stop.wait(LIVE_LLM_SECONDS):
-            if state["stage"] is None or _llm_stats(llm) == state["llm"]:
+            if state["stage"] is None:
+                continue
+            due = time.monotonic() - written[0] >= RUN_BEAT_SECONDS
+            if not due and _llm_stats(llm) == state["llm"]:
                 continue
             try:
                 _write(from_timer=True)          # l'annullamento lo vede il prossimo passo del runner
-            except Exception:                                    # noqa: BLE001 — solo cosmetico
-                logger.debug("rdi: aggiornamento dei contatori LLM non riuscito", exc_info=True)
+            except Exception:                                    # noqa: BLE001 — si riprova al giro dopo
+                logger.debug("rdi: battito/contatori del giro non scritti", exc_info=True)
 
-    ticker = None
-    if llm is not None and hasattr(llm, "calls"):
-        ticker = threading.Thread(target=_tick, name=f"rdi-live-{run_id}", daemon=True)
-        ticker.start()
+    ticker = threading.Thread(target=_tick, name=f"rdi-live-{run_id}", daemon=True)
+    ticker.start()
 
     status, summary, blob, error, review, predictions = "failed", None, None, None, None, None
     try:
@@ -576,14 +653,16 @@ def process(session_factory, run_id: int, *, runner=None, embedder=None, llm=Non
             status = "done"
             error = None if rep.ok else "Giro completato con avvisi: vedere la validazione e il report"
     except R.RunCancelled:
-        status, error = "cancelled", "Annullato dall'utente"
+        status, error = ("cancelled", "Annullato dall'utente") if owned[0] else ("superseded", None)
     except Exception as exc:                                     # noqa: BLE001
         logger.exception("rdi: giro %s fallito", run_id)
         error = str(exc)[:1000]
     finally:
         stop.set()
-        if ticker is not None:
-            ticker.join(timeout=10)
+        ticker.join(timeout=10)
+    if not owned[0]:
+        logger.warning("rdi: giro %s ripreso da un altro worker: questo esito non viene salvato", run_id)
+        return "superseded"
 
     def _save(review, predictions) -> None:
         with session_factory() as s:
@@ -592,7 +671,7 @@ def process(session_factory, run_id: int, *, runner=None, embedder=None, llm=Non
             r.review, r.predictions = review, predictions
             r.progress = {"stage": {"done": "completato", "cancelled": "annullato"}.get(status, "fallito"),
                           "frac": 1.0, "log": log[-200:], "incerti": dict(live.get("incerti", {})),
-                          "llm": _llm_stats(llm)}
+                          "llm": _llm_stats(llm), **base}
             s.commit()
     attempts = [(review, predictions)]
     if review is not None and predictions is not None:
