@@ -547,3 +547,53 @@ cache dei pannelli).
   servizio (o attendere il riavvio) per vedere il perimetro aggiornato.
 - **report annuale per ente**. Usa la stessa vista: per gli anni in cui l'ente non era nel perimetro la
   riga dell'anno non compare.
+
+## Dopo l'aggiornamento: contenuti che nominano più enti
+
+Un post o un articolo può nominare più enti. Prima riceveva una valutazione sola, per un solo ente
+(l'ente principale: il primo citato con il suo account, altrimenti il primo nominato); gli altri enti
+non ricevevano quel contenuto. Ora ogni ente nominato in un contenuto di un utente ha la sua
+valutazione: giudizio, score, argomento, tono e interlocuzione sì/no. Il testo è lo stesso; cambia
+l'ente verso cui si giudica. Decisioni del committente I4 e I16 (anche per le news), I23 e I24.
+
+- **migrazione `f8a9b0c1d2e3`** (dopo `e7f8a9b0c1d2`; solo aggiunte e un vincolo cambiato). Aggiunge
+  i campi della valutazione su `mention_entity`, una riga per coppia contenuto + ente. La valutazione
+  che il contenuto ha già viene copiata sulla coppia dell'ente principale. Le coppie degli altri enti
+  restano «da valutare». Le interlocuzioni diventano una per contenuto e per ente: lo stesso post può
+  avere un'interlocuzione verso un ente e una verso un altro.
+- **i numeri non cambiano finché non si ricalcola** (I23). Una coppia «da valutare» non entra negli
+  indicatori. Dopo la migrazione dashboard, report e file degli indicatori mostrano quindi gli stessi
+  numeri di prima. La versione delle regole del motore non cambia.
+- **avviso «dati da ricalcolare»**. Finché ci sono coppie da valutare, il riquadro «Parametri del
+  motore» (Amministrazione → Acquisizione dati) avvisa «dati da ricalcolare» con il motivo
+  «N valutazioni per ente da fare». Contano solo le coppie dei contenuti degli utenti, non esclusi,
+  con testo e già classificati. L'avviso sparisce dopo «Ricalcola».
+- **«Ricalcola» ha un costo se si usa la chiave del modello linguistico**. Valuta tutte le coppie da
+  fare: una chiamata al modello per ogni valutazione. Con il classificatore di ripiego (senza chiave)
+  non costa nulla. Prima di avviarlo, contare le valutazioni indicate nell'avviso e chiedere l'assenso
+  del responsabile. Il servizio non lo avvia mai da solo.
+- **cosa cambia nei numeri dopo «Ricalcola»**:
+  - nella vista di un ente compaiono anche i contenuti che lo nominano senza esserne l'ente
+    principale, con la valutazione verso quell'ente. Lo stesso vale per la tabella degli enti, per i
+    report per ente e per le righe per ente dei file degli indicatori;
+  - nella riga di sistema e nei totali fra enti (anche nella vista annuale) volumi, like,
+    condivisioni, utenti distinti e post espliciti o impliciti contano ogni contenuto **una volta
+    sola**. Giudizi, score, argomenti, tono e interlocuzioni (con risposte, esiti, tempi e
+    reiterazioni) contano **una volta per valutazione**: un post che nomina due enti dà due giudizi;
+  - «utenti verso più enti» conta anche l'utente che nomina due enti in un solo post;
+  - nel lettore dei contenuti un contenuto compare se almeno una delle sue valutazioni rispetta i
+    filtri. Mostra una scheda per ogni ente valutato: prima l'ente filtrato, se c'è un filtro per
+    ente, altrimenti l'ente principale. Il numero di risultati conta i contenuti.
+- **post degli enti** (I24). Un post pubblicato da un ente resta solo sull'ente autore, senza
+  giudizio, come prima. Gli altri enti che nomina non lo ricevono, né nei volumi né nei giudizi.
+- **attivare un altro modello dal registro** (Monitoraggio modelli → classificazione con un modello,
+  poi attivazione). Il modello nuovo ha valutato solo l'ente principale di ogni contenuto. Le
+  valutazioni degli altri enti tornano quindi «da valutare»: escono dagli indicatori e ricompare
+  l'avviso, finché non si esegue «Ricalcola». Così nessun indicatore mescola i giudizi di due modelli.
+- **cosa resta sull'ente principale**. Il confronto tra modelli, il campione di riferimento, le
+  predizioni del registro e l'export grezzo usano ancora una valutazione per contenuto, quella
+  dell'ente principale. Anche i topic generali (argomenti trovati senza regole) restano uno per
+  contenuto.
+- **nuova versione del Dizionario Enti**. Se cambia l'ente principale di un contenuto e la coppia del
+  nuovo ente principale è già valutata, la sua valutazione diventa quella del contenuto senza
+  chiamare il modello.

@@ -32,6 +32,11 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
     ("rt-social", "tutti"): {"title": "Social media e interazioni digitali", "body": (
         "Indicatori sui post degli utenti verso gli enti e sulle interlocuzioni (post in cui l'utente manifesta un problema).\n\n"
         "- Esplicita: l'utente si rivolge all'account dell'ente; implicita: l'ente è solo nominato.\n"
+        "- Più enti nello stesso contenuto: se un utente nomina più enti, ogni ente riceve il contenuto con un proprio giudizio, "
+        "score, argomento, tono e interlocuzione. Nei totali di tutti gli enti il contenuto conta una volta sola per volumi, "
+        "like, condivisioni e utenti; giudizi e interlocuzioni contano uno per ente. "
+        "L'ente principale è il primo citato con il suo account, altrimenti il primo nominato. "
+        "I post pubblicati da un ente restano solo sull'ente che li ha scritti.\n"
         "- Utente privato: l'autore di un post che non è un ente, non è tra gli account non privati indicati dal RepTech Supervisor "
         "(testate e giornalisti, aziende, istituzioni, associazioni) e che la fonte non dichiara come account non privato. "
         "I post degli account non privati restano nei totali, non nelle voci «di cui utenti privati».\n"
@@ -46,7 +51,9 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
         "- Anomalie: crescite repentine di interlocuzioni, repost o like rispetto ai mesi precedenti.\n"
         "- Post degli enti: pubblicati, esclusi i repost, inviati a utenti specifici, risposte a utenti privati, citazioni @.\n"
         "- Utenti: quanti scrivono agli enti, quanti più volte e quanti a più enti.\n\n"
-        "In fondo alla pagina il lettore mostra i singoli contenuti con risposta dell'ente ed esito. L'esito c'è anche senza risposta: "
+        "In fondo alla pagina il lettore mostra i singoli contenuti con risposta dell'ente ed esito. "
+        "Un contenuto che nomina più enti ha una scheda per ente: prima quella dell'ente scelto nel filtro, "
+        "altrimenti quella dell'ente principale. L'esito c'è anche senza risposta: "
         "se lo dà un post dell'ente che dichiara la risoluzione (per esempio citando l'utente oltre la finestra di risposta), il lettore "
         "lo spiega con «Esito positivo senza risposta: risoluzione dichiarata dall'ente il <data>, oltre la finestra di risposta». "
         "Accanto al giudizio c'è lo score "
@@ -54,6 +61,7 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
         "Per i post degli utenti il lettore indica anche «utente privato» oppure «account non privato» con il motivo.")},
     ("rt-news", "tutti"): {"title": "News database", "body": (
         "Articoli di stampa che citano gli enti vigilati. Sono esclusi gli articoli senza corpo o senza titolo, con titolo troppo corto, con il solo titolo (per esempio da GDELT), le rubriche di mercato (riconosciute dal titolo) e le rassegne, gli articoli con più di 4 enti senza ambiti di tutela e i duplicati. I conteggi per motivo sono nella scheda «Arricchimento RepTech».\n\n"
+        "- Più enti nello stesso articolo: ogni ente nominato riceve l'articolo con un proprio giudizio, come per i post.\n"
         "- Articoli su tematiche di tutela: con almeno un ambito del Dizionario Tematico.\n"
         "- Topic generali: argomenti individuati automaticamente, senza regole prestabilite.\n"
         "- Anomalie: crescite repentine di articoli su un ente o virate del sentiment verso il negativo.")},
@@ -86,6 +94,10 @@ DEFAULTS: dict[tuple[str, str], dict[str, str]] = {
         "- Parametri del motore: le finestre di tempo per la risposta per vicinanza, la reiterazione e l'esito "
         "(giorni interi tra 1 e 90; predefiniti 7, 7 e 14) e i tipi di account che la fonte dichiara e che non sono utenti privati "
         "(un valore per riga). Dopo una modifica i dati cambiano solo con «Ricalcola».\n"
+        "- Dati da ricalcolare: l'avviso indica il motivo. «N valutazioni per ente da fare» vuol dire che alcuni contenuti "
+        "nominano più enti e non tutti gli enti hanno ancora il loro giudizio; fino a «Ricalcola» quei giudizi non entrano "
+        "nei numeri. Con la chiave del modello linguistico «Ricalcola» fa una chiamata per ogni valutazione e ha un costo: "
+        "va avviato solo con l'assenso del responsabile.\n"
         "- Account non privati: elenco per fonte e account (testate e giornalisti, aziende, istituzioni, associazioni, altro) "
         "con categoria obbligatoria e nota; aggiunta, rimozione e caricamento da CSV (colonne fonte, account, categoria, nota). "
         "I loro post restano nei totali ma non tra gli utenti privati. Inserire solo account con ruolo pubblico o professionale. "
