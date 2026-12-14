@@ -172,3 +172,38 @@ def test_post_di_un_ente_crea_le_coppie_come_prima(db, db_org_id):
     assert (e.author_role, e.author_entity, e.target_entity) == ("ente", "xyz", "xyz")
     assert {(x.entity_key, x.kind, x.is_target) for x in db.query(MentionEntity).filter_by(mention_id=m)} == {
         ("abc", "explicit", False), ("pay", "implicit", False)}
+
+
+def _predizioni(db, pid, *mids):
+    """Due modelli del registro, ciascuno con una predizione per ogni contenuto dato."""
+    from app.models import MentionPrediction, ReptechModel
+    for v in ("fake@1", "fake@2"):
+        mod = ReptechModel(project_id=pid, version=v, backend="fake", params={}, active=False)
+        db.add(mod)
+        db.flush()
+        for mid in mids:
+            db.add(MentionPrediction(project_id=pid, mention_id=mid, model_id=mod.id, sentiment_class="positivo"))
+    db.commit()
+
+
+def _contate(db, mid):
+    from app.models import MentionPrediction
+    return db.query(MentionPrediction).filter_by(mention_id=mid).count()
+
+
+def test_d13_cambio_di_principale_cancella_le_predizioni_del_contenuto(db, db_org_id):
+    """Le predizioni del registro (confronto tra modelli, D10) valgono per il testo mascherato verso
+    il vecchio ente principale: al cambio non si portano sul nuovo ente."""
+    pid, ds = make_project(db, db_org_id)
+    upload(db, pid, _V1_SOLO_NOME)
+    m = add(db, pid, ds, _TESTO_D13)
+    altro = add(db, pid, ds, "@bancaxyz aiuto")
+    run_entities(db, pid)
+    _predizioni(db, pid, m, altro)
+    run_entities(db, pid)                                   # nessun cambio: predizioni intatte
+    assert (_contate(db, m), _contate(db, altro)) == (2, 2)
+    upload(db, pid, ENTI, when=datetime(2026, 5, 1, tzinfo=UTC), apply_now=True)
+    run_entities(db, pid)
+    db.expire_all()
+    assert _enr(db, m).target_entity == "abc" and _enr(db, altro).target_entity == "xyz"
+    assert (_contate(db, m), _contate(db, altro)) == (0, 2)

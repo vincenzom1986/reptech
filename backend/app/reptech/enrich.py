@@ -14,7 +14,9 @@ Le coppie contenuto + ente (`mention_entity`) si aggiornano per (contenuto, ente
 la valutazione di ogni coppia si conserva, e si cancellano solo le coppie di enti non più nominati.
 Se il target di una mention cambia (nuovo dizionario), sul contenuto si copia la valutazione della
 coppia del nuovo ente principale (D13), che può anche essere vuota: in quel caso la ricalcola lo
-stadio B. Se il target non cambia la valutazione si conserva (niente costo LLM ripetuto).
+stadio B. Le predizioni del registro di quel contenuto (tutti i modelli) si cancellano: valgono per il
+testo mascherato verso il vecchio ente. Se il target non cambia la valutazione si conserva (niente
+costo LLM ripetuto).
 
 Lingua (RF-SOCIAL-OBB-011): questo stadio scorre già tutti i contenuti del progetto e crea la riga di
 arricchimento, quindi fissa qui anche la lingua. Se la fonte la indica resta quella (origine
@@ -33,7 +35,7 @@ from datetime import date, datetime, timezone
 
 from sqlalchemy.orm import Session
 
-from app.models import DictionaryUpload, Mention, MentionEnrichment, MentionEntity
+from app.models import DictionaryUpload, Mention, MentionEnrichment, MentionEntity, MentionPrediction
 from app.reptech.core.dictionaries import Entity
 from app.reptech.core import language as lg
 from app.reptech.core.entities import EntityHit, EntityMatcher, target_of
@@ -173,6 +175,7 @@ def run_entities(db: Session, project_id: int, job: dict | None = None) -> int:
         pairs = {(p.mention_id, p.entity_key): p for p in
                  db.query(MentionEntity).filter(MentionEntity.mention_id.in_(ids))}
         seen: set[tuple[int, str]] = set()
+        retargeted: list[int] = []  # contenuti con un nuovo ente principale: predizioni da cancellare
         lang_updates = []          # lingue da scrivere su Mention (dedotte o normalizzate)
         for r in chunk:
             day = r.published_at.date() if r.published_at else None
@@ -202,6 +205,7 @@ def run_entities(db: Session, project_id: int, job: dict | None = None) -> int:
             elif enr.target_entity != res.target:
                 # D13: il contenuto prende la valutazione della coppia del nuovo ente principale;
                 # se la coppia non c'è (o il target è vuoto) i campi tornano vuoti, come prima
+                retargeted.append(r.id)
                 new_pair = pairs.get((r.id, res.target)) if res.target is not None else None
                 if new_pair is not None:
                     copy_eval(new_pair, enr)
@@ -232,6 +236,12 @@ def run_entities(db: Session, project_id: int, job: dict | None = None) -> int:
                 enr.language_origin = lg.DEDUCED
                 if lang != r.language:
                     lang_updates.append({"id": r.id, "language": lang})
+        # predizioni del registro (tutti i modelli) dei contenuti con un nuovo ente principale: valgono
+        # per il testo mascherato verso il vecchio ente, né il confronto tra modelli (D10) né
+        # `registry.activate` (D14) devono portarle sul nuovo
+        if retargeted:
+            db.query(MentionPrediction).filter(MentionPrediction.mention_id.in_(retargeted)) \
+                .delete(synchronize_session=False)
         # coppie di enti non più nominati: dopo gli aggiornamenti, chiavi diverse da quelle scritte
         for key, pair in pairs.items():
             if key not in seen:

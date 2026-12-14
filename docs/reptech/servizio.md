@@ -598,4 +598,5 @@ l'ente verso cui si giudica. Decisioni del committente I4 e I16 (anche per le ne
   contenuto.
 - **nuova versione del Dizionario Enti**. Se cambia l'ente principale di un contenuto e la coppia del
   nuovo ente principale è già valutata, la sua valutazione diventa quella del contenuto senza
-  chiamare il modello.
+  chiamare il modello. Le predizioni del registro di quel contenuto (tutti i modelli) si cancellano,
+  perché giudicavano il vecchio ente principale.
