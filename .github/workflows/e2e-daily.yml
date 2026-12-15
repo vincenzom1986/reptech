@@ -3,8 +3,9 @@ name: Test E2E giornaliero
 # funzionino e che la dashboard mostri dati, grafici e tabelle. Runbook: docs/reptech/test-e2e-giornaliero.md
 # NB: "on" senza virgolette, come in ci.yml.
 on:
-  schedule:
-    - cron: "0 5 * * *"   # ogni giorno alle 05:00 UTC (07:00 ora legale / 06:00 ora solare a Roma)
+  # Schedule disattivato per contenere la spesa di GitHub Actions; resta l'avvio manuale.
+  # schedule:
+  #   - cron: "0 5 * * *"   # ogni giorno alle 05:00 UTC (07:00 ora legale / 06:00 ora solare a Roma)
   workflow_dispatch:
 
 permissions:
