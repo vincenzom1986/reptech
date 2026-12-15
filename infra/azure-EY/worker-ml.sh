@@ -24,6 +24,7 @@
 #
 # Uso: infra/azure-EY/worker-ml.sh [tag]
 #   ML_CPU / ML_MEMORY (default 2.0 / 4Gi; sul profilo Consumption al massimo 4.0 / 8Gi)
+#   ML_THREADS (default 2: i thread di OpenMP, MKL e Numba; va tenuto pari alle vCPU)
 
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -35,6 +36,10 @@ PG_ADMIN="reptechadmin"
 PG_DB="research_insight"
 ML_CPU="${ML_CPU:-2.0}"
 ML_MEMORY="${ML_MEMORY:-4Gi}"
+# Senza limiti le librerie contano i core dell'host, non le vCPU del container, e i thread in
+# eccesso si rubano la CPU: il 15/12/2026 un addestramento passava da 0,016 a 0,487 s e il giro
+# solo locale da 8 a 23 minuti. OpenBLAS resta a 1, il valore misurato.
+ML_THREADS="${ML_THREADS:-2}"
 SEGRETI="${SEGRETI:-${HOME}/.reptech-azure.env}"
 
 passo() { printf '\n\033[1;34m▶ %s\033[0m\n' "$*"; }
@@ -120,6 +125,14 @@ ${SEGRETI_LLM}  template:
             secretRef: app-encryption-key
           - name: HF_HUB_OFFLINE
             value: "1"
+          - name: OPENBLAS_NUM_THREADS
+            value: "1"
+          - name: OMP_NUM_THREADS
+            value: "$ML_THREADS"
+          - name: MKL_NUM_THREADS
+            value: "$ML_THREADS"
+          - name: NUMBA_NUM_THREADS
+            value: "$ML_THREADS"
 ${ENV_LLM}    scale:
       minReplicas: 1
       maxReplicas: 1

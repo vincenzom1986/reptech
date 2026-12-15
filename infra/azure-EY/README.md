@@ -42,6 +42,11 @@ az acr build -r "$ACR" -t reptech-ml:<tag> --platform linux/amd64 -f backend/Doc
 az containerapp update -n ca-reptech-ml -g rg-reptech --image "$ACR_SERVER/reptech-ml:<tag>"
 ```
 
+**Limiti di thread del worker:** `OPENBLAS_NUM_THREADS=1`; `OMP_NUM_THREADS`, `MKL_NUM_THREADS` e
+`NUMBA_NUM_THREADS` a 2, come le vCPU. Li imposta `worker-ml.sh` e restano quando si aggiorna solo
+l'immagine. Senza, i giri RDI durano circa il triplo. Se si cambia `ML_CPU`, cambiare anche
+`ML_THREADS`.
+
 ## Scelte da sapere
 
 - **`APP_ENV=prod`**: in `dev` l'app restituisce nella risposta i link di verifica e reset
