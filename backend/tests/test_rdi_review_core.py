@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import json
 
-import numpy as np
 import pytest
 
-from app.reptech.core.rdi import review as RV
-from app.reptech.core.rdi import runner as R
-from app.reptech.core.rdi.taxonomy import parse_taxonomy
+np = pytest.importorskip("numpy")     # assente nell'immagine web e nella CI del backend
+
+from app.reptech.core.rdi import review as RV  # noqa: E402
+from app.reptech.core.rdi import runner as R  # noqa: E402
+from app.reptech.core.rdi.taxonomy import parse_taxonomy  # noqa: E402
 
 P = RV.ReviewParams(margin=0.15, band=0.10, tm_sim=0.30)
 PT = RV.ReviewParams(margin=0.15, band=0.20, tm_sim=0.30)     # topic: banda relativa del 20% della soglia

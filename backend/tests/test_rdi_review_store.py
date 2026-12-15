@@ -334,6 +334,7 @@ def _section(md: str, head: str) -> str:
 
 def test_regenerated_methodology_keeps_the_llm_section_of_the_run(db, db_engine, db_org_id):
     """Le istruzioni date all'LLM restano nella metodologia rigenerata, uguali a quelle del giro."""
+    pytest.importorskip("sklearn")
     from app.reptech.core.rdi.llm import LLMEngine
     from tests.test_rdi_review_core import EchoLLM
     llm = LLMEngine("fake/m", EchoLLM(), batch_size=10, concurrency=2)

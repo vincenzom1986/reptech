@@ -304,7 +304,7 @@ def test_api_embedder_batches_normalizes_and_azure_ai_endpoint(monkeypatch):
     import sys
     import types
 
-    import numpy as np
+    np = pytest.importorskip("numpy")
     calls = []
 
     def embedding(model, input, **kw):
@@ -331,7 +331,7 @@ def test_sentence_embedder_returns_float32(monkeypatch):
     import sys
     import types
 
-    import numpy as np
+    np = pytest.importorskip("numpy")
 
     class FakeST:
         def __init__(self, *a, **k):
