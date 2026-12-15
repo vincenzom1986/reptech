@@ -4,7 +4,7 @@
 > - **Porte:** frontend :5300 → backend :8003 → DB :5434 (progetto Compose `reptech`, volume `reptech_pgdata`). Verify: 5435/8004. Postgres di prova per i test: porta 5545 (container usa-e-getta, mai il DB vero).
 > - **Avvio:** `docker compose up -d --build`; `.env` (gitignorato, mai leggerlo/stamparlo) con `ADMIN_EMAIL`/`ADMIN_PASSWORD` obbligatori + `REPTECH_DEMO_EMAIL`/`REPTECH_DEMO_PASSWORD` per `python -m reptech_ml.demo_seed --reset` (default URL :8003).
 > - **Marchio:** `BRAND_NAME` default `RepTech`. Nomi interni (DB `research_insight`, moduli) invariati di proposito.
-> - **Migrazioni:** testa `z6d7e8f9a0b1`. Ogni nuova revisione deve avere un id unico (la separazione è nata anche da una collisione di id con il connettore Brandwatch di research-insight).
+> - **Migrazioni:** testa `d0e1f2a3b4c5` (RDI: `a7e8f9a0b1c2` giri, `b8f9a0b1c2d3` golden, `c9d0e1f2a3b4` configurazione AI, `d0e1f2a3b4c5` revisione dei casi incerti). Ogni nuova revisione deve avere un id unico (la separazione è nata anche da una collisione di id con il connettore Brandwatch di research-insight).
 > - **CI:** `ci.yml` (backend Postgres + frontend + ml) e `e2e-daily.yml` (si salta senza i secrets `E2E_URL/E2E_EMAIL/E2E_PASSWORD/E2E_PROJECT`, da reinserire in questo repo).
 
 ## Diario ereditato da Research.Insight (fino alla separazione)

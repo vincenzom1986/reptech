@@ -72,3 +72,138 @@ def test_no_dictionary_means_no_target(db, db_org_id):
     m = add(db, pid, ds, "@bancaxyz aiuto")
     run_entities(db, pid)
     assert _enr(db, m).target_entity is None and db.query(MentionEntity).count() == 0
+
+
+# --- coppie contenuto + ente: upsert al ricalcolo (I4, D6, D13) ---
+
+def _coppie(db, mid):
+    return {x.entity_key: x for x in db.query(MentionEntity).filter_by(mention_id=mid)}
+
+
+def test_ricalcolo_conserva_la_valutazione_delle_coppie(db, db_org_id):
+    pid, ds = make_project(db, db_org_id)
+    upload(db, pid)
+    m = add(db, pid, ds, "@bancaxyz ottima, @banca_abc non funziona")
+    run_entities(db, pid)
+    b = _coppie(db, m)["abc"]
+    quando = datetime(2026, 5, 5, 10, tzinfo=UTC)
+    b.sentiment_class, b.sentiment_score, b.classified_at = "negativo", -0.6, quando
+    pair_id = b.id
+    db.commit()
+    run_entities(db, pid)
+    db.expire_all()
+    coppie = _coppie(db, m)
+    assert set(coppie) == {"xyz", "abc"}
+    b = coppie["abc"]
+    assert (b.id, b.sentiment_class, b.sentiment_score) == (pair_id, "negativo", -0.6)
+    assert b.classified_at is not None and b.is_target is False
+    assert coppie["xyz"].is_target is True
+
+
+def test_coppia_di_ente_non_piu_nominato_sparisce(db, db_org_id):
+    from app.models import Mention
+    pid, ds = make_project(db, db_org_id)
+    upload(db, pid)
+    m = add(db, pid, ds, "@bancaxyz ottima, @banca_abc non funziona")
+    run_entities(db, pid)
+    keep_id = _coppie(db, m)["xyz"].id
+    db.get(Mention, m).text = "@bancaxyz ottima"
+    db.commit()
+    run_entities(db, pid)
+    db.expire_all()
+    coppie = _coppie(db, m)
+    assert set(coppie) == {"xyz"} and coppie["xyz"].id == keep_id
+
+
+# v1: "abc" è solo un nome (menzione implicita), il principale è "xyz" (esplicito).
+# v2: "abc" ha l'account @banca_abc, citato prima di @bancaxyz: il principale diventa "abc".
+_V1_SOLO_NOME = {"entities": [
+    {"id": "xyz", "denominazione": "Banca XYZ S.p.A.", "account": {"x": ["bancaxyz"]}, "classificazione": "banca"},
+    {"id": "abc", "denominazione": "Banca ABC", "keyword": ["banca abc"], "classificazione": "banca"},
+]}
+_TESTO_D13 = "@banca_abc Banca ABC non funziona, @bancaxyz ottima"
+
+
+def _cambio_principale(db, db_org_id, valuta_b):
+    pid, ds = make_project(db, db_org_id)
+    assert upload(db, pid, _V1_SOLO_NOME).status == "valid"
+    m = add(db, pid, ds, _TESTO_D13)
+    run_entities(db, pid)
+    e = _enr(db, m)
+    assert e.target_entity == "xyz"
+    e.sentiment_class, e.sentiment_score, e.classified_at = "positivo", 0.6, datetime(2026, 5, 5, tzinfo=UTC)
+    if valuta_b:
+        b = _coppie(db, m)["abc"]
+        b.sentiment_class, b.sentiment_score, b.sentiment_score_method = "negativo", -0.6, "modello"
+        b.topics, b.topic_primary, b.tone = ["conti"], "conti", "arrabbiato"
+        b.is_interlocution, b.classified_at = True, datetime(2026, 5, 6, tzinfo=UTC)
+    db.commit()
+    upload(db, pid, ENTI, when=datetime(2026, 5, 1, tzinfo=UTC), apply_now=True)
+    run_entities(db, pid)
+    db.expire_all()
+    return m
+
+
+def test_d13_nuovo_principale_riusa_la_valutazione_della_coppia(db, db_org_id):
+    from app.reptech.pairs import EVAL_FIELDS
+    m = _cambio_principale(db, db_org_id, valuta_b=True)
+    e, coppie = _enr(db, m), _coppie(db, m)
+    assert e.target_entity == "abc"
+    assert coppie["abc"].is_target is True and coppie["xyz"].is_target is False
+    assert {f: getattr(e, f) for f in EVAL_FIELDS} == {f: getattr(coppie["abc"], f) for f in EVAL_FIELDS}
+    assert (e.sentiment_class, e.sentiment_score, e.topics, e.is_interlocution) == ("negativo", -0.6, ["conti"], True)
+
+
+def test_d13_nuovo_principale_senza_valutazione_lascia_il_contenuto_vuoto(db, db_org_id):
+    from app.reptech.pairs import EVAL_FIELDS
+    m = _cambio_principale(db, db_org_id, valuta_b=False)
+    e = _enr(db, m)
+    assert e.target_entity == "abc"
+    assert all(getattr(e, f) is None for f in EVAL_FIELDS)
+
+
+def test_post_di_un_ente_crea_le_coppie_come_prima(db, db_org_id):
+    pid, ds = make_project(db, db_org_id)
+    upload(db, pid)
+    m = add(db, pid, ds, "@banca_abc grazie, ne parliamo con PayFast", author="@BancaXYZ")
+    run_entities(db, pid)
+    run_entities(db, pid)
+    e = _enr(db, m)
+    assert (e.author_role, e.author_entity, e.target_entity) == ("ente", "xyz", "xyz")
+    assert {(x.entity_key, x.kind, x.is_target) for x in db.query(MentionEntity).filter_by(mention_id=m)} == {
+        ("abc", "explicit", False), ("pay", "implicit", False)}
+
+
+def _predizioni(db, pid, *mids):
+    """Due modelli del registro, ciascuno con una predizione per ogni contenuto dato."""
+    from app.models import MentionPrediction, ReptechModel
+    for v in ("fake@1", "fake@2"):
+        mod = ReptechModel(project_id=pid, version=v, backend="fake", params={}, active=False)
+        db.add(mod)
+        db.flush()
+        for mid in mids:
+            db.add(MentionPrediction(project_id=pid, mention_id=mid, model_id=mod.id, sentiment_class="positivo"))
+    db.commit()
+
+
+def _contate(db, mid):
+    from app.models import MentionPrediction
+    return db.query(MentionPrediction).filter_by(mention_id=mid).count()
+
+
+def test_d13_cambio_di_principale_cancella_le_predizioni_del_contenuto(db, db_org_id):
+    """Le predizioni del registro (confronto tra modelli, D10) valgono per il testo mascherato verso
+    il vecchio ente principale: al cambio non si portano sul nuovo ente."""
+    pid, ds = make_project(db, db_org_id)
+    upload(db, pid, _V1_SOLO_NOME)
+    m = add(db, pid, ds, _TESTO_D13)
+    altro = add(db, pid, ds, "@bancaxyz aiuto")
+    run_entities(db, pid)
+    _predizioni(db, pid, m, altro)
+    run_entities(db, pid)                                   # nessun cambio: predizioni intatte
+    assert (_contate(db, m), _contate(db, altro)) == (2, 2)
+    upload(db, pid, ENTI, when=datetime(2026, 5, 1, tzinfo=UTC), apply_now=True)
+    run_entities(db, pid)
+    db.expire_all()
+    assert _enr(db, m).target_entity == "abc" and _enr(db, altro).target_entity == "xyz"
+    assert (_contate(db, m), _contate(db, altro)) == (0, 2)

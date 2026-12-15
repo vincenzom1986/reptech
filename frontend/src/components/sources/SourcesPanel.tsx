@@ -7,14 +7,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoHint } from "@/components/dashboard/InfoHint";
 import { FieldMessage } from "@/components/reptech/FieldMessage";
 import { useFieldRules } from "@/components/reptech/useFieldRules";
+import { SOURCE_CHOICES, describeSource, isApify, sourcePayload } from "@/lib/sources";
 
 const INPUT = "h-8 rounded-md border bg-background px-2 text-sm";
 
-function describe(s: DataSourceRow): string {
-  return s.kind === "gdelt" ? `ricerca «${s.config.query}» · ${s.config.language} · ultime ${s.config.timespan}` : String(s.config.url ?? "");
-}
+const describe = (s: DataSourceRow) => describeSource(s);
 
-/** Fonti automatiche del progetto (RSS delle testate, GDELT): raccolta continua conforme, solo admin. */
+/** Fonti automatiche del progetto (RSS delle testate, GDELT, social via Apify): solo admin. */
 export function SourcesPanel({ projectId, onCollected }: { projectId: number; onCollected?: () => void }) {
   const { me } = useAuthContext();
   const admin = me?.user.role === "admin" || me?.user.role === "owner";
@@ -23,6 +22,8 @@ export function SourcesPanel({ projectId, onCollected }: { projectId: number; on
   const [name, setName] = useState("");
   const [target, setTarget] = useState("");
   const [interval, setInterval] = useState(60);
+  const [maxItems, setMaxItems] = useState(20);
+  const choice = SOURCE_CHOICES.find((c) => c.value === kind) ?? SOURCE_CHOICES[0];
   const [busy, setBusy] = useState<number | "new" | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [fieldErr, setFieldErr] = useState<string | null>(null);
@@ -47,15 +48,13 @@ export function SourcesPanel({ projectId, onCollected }: { projectId: number; on
     if (bad) return;
     doAdd();
   };
-  const doAdd = () => act("new", createSource(projectId, {
-    kind, name: name || (kind === "gdelt" ? `GDELT: ${target}` : target), interval_minutes: interval,
-    config: kind === "gdelt" ? { query: target, language: "it", timespan: "1d" } : { url: target },
-  }).then(() => { setName(""); setTarget(""); }), "Fonte aggiunta");
+  const doAdd = () => act("new", createSource(projectId, sourcePayload(kind, target, name, interval, maxItems))
+    .then(() => { setName(""); setTarget(""); }), "Fonte aggiunta");
   return (
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="flex items-center gap-1.5 text-sm font-medium">Fonti automatiche
-          <InfoHint text="Raccolta continua da fonti pubbliche e conformi: feed RSS/Atom delle testate (titolo, sommario, link) e GDELT (metadati degli articoli per parole chiave: il testo integrale resta sul sito dell'editore). I contenuti entrano come un caricamento di file, con deduplica per link." />
+          <InfoHint text="Raccolta continua: feed RSS/Atom delle testate (titolo, sommario, link), GDELT (metadati degli articoli per parole chiave: il testo integrale resta sul sito dell'editore) e social via Apify (TikTok, Instagram, Facebook, X, LinkedIn, Reddit: ogni raccolta consuma credito Apify, al massimo 100 contenuti e 0,50 $ per volta). I contenuti entrano come un caricamento di file, con deduplica per link." />
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
@@ -88,12 +87,16 @@ export function SourcesPanel({ projectId, onCollected }: { projectId: number; on
           </table>
         )}
         <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-          <select aria-label="Tipo di fonte" className={INPUT} value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="rss">Feed RSS/Atom</option><option value="gdelt">GDELT (parole chiave)</option>
+          <select aria-label="Tipo di fonte" className={INPUT} value={kind}
+            onChange={(e) => { const c = SOURCE_CHOICES.find((x) => x.value === e.target.value); setKind(e.target.value); if (c) setInterval(c.interval); }}>
+            {SOURCE_CHOICES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
           </select>
           <input aria-label="Indirizzo o parole chiave" className={`${INPUT} w-80`} value={target}
             onChange={(e) => { setTarget(e.target.value); setFieldErr(null); }} aria-invalid={!!fieldErr} aria-describedby={fieldErr ? "fonte-err" : undefined}
-            placeholder={kind === "gdelt" ? "Parole chiave, es. \"banca aurora\" OR \"credinord\"" : "https://www.testata.it/feed/economia.xml"} />
+            placeholder={choice.placeholder} />
+          {isApify(kind) && <label className="flex items-center gap-1 text-xs text-muted-foreground">max
+            <input aria-label="Numero massimo di contenuti per raccolta" type="number" min={1} max={100} className={`${INPUT} w-16`}
+              value={maxItems} onChange={(e) => setMaxItems(Math.max(1, Math.min(100, Number(e.target.value) || 1)))} /></label>}
           <input aria-label="Nome" className={`${INPUT} w-44`} value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome (facoltativo)" />
           <label className="flex items-center gap-1 text-xs text-muted-foreground">ogni
             <input aria-label="Intervallo in minuti" type="number" min={15} className={`${INPUT} w-20`} value={interval}

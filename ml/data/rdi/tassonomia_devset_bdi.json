@@ -1,0 +1,163 @@
+[
+ {
+  "nome": "Frodi e sicurezza",
+  "tipo": "Macro-topic",
+  "parent_is_a": null,
+  "propagazione": true,
+  "descrizione": "Frodi, truffe e sicurezza dei dati e dei pagamenti dei clienti."
+ },
+ {
+  "nome": "Truffe e phishing",
+  "tipo": "Specificazione",
+  "parent_is_a": "Frodi e sicurezza",
+  "propagazione": true,
+  "descrizione": "Truffe ai danni dei clienti: phishing, smishing, vishing, falsi operatori, spoofing."
+ },
+ {
+  "nome": "Furto e violazione di dati",
+  "tipo": "Specificazione",
+  "parent_is_a": "Frodi e sicurezza",
+  "propagazione": true,
+  "descrizione": "Data breach, furto di credenziali o dati personali, accessi non autorizzati ai sistemi."
+ },
+ {
+  "nome": "Addebiti non autorizzati su carte",
+  "tipo": "Specificazione",
+  "parent_is_a": "Frodi e sicurezza",
+  "propagazione": true,
+  "descrizione": "Addebiti non riconosciuti, clonazione, disconoscimenti e chargeback su carte di pagamento."
+ },
+ {
+  "nome": "Conti e pagamenti",
+  "tipo": "Macro-topic",
+  "parent_is_a": null,
+  "propagazione": true,
+  "descrizione": "Gestione del conto corrente, dei pagamenti e dei relativi costi."
+ },
+ {
+  "nome": "Blocco di conti e carte",
+  "tipo": "Specificazione",
+  "parent_is_a": "Conti e pagamenti",
+  "propagazione": true,
+  "descrizione": "Conti, carte o rapporti bloccati o congelati, anche per verifiche antiriciclaggio."
+ },
+ {
+  "nome": "Chiusura e trasferimento del conto",
+  "tipo": "Specificazione",
+  "parent_is_a": "Conti e pagamenti",
+  "propagazione": true,
+  "descrizione": "Difficoltà a chiudere il conto o trasferirlo, portabilità, tempi e costi di estinzione."
+ },
+ {
+  "nome": "Bonifici e pagamenti",
+  "tipo": "Specificazione",
+  "parent_is_a": "Conti e pagamenti",
+  "propagazione": true,
+  "descrizione": "Bonifici non arrivati, istantanei, errori di pagamento, POS e servizi di pagamento."
+ },
+ {
+  "nome": "Commissioni e costi",
+  "tipo": "Specificazione",
+  "parent_is_a": "Conti e pagamenti",
+  "propagazione": true,
+  "descrizione": "Costi, canoni, spese e commissioni percepiti come alti, nascosti o aumentati."
+ },
+ {
+  "nome": "Finanziamenti",
+  "tipo": "Macro-topic",
+  "parent_is_a": null,
+  "propagazione": true,
+  "descrizione": "Mutui, prestiti e altre forme di credito alla clientela."
+ },
+ {
+  "nome": "Mutui",
+  "tipo": "Specificazione",
+  "parent_is_a": "Finanziamenti",
+  "propagazione": true,
+  "descrizione": "Erogazione, tassi, rate, surroga e rinegoziazione dei mutui."
+ },
+ {
+  "nome": "Prestiti e credito al consumo",
+  "tipo": "Specificazione",
+  "parent_is_a": "Finanziamenti",
+  "propagazione": true,
+  "descrizione": "Prestiti personali, finanziamenti, cessione del quinto, rate e TAEG."
+ },
+ {
+  "nome": "Servizio e canali",
+  "tipo": "Macro-topic",
+  "parent_is_a": null,
+  "propagazione": false,
+  "descrizione": "Qualità del servizio e canali di contatto: assistenza, digitale, rete fisica."
+ },
+ {
+  "nome": "Assistenza clienti",
+  "tipo": "Specificazione",
+  "parent_is_a": "Servizio e canali",
+  "propagazione": false,
+  "descrizione": "Qualità e tempi di risposta del servizio clienti: call center, filiale, chat."
+ },
+ {
+  "nome": "App e home banking",
+  "tipo": "Specificazione",
+  "parent_is_a": "Servizio e canali",
+  "propagazione": false,
+  "descrizione": "Malfunzionamenti di app, home banking, token e autenticazione."
+ },
+ {
+  "nome": "Chiusura e cessione di sportelli",
+  "tipo": "Specificazione",
+  "parent_is_a": "Servizio e canali",
+  "propagazione": false,
+  "descrizione": "Chiusura di filiali e sportelli, cessione di rami d'azienda, desertificazione bancaria."
+ },
+ {
+  "nome": "Investimenti e assicurazioni",
+  "tipo": "Macro-topic",
+  "parent_is_a": null,
+  "propagazione": true,
+  "descrizione": "Prodotti di investimento, assicurativi e cripto-attività offerti o collocati alla clientela."
+ },
+ {
+  "nome": "Prodotti di investimento critici",
+  "tipo": "Specificazione",
+  "parent_is_a": "Investimenti e assicurazioni",
+  "propagazione": true,
+  "descrizione": "Obbligazioni subordinate, derivati, polizze e fondi venduti in modo inappropriato, perdite dei risparmiatori."
+ },
+ {
+  "nome": "Assicurazioni e polizze",
+  "tipo": "Specificazione",
+  "parent_is_a": "Investimenti e assicurazioni",
+  "propagazione": true,
+  "descrizione": "Polizze abbinate a mutui e prestiti, sinistri, rimborsi e polizze vita/danni."
+ },
+ {
+  "nome": "Criptoattività",
+  "tipo": "Specificazione",
+  "parent_is_a": "Investimenti e assicurazioni",
+  "propagazione": true,
+  "descrizione": "Cripto-valute e cripto-attività: acquisto, custodia, exchange, truffe crypto."
+ },
+ {
+  "nome": "Fintech e neobank",
+  "tipo": "Macro-topic",
+  "parent_is_a": null,
+  "propagazione": false,
+  "descrizione": "Neobank, istituti di pagamento e moneta elettronica, servizi fintech."
+ },
+ {
+  "nome": "Eventi aziendali",
+  "tipo": "Macro-topic",
+  "parent_is_a": null,
+  "propagazione": false,
+  "descrizione": "Fusioni, acquisizioni, OPA, cambi di vertice, sanzioni e crisi dell'intermediario."
+ },
+ {
+  "nome": "Reclami, ABF ed esposti",
+  "tipo": "Macro-topic",
+  "parent_is_a": null,
+  "propagazione": false,
+  "descrizione": "Reclami formali, ricorsi all'Arbitro Bancario Finanziario, esposti alla Banca d'Italia, azioni legali."
+ }
+]

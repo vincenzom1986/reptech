@@ -55,7 +55,10 @@ def run_source(db: Session, src: DataSource, org_id: int | None = None) -> dict:
             db.flush()
             db.bulk_insert_mappings(Mention, [{
                 "project_id": src.project_id, "dataset_id": ds.id,
-                "raw": {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in r.items()},
+                # riga originale se il connettore la porta (Apify, come l'import JSON), altrimenti il record
+                "raw": r["raw"] if isinstance(r.get("raw"), dict)
+                else {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in r.items()},
+                "post_type": r.get("post_type"),
                 "dup_cluster_key": _dup_cluster_key(r.get("author_handle"), r.get("text")),
                 **{k: v for k, v in r.items() if k in FIELD_TYPES},
             } for r in kept])

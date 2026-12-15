@@ -82,7 +82,12 @@ def test_entity_report_content(client, pid):
     assert social["Interlocuzioni"] == 1 and social["Interlocuzioni con risposta"] == 1
     # la risposta sposta in DM ma l'utente torna a dire "risolto" → esito positivo in 4 ore
     assert social["Esito positivo sulle interlocuzioni con risposta (%)"] == 100.0
-    assert social["Tempo medio di risoluzione (min)"] == 240 and social["Risposte che invitano al privato (DM, e-mail, numero verde)"] == 1
+    assert social["Tempo medio di risoluzione (min)"] == 240 and social["Interlocuzioni passate in privato (DM, e-mail, numero verde)"] == 1
+    # risposta in DM alle 9:45 (intervento a 45 minuti), nessuna risoluzione dichiarata dall'ente,
+    # «grazie, tutto risolto» dell'utente alle 13:00 (240 minuti dalle 9:00)
+    assert social["Tempo medio di intervento (min)"] == 45
+    assert social["Tempo medio di risoluzione dichiarata dall'ente (min)"] is None
+    assert social["Tempo medio di conferma dell'utente (min)"] == 240
     news = dict(r[:2] for r in sh["News"][1:])
     assert news["Articoli"] == 1
     neg = sh["Contenuti più negativi"]

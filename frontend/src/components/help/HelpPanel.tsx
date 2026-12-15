@@ -68,7 +68,7 @@ export function HelpPanel({ section, onClose, onConfigure }: {
         {data?.editable && onConfigure && (
           <div className="border-t border-border px-5 py-3 text-xs text-muted-foreground">
             Sei Supervisor: puoi modificare questi testi in{" "}
-            <button type="button" className="text-primary underline underline-offset-2" onClick={onConfigure}>Configurazione → Help online</button>.
+            <button type="button" className="text-primary underline underline-offset-2" onClick={onConfigure}>Amministrazione → Help online</button>.
           </div>
         )}
       </div>

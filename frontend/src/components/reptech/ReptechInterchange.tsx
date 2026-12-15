@@ -10,8 +10,9 @@ const FLOWS = [
   { kind: "news" as const, title: "Indicatori news database", hint: "Requisiti del §4.3: articoli, articoli su tematiche di tutela, sentiment, topic più diffusi e anomalie, per ente vigilato e per il sistema." },
 ];
 
-/** Sezione "Interscambio flussi" (RF-WEB-INTER-OBB-001…004): solo RepTech Supervisor. */
-export function ReptechInterchange({ projectId, onChanged }: { projectId: number; onChanged?: () => void }) {
+/** Sezione "Interscambio Flussi" (RF-WEB-INTER-OBB-001…004): solo RepTech Supervisor.
+ *  `part` = upload dei dizionari o download dei file mensili (lo sceglie il menu). */
+export function ReptechInterchange({ projectId, part, onChanged }: { projectId: number; part: "upload" | "download"; onChanged?: () => void }) {
   const [months, setMonths] = useState<string[]>([]);
   const [month, setMonth] = useState("");
   useEffect(() => {
@@ -19,14 +20,14 @@ export function ReptechInterchange({ projectId, onChanged }: { projectId: number
   }, [projectId]);
   return (
     <div className="space-y-6">
-      <section className="space-y-3">
+      {part === "upload" && <section className="space-y-3">
         <h3 className="text-base font-semibold">Caricamento dizionari</h3>
         <div className="grid gap-4 xl:grid-cols-2">
           <DictionaryPanel projectId={projectId} kind="enti" onChanged={onChanged} />
           <DictionaryPanel projectId={projectId} kind="tematico" onChanged={onChanged} />
         </div>
-      </section>
-      <section className="space-y-3">
+      </section>}
+      {part === "download" && <section className="space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <h3 className="text-base font-semibold">Scarico file mensili</h3>
           <label className="flex items-center gap-1 text-xs text-muted-foreground">Mese
@@ -53,7 +54,7 @@ export function ReptechInterchange({ projectId, onChanged }: { projectId: number
           ))}
         </div>
         <p className="text-xs text-muted-foreground">Una riga per ente vigilato del Dizionario Enti più la riga SISTEMA; i valori coincidono con quelli della dashboard e riportano le versioni dei modelli usati.</p>
-      </section>
+      </section>}
     </div>
   );
 }

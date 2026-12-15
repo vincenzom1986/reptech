@@ -4,6 +4,11 @@ Due flussi mensili — social media e interazioni digitali (§4.2), news databas
 riga per ente vigilato del Dizionario Enti più una riga di SISTEMA, in Excel (foglio dati +
 legenda + informazioni di produzione) e CSV (UTF-8, separatore ";"). Stessi calcoli della
 dashboard (`analytics.social`/`analytics.news`): i numeri coincidono con quelli a schermo.
+
+Le finestre di tempo del motore (risposta, reiterazione, esito) sono parametri del progetto: il
+flusso social le riporta nel foglio «Informazioni» (`finestra_risposta_giorni`,
+`finestra_reiterazione_giorni`, `finestra_esito_giorni`) e nella legenda della colonna
+`reiterazioni`. Il CSV contiene solo i dati, come per le altre informazioni di produzione.
 """
 from __future__ import annotations
 
@@ -16,12 +21,19 @@ from sqlalchemy.orm import Session
 
 from app.reptech import analytics as ra
 from app.reptech.core.labels import SENTIMENT_CLASSES, score_to_class
+from app.reptech.pairs import row_key
 
 KINDS = ("social", "news")
 SYSTEM_KEY = "SISTEMA"
 
 _CLASS_COLS = [(f"n_{c.replace(' ', '_')}", f"Contenuti con giudizio '{c}'") for c in SENTIMENT_CLASSES]
+# Ripartizione per giudizio dei soli articoli su tematiche di tutela (decisione I20)
+_TUTELA_CLASS_COLS = [(f"articoli_tutela_{c.replace(' ', '_')}", f"Articoli su tematiche di tutela con giudizio '{c}'")
+                      for c in SENTIMENT_CLASSES]
 
+REITERATION_DESC = "Reiterazioni (stesso utente verso lo stesso ente entro {days} giorni dall'invio precedente)"
+
+# Con i valori predefiniti delle finestre; `social_columns` dà le descrizioni con i valori in uso
 SOCIAL_COLUMNS = [
     ("ente", "Chiave dell'ente nel Dizionario Enti (SISTEMA = tutti gli enti)"),
     ("denominazione", "Denominazione dell'ente"),
@@ -41,22 +53,49 @@ SOCIAL_COLUMNS = [
     ("interlocuzioni", "Interlocuzioni (post che manifestano un problema verso l'ente)"),
     ("interlocuzioni_esplicite", "di cui esplicite"),
     ("interlocuzioni_implicite", "di cui implicite"),
-    ("reiterazioni", "Reiterazioni (stesso utente, ente e tema entro 7 giorni)"),
+    ("reiterazioni", REITERATION_DESC.format(days=7)),
+    ("reiterazioni_stesso_argomento", "di cui sullo stesso argomento"),
     ("reiterazioni_pct", "Reiterazioni sul totale delle interlocuzioni (%)"),
     ("esplicite_con_risposta", "Interlocuzioni esplicite con risposta dell'ente"),
-    ("esplicite_con_risposta_pct", "Quota di esplicite con risposta (%)"),
-    ("tempo_medio_prima_risposta_min", "Tempo medio di prima risposta (minuti)"),
+    ("esplicite_con_risposta_pct", "Quota di esplicite con risposta, sulle interlocuzioni esplicite (%)"),
+    ("interlocuzioni_con_risposta_pct", "Quota di interlocuzioni con risposta, su tutte le interlocuzioni (esplicite e implicite) (%)"),
+    ("tempo_medio_prima_risposta_min", "Tempo medio di prima risposta, sulle esplicite con risposta (minuti)"),
+    ("tempo_medio_prima_risposta_tutte_min",
+     "Tempo medio di prima risposta, su tutte le interlocuzioni con risposta (esplicite e implicite) (minuti)"),
     ("interlocuzioni_con_risposta", "Interlocuzioni (esplicite e implicite) con risposta dell'ente"),
-    ("esito_positivo", "Interlocuzioni con risposta ed esito positivo (risolte)"),
+    ("esito_positivo", "Interlocuzioni con esito positivo (risolte), su tutte le interlocuzioni (con o senza risposta dell'ente). "
+                       "Senza risposta l'esito positivo può venire anche da un post dell'ente che dichiara la risoluzione "
+                       "(vedi «esito_positivo_senza_risposta» nel foglio Informazioni)"),
+    ("esito_positivo_con_risposta", "di cui con risposta dell'ente"),
+    ("esito_positivo_dopo_reiterazione",
+     "Interlocuzioni con esito positivo dopo che l'utente ha dovuto riscrivere: lo stesso utente ha riscritto "
+     "allo stesso ente prima del contenuto che dà l'esito, oppure l'interlocuzione è essa stessa una "
+     "reiterazione sullo stesso argomento di una precedente (su tutte le interlocuzioni, con o senza risposta "
+     "dell'ente; ciascuna conta una volta)"),
     ("esito_positivo_pct", "Quota di esito positivo sulle interlocuzioni con risposta (%)"),
-    ("esito_negativo", "Interlocuzioni con risposta ed esito negativo (problema persistente o riaperto)"),
-    ("passate_in_privato", "Risposte che spostano la conversazione in privato (DM, e-mail, numero verde)"),
-    ("tempo_medio_risoluzione_min", "Tempo medio di risoluzione (minuti, dall'apertura all'esito positivo)"),
+    ("esito_negativo", "Interlocuzioni con esito negativo (problema persistente o riaperto), su tutte le interlocuzioni "
+                       "(con o senza risposta dell'ente)"),
+    ("esito_negativo_con_risposta", "di cui con risposta dell'ente"),
+    ("passate_in_privato", "Interlocuzioni passate in privato: la risposta dell'ente invita a proseguire in privato (DM, e-mail, numero verde)"),
+    ("tempo_medio_risoluzione_min",
+     "Tempo medio di risoluzione, sulle interlocuzioni con risposta (minuti, dall'apertura all'esito positivo)"),
+    ("tempo_medio_intervento_min",
+     "Tempo medio di intervento (minuti, dall'interlocuzione al primo post dell'ente che invita a proseguire in "
+     "privato o dichiara la risoluzione: la risposta stessa o un post successivo), sulle interlocuzioni con "
+     "risposta in cui c'è un intervento"),
+    ("tempo_medio_risoluzione_ente_min",
+     "Tempo medio di risoluzione dichiarata dall'ente (minuti, dall'interlocuzione al primo post dell'ente che "
+     "dichiara la risoluzione; l'invito in privato non conta), sulle interlocuzioni con risposta in cui c'è"),
+    ("tempo_medio_conferma_utente_min",
+     "Tempo medio di conferma dell'utente (minuti, dall'interlocuzione al primo post successivo dell'utente che "
+     "conferma la risoluzione o ringrazia), sulle interlocuzioni con risposta in cui c'è"),
     ("score_medio_interlocuzioni", "Score medio delle interlocuzioni"),
     ("repost_totali", "Repost dei post degli utenti"),
-    ("repost_medi", "Repost medi per post"),
+    ("repost_medi", "Repost medi per post, sui post per cui il dato è disponibile"),
+    ("post_con_repost_disponibili", "Post degli utenti per cui la fonte fornisce il numero di repost"),
     ("like_totali", "Like dei post degli utenti"),
-    ("like_medi", "Like medi per post"),
+    ("like_medi", "Like medi per post, sui post per cui il dato è disponibile"),
+    ("post_con_like_disponibili", "Post degli utenti per cui la fonte fornisce il numero di like"),
     ("repost_espliciti", "Repost dei post con menzione esplicita"),
     ("like_espliciti", "Like dei post con menzione esplicita"),
     ("repost_impliciti", "Repost dei post con menzione implicita"),
@@ -65,8 +104,8 @@ SOCIAL_COLUMNS = [
     ("like_espliciti_privati", "Like dei post con menzione esplicita da utenti privati"),
     ("repost_impliciti_privati", "Repost dei post con menzione implicita da utenti privati"),
     ("like_impliciti_privati", "Like dei post con menzione implicita da utenti privati"),
-    ("repost_medi_privati", "Repost medi per post degli utenti privati"),
-    ("like_medi_privati", "Like medi per post degli utenti privati"),
+    ("repost_medi_privati", "Repost medi per post degli utenti privati, sui post per cui il dato è disponibile"),
+    ("like_medi_privati", "Like medi per post degli utenti privati, sui post per cui il dato è disponibile"),
     ("repost_interlocuzioni", "Repost delle interlocuzioni"),
     ("like_interlocuzioni", "Like delle interlocuzioni"),
     ("post_ente", "Post pubblicati dagli account dell'ente"),
@@ -85,6 +124,29 @@ SOCIAL_COLUMNS = [
     ("anomalie", "Anomalie del mese (crescita repentina di interlocuzioni, repost o like)"),
 ]
 
+def social_columns(windows: dict) -> list[tuple[str, str]]:
+    """Colonne del flusso social con le descrizioni riferite alle finestre in uso nel progetto."""
+    desc = {"reiterazioni": REITERATION_DESC.format(days=windows["reiteration_window_days"])}
+    return [(c, desc.get(c, d)) for c, d in SOCIAL_COLUMNS]
+
+
+def windows_info(db: Session, project_id: int) -> dict:
+    """Finestre di tempo con cui sono state calcolate le interlocuzioni che il file riporta, per il
+    foglio «Informazioni». Sono i valori dell'ultimo «Ricalcola», non quelli eventualmente salvati dopo."""
+    from app.reptech import params as rp
+    used, saved = rp.applied(db, project_id), rp.load(db, project_id)
+    note = "valori in uso, applicati dall'ultimo ricalcolo dell'arricchimento"
+    if any(saved[k] != used[k] for k in rp.WINDOW_KEYS):       # qui contano solo le finestre
+        note = ("il Supervisore ha salvato valori diversi (risposta {response_window_days}, reiterazione "
+                "{reiteration_window_days}, esito {resolution_window_days} giorni) non ancora applicati: "
+                "serve «Ricalcola»").format(**saved)
+    return {"finestra_risposta_giorni": used["response_window_days"],
+            "finestra_reiterazione_giorni": used["reiteration_window_days"],
+            "finestra_esito_giorni": used["resolution_window_days"],
+            "parametri_del_motore": note,
+            "stato_dei_dati": rp.pending_text(db, project_id)}
+
+
 NEWS_COLUMNS = [
     ("ente", "Chiave dell'ente nel Dizionario Enti (SISTEMA = tutti gli enti)"),
     ("denominazione", "Denominazione dell'ente"),
@@ -97,6 +159,7 @@ NEWS_COLUMNS = [
     ("score_medio_tutela", "Score medio degli articoli su tematiche di tutela"),
     ("giudizio_medio_tutela", "Giudizio corrispondente allo score medio di tutela"),
     *[(k, d.replace("Contenuti", "Articoli")) for k, d in _CLASS_COLS],
+    *_TUTELA_CLASS_COLS,
     ("topic_principali", "Ambiti di tutela più diffusi negli articoli"),
     ("topic_generali_principali", "Topic generali (non supervisionati) più diffusi"),
     ("anomalie", "Anomalie del mese (crescita repentina o virata negativa del sentiment)"),
@@ -135,15 +198,26 @@ def social_row(rows, inter, key, meta, names, anomalies=(), replies_to_private=N
         **{k: p["sentiment"][c] for (k, _), c in zip(_CLASS_COLS, SENTIMENT_CLASSES)},
         "interlocuzioni": i["total"], "interlocuzioni_esplicite": i["explicit"],
         "interlocuzioni_implicite": i["implicit"], "reiterazioni": i["reiterations"],
+        "reiterazioni_stesso_argomento": i["reiterations_same_topic"],
         "reiterazioni_pct": i["reiterations_pct"], "esplicite_con_risposta": i["explicit_answered"],
         "esplicite_con_risposta_pct": i["explicit_answered_pct"],
+        "interlocuzioni_con_risposta_pct": i["answered_pct"],
         "tempo_medio_prima_risposta_min": i["avg_first_response_minutes"],
-        "interlocuzioni_con_risposta": i["answered"], "esito_positivo": i["resolved"],
-        "esito_positivo_pct": i["resolved_pct"], "esito_negativo": i["outcomes"]["negativo"],
+        "tempo_medio_prima_risposta_tutte_min": i["avg_first_response_minutes_all"],
+        "interlocuzioni_con_risposta": i["answered"],
+        "esito_positivo": i["resolved_all"], "esito_positivo_con_risposta": i["resolved"],
+        "esito_positivo_dopo_reiterazione": i["resolved_after_reiteration"],
+        "esito_positivo_pct": i["resolved_pct"],
+        "esito_negativo": i["outcomes_all"]["negativo"], "esito_negativo_con_risposta": i["outcomes"]["negativo"],
         "passate_in_privato": i["private_handoff"], "tempo_medio_risoluzione_min": i["avg_resolution_minutes"],
+        "tempo_medio_intervento_min": i["avg_intervention_minutes"],
+        "tempo_medio_risoluzione_ente_min": i["avg_entity_resolution_minutes"],
+        "tempo_medio_conferma_utente_min": i["avg_user_confirmation_minutes"],
         "score_medio_interlocuzioni": i["avg_score"],
         "repost_totali": p["popularity"]["all"]["reposts"]["total"], "repost_medi": p["popularity"]["all"]["reposts"]["avg"],
+        "post_con_repost_disponibili": p["popularity"]["all"]["reposts"]["available"],
         "like_totali": p["popularity"]["all"]["likes"]["total"], "like_medi": p["popularity"]["all"]["likes"]["avg"],
+        "post_con_like_disponibili": p["popularity"]["all"]["likes"]["available"],
         **{f"{w}_{k}": p["popularity"][src][pk]["total"]
            for k, src in (("espliciti", "explicit"), ("impliciti", "implicit"),
                           ("espliciti_privati", "explicit_private"), ("impliciti_privati", "implicit_private"))
@@ -177,6 +251,7 @@ def news_row(rows, key, meta, names, general, anomalies) -> dict:
         "score_medio": t["avg_score"], "score_medio_tutela": t["avg_score_tutela"],
         "giudizio_medio_tutela": _judgement(t["avg_score_tutela"]),
         **{k: split.get(c, 0) for (k, _), c in zip(_CLASS_COLS, SENTIMENT_CLASSES)},
+        **{k: t["sentiment_tutela"][c] for (k, _), c in zip(_TUTELA_CLASS_COLS, SENTIMENT_CLASSES)},
         "topic_principali": _topics_str(d["ambiti"], names),
         "topic_generali_principali": "; ".join(f"{g['label']} ({g['count']})" for g in d["general"][:3]),
         "anomalie": "; ".join(f"{'crescita articoli' if a['kind'] == 'volume' else 'virata negativa'} "
@@ -199,13 +274,14 @@ def build(db: Session, project_id: int, kind: str, month: str) -> tuple[list[tup
         by[r.target_entity].append(r)
     keys = [SYSTEM_KEY] + sorted(set(meta) | {k for k in by if k})
     if kind == "social":
-        inter = ra.fetch_interlocutions(db, project_id, {r.id for r in rows})
+        inter = ra.fetch_interlocutions(db, project_id, {row_key(r) for r in rows})   # per coppia (D3)
         hist = ra.fetch_rows(db, project_id, ra.ReptechFilters(), meta)
         anomalies = ra.detect_social_anomalies(hist, meta, {month})
         replies = ra.entity_replies_to_private(db, project_id, rows, inter)
         out = [social_row(rows if k == SYSTEM_KEY else by.get(k, []), inter, k, meta, names, anomalies, replies)
                for k in keys]
-        cols = SOCIAL_COLUMNS
+        from app.reptech import params as rp
+        cols = social_columns(rp.applied(db, project_id))
     elif kind == "news":
         general = general_topics(db, project_id)["news"]
         hist = ra.fetch_rows(db, project_id, ra.ReptechFilters(), meta)
@@ -220,7 +296,24 @@ def build(db: Session, project_id: int, kind: str, month: str) -> tuple[list[tup
             "modello_sentiment": model.version if model else None,
             "modello_topic_generali": run.model_version if run else None,
             "enti": len(keys) - 1}
+    if kind == "social":
+        info.update(windows_info(db, project_id))      # le finestre non toccano il flusso news
+        info["esito_positivo_senza_risposta"] = entity_outcome_info(db, project_id, inter.values())
     return cols, out, info
+
+
+def entity_outcome_info(db: Session, project_id: int, ils) -> str:
+    """Spiegazione, per il foglio «Informazioni», degli esiti positivi senza risposta dati da un post
+    dell'ente (decisione Q17), con il numero di quelli del file (interlocuzioni del mese, tutti gli enti).
+    Il file non ha righe per interlocuzione: la spiegazione per singola interlocuzione è nel lettore."""
+    ils = list(ils)
+    roles = ra.outcome_roles(db, project_id, ils)
+    n = sum(ra.positive_without_response_by_entity(il, roles.get(il.outcome_mention_id)) for il in ils)
+    return (f"{n} interlocuzioni del mese con esito positivo senza risposta dell'ente, dato da un post dell'ente "
+            "collegato all'interlocuzione che dichiara la risoluzione: nel lettore dei contenuti «Esito positivo "
+            "senza risposta: risoluzione dichiarata dall'ente il <data>, oltre la finestra di risposta» (o «in un "
+            "post collegato all'interlocuzione ma non abbinato come risposta», se pubblicato entro la finestra). "
+            "Sono comprese in esito_positivo, non in esito_positivo_con_risposta")
 
 
 def to_csv(cols, rows) -> bytes:

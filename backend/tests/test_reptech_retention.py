@@ -164,6 +164,17 @@ def test_purge_keeps_interlocution_whose_response_is_deleted(db, seeded):
     assert _orphans(db)["interlocution"] == 0
 
 
+def test_purge_clears_both_reiteration_fields_of_the_following_interlocution(db, seeded):
+    s = seeded
+    before = db.query(Interlocution).filter_by(mention_id=s["q_new"]).one()
+    assert before.reiteration_of is not None and before.reiteration_same_topic is True
+    # purge_ids direttamente: senza la ricostruzione di `after_purge`, che ricalcolerebbe i due campi
+    assert rt.purge_ids(db, s["pid"], [s["q_old"]])["interlocutions"] == 1
+    db.expire_all()
+    after = db.query(Interlocution).filter_by(mention_id=s["q_new"]).one()
+    assert after.reiteration_of is None and after.reiteration_same_topic is False
+
+
 def test_purge_invalidates_panel_cache(client, db, seeded):
     pid = seeded["pid"]
     before = client.get(f"/projects/{pid}/reptech/entities").json()
@@ -356,3 +367,57 @@ def test_delete_on_request_by_kind_and_dates(client, db, seeded):
     db.expire_all()
     assert db.get(Mention, s["news_old"]) is None and db.get(Mention, s["news_new"]) is not None
     assert db.get(Mention, s["other_old"]) is not None
+
+
+# --- tempi di intervento, risoluzione dell'ente e conferma dell'utente ---------------------------
+
+def _tre_tempi(db, org_id):
+    """Risposta di cortesia, poi invito in privato (intervento), poi «abbiamo risolto», poi «grazie»."""
+    from app.reptech.classifier import FakeReptechClassifier, run_classification
+    from app.reptech.enrich import run_entities
+    from app.reptech.interlocutions import run_interlocutions
+
+    pid, ds = make_project(db, org_id)
+    upload(db, pid, apply_now=True)
+    t = NOW - timedelta(days=30)
+    ids = {"pid": pid,
+           "q": add(db, pid, ds, "@bancaxyz conto bloccato, aiuto", author="anna", external_id="A1", at=t),
+           "r": add(db, pid, ds, "@anna buongiorno, verifichiamo", author="bancaxyz", parent_external_id="A1",
+                    external_id="R1", at=t + timedelta(hours=1)),
+           "dm": add(db, pid, ds, "@anna ci scriva in DM", author="bancaxyz", at=t + timedelta(hours=3)),
+           "ok": add(db, pid, ds, "@anna abbiamo risolto", author="bancaxyz", at=t + timedelta(days=1)),
+           "grazie": add(db, pid, ds, "@bancaxyz grazie", author="anna", parent_external_id="R1",
+                         at=t + timedelta(days=2))}
+    run_entities(db, pid)
+    run_classification(db, pid, FakeReptechClassifier(
+        lambda it: ("negativo", (), True) if "bloccato" in it.text_masked else ("positivo", (), False)))
+    run_interlocutions(db, pid)
+    return ids
+
+
+def _tempi(db, mention_id):
+    db.expire_all()
+    i = db.query(Interlocution).filter_by(mention_id=mention_id).one()
+    return (i.intervention_mention_id, i.intervention_at, i.intervention_minutes, i.entity_resolution_minutes,
+            i.user_confirmation_minutes)
+
+
+def test_purge_of_the_response_clears_the_three_times(db, db_org_id):
+    s = _tre_tempi(db, db_org_id)
+    assert _tempi(db, s["q"])[0] == s["dm"] and _tempi(db, s["q"])[2:] == (180.0, 1440.0, 2880.0)
+    rt.purge_ids(db, s["pid"], [s["r"]])
+    assert _tempi(db, s["q"]) == (None, None, None, None, None)
+
+
+def test_purge_of_the_intervention_post_clears_the_three_times(db, db_org_id):
+    s = _tre_tempi(db, db_org_id)
+    rt.purge_ids(db, s["pid"], [s["dm"]])
+    assert _tempi(db, s["q"]) == (None, None, None, None, None)
+    i = db.query(Interlocution).filter_by(mention_id=s["q"]).one()
+    assert i.response_mention_id == s["r"] and i.outcome == "positivo"       # risposta ed esito restano
+
+
+def test_purge_of_the_outcome_post_clears_the_three_times(db, db_org_id):
+    s = _tre_tempi(db, db_org_id)
+    rt.purge_ids(db, s["pid"], [s["ok"]])
+    assert _tempi(db, s["q"]) == (None, None, None, None, None)

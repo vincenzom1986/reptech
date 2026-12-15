@@ -24,6 +24,10 @@ FIELD_ALIASES: dict[str, set[str]] = {
         "author name", "name", "nome", "full name", "display name", "nome autore", "sender listed name",
         "authormeta.nickname", "author.name", "actor.name",
     },
+    "author_type": {
+        "author type", "account type", "user type", "profile type", "sender type", "author account type",
+        "tipo account", "tipo di account", "tipo autore", "tipo utente", "tipo profilo", "tipologia account",
+    },
     "text": {"text", "testo", "message", "messaggio", "post", "content", "contenuto", "snippet", "body", "full text", "commentary"},
     "url": {"url", "link", "permalink", "post url", "indirizzo", "web", "original url", "webvideourl", "linkedinurl"},
     "external_id": {

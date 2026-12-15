@@ -166,7 +166,7 @@ export function PopularityBlock({ label, p }: { label: string; p: Popularity }) 
     <div className="space-y-1">
       <div className="flex items-baseline justify-between text-sm">
         <span className="font-medium">{label}</span>
-        <span className="text-xs text-muted-foreground">totale {n(p.total)} · media {p.avg === null ? "—" : p.avg.toLocaleString("it-IT")} per contenuto</span>
+        <span className="text-xs text-muted-foreground">totale {n(p.total)} · media {p.avg === null ? "—" : p.avg.toLocaleString("it-IT")} {p.available === undefined ? "per contenuto" : `sui ${n(p.available)} contenuti con dato disponibile`}</span>
       </div>
       <MonthlyLine data={p.monthly_avg} dataKey="avg" name={`${label} medi`} />
     </div>

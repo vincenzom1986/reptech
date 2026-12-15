@@ -40,7 +40,7 @@ export function PopularityByMention({ pop }: { pop: ReptechSocial["posts"]["popu
   ];
   const avg = (v: number | null | undefined) => (v === null || v === undefined ? "—" : v.toLocaleString("it-IT", { maximumFractionDigits: 2 }));
   return (
-    <Panel title="Repost e like per tipo di menzione" hint="Totali e medie per post, distinti per menzione esplicita (l'utente si rivolge all'account dell'ente) e implicita (l'ente è solo nominato), con separata evidenza degli utenti privati.">
+    <Panel title="Repost e like per tipo di menzione" hint="Totali e medie per post, distinti per menzione esplicita (l'utente si rivolge all'account dell'ente) e implicita (l'ente è solo nominato), con separata evidenza degli utenti privati. Le medie sono calcolate sui post per cui il dato è disponibile.">
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <caption className="sr-only">Repost e like per tipo di menzione</caption>
@@ -103,8 +103,8 @@ export function AuthorsPanel({ title, a, hint }: { title: string; a: AuthorStats
           </thead>
           <tbody>
             {a.top.map((t) => (
-              <tr key={t.author} className="border-t">
-                <td className="py-1">{t.author}</td>
+              <tr key={`${t.channel ?? ""}|${t.author}`} className="border-t">
+                <td className="py-1">{t.author}{t.channel && <span className="ml-1 text-xs text-muted-foreground">· {t.channel}</span>}</td>
                 <td className="text-right tabular-nums">{n(t.posts)}</td>
                 <td className="pl-3 text-xs">{(t.entity_names ?? t.entities).join(", ") || "—"}</td>
               </tr>

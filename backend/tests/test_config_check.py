@@ -21,9 +21,9 @@ def test_prod_missing_key_raises():
         validate_runtime_config(_s("prod", key=None, smtp="smtp.x"))
 
 
-def test_prod_missing_smtp_raises():
-    with pytest.raises(RuntimeError, match="SMTP_HOST"):
-        validate_runtime_config(_s("prod", key="k", smtp=None))
+def test_prod_without_smtp_host_ok():
+    # la posta si può configurare da Amministrazione › Posta in uscita
+    validate_runtime_config(_s("prod", key="k", smtp=None))
 
 
 def test_prod_complete_ok():

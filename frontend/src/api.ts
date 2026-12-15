@@ -589,16 +589,19 @@ export async function getThemeMentions(projectId: number, themeId: string, filte
 }
 
 export interface Me {
-  user: { id: number; email: string; name: string | null; role: "owner" | "admin" | "member" };
+  user: { id: number; email: string; name: string | null; role: "owner" | "admin" | "member"; source?: "local" | "bank" };
   org: { id: number; name: string };
+  password?: import("@/lib/service").PasswordStatus;
 }
 
 export interface Member {
   id: number;
   email: string;
   name: string | null;
-  role: "owner" | "admin" | "member";
+  role: "owner" | "admin" | "member" | "none";
   email_verified: boolean;
+  source?: "local" | "bank";
+  active?: boolean;
 }
 
 export interface Invitation {
@@ -874,7 +877,8 @@ export function reptechQuery(f: ReptechFilters, extra: Record<string, string | n
 export type SentimentSplit = Record<SentimentClass, number>;
 export interface MonthlyKind { month: string; explicit: number; implicit: number; total: number }
 export interface TopicRow { topic: string; count: number; sentiment: SentimentSplit; avg_score: number | null }
-export interface Popularity { total: number; avg: number | null; monthly_avg: { month: string; avg: number }[] }
+/** Media e andamento sui soli contenuti per cui la fonte fornisce il dato (`available`): un dato mancante non è uno zero. */
+export interface Popularity { total: number; avg: number | null; available?: number; monthly_avg: { month: string; avg: number }[] }
 export interface PopularityPair { reposts: Popularity; likes: Popularity }
 export interface RankedEntity { entity: string; name: string; count: number; negative: number; negative_pct: number | null }
 
@@ -886,7 +890,8 @@ export interface GeneralTopicRow {
 /** Utenti che scrivono agli enti (RF-SOCIAL-OBB-015). */
 export interface AuthorStats {
   users: number; multi_post_users: number; multi_entity_users: number; avg_posts_per_user: number | null;
-  top: { author: string; posts: number; entities: string[]; entity_names?: string[] }[];
+  /** L'utente è la coppia fonte + account: `channel` è la fonte su cui vive l'account. */
+  top: { author: string; channel?: string; posts: number; entities: string[]; entity_names?: string[] }[];
 }
 
 export interface ReptechSocial {
@@ -903,12 +908,16 @@ export interface ReptechSocial {
     replies_to_private?: number; no_repost?: number; reposts?: number; citing_users?: number };
   interlocutions: {
     total: number; explicit: number; implicit: number; monthly: MonthlyKind[];
-    reiterations: number; reiterations_pct: number | null; topics: TopicRow[]; sentiment: SentimentSplit;
+    reiterations: number; reiterations_pct: number | null; reiterations_same_topic?: number; topics: TopicRow[]; sentiment: SentimentSplit;
     general_topics?: GeneralTopicRow[]; tones?: TonePoint[]; avg_score: number | null; popularity: PopularityPair;
     authors?: AuthorStats;
     explicit_answered: number; explicit_answered_pct: number | null; avg_first_response_minutes: number | null;
+    /** Le stesse due misure su tutte le interlocuzioni (esplicite e implicite); le precedenti sono sulle sole esplicite. */
+    answered_pct?: number | null; avg_first_response_minutes_all?: number | null;
     response_methods: Record<string, number>; answered: number; outcomes: Record<"positivo" | "negativo" | "in_privato" | "non_determinato", number>;
     resolved: number; resolved_pct: number | null; private_handoff: number; avg_resolution_minutes: number | null;
+    /** tre tempi (RF-SOCIAL-OBB-005): medie sulle interlocuzioni con risposta che hanno il valore */
+    avg_intervention_minutes?: number | null; avg_entity_resolution_minutes?: number | null; avg_user_confirmation_minutes?: number | null;
   };
   anomalies?: SocialAnomaly[];
 }
@@ -952,12 +961,30 @@ export interface ReptechFiltersMeta {
 export type ReptechMentionKind = "posts" | "interlocutions" | "articles" | "entity_posts" | "all";
 export interface ReptechMention extends ToneFields {
   id: number; text: string | null; title: string | null; url: string | null; channel: string | null;
-  language: string | null; author: string | null; published_at: string | null; likes: number | null; reposts: number | null;
+  language: string | null; language_origin?: "fonte" | "dedotta" | null; author: string | null; published_at: string | null; likes: number | null; reposts: number | null;
   entity: string | null; entity_name: string | null; mention_kind: string | null; author_role: string | null;
+  /** solo per i post degli utenti: utente privato o no, e perché ("elenco:<categoria>" | "fonte:<tipo dichiarato>") */
+  is_private_user?: boolean | null; non_private_reason?: string | null;
   sentiment_class: SentimentClass | null; sentiment_score: number | null; sentiment_rationale: string | null;
+  /** come è stato ottenuto lo score: proposto dal modello, valore atteso sulle probabilità, valore fisso della classe */
+  sentiment_score_method?: "modello" | "valore_atteso" | "classe" | null;
   topic: string | null; topics: string[]; topic_evidence: string[]; topic_general?: number | null;
-  interlocution: null | { response_text: string | null; response_at: string | null; response_minutes: number | null; match_method: string; reiteration: boolean;
-    outcome: string | null; private_handoff: boolean; resolution_minutes: number | null; outcome_text: string | null };
+  interlocution: null | { response_text: string | null; response_at: string | null; response_minutes: number | null; match_method: string; reiteration: boolean; reiteration_same_topic?: boolean;
+    outcome: string | null; private_handoff: boolean; resolution_minutes: number | null; outcome_text: string | null;
+    /** contenuto che dà l'esito: quando, chi lo ha pubblicato e, per l'esito positivo senza risposta dato da
+     *  un post dell'ente (decisione Q17), la spiegazione da mostrare */
+    outcome_at?: string | null; outcome_by?: "ente" | "utente" | null; outcome_note?: string | null;
+    /** tempi dall'interlocuzione: intervento dell'ente, risoluzione dichiarata dall'ente, conferma dell'utente */
+    intervention_at?: string | null; intervention_minutes?: number | null; entity_resolution_minutes?: number | null; user_confirmation_minutes?: number | null };
+  /** una scheda per ente valutato (D11): prima l'ente filtrato, poi l'ente principale, poi gli altri. I post
+   *  degli enti ne hanno una sola, sull'ente autore. Facoltativa per le risposte dei server precedenti. */
+  evaluations?: ReptechEvaluation[];
+}
+/** Valutazione di un contenuto per un ente nominato (coppia contenuto-ente). */
+export interface ReptechEvaluation {
+  entity_key: string | null; entity_name: string | null; kind: string | null; is_primary: boolean;
+  sentiment_class: SentimentClass | null; sentiment_score: number | null; topic_primary: string | null;
+  tone: string | null; is_interlocution: boolean | null; interlocution: ReptechMention["interlocution"];
 }
 
 export interface Anomaly {
@@ -1207,6 +1234,8 @@ export interface AnnualYear {
   medians: Record<string, { raw: number | null; per_100k: number | null }>;
   correlations: Record<string, { spearman: number | null; n: number }>;
   totals: { posts: number; interlocutions: number; entities_with_stats: number };
+  /** Perimetro dell'anno (Dizionario Enti in vigore al 31/12): enti dei tre anni che non ne fanno parte. */
+  perimeter?: { effective_from: string | null; entities: number; not_in_perimeter: string[] };
 }
 export interface ReptechAnnual { year: number | null; years: number[]; available_years: number[]; by_year: Record<string, AnnualYear> }
 
@@ -1294,6 +1323,63 @@ export const auditAlerts = async () =>
 export const auditEventTypes = async () =>
   jsonOrError<{ event: string; label: string }[]>(await apiFetch("/audit/event-types"), "eventi");
 
+// --- Parametri del motore RepTech (finestre di tempo decise dal Supervisore) ---
+
+/** Motivo per cui i dati vanno ricalcolati («Ricalcola»). */
+/** Motivo per cui i dati sono da ricalcolare; `label` arriva già pronta dal server (per «valutazioni» con il
+ *  numero, es. «3 valutazioni per ente da fare»). */
+export interface PendingRecalcReason { id: "regole" | "parametri" | "elenco" | "valutazioni"; label: string }
+export type EngineParamKey = "response_window_days" | "reiteration_window_days" | "resolution_window_days";
+/** Le tre finestre (interi) più i valori del «tipo di account» dichiarato dalla fonte che significano «non privato». */
+export type EngineParamValues = Record<EngineParamKey, number> & { non_private_author_types: string[] };
+export interface EngineParams {
+  params: EngineParamValues; defaults: EngineParamValues;
+  limits: Record<EngineParamKey, { min: number; max: number }> & { non_private_author_types: { type: "list"; max_items: number; max_length: number } };
+  /** Valori con cui i dati sono stati calcolati l'ultima volta. `pending_recalc`: i dati vanno ricalcolati
+   *  (regole del motore aggiornate, parametri modificati, elenco degli account non privati modificato). */
+  applied: EngineParamValues; pending_recalc: boolean; pending_reasons: PendingRecalcReason[];
+  updated_by: string | null; updated_at: string | null; editable: boolean;
+}
+export const getEngineParams = async (pid: number) =>
+  jsonOrError<EngineParams>(await apiFetch(`/projects/${pid}/reptech/params`), "parametri del motore");
+export const saveEngineParams = async (pid: number, values: Partial<EngineParamValues>) =>
+  jsonOrError<EngineParams>(await apiFetch(`/projects/${pid}/reptech/params`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) }), "parametri del motore");
+
+// --- Account non privati del progetto (testate, aziende, istituzioni…): gestiti dal Supervisore ---
+
+export type NonPrivateCategory = "testata" | "azienda" | "istituzione" | "associazione" | "altro";
+export interface NonPrivateAccount {
+  id: number; channel: string; handle: string; category: NonPrivateCategory; category_label: string;
+  note: string | null; created_by: string | null; created_at: string | null;
+}
+export interface NonPrivateAccounts {
+  items: NonPrivateAccount[]; categories: { id: NonPrivateCategory; label: string }[]; editable: boolean;
+  pending_recalc: boolean; pending_reasons: PendingRecalcReason[];
+}
+/** Esito del caricamento da CSV: righe aggiunte, doppioni ignorati, righe non valide con il motivo. */
+export interface NonPrivateImport extends NonPrivateAccounts {
+  added: number; duplicates: number; invalid: { line: number; error: string }[];
+}
+export const getNonPrivateAccounts = async (pid: number) =>
+  jsonOrError<NonPrivateAccounts>(await apiFetch(`/projects/${pid}/reptech/non-private-accounts`), "account non privati");
+export const addNonPrivateAccount = async (pid: number, body: { channel: string; handle: string; category: string; note?: string }) =>
+  jsonOrError<NonPrivateAccount>(await apiFetch(`/projects/${pid}/reptech/non-private-accounts`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), "account non privati");
+export async function removeNonPrivateAccount(pid: number, id: number): Promise<void> {
+  const r = await apiFetch(`/projects/${pid}/reptech/non-private-accounts/${id}`, { method: "DELETE" });
+  if (!r.ok) {
+    const detail = await r.json().catch(() => ({}));
+    throw new Error(typeof detail.detail === "string" ? detail.detail : `account non privati: ${r.status}`);
+  }
+}
+export async function importNonPrivateAccounts(pid: number, file: File): Promise<NonPrivateImport> {
+  const f = new FormData();
+  f.append("file", file);
+  return jsonOrError<NonPrivateImport>(
+    await apiFetch(`/projects/${pid}/reptech/non-private-accounts/import`, { method: "POST", body: f }), "account non privati");
+}
+
 // --- Conservazione, estrazione e cancellazione dei dati (RNF-PRIV-OBB-004) ---
 
 export interface RetentionPolicy {
@@ -1333,3 +1419,303 @@ export const deleteContents = async (pid: number, f: ContentFilters, expected_to
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ kind: f.kind, date_from: f.date_from || null, date_to: f.date_to || null,
       entity: f.entity || null, confirm: true, expected_total }) }), "cancellazione");
+
+// --- Classificazione testi (prova RDI) ----------------------------------------------------------
+export type RdiFieldType = "text" | "number" | "select" | "bool" | "model";
+export interface RdiField {
+  key: string; group: string; type: RdiFieldType; label: string; description: string;
+  default: string | number | boolean; options?: { value: string; label: string }[]; min?: number; max?: number;
+}
+export type RdiValues = Record<string, string | number | boolean>;
+export interface RdiSettingsResponse { schema: RdiField[]; values: RdiValues; defaults: RdiValues; models: AiModel[] }
+export interface RdiStatus {
+  worker: { online: boolean; seen_at: string | null; age_seconds?: number;
+    info: { env?: Record<string, string | null>; embedding_in_cache?: Record<string, boolean> } | null };
+  inline: boolean; queue: { queued: number; running: number };
+  llm: { model: string | null; key_configured: boolean }; embedding_model: string | null;
+}
+export interface RdiLlmTest { ok: boolean; model?: string; reply?: string; latency_ms?: number; error?: string }
+export interface RdiTablePreview {
+  name: string; formato: string; separatore: string | null; codifica: string | null; intestazione: string[];
+  colonne: Record<string, string | null>; righe: number; avvisi: string[]; avvisi_totali: number;
+  esempi: { id: string; testo: string; sentiment: string | null; topic: string[] | null }[];
+  /** Tutte le righe lette (testo fino a 2000 caratteri); nel test, con il golden, anche le etichette attese. */
+  righe_tutte?: RdiDataRow[];
+  sentiment?: Record<string, number>; topic_piu_frequenti?: [string, number][]; senza_topic?: number;
+}
+export interface RdiDataRow {
+  id: string; testo: string; sentiment: string | null; topic: string[] | null;
+  sentiment_atteso?: string | null; topic_atteso?: string[] | null;
+}
+export interface RdiPreview {
+  ok: boolean; errors: string[];
+  /** Golden letto insieme al test (solo prove interne). */
+  golden?: null | { name: string; righe: number; senza_test: number; test_senza_golden: number };
+  taxonomy: null | { name: string; topic: number; macro_topic: number; specificazioni: number; con_propagazione: number;
+    profondita_max: number; avvisi: string[]; nodi: { nome: string; padre: string | null; propagazione: boolean }[] };
+  train: RdiTablePreview | null; test: RdiTablePreview | null;
+}
+export type RdiRunStatus = "queued" | "running" | "cancel_requested" | "done" | "failed" | "cancelled";
+export interface RdiSummary {
+  ok: boolean; secondi: number;
+  sentiment: { motore?: string; punti_cv?: number; errore?: string };
+  topic_analysis: { motore?: string; punti_cv?: number; test_senza_topic?: number; topic_medi_test?: number; errore?: string };
+  topic_modeling: { metodo?: string; numero_topic?: number; outlier?: number; qualita?: Record<string, number>;
+    punti_stimati?: number; errore?: string };
+  validazione: { file: string; ok: boolean; errori: string[] }[];
+  dati: { train?: number; test?: number }; tassonomia: Record<string, number>;
+  /** Solo se il giro aveva un golden (prove interne / prova generale). */
+  golden?: RdiGoldenScore;
+  /** Casi incerti segnati per la revisione, per task (giri con revisione). */
+  revisione?: Partial<Record<RdiTask, number>>;
+}
+export interface RdiGoldenScore {
+  sentiment_punti?: number; topic_punti?: number; topic_punti_ur_letterale?: number; post_confrontati?: number;
+  sentiment?: Record<string, number>; topic?: Record<string, number>; errore?: string;
+}
+export interface RdiRun {
+  id: number; label: string | null; status: RdiRunStatus; created_at: string | null; started_at: string | null;
+  finished_at: string | null; requested_by: string | null;
+  files: { train: string; test: string; taxonomy: string; golden?: string | null }; has_golden?: boolean;
+  stage: string | null; frac: number; error: string | null; summary: RdiSummary | null;
+  engines: Record<string, string | null>; config?: RdiValues; log?: string[];
+  /** Solo nel dettaglio: avanzamento dal vivo (casi incerti trovati finora, chiamate LLM). */
+  live?: { incerti: Partial<Record<RdiTask, number>>; llm: RdiLlmStats | null };
+  profile?: string | null; real_data?: boolean;
+}
+export type RdiTask = "sentiment" | "topic" | "topic_modeling";
+export type RdiVersion = "corrected" | "model";
+/** Valore di una decisione: etichetta di sentiment, lista di topic o id del topic modeling (-1 = outlier). */
+export type RdiValue = string | string[] | number;
+export interface RdiLlmStats { chiamate: number; errori: number; secondi_medi: number | null }
+export interface RdiSimilar { text: string; label: string | string[]; similarity: number }
+export interface RdiSentimentEvidence {
+  probabilities: Record<string, number>; margin: number | null;
+  local: { label: string; probability: number | null } | null; llm: { label: string } | null;
+  rationale: string | null; similar: RdiSimilar[];
+}
+/** Topic candidato: probabilità del modello locale, soglia, in bilico = vicino alla soglia. */
+export interface RdiTopicCandidate { topic: string; probability: number | null; threshold: number | null; in_bilico?: boolean }
+export interface RdiTopicEvidence {
+  candidates: RdiTopicCandidate[];
+  /** Topic scelto più vicino alla soglia e topic escluso più vicino alla soglia (null se assenti). */
+  decisions?: { selected: RdiTopicCandidate | null; excluded: RdiTopicCandidate | null };
+  llm_topics: string[] | null; inherited: string[]; rationale: string | null; similar: RdiSimilar[];
+}
+export interface RdiTmRef { id: number; name: string; keywords: string[]; similarity: number | null }
+export interface RdiTmEvidence { topic: RdiTmRef; nearest: RdiTmRef[]; representatives: { post_id: string; text: string }[] }
+export interface RdiDecision { value: RdiValue; confirmed_model: boolean; note: string | null; decided_by: string | null; created_at: string | null }
+export interface RdiCase {
+  index: number; post_id: string; text: string; model: RdiValue; uncertainty: number; disagreement: boolean;
+  reasons: string[]; evidence: RdiSentimentEvidence | RdiTopicEvidence | RdiTmEvidence; decision: RdiDecision | null;
+}
+export interface RdiTaskCounts { cases: number; reviewed: number; corrected: number }
+export type RdiCounts = Record<RdiTask, RdiTaskCounts>;
+export interface RdiOption { value: string | number; label: string; parent?: string | null; propagate?: boolean }
+export interface RdiReview {
+  task: RdiTask; label: string; available: boolean; message: string | null; criterion: string; found: number;
+  cases: RdiCase[]; options: RdiOption[]; counts: RdiCounts;
+  rationale: { status: string; requested?: number; received?: number } | null;
+}
+export interface RdiCorrectionRow {
+  task: RdiTask; task_label: string; post_id: string; text: string; model: RdiValue; value: RdiValue;
+  model_label: string; value_label: string; note: string | null; decided_by: string | null; created_at: string | null;
+}
+export interface RdiCheck { file: string; ok: boolean; errori: string[]; avvisi?: string[]; stat?: Record<string, unknown> }
+export interface RdiDelivery {
+  version: RdiVersion; available: boolean; message: string | null; validation: RdiCheck[]; counts: RdiCounts;
+  golden: RdiGoldenScore | null; tm_names: Record<string, string>; files: string[];
+}
+export interface RdiKitFile { name: string; data: string }
+export interface RdiKit { variant: string; label: string; files: Partial<Record<"train" | "test" | "taxonomy" | "golden", RdiKitFile>> }
+export interface RdiFiles { train: File; test: File; taxonomy: File; golden?: File | null }
+
+function rdiForm(files: RdiFiles, fields: Record<string, string | undefined> = {}): FormData {
+  const f = new FormData();
+  f.append("train", files.train);
+  f.append("test", files.test);
+  f.append("taxonomy", files.taxonomy);
+  if (files.golden) f.append("golden", files.golden);
+  for (const [k, v] of Object.entries(fields)) if (v) f.append(k, v);
+  return f;
+}
+const rdiJson = { method: "POST", headers: { "Content-Type": "application/json" } } as const;
+
+export const getRdiSettings = async () => jsonOrError<RdiSettingsResponse>(await apiFetch("/rdi/settings"), "impostazioni");
+export const saveRdiSettings = async (values: RdiValues) =>
+  jsonOrError<{ values: RdiValues }>(await apiFetch("/rdi/settings", { ...rdiJson, method: "PUT", body: JSON.stringify({ values }) }), "salvataggio");
+export const testRdiLlm = async (values?: RdiValues) =>
+  jsonOrError<RdiLlmTest>(await apiFetch("/rdi/llm-test", { ...rdiJson, body: JSON.stringify({ values: values ?? null }) }), "prova LLM");
+export const getRdiStatus = async () => jsonOrError<RdiStatus>(await apiFetch("/rdi/status"), "stato");
+export type RdiColumns = Record<string, string | null>;
+export const previewRdi = async (files: RdiFiles, trainColumns?: RdiColumns, testColumns?: RdiColumns) =>
+  jsonOrError<RdiPreview>(await apiFetch("/rdi/preview", { method: "POST", body: rdiForm(files, {
+    train_columns: trainColumns ? JSON.stringify(trainColumns) : undefined,
+    test_columns: testColumns ? JSON.stringify(testColumns) : undefined }) }), "anteprima");
+export const startRdiRun = async (files: RdiFiles, overrides: Record<string, unknown>, label?: string) =>
+  jsonOrError<RdiRun>(await apiFetch("/rdi/runs", { method: "POST",
+    body: rdiForm(files, { overrides: JSON.stringify(overrides), label }) }), "avvio");
+/** Prova generale: kit finti A/B/C generati sul server (con golden), più a scelta Foundry spento. */
+export const startRdiRehearsal = async (foundryDown: boolean) =>
+  jsonOrError<{ runs: RdiRun[] }>(await apiFetch("/rdi/rehearsal", { ...rdiJson, body: JSON.stringify({ foundry_down: foundryDown }) }), "prova generale");
+export const listRdiRuns = async () => jsonOrError<RdiRun[]>(await apiFetch("/rdi/runs"), "giri");
+export const getRdiRun = async (id: number) => jsonOrError<RdiRun>(await apiFetch(`/rdi/runs/${id}`), "giro");
+export const cancelRdiRun = async (id: number) =>
+  jsonOrError<RdiRun>(await apiFetch(`/rdi/runs/${id}/cancel`, { method: "POST" }), "annullamento");
+export async function deleteRdiRun(id: number): Promise<void> {
+  const r = await apiFetch(`/rdi/runs/${id}`, { method: "DELETE" });
+  if (!r.ok) await jsonOrError(r, "eliminazione");
+}
+export async function downloadRdi(id: number, file?: string, version?: RdiVersion): Promise<{ blob: Blob; name: string }> {
+  const p = new URLSearchParams();
+  if (file) p.set("file", file);
+  if (version) p.set("version", version);
+  const q = p.toString() ? `?${p.toString()}` : "";
+  const r = await apiFetch(`/rdi/runs/${id}/download${q}`);
+  if (!r.ok) await jsonOrError(r, "download");
+  const name = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? file ?? `rdi_giro_${id}.zip`;
+  return { blob: await r.blob(), name };
+}
+export const retryRdiRun = async (id: number) =>
+  jsonOrError<RdiRun>(await apiFetch(`/rdi/runs/${id}/retry`, { method: "POST" }), "riprova");
+export const getRdiReview = async (id: number, task: RdiTask) =>
+  jsonOrError<RdiReview>(await apiFetch(`/rdi/runs/${id}/review?task=${task}`), "revisione");
+const reviewUrl = (id: number, task: RdiTask, postId: string) => `/rdi/runs/${id}/review/${task}/${encodeURIComponent(postId)}`;
+export const saveRdiDecision = async (id: number, task: RdiTask, postId: string, value: RdiValue, note?: string | null) =>
+  jsonOrError<{ decision: RdiDecision; counts: RdiCounts }>(await apiFetch(reviewUrl(id, task, postId),
+    { ...rdiJson, method: "PUT", body: JSON.stringify({ value, note: note?.trim() || null }) }), "decisione");
+export async function deleteRdiDecision(id: number, task: RdiTask, postId: string): Promise<void> {
+  const r = await apiFetch(reviewUrl(id, task, postId), { method: "DELETE" });
+  if (!r.ok) await jsonOrError(r, "ripristino");
+}
+/** Decisioni su più casi in una sola operazione (tutte o nessuna): `save` con il valore di ogni post, `restore` le toglie. */
+export interface RdiBulkResult { saved: number; confirmed: number; corrected: number; removed: number; counts: RdiCounts }
+export const bulkRdiDecisions = async (id: number, task: RdiTask, action: "save" | "restore",
+  items: { post_id: string; value?: RdiValue }[], note?: string | null) =>
+  jsonOrError<RdiBulkResult>(await apiFetch(`/rdi/runs/${id}/review/${task}/bulk`,
+    { ...rdiJson, body: JSON.stringify({ action, items, note: note?.trim() || null }) }), "decisione massiva");
+export const listRdiCorrections = async (id: number) =>
+  jsonOrError<RdiCorrectionRow[]>(await apiFetch(`/rdi/runs/${id}/corrections`), "registro");
+export const getRdiDelivery = async (id: number, version: RdiVersion) =>
+  jsonOrError<RdiDelivery>(await apiFetch(`/rdi/runs/${id}/delivery?version=${version}`), "consegna");
+export const getRdiKit = async (variant: string) => jsonOrError<RdiKit>(await apiFetch(`/rdi/kit/${variant}`), "kit di prova");
+/** Parametri dei dati sintetici: generati sul server con regole fisse, senza modelli linguistici né costi. */
+export interface RdiSyntheticParams {
+  formato: "A" | "B" | "C"; n_train: number; n_test: number; seed: number;
+  negativo: number; positivo: number; neutro: number; fuori_tema: number; ironia: number | null; coerente: boolean;
+}
+export const generateRdiSynthetic = async (p: RdiSyntheticParams) =>
+  jsonOrError<RdiKit>(await apiFetch("/rdi/synthetic", { ...rdiJson, body: JSON.stringify(p) }), "dati sintetici");
+/** File di un kit (base64) come `File` del browser, da usare come un file scelto a mano. */
+export function kitFile(f: RdiKitFile): File {
+  const bin = atob(f.data);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new File([bytes], f.name);
+}
+
+// --- Modelli AI (solo amministratori) ------------------------------
+export type AiKind = "llm" | "embedding";
+export type AiResidency = "eu" | "global";
+export interface AiDeployment { name: string; kind: AiKind; residency: AiResidency }
+export interface AiProfile {
+  name: string; description: string; values: RdiValues; updated_by: string | null; updated_at: string | null;
+}
+export interface AiConfigResponse {
+  deployments: AiDeployment[]; profiles: AiProfile[]; active_profile: string | null; active_modified: boolean;
+  current: RdiValues; residency_problems: string[]; kinds: string[]; residency: Record<AiResidency, string>;
+}
+export interface AiDeploymentTest { ok: boolean; reply?: string; latency_ms?: number; error?: string }
+
+export const getAiConfig = async () => jsonOrError<AiConfigResponse>(await apiFetch("/ai-config"), "configurazione IA");
+export const saveAiDeployments = async (deployments: AiDeployment[]) =>
+  jsonOrError<{ deployments: AiDeployment[] }>(await apiFetch("/ai-config/deployments", {
+    ...rdiJson, method: "PUT", body: JSON.stringify({ deployments }) }), "deployment");
+export const testAiDeployment = async (name: string, kind: AiKind) =>
+  jsonOrError<AiDeploymentTest>(await apiFetch("/ai-config/deployments/test", {
+    ...rdiJson, body: JSON.stringify({ name, kind }) }), "prova deployment");
+export const saveAiProfile = async (p: { name: string; values: RdiValues; description?: string; original_name?: string }) =>
+  jsonOrError<{ profile: AiProfile }>(await apiFetch("/ai-config/profiles", {
+    ...rdiJson, method: "PUT", body: JSON.stringify(p) }), "profilo");
+export async function deleteAiProfile(name: string): Promise<void> {
+  const r = await apiFetch(`/ai-config/profiles/${encodeURIComponent(name)}`, { method: "DELETE" });
+  if (!r.ok) await jsonOrError(r, "eliminazione profilo");
+}
+export const activateAiProfile = async (name: string) =>
+  jsonOrError<{ values: RdiValues; active_profile: string }>(await apiFetch(
+    `/ai-config/profiles/${encodeURIComponent(name)}/activate`, { method: "POST" }), "attivazione profilo");
+
+
+// --- Requisiti di servizio: avvisi di manutenzione, Help Desk, manuali, flussi anagrafica/ruoli, password ---
+import type { ImportKind, ImportResult, Notice, NoticeCreated, PasswordStatus } from "@/lib/service";
+
+const svcBody = (method: string, body: unknown): RequestInit =>
+  ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+export const getCurrentNotices = async () => jsonOrError<Notice[]>(await apiFetch("/service/notices/current"), "avvisi");
+export const listNotices = async () => jsonOrError<Notice[]>(await apiFetch("/service/notices"), "avvisi");
+export const createNotice = async (starts_at: string, ends_at: string, message: string) =>
+  jsonOrError<NoticeCreated>(await apiFetch("/service/notices", svcBody("POST", { starts_at, ends_at, message })), "avviso");
+export const cancelNotice = async (id: number) =>
+  jsonOrError<{ ok: boolean }>(await apiFetch(`/service/notices/${id}`, { method: "DELETE" }), "avviso");
+
+export interface HelpdeskInfo { tollfree: string; international: string; hours: string; languages: string }
+export interface SupportRequest {
+  reference: string; kind: "assistenza" | "malfunzionamento"; lang: "it" | "en"; subject: string; body: string;
+  section: string | null; email: string; created_at: string | null; forwarded: boolean;
+}
+export const getHelpdesk = async () => jsonOrError<HelpdeskInfo>(await apiFetch("/service/helpdesk"), "help desk");
+export const listSupport = async (scope: "mine" | "all" = "mine") =>
+  jsonOrError<SupportRequest[]>(await apiFetch(`/service/support?scope=${scope}`), "richieste");
+export const createSupport = async (r: Pick<SupportRequest, "kind" | "lang" | "subject" | "body"> & { section?: string }) =>
+  jsonOrError<SupportRequest>(await apiFetch("/service/support", svcBody("POST", r)), "richiesta");
+
+export interface DirectoryFormat {
+  format: "csv" | "json" | "xml"; delimiter: string; encoding: string; email_field: string; records: string; record: string;
+  name_fields?: string[]; role_field?: string; user_codes?: string[]; supervisor_codes?: string[];
+}
+export interface ServiceConfig {
+  helpdesk: HelpdeskInfo & { email: string };
+  maintenance: { contacts: string[] };
+  directory: { users: DirectoryFormat; roles: DirectoryFormat; max_removal_pct: number };
+}
+export const getServiceConfig = async () => jsonOrError<ServiceConfig>(await apiFetch("/service/config"), "configurazione");
+export const saveServiceConfig = async (patch: unknown) =>
+  jsonOrError<ServiceConfig>(await apiFetch("/service/config", svcBody("PUT", patch)), "configurazione");
+
+export type MailSecurity = "starttls" | "ssl" | "none";
+/** Posta in uscita dell'organizzazione: la password non torna mai dal server, solo `password_set`. */
+export interface MailSettings {
+  enabled: boolean; host: string; port: number; security: MailSecurity;
+  username: string; from_address: string; from_name: string;
+  password_set: boolean; source: "interfaccia" | "ambiente" | "console" | "nessuna"; env_configured: boolean;
+}
+export interface MailSettingsIn {
+  enabled: boolean; host: string; port: number; security: MailSecurity;
+  username: string; from_address: string; from_name: string;
+  /** vuota o assente = resta quella salvata */
+  password?: string; clear_password?: boolean;
+}
+export const getMailSettings = async () => jsonOrError<MailSettings>(await apiFetch("/service/mail"), "posta in uscita");
+export const saveMailSettings = async (body: MailSettingsIn) =>
+  jsonOrError<MailSettings>(await apiFetch("/service/mail", svcBody("PUT", body)), "posta in uscita");
+export const sendTestMail = async (to: string) =>
+  jsonOrError<{ ok: boolean; message: string; source: string }>(
+    await apiFetch("/service/mail/test", svcBody("POST", { to })), "e-mail di prova");
+
+export interface Manual { key: string; title: string; filename: string }
+export const listManuals = async () => jsonOrError<Manual[]>(await apiFetch("/service/manuals"), "manuali");
+export const manualUrl = (key: string) => `${BASE}/service/manuals/${key}.pdf`;
+
+export const listDirectoryImports = async () => jsonOrError<ImportResult[]>(await apiFetch("/service/directory/imports"), "flussi");
+export async function uploadDirectoryFile(kind: ImportKind, file: File, dryRun: boolean): Promise<ImportResult> {
+  const f = new FormData();
+  f.append("file", file);
+  return jsonOrError<ImportResult>(await apiFetch(`/service/directory/${kind}?dry_run=${dryRun}`, { method: "POST", body: f }), "file");
+}
+
+export const changePassword = async (current_password: string, new_password: string) =>
+  jsonOrError<{ ok: boolean; password: PasswordStatus }>(
+    await apiFetch("/auth/password-change", svcBody("POST", { current_password, new_password })), "password");
+export const samlLoginUrl = (noticeVersion?: string) =>
+  `${BASE}/auth/saml/login${noticeVersion ? `?notice_version=${encodeURIComponent(noticeVersion)}` : ""}`;

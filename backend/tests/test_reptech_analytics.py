@@ -150,3 +150,144 @@ def test_entity_replies_not_dropped_as_duplicates(db, data):
     rows, inter, _ = _calc(db, pid)
     s = social(rows, inter)
     assert s["entity_posts"]["total"] == 1 and s["posts"]["total"] == 5
+
+
+# --- lettura per coppia contenuto + ente (I4, I16, D5–D8, D12) ------------------------------------
+
+from app.reptech.analytics import comparison, news, topic_detail  # noqa: E402
+from tests.reptech_due_enti import progetto_due_enti  # noqa: E402
+
+
+def _chiavi(rows):
+    return {(r.id, r.target_entity, bool(r.is_primary)) for r in rows}
+
+
+def test_due_enti_fetch_rows(db, db_org_id):
+    """Una riga per coppia dei contenuti degli utenti (principale o valutata); i post degli enti una
+    riga sola sull'ente autore (D6)."""
+    pid, ids = progetto_due_enti(db, db_org_id)
+    rows, inter, _ = _calc(db, pid)
+    assert _chiavi(rows) == {(ids["u1"], "a", True), (ids["u1"], "b", False), (ids["u2"], "a", True),
+                             (ids["post_a"], "a", True), (ids["risposta_b"], "b", True)}
+    r = {(x.id, x.target_entity): x for x in rows}
+    assert (r[(ids["u1"], "a")].sentiment_class, r[(ids["u1"], "a")].sentiment_score) == ("positivo", 0.5)
+    assert (r[(ids["u1"], "b")].sentiment_class, r[(ids["u1"], "b")].sentiment_score) == ("negativo", -0.5)
+    assert r[(ids["u1"], "b")].is_interlocution and not r[(ids["u1"], "a")].is_interlocution
+    assert r[(ids["u1"], "b")].mention_kind == "explicit"
+    # interlocuzioni per coppia (D3): chiave (contenuto, ente)
+    assert set(inter) == {(ids["u1"], "b")}
+    assert inter[(ids["u1"], "b")].response_mention_id == ids["risposta_b"]
+    assert fetch_interlocutions(db, pid, {(ids["u1"], "a")}) == {}
+
+
+def test_due_enti_vista_ente(db, db_org_id):
+    """D7: la vista di un ente vede tutte le sue coppie; il post di un ente non arriva all'ente che nomina."""
+    pid, ids = progetto_due_enti(db, db_org_id)
+    rows, inter, _ = _calc(db, pid, entities=("b",))
+    s = social(rows, inter)
+    assert (s["posts"]["total"], s["posts"]["evaluations"]) == (1, 1)
+    assert s["posts"]["sentiment"]["negativo"] == 1 and s["posts"]["avg_score"] == -0.5
+    i = s["interlocutions"]
+    assert (i["total"], i["explicit"], i["explicit_answered"], i["answered"]) == (1, 1, 1, 1)
+    assert s["entity_posts"]["total"] == 1                  # la risposta di Banca Beta, non il post di Alfa
+    rows, inter, _ = _calc(db, pid, entities=("a",))
+    s = social(rows, inter)
+    assert (s["posts"]["total"], s["posts"]["sentiment"]["positivo"], s["posts"]["sentiment"]["neutro"]) == (2, 1, 1)
+    assert s["interlocutions"]["total"] == 0 and s["entity_posts"]["total"] == 1
+
+
+def test_due_enti_sistema(db, db_org_id):
+    """D8: volumi, popolarità e utenti per contenuto; giudizi, score e interlocuzioni per valutazione."""
+    pid, ids = progetto_due_enti(db, db_org_id)
+    rows, inter, meta = _calc(db, pid)
+    s = social(rows, inter)
+    p = s["posts"]
+    assert (p["total"], p["evaluations"], p["explicit"], p["implicit"]) == (2, 3, 2, 0)
+    assert p["monthly"] == [{"month": "2026-05", "explicit": 2, "implicit": 0, "total": 2}]
+    assert p["sentiment"] == {"fortemente negativo": 0, "negativo": 1, "neutro": 1, "positivo": 1,
+                              "fortemente positivo": 0}
+    assert p["avg_score"] == 0.0                            # (0.5 − 0.5 + 0) / 3
+    assert p["popularity"]["all"]["likes"]["total"] == 14 and p["popularity"]["all"]["reposts"]["total"] == 2
+    assert (p["authors"]["users"], p["authors"]["multi_post_users"]) == (2, 0)
+    assert p["authors"]["multi_entity_users"] == 1           # D12: anna nomina due enti nello stesso post
+    assert p["authors"]["top"][0] == {"author": "anna", "channel": "Twitter", "posts": 1, "entities": ["a", "b"]}
+    i = s["interlocutions"]
+    assert (i["total"], i["explicit_answered"], i["explicit_answered_pct"], i["response_methods"]) == \
+        (1, 1, 100.0, {"metadata": 1})
+    assert s["entity_posts"]["total"] == 2 and s["entity_posts"]["replies_to_private"] == 1
+    h = home(rows, inter, meta, latest_stats(db, pid, 2026))
+    assert h["totals"] == {"posts": 2, "interlocutions": 1, "articles": 0}
+    assert [(x["entity"], x["count"]) for x in h["posts"]["top_volume"]] == [("a", 2), ("b", 1)]
+    assert h["explicit_chart"] == [{"entity": "b", "name": "Banca Beta", "explicit": 1, "unanswered": 0,
+                                    "reclami": None, "negative_pct": 100.0}]
+    t = {x["entity"]: x for x in entities_table(rows, inter, meta)}
+    assert (t["a"]["posts"], t["a"]["interlocutions"], t["a"]["avg_score"]) == (2, 0, 0.25)
+    assert (t["b"]["posts"], t["b"]["interlocutions"], t["b"]["response_rate"], t["b"]["negative_pct"]) == \
+        (1, 1, 100.0, 100.0)
+    c = comparison(rows)
+    assert (c["totals"]["posts"], c["totals"]["posts_score"]) == (2, 0.0)
+    assert c["monthly"][0]["posts"] == 2
+    assert {x["class"]: x["posts"] for x in c["sentiment"]}["negativo"] == 1
+
+
+def test_due_enti_coppia_da_valutare(db, db_org_id):
+    """D5: prima del ricalcolo la coppia non principale non entra negli indicatori."""
+    from app.models import MentionEntity
+    from app.reptech.pairs import EVAL_FIELDS
+    pid, ids = progetto_due_enti(db, db_org_id)
+    b = db.query(MentionEntity).filter_by(mention_id=ids["u1"], entity_key="b").one()
+    for f in EVAL_FIELDS:
+        setattr(b, f, None)
+    db.commit()
+    rows, inter, meta = _calc(db, pid)
+    assert _chiavi(rows) == {(ids["u1"], "a", True), (ids["u2"], "a", True), (ids["post_a"], "a", True),
+                             (ids["risposta_b"], "b", True)}
+    s = social(rows, inter)
+    assert (s["posts"]["total"], s["posts"]["evaluations"], s["interlocutions"]["total"]) == (2, 2, 0)
+    assert s["posts"]["authors"]["multi_entity_users"] == 0
+    rows, inter, _ = _calc(db, pid, entities=("b",))
+    assert social(rows, inter)["posts"]["total"] == 0
+
+
+def test_due_enti_filtri_sulla_valutazione(db, db_org_id):
+    """Filtri per giudizio e score sulla valutazione della riga; per ente sulla coppia."""
+    pid, ids = progetto_due_enti(db, db_org_id)
+    rows, *_ = _calc(db, pid, sentiments=("negativo",))
+    assert _chiavi(rows) == {(ids["u1"], "b", False)}
+    rows, *_ = _calc(db, pid, score_min=0.5)
+    assert _chiavi(rows) == {(ids["u1"], "a", True)}
+    rows, *_ = _calc(db, pid, categories=("banca",), channels=("Twitter",), period="2026-05")
+    assert len(rows) == 5
+
+
+def test_due_enti_con_modello(db, db_org_id):
+    """Con `f.model` (confronto tra modelli, D10): una riga per contenuto, solo l'ente principale."""
+    from app.models import MentionPrediction
+    pid, ids = progetto_due_enti(db, db_org_id)
+    model = db.query(MentionPrediction.model_id).first()[0]
+    rows, *_ = _calc(db, pid, model=model)
+    assert _chiavi(rows) == {(ids["u1"], "a", True), (ids["u2"], "a", True), (ids["post_a"], "a", True),
+                             (ids["risposta_b"], "b", True)}
+    assert {r.id: r.sentiment_class for r in rows if r.author_role == "utente"} == \
+        {ids["u1"]: "positivo", ids["u2"]: "neutro"}
+
+
+def test_due_enti_articolo(db, db_org_id):
+    """I16: un articolo che nomina due enti conta per entrambi e una volta sola fra gli articoli."""
+    pid, ids = progetto_due_enti(db, db_org_id, articolo=True)
+    rows, inter, meta = _calc(db, pid)
+    assert {(r.target_entity, r.sentiment_class) for r in rows if r.id == ids["articolo"]} == \
+        {("a", "positivo"), ("b", "negativo")}
+    n = news(rows, {})
+    assert (n["totals"]["articles"], n["totals"]["avg_score"]) == (1, 0.0)
+    assert {x["class"]: x["count"] for x in n["sentiment"]}["negativo"] == 1
+    assert home(rows, inter, meta, {})["totals"]["articles"] == 1
+    t = {x["entity"]: x for x in entities_table(rows, inter, meta)}
+    assert (t["a"]["articles"], t["b"]["articles"]) == (1, 1)
+    assert comparison(rows)["totals"]["articles"] == 1
+    for ente in ("a", "b"):
+        rows_e, *_ = _calc(db, pid, entities=(ente,))
+        assert news(rows_e, {})["totals"]["articles"] == 1
+    d = topic_detail(rows, None, meta)                       # nessun argomento: tutti i contenuti
+    assert (d["totals"]["posts"], d["totals"]["articles"]) == (2, 1)
+    assert {e["entity"]: e["count"] for e in d["entities"]} == {"a": 3, "b": 2}

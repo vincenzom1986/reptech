@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "vitest";
-import { anomalyText, base64ToBlob, correlationLabel, formatAmount, formatRate, exclusionSummary, formatMinutes, formatPct, formatScore, periodLabel, setTopicNames, topicLabel, topicSeriesLabel } from "./reptechFormat";
+import { anomalyText, base64ToBlob, correlationLabel, formatAmount, formatRate, exclusionSummary, formatMinutes, formatPct, interlocutionTimes, languageLabel, languageText, authorStatusText, formatScore, periodLabel, setTopicNames, topicLabel, topicSeriesLabel, scoreMethodText } from "./reptechFormat";
 
 test("formatMinutes", () => {
   expect(formatMinutes(null)).toBe("—");
@@ -35,6 +35,7 @@ test("topicSeriesLabel / exclusionSummary", () => {
   setTopicNames({});
   expect(exclusionSummary(null)).toBe("");
   expect(exclusionSummary({ duplicate: 2, roundup: 0, sponsor: 12000 })).toBe("Esclusi: 2 articoli duplicati, 12.000 post sponsorizzati");
+  expect(exclusionSummary({ no_title: 3, title_only: 1 })).toBe("Esclusi: 3 articoli senza titolo, 1 articoli con il solo titolo");
 });
 
 test("anomalyText", () => {
@@ -88,4 +89,53 @@ test("confidenceText e toni", async () => {
   expect(confidenceText(0.45)).toBe("bassa (0,45)");
   expect(confidenceText(null)).toBe("—");
   expect(Object.keys(TONE_LABEL).sort()).toEqual(Object.keys(TONE_COLOR).sort());
+});
+
+describe("interlocutionTimes (RF-SOCIAL-OBB-005)", () => {
+  it("elenca solo i tempi presenti, nell'ordine intervento, ente, utente", () => {
+    expect(interlocutionTimes({ intervention_minutes: 180, entity_resolution_minutes: 1500, user_confirmation_minutes: 2940 }))
+      .toEqual(["intervento dopo 3 h", "risoluzione dichiarata dall'ente dopo 1 g 1 h", "conferma dell'utente dopo 2 g 1 h"]);
+    expect(interlocutionTimes({ intervention_minutes: 60, entity_resolution_minutes: null, user_confirmation_minutes: null }))
+      .toEqual(["intervento dopo 1 h"]);
+  });
+  it("nessun tempo, nessuna riga (anche con risposte di versioni precedenti senza i campi)", () => {
+    expect(interlocutionTimes({ intervention_minutes: null, entity_resolution_minutes: null, user_confirmation_minutes: null })).toEqual([]);
+    expect(interlocutionTimes({})).toEqual([]);
+  });
+});
+
+describe("lingua del contenuto (RF-SOCIAL-OBB-011)", () => {
+  it("«und» si legge «non determinata», gli altri codici restano come sono", () => {
+    expect(languageLabel("und")).toBe("non determinata");
+    expect(languageLabel("it")).toBe("it");
+  });
+  it("nel lettore la lingua dedotta è dichiarata come tale", () => {
+    expect(languageText("it", "fonte")).toBe("lingua: it");
+    expect(languageText("en", "dedotta")).toBe("lingua: en (dedotta dal testo)");
+    expect(languageText("und", "dedotta")).toBe("lingua: non determinata");
+    expect(languageText("it", null)).toBe("lingua: it");
+    expect(languageText(null, null)).toBeNull();
+  });
+});
+
+test("scoreMethodText: dicitura breve del metodo dello score", () => {
+  expect(scoreMethodText("modello")).toBe("dal modello");
+  expect(scoreMethodText("valore_atteso")).toBe("valore atteso sulle probabilità");
+  expect(scoreMethodText("classe")).toBe("valore della classe");
+  expect(scoreMethodText(null)).toBeNull();
+  expect(scoreMethodText(undefined)).toBeNull();
+  expect(scoreMethodText("altro")).toBeNull();
+});
+
+test("authorStatusText: utente privato o account non privato, con il motivo", () => {
+  expect(authorStatusText({ is_private_user: true, non_private_reason: null })).toBe("utente privato");
+  expect(authorStatusText({ is_private_user: false, non_private_reason: "elenco:testata" })).toBe("account non privato: testata o giornalista");
+  expect(authorStatusText({ is_private_user: false, non_private_reason: "elenco:istituzione" })).toBe("account non privato: istituzione");
+  expect(authorStatusText({ is_private_user: false, non_private_reason: "elenco:nuova" })).toBe("account non privato: nuova");
+  expect(authorStatusText({ is_private_user: false, non_private_reason: "fonte:Business" })).toBe("account non privato (dichiarato dalla fonte: Business)");
+  expect(authorStatusText({ is_private_user: false, non_private_reason: "fonte:a:b" })).toBe("account non privato (dichiarato dalla fonte: a:b)");
+  expect(authorStatusText({ is_private_user: false, non_private_reason: null })).toBe("account non privato");
+  // enti e articoli: la distinzione non si applica
+  expect(authorStatusText({ is_private_user: null, non_private_reason: null })).toBeNull();
+  expect(authorStatusText({})).toBeNull();
 });

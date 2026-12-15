@@ -1,0 +1,166 @@
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { RdiOption } from "@/api";
+import { ReviewTable, type ReviewTableProps, bulkNotice, namesFromOptions, rationaleNote, reviewTabs } from "./ReviewStep";
+import { bulkItems, currentValue, filterRows, llmValue, reasonsOf, removeTopic, rowStatus, topicChoices } from "./reviewTable";
+import { counts, review, sentimentCase, tmCase, topicCase } from "./testFixtures";
+
+const noop = () => {};
+const TOPIC_OPTS: RdiOption[] = [
+  { value: "Mutui", label: "Mutui", parent: null, propagate: false },
+  { value: "Surroga", label: "Surroga", parent: "Mutui", propagate: true },
+  { value: "Carte", label: "Carte", parent: null, propagate: false },
+  { value: "Conti", label: "Conti", parent: null }, { value: "Prestiti", label: "Prestiti", parent: null },
+  { value: "App", label: "App", parent: null },
+];
+const base: ReviewTableProps = {
+  task: "sentiment", onTask: noop, review: review(), loadError: null, onRetry: noop,
+  status: "all", onStatus: noop, reason: "", onReason: noop, q: "", onQ: noop,
+  selected: new Set(), onSelect: noop, open: new Set(), onToggleOpen: noop,
+  busy: new Set(), bulkBusy: false, error: null, notice: null, llmModel: "gpt-4o",
+  onDecide: noop, onRestore: noop, onBulk: noop,
+};
+const view = (over: Partial<ReviewTableProps> = {}) => renderToStaticMarkup(<ReviewTable {...base} {...over} />);
+const decided = (value: string, confirmed = false) => ({ value, confirmed_model: confirmed, note: null, decided_by: "a@b.it", created_at: null });
+
+describe("funzioni del passo Revisione", () => {
+  it("schede con «rivisti / casi»", () => {
+    const tabs = reviewTabs(counts());
+    expect(tabs.map((t) => [t.key, t.label])).toEqual([["sentiment", "Sentiment"], ["topic", "Topic analysis"], ["topic_modeling", "Topic modeling"]]);
+    expect(renderToStaticMarkup(<>{tabs[0].badge}</>)).toContain("1 rivisti su 3 casi");
+    expect(reviewTabs(null).map((t) => t.badge)).toEqual([undefined, undefined, undefined]);
+  });
+  it("nomi dei topic del topic modeling dalle opzioni «id · nome»", () => {
+    expect(namesFromOptions([{ value: 3, label: "3 · Filiali e orari" }, { value: -1, label: "-1 · outlier" }, { value: 4, label: "4 · A · B" }]))
+      .toEqual({ "3": "Filiali e orari", "4": "A · B" });
+  });
+  it("motivazioni dell'LLM: dette solo se mancano", () => {
+    expect(rationaleNote("sentiment", { status: "ok", requested: 5, received: 5 })).toBeNull();
+    expect(rationaleNote("sentiment", { status: "off", requested: 0, received: 0 })).toBe("Motivazioni dell'LLM non richieste in questo giro");
+    expect(rationaleNote("topic", { status: "timeout", requested: 10, received: 4 })).toBe("Motivazioni dell'LLM ricevute per 4 casi su 10");
+    expect(rationaleNote("topic_modeling", { status: "off" })).toBeNull();
+  });
+});
+
+describe("righe della tabella", () => {
+  it("stato: da rivedere, confermato (anche se il valore coincide), corretto", () => {
+    expect(rowStatus(sentimentCase())).toBe("todo");
+    expect(rowStatus(sentimentCase({ decision: decided("positivo") }))).toBe("confirmed");
+    expect(rowStatus(sentimentCase({ decision: decided("negativo") }))).toBe("corrected");
+    expect(rowStatus(topicCase({ decision: { ...decided(""), value: ["Surroga", "Mutui"] } }))).toBe("confirmed");
+    expect(currentValue(sentimentCase({ decision: decided("neutro") }))).toBe("neutro");
+  });
+  it("filtri per stato, motivo e testo o id", () => {
+    const cs = review().cases;
+    expect(filterRows(cs, { status: "todo", reason: "", q: "" }).map((c) => c.post_id)).toEqual(["p4", "p6"]);
+    expect(filterRows(cs, { status: "reviewed", reason: "", q: "" }).map((c) => c.post_id)).toEqual(["p5"]);
+    expect(filterRows(cs, { status: "all", reason: "disaccordo", q: "" }).map((c) => c.post_id)).toEqual(["p4", "p6"]);
+    expect(filterRows(cs, { status: "all", reason: "", q: " P6 " }).map((c) => c.post_id)).toEqual(["p6"]);
+    expect(filterRows(cs, { status: "all", reason: "", q: "FAVOLA" })).toHaveLength(3);
+    expect(reasonsOf(cs)).toEqual(["margine", "disaccordo"]);
+  });
+  it("risposta dell'LLM: etichetta, topic chiusi sui genitori, nulla nel topic modeling", () => {
+    expect(llmValue("sentiment", sentimentCase(), [])).toBe("negativo");
+    expect(llmValue("topic", topicCase(), TOPIC_OPTS)).toEqual(["Mutui", "Surroga"]);
+    expect(llmValue("topic", topicCase({ evidence: { ...topicCase().evidence, llm_topics: null } as never }), TOPIC_OPTS)).toBeNull();
+    expect(llmValue("topic_modeling", tmCase(), [])).toBeNull();
+  });
+  it("topic proposti e rimozione con i figli che lo richiedono", () => {
+    expect(topicChoices(topicCase())).toEqual(["Mutui", "Surroga", "Carte"]);
+    expect(removeTopic(TOPIC_OPTS, ["Mutui", "Surroga", "Carte"], "Mutui")).toEqual(["Carte"]);
+    expect(removeTopic(TOPIC_OPTS, ["Mutui", "Surroga"], "Surroga")).toEqual(["Mutui"]);
+  });
+});
+
+describe("azioni massive", () => {
+  it("un post ripetuto compare una volta sola", () => {
+    const cs = [sentimentCase(), sentimentCase({ index: 8 }), sentimentCase({ index: 9, post_id: "p9" })];
+    expect(bulkItems("sentiment", "model", cs, []).items).toEqual([{ post_id: "p4", value: "positivo" }, { post_id: "p9", value: "positivo" }]);
+    expect(bulkItems("sentiment", "set", cs, [], "neutro")).toEqual({ items: [{ post_id: "p4", value: "neutro" }, { post_id: "p9", value: "neutro" }], skipped: 0 });
+  });
+  it("risposta dell'LLM: i casi senza risposta restano fuori e si contano", () => {
+    const cs = [sentimentCase(), sentimentCase({ index: 7, post_id: "p7", evidence: { ...sentimentCase().evidence, llm: null } as never })];
+    expect(bulkItems("sentiment", "llm", cs, [])).toEqual({ items: [{ post_id: "p4", value: "negativo" }], skipped: 1 });
+  });
+  it("topic: aggiunta con i genitori, rimozione, oltre il massimo esclusi", () => {
+    expect(bulkItems("topic", "set", [topicCase()], TOPIC_OPTS, "Carte").items).toEqual([{ post_id: "p2", value: ["Mutui", "Surroga", "Carte"] }]);
+    expect(bulkItems("topic", "remove", [topicCase()], TOPIC_OPTS, "Surroga").items).toEqual([{ post_id: "p2", value: ["Mutui"] }]);
+    const full = topicCase({ model: ["Mutui", "Surroga", "Carte", "Conti", "Prestiti"] });
+    expect(bulkItems("topic", "set", [full], TOPIC_OPTS, "App")).toEqual({ items: [], skipped: 1 });
+  });
+  it("topic modeling: il gruppo scelto", () => {
+    expect(bulkItems("topic_modeling", "set", [tmCase()], [], 3).items).toEqual([{ post_id: "p9", value: 3 }]);
+  });
+});
+
+describe("tabella dei casi", () => {
+  it("riquadro con conteggi, criterio e una riga per caso", () => {
+    const html = view();
+    expect(html).toContain("3 casi incerti");
+    expect(html).toContain("Perché sono qui: margine fra le due classi");
+    expect(html).toContain(">da rivedere</dt>");
+    expect(html).toContain("Post n. p4");
+    expect(html).toContain("Post n. p6");
+    expect(html).toContain("46%");
+    expect(html).toContain("in disaccordo");
+    expect(html).toContain('aria-label="Decisione sul post p4"');
+    expect(html).toContain("3 casi mostrati");
+    expect(html).not.toContain("Azioni sui casi selezionati");
+  });
+  it("la barra massiva compare con una selezione", () => {
+    const html = view({ selected: new Set([4, 6]) });
+    expect(html).toContain("Azioni sui casi selezionati");
+    expect(html).toContain("2 casi selezionati");
+    expect(html).toContain("Conferma la scelta del modello");
+    expect(html).toContain("Usa la risposta dell&#x27;LLM");
+    expect(html).toContain("Applica a 2");
+    expect(html).toContain("Ripristina il modello");
+  });
+  it("topic: aggiungi e togli; topic modeling: niente colonna LLM", () => {
+    const t = view({ task: "topic", selected: new Set([2]), review: review({ task: "topic", cases: [topicCase()], options: TOPIC_OPTS }) });
+    expect(t).toContain("Aggiungi a 1");
+    expect(t).toContain("Togli da 1");
+    expect(t).toContain('aria-label="Topic del post p2"');
+    const tm = view({ task: "topic_modeling", review: review({ task: "topic_modeling", cases: [tmCase()],
+      options: [{ value: -1, label: "-1 · outlier" }, { value: 3, label: "3 · Filiali e orari" }] }) });
+    expect(tm).not.toContain(">LLM</th>");
+    expect(tm).toContain('aria-label="Gruppo del post p9"');
+  });
+  it("dettaglio aperto: motivazione e ripristino", () => {
+    const html = view({ open: new Set([5]) });
+    expect(html).toContain('id="rdi-case-5"');
+    expect(html).toContain("Salva la motivazione");
+    expect(html).toContain("Ripristina la decisione del modello");
+    expect(html).toContain("Chiudi ▴");
+  });
+  it("messaggi, filtri vuoti, stati di caricamento ed errore", () => {
+    expect(view({ notice: "2 casi aggiornati." })).toContain("2 casi aggiornati.");
+    expect(view({ error: "Post p4: decisione non salvata." })).toContain("Post p4: decisione non salvata.");
+    expect(view({ q: "nessuno" })).toContain("Nessun caso con questi filtri.");
+    expect(view({ review: null })).toContain("Caricamento dei casi");
+    expect(view({ task: "topic" })).toContain("Caricamento dei casi");          // casi del sentiment ancora in memoria
+    expect(view({ loadError: "rete giù" })).toContain("rete giù");
+    expect(view({ review: review({ cases: [] }) })).toContain("Nessun caso incerto per questo task");
+    expect(view({ review: review({ available: false, message: "giro vecchio" }) })).toContain("Giro eseguito prima della revisione");
+  });
+});
+
+describe("ritocchi della tabella", () => {
+  it("avviso massivo con singolare e plurale", () => {
+    expect(bulkNotice("restore", 1)).toBe("1 caso riportato alla decisione del modello.");
+    expect(bulkNotice("model", 3)).toBe("3 casi confermati come da modello.");
+    expect(bulkNotice("llm", 2, 1, "senza risposta dell'LLM")).toBe("2 casi impostati sulla risposta dell'LLM · 1 escluso (senza risposta dell'LLM).");
+    expect(bulkNotice("set", 1, 4, "oltre i 5 topic")).toBe("1 caso aggiornato · 4 esclusi (oltre i 5 topic).");
+  });
+  it("«in disaccordo» solo se modello e LLM dicono cose diverse", () => {
+    const empty = topicCase({ model: [], disagreement: true, evidence: { ...topicCase().evidence, llm_topics: [] } as never });
+    const html = view({ task: "topic", review: review({ task: "topic", cases: [empty], options: TOPIC_OPTS }) });
+    const caption = /<div class="text-xs text-muted-foreground">in disaccordo<\/div>/;
+    expect(html).not.toMatch(caption);
+    expect(html).toContain("d&#x27;accordo");
+    expect(view()).toMatch(caption);                              // sentiment: positivo contro negativo
+    expect(html).toContain("<strong>1 caso incerto</strong>");
+    expect(html).toContain("mostrato il caso più incerto su 3");
+    expect(html).toContain("1 caso mostrato");
+  });
+});

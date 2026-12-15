@@ -17,16 +17,23 @@ def test_exclusion_reason_news_and_posts():
     assert exclusion_reason("news", "Titolo valido", "  ab ", 1) == "empty_body"
     assert exclusion_reason("news", "Titolo valido", None, 1) == "empty_body"
     assert exclusion_reason("news", "XY", BODY, 1) == "short_title"
-    # titolo ASSENTE (export senza colonna titolo) non esclude
-    assert exclusion_reason("news", None, BODY, 1) is None
-    assert exclusion_reason("news", "", BODY, 1) is None
+    # titolo ASSENTE esclude (I18)
+    assert exclusion_reason("news", None, BODY, 1) == "no_title"
+    assert exclusion_reason("news", "", BODY, 1) == "no_title"
+    # corpo che ripete il solo titolo (I19)
+    assert exclusion_reason("news", "Banca XYZ, nuove condizioni", "banca xyz nuove condizioni.", 1) == "title_only"
     assert exclusion_reason("news", "Rassegna stampa del 4 maggio", BODY, 1) == "roundup"
-    assert exclusion_reason("news", "Titolo", "Borsa: Ftse Mib in rialzo, bene le banche. " + BODY, 1) == "roundup"
-    # "quotazioni" in fondo a un articolo lungo non basta: si guarda solo l'inizio del corpo
-    assert exclusion_reason("news", "Titolo", BODY + " x" * 400 + " quotazioni", 1) is None
+    assert exclusion_reason("news", "Titolo", "Rassegna: le banche oggi. " + BODY, 1) == "roundup"
+    # espressioni di mercato solo nel titolo (I17): nel corpo non escludono
+    assert exclusion_reason("news", "Borsa: Ftse Mib in rialzo", BODY, 1) == "roundup"
+    assert exclusion_reason("news", "Titolo", "Borsa: Ftse Mib in rialzo, bene le banche. " + BODY, 1) is None
+    # "rassegna stampa" in fondo a un articolo lungo non basta: si guarda solo l'inizio del corpo
+    assert exclusion_reason("news", "Titolo", BODY + " x" * 400 + " rassegna stampa", 1) is None
     assert exclusion_reason("news", "Titolo", BODY, 5) == "multi_entity"
+    assert exclusion_reason("news", "Titolo", BODY, 5, has_topic=True) is None        # tocca un ambito (I17)
     assert exclusion_reason("news", "Titolo", BODY, 4) is None
-    assert set(EXCLUSION_LABELS) >= {"sponsor", "empty_body", "short_title", "roundup", "multi_entity", "duplicate"}
+    assert set(EXCLUSION_LABELS) >= {"sponsor", "empty_body", "no_title", "short_title", "title_only", "roundup",
+                                     "multi_entity", "duplicate"}
 
 
 def test_dup_key_normalises_and_oldest_wins():

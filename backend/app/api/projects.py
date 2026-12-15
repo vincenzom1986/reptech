@@ -4,10 +4,12 @@ from sqlalchemy.orm import Session
 
 from app.api.analytics import _require_project
 from app.api.deps import get_current_user, AuthCtx
+from app.config import settings
 from app.db import get_db
 from app.models import (AiInsight, DataSource, FieldRule, Dataset, DictionaryUpload, EntityStats, GeneralTopic, IndexConfig,
                         Interlocution, Mention, MentionBrand, MentionEnrichment, MentionEntity, MentionTheme,
-                        MentionPrediction, MetricsDaily, Project, ProjectThemes, ReptechModel, RetentionPolicy,
+                        MentionPrediction, MetricsDaily, NonPrivateAccount, Project, ProjectThemes, ReptechModel, ReptechParams,
+                        RetentionPolicy,
                         SupervisedEntity, TopicModelRun)
 from app.schemas.dataset import DatasetOut
 from app.schemas.project import ProjectCreate, ProjectOut, ProjectUpdate
@@ -18,6 +20,10 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 @router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
 def create_project(payload: ProjectCreate, db: Session = Depends(get_db),
                    ctx: AuthCtx = Depends(get_current_user)) -> Project:
+    if not settings.feature_listening:
+        # Solo RepTech: lo spazio di lavoro lo crea il Supervisor; i progetti listening non esistono.
+        if payload.kind != "reptech" or ctx.role not in ("admin", "owner"):
+            raise HTTPException(status_code=403, detail="Operazione non consentita per il tuo ruolo")
     project = Project(name=payload.name, description=payload.description, kind=payload.kind,
                       org_id=ctx.org_id)
     db.add(project)
@@ -51,6 +57,8 @@ def delete_project_cascade(db: Session, project_id: int) -> None:
     db.query(DataSource).filter(DataSource.project_id == project_id).delete(synchronize_session=False)
     db.query(FieldRule).filter(FieldRule.project_id == project_id).delete(synchronize_session=False)
     db.query(RetentionPolicy).filter(RetentionPolicy.project_id == project_id).delete(synchronize_session=False)
+    db.query(ReptechParams).filter(ReptechParams.project_id == project_id).delete(synchronize_session=False)
+    db.query(NonPrivateAccount).filter(NonPrivateAccount.project_id == project_id).delete(synchronize_session=False)
     db.query(MentionBrand).filter(MentionBrand.project_id == project_id).delete(synchronize_session=False)
     db.query(MentionTheme).filter(MentionTheme.project_id == project_id).delete(synchronize_session=False)
     db.query(Mention).filter(Mention.project_id == project_id).delete(synchronize_session=False)

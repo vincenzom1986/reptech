@@ -21,6 +21,7 @@ from app.ingest.mapping import propose_mapping
 from app.ingest.normalize import FIELD_TYPES, normalize_dataframe
 from app.metrics.dedup import dup_cluster_key as _dup_cluster_key
 from app.models import Dataset, MappingTemplate, Mention
+from app.reptech.core.sources import source_type_of
 from app.schemas.ingest import (
     ColumnProposalOut,
     ConfirmPayload,
@@ -44,6 +45,14 @@ _PREVIEW_WORKERS = 3
 # processo, non per la sola richiesta. NB: il confirm chiama read_dataframe fuori da
 # qui, quindi i frame Polars totali restano 3 preview + K confirm.
 _PREVIEW_SEMAPHORE = threading.BoundedSemaphore(_PREVIEW_WORKERS)
+
+
+def _untitled_news_warning(records: list[dict]) -> list[str]:
+    """Avviso per gli articoli senza titolo, che il motore RepTech esclude dagli indicatori
+    (RF-NEWS-OBB-002, I18): il canale della riga è noto solo dopo la normalizzazione."""
+    n = sum(1 for r in records if source_type_of(r.get("channel")) == "news"
+            and not (r.get("title") or "").strip())
+    return [f"{n} articoli senza titolo: saranno esclusi dagli indicatori (RF-NEWS-OBB-002)"] if n else []
 
 
 def get_mapping_suggester() -> MappingSuggester:
@@ -270,7 +279,9 @@ def ingest_confirm(
         ds.rows_skipped = invalid_count + dup_count
         ds.warnings = (ds.warnings or []) + (
             [f"{invalid_count} righe non valide"] if invalid_count else []
-        ) + ([f"{dup_count} duplicati"] if dup_count else [])
+        ) + ([f"{dup_count} duplicati"] if dup_count else []) + (
+            _untitled_news_warning(kept) if project.kind == "reptech" else []
+        )
         db.add(ds)
 
         if ds.fingerprint:

@@ -3,6 +3,11 @@
 Giudizio discreto + score numerico in [-1, 1]. Lo score è sempre coerente col giudizio
 (criterio "coerenza" di RF-IA-MOD-OBB-004): cade nell'intervallo della classe assegnata.
 Decimali: 2 per i post, 1 per le news.
+
+Lo score è continuo (`resolve_score`): quello proposto dal modello linguistico insieme alla classe,
+oppure il valore atteso sulle probabilità delle cinque classi quando il classificatore le fornisce;
+in entrambi i casi comanda la classe (`coherent_score`). Se manca o non è valido vale il valore
+fisso della classe. Il metodo usato accompagna lo score (`SCORE_METHODS`).
 """
 from __future__ import annotations
 
@@ -24,6 +29,11 @@ CLASS_BOUNDS: dict[str, tuple[float, float, bool, bool]] = {
 }
 
 DECIMALS = {"post": 2, "news": 1}
+
+# Come è stato ottenuto lo score: proposto dal modello, valore atteso sulle probabilità, valore fisso della classe
+SCORE_MODEL, SCORE_EXPECTED, SCORE_CLASS = "modello", "valore_atteso", "classe"
+SCORE_METHODS = (SCORE_MODEL, SCORE_EXPECTED, SCORE_CLASS)
+PROBS_SUM_TOLERANCE = 0.01
 
 _SYNONYMS = {
     "molto negativo": "fortemente negativo",
@@ -78,3 +88,63 @@ def coherent_score(label: str, score: float, source: str) -> float:
     value = min(max(value, lo_ok), hi_ok)
     value = round(value, d)
     return 0.0 if math.copysign(1.0, value) < 0 and value == 0 else value
+
+
+def class_value(label: str) -> float:
+    """Valore fisso della classe (-1, -0,5, 0, 0,5, 1)."""
+    return CLASS_VALUES[SENTIMENT_CLASSES.index(normalize_label(label))]
+
+
+def _number(x) -> float | None:
+    """Numero finito (anche scritto come testo), altrimenti None. I booleani non sono numeri."""
+    if isinstance(x, bool) or not isinstance(x, (int, float, str)):
+        return None
+    try:
+        v = float(x)
+    except ValueError:
+        return None
+    return v if math.isfinite(v) else None
+
+
+def valid_score(x) -> float | None:
+    """Lo score proposto se è un numero tra -1 e 1, altrimenti None."""
+    v = _number(x)
+    return v if v is not None and -1.0 <= v <= 1.0 else None
+
+
+def valid_probs(probs) -> tuple[float, ...] | None:
+    """Le probabilità delle cinque classi se sono cinque numeri tra 0 e 1 che sommano a 1 (entro
+    `PROBS_SUM_TOLERANCE`), altrimenti None."""
+    if not isinstance(probs, (list, tuple)) or len(probs) != len(CLASS_VALUES):
+        return None
+    values = [_number(p) for p in probs]
+    if any(v is None or not 0.0 <= v <= 1.0 for v in values):
+        return None
+    return tuple(values) if abs(sum(values) - 1.0) <= PROBS_SUM_TOLERANCE else None
+
+
+def resolve_score(label: str, source: str, proposed=None, probs=None) -> tuple[float, str]:
+    """(score, metodo) di un contenuto classificato `label` (RF-SOCIAL-OBB-010).
+
+    Con le probabilità delle cinque classi lo score è il loro valore atteso («valore_atteso»);
+    altrimenti è quello proposto dal modello, se è un numero tra -1 e 1 («modello»); altrimenti il
+    valore fisso della classe («classe»). Comanda sempre la classe: lo score è vincolato al suo
+    intervallo e arrotondato ai decimali della fonte."""
+    p = valid_probs(probs)
+    if p is not None:
+        return coherent_score(label, expected_score(p), source), SCORE_EXPECTED
+    v = valid_score(proposed)
+    if v is not None:
+        return coherent_score(label, v, source), SCORE_MODEL
+    return coherent_score(label, class_value(label), source), SCORE_CLASS
+
+
+def keep_score(label: str, source: str, saved, method: str | None) -> tuple[float, str]:
+    """(score, metodo) quando la classe di un contenuto già salvato viene corretta: uno score proposto
+    dal modello o ricavato dalle probabilità si mantiene, riportato nell'intervallo della nuova
+    classe, e il metodo resta quello d'origine; se lo score era il valore fisso della classe, vale
+    il valore fisso della nuova."""
+    v = valid_score(saved)
+    if method in (SCORE_MODEL, SCORE_EXPECTED) and v is not None:
+        return coherent_score(label, v, source), method
+    return coherent_score(label, class_value(label), source), SCORE_CLASS

@@ -4,3 +4,5 @@
 bertopic>=0.16
 sentence-transformers>=3.0
 scikit-learn>=1.5
+# coerenza C_v del topic modeling (prova RDI); senza, si ripiega su NPMI
+gensim>=4.3

@@ -33,7 +33,7 @@ export function ReptechNews({ projectId, filters }: { projectId: number; filters
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi label="Articoli di stampa" value={n(t.articles)} hint="Articoli che menzionano gli enti vigilati, esclusi rubriche, rassegne, quotazioni, duplicati e articoli senza corpo o titolo." />
+        <Kpi label="Articoli di stampa" value={n(t.articles)} hint="Articoli che menzionano gli enti vigilati. Esclusi: articoli senza corpo o senza titolo, titoli troppo corti, articoli con il solo titolo (per esempio da GDELT), rubriche di mercato (dal titolo) e rassegne, articoli con più di 4 enti senza ambiti di tutela, duplicati." />
         <Kpi label="Su tematiche di tutela" value={n(t.tutela)} sub={`${formatPct(t.tutela_pct)} degli articoli`}
           hint="Articoli classificati in almeno un ambito del Dizionario Tematico." />
         <Kpi label="Score medio (tematiche di tutela)" value={formatScore(t.avg_score_tutela)} sub={`tutti gli articoli ${formatScore(t.avg_score)}`}

@@ -139,15 +139,28 @@ export function ReptechAnnual({ projectId, filters }: { projectId: number; filte
   );
 }
 
+export const NOT_IN_PERIMETER_TITLE = "non nel perimetro del Dizionario Enti in quell'anno";
+
 /** Tabella per ente: ottile sulle interlocuzioni (1 = meno, 8 = più interlocuzioni per 100.000
- *  rapporti) e valori per 100.000 rapporti nei tre anni. */
-function OctileTable({ data: d }: { data: AnnualData }) {
+ *  rapporti, rango centrato) e valori per 100.000 rapporti nei tre anni. Righe: gli enti dell'anno
+ *  scelto, poi quelli presenti solo negli anni precedenti (per nome); «n.p.» = ente fuori dal
+ *  perimetro del Dizionario Enti in vigore al 31/12 di quell'anno. */
+export function OctileTable({ data: d }: { data: AnnualData }) {
   const byYear = d.years.map((y) => new Map((d.by_year[String(y)]?.entities ?? []).map((e) => [e.entity, e])));
+  const outside = d.years.map((y) => new Set(d.by_year[String(y)]?.perimeter?.not_in_perimeter ?? []));
   const current = d.by_year[String(d.year)].entities;
+  const known = new Set(current.map((e) => e.entity));
+  const others = new Map<string, AnnualEntity>();
+  for (const m of [...byYear].reverse()) {
+    for (const [k, e] of m) if (!known.has(k) && !others.has(k)) others.set(k, e);
+  }
+  const rows = [...current, ...[...others.values()].sort((a, b) => a.name.localeCompare(b.name, "it"))];
+  const anyOutside = outside.some((s) => s.size > 0);
   const cols: { key: keyof AnnualEntity; label: string }[] = [
     { key: "interlocutions_100k", label: "Interlocuzioni" }, { key: "reclami_100k", label: "Reclami" },
     { key: "esposti_100k", label: "Esposti" }, { key: "ricorsi_abf_100k", label: "Ricorsi ABF" },
   ];
+  const np = <span className="text-muted-foreground" title={NOT_IN_PERIMETER_TITLE}>n.p.</span>;
   return (
     <div className="mt-4 overflow-x-auto">
       <table className="w-full text-sm">
@@ -160,20 +173,23 @@ function OctileTable({ data: d }: { data: AnnualData }) {
           <tr>{[0, ...cols.map((_, i) => i + 1)].map((g) => d.years.map((y) => <th key={`${g}-${y}`} className="font-normal">{y}</th>))}</tr>
         </thead>
         <tbody className="divide-y">
-          {current.map((e) => (
+          {rows.map((e) => (
             <tr key={e.entity}>
               <td className="py-1.5 pr-2">{e.name}</td>
               {byYear.map((m, i) => {
+                if (outside[i].has(e.entity)) return <td key={`o${i}`} className="tabular-nums">{np}</td>;
                 const o = m.get(e.entity)?.octile;
                 return <td key={`o${i}`} className="tabular-nums">{o ? <span className={`rounded px-1.5 ${o >= 7 ? "bg-neg/15 text-neg" : o <= 2 ? "bg-pos/15 text-pos" : "bg-muted"}`}>{o}</span> : "—"}</td>;
               })}
               {cols.map((c) => byYear.map((m, i) => (
-                <td key={`${c.key}${i}`} className={`tabular-nums ${i === 2 ? "" : "text-muted-foreground"}`}>{formatRate(m.get(e.entity)?.[c.key] as number | null)}</td>
+                <td key={`${c.key}${i}`} className={`tabular-nums ${i === 2 ? "" : "text-muted-foreground"}`}>
+                  {outside[i].has(e.entity) ? np : formatRate(m.get(e.entity)?.[c.key] as number | null)}</td>
               )))}
             </tr>
           ))}
         </tbody>
       </table>
+      {anyOutside && <p className="mt-2 text-xs text-muted-foreground">n.p. = ente non nel perimetro del Dizionario Enti in vigore al 31/12 di quell'anno</p>}
     </div>
   );
 }

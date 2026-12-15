@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from app.reptech import analytics as ra
 from app.reptech.core.labels import SENTIMENT_CLASSES, score_to_class
+from app.reptech.pairs import distinct_contents, row_key
 
 KINDS = ("ente", "tematico", "periodico", "classifica")
 FORMATS = ("pdf", "xlsx", "csv")
@@ -86,6 +87,9 @@ def _neg(r) -> bool:
 
 
 def _monthly(rows, inter) -> tuple[list[str], list[list]]:
+    """Andamento mese per mese. `rows` ha una riga per valutazione, `inter` è per chiave di riga
+    (`pairs.row_key`). Post e articoli (anche quelli su tutela) si contano per contenuto; giudizi,
+    score e interlocuzioni (con risposte ed esiti) per valutazione (D8)."""
     by: dict[str, list] = defaultdict(list)
     for r in rows:
         m = ra._month(r.published_at)
@@ -98,12 +102,13 @@ def _monthly(rows, inter) -> tuple[list[str], list[list]]:
     for m in sorted(by):
         v = by[m]
         user, arts = [r for r in v if _is_user(r)], [r for r in v if _is_news(r)]
-        ils = [inter[r.id] for r in user if r.is_interlocution and r.id in inter]
+        ils = [inter[row_key(r)] for r in user if r.is_interlocution and row_key(r) in inter]
         o = ra.outcome_stats(ils)
-        out.append([m, len(user), ra._pct(sum(map(_neg, user)), len(user)), ra._avg(r.sentiment_score for r in user),
-                    sum(bool(r.is_interlocution) for r in user), o["answered"], o["resolved_pct"], len(arts),
-                    sum(bool(r.topic_primary) for r in arts), ra._pct(sum(map(_neg, arts)), len(arts)),
-                    ra._avg(r.sentiment_score for r in arts)])
+        out.append([m, len(distinct_contents(user)), ra._pct(sum(map(_neg, user)), len(user)),
+                    ra._avg(r.sentiment_score for r in user),
+                    sum(bool(r.is_interlocution) for r in user), o["answered"], o["resolved_pct"],
+                    len(distinct_contents(arts)), len(distinct_contents(r for r in arts if r.topic_primary)),
+                    ra._pct(sum(map(_neg, arts)), len(arts)), ra._avg(r.sentiment_score for r in arts)])
     return cols, out
 
 
@@ -115,6 +120,8 @@ def _sentiment_table(rows) -> Section:
 
 
 def _topic_rows(rows, names, meta, top_entities: int = 3) -> list[list]:
+    """Per ambito (quello della valutazione): post e articoli per contenuto, interlocuzioni, giudizi,
+    score ed enti per valutazione (D8), come `analytics.topic_detail`."""
     by: dict[str, list] = defaultdict(list)
     for r in rows:
         if _is_user(r) or _is_news(r):
@@ -123,8 +130,10 @@ def _topic_rows(rows, names, meta, top_entities: int = 3) -> list[list]:
     for t, v in sorted(by.items(), key=lambda x: (x[0] == "__none__", -len(x[1]), x[0])):
         ents = Counter(r.target_entity for r in v if r.target_entity).most_common(top_entities)
         out.append([names.get(t, "Nessun ambito" if t == "__none__" else t),
-                    sum(map(_is_user, v)), sum(bool(r.is_interlocution) for r in v if _is_user(r)),
-                    sum(map(_is_news, v)), ra._pct(sum(map(_neg, v)), len(v)), ra._avg(r.sentiment_score for r in v),
+                    len(distinct_contents(r for r in v if _is_user(r))),
+                    sum(bool(r.is_interlocution) for r in v if _is_user(r)),
+                    len(distinct_contents(r for r in v if _is_news(r))),
+                    ra._pct(sum(map(_neg, v)), len(v)), ra._avg(r.sentiment_score for r in v),
                     ", ".join(meta.get(k, {}).get("name", k) for k, _ in ents)])
     return out
 
@@ -133,9 +142,11 @@ _TOPIC_COLS = ["Ambito", "Post utenti", "Interlocuzioni", "Articoli", "% negativ
 
 
 def _most_negative(db: Session, rows, meta, names, n: int = TOP_CONTENTS) -> Section:
+    """Valutazioni più negative, con l'ente della valutazione: un contenuto negativo verso due enti
+    compare una volta per ente."""
     from app.models import Mention
     cand = sorted((r for r in rows if (_is_user(r) or _is_news(r)) and r.sentiment_score is not None and r.sentiment_score < 0),
-                  key=lambda r: (r.sentiment_score, -(r.likes or 0), r.id))[:n]
+                  key=lambda r: (r.sentiment_score, -(r.likes or 0), r.id, r.target_entity or ""))[:n]
     texts = {m.id: m for m in db.query(Mention.id, Mention.title, Mention.text, Mention.url)
              .filter(Mention.id.in_([r.id for r in cand]))} if cand else {}
     out = []
@@ -164,12 +175,23 @@ def _social_kv(s: dict) -> list[tuple[str, Any]]:
             ("Post dell'ente che citano un utente (@)", e["citing_users"]),
             ("Score medio dei post", p["avg_score"]), ("Giudizio medio dei post", _judgement(p["avg_score"])),
             ("Interlocuzioni", i["total"]), ("Reiterazioni", i["reiterations"]),
+            ("di cui sullo stesso argomento", i["reiterations_same_topic"]),
             ("Esplicite con risposta dell'ente (%)", i["explicit_answered_pct"]),
-            ("Tempo medio di prima risposta (min)", _minutes(i["avg_first_response_minutes"])),
+            ("Interlocuzioni con risposta dell'ente, su tutte le interlocuzioni (%)", i["answered_pct"]),
+            ("Tempo medio di prima risposta, sulle esplicite (min)", _minutes(i["avg_first_response_minutes"])),
+            ("Tempo medio di prima risposta, su tutte le interlocuzioni (min)",
+             _minutes(i["avg_first_response_minutes_all"])),
             ("Interlocuzioni con risposta", i["answered"]),
+            ("Interlocuzioni con esito positivo, su tutte le interlocuzioni", i["resolved_all"]),
+            ("di cui con risposta dell'ente", i["resolved"]),
+            ("di cui dopo che l'utente ha dovuto riscrivere (reiterazione prima dell'esito o sullo stesso argomento)",
+             i["resolved_after_reiteration"]),
             ("Esito positivo sulle interlocuzioni con risposta (%)", i["resolved_pct"]),
-            ("Risposte che invitano al privato (DM, e-mail, numero verde)", i["private_handoff"]),
-            ("Tempo medio di risoluzione (min)", _minutes(i["avg_resolution_minutes"]))]
+            ("Interlocuzioni passate in privato (DM, e-mail, numero verde)", i["private_handoff"]),
+            ("Tempo medio di risoluzione (min)", _minutes(i["avg_resolution_minutes"])),
+            ("Tempo medio di intervento (min)", _minutes(i["avg_intervention_minutes"])),
+            ("Tempo medio di risoluzione dichiarata dall'ente (min)", _minutes(i["avg_entity_resolution_minutes"])),
+            ("Tempo medio di conferma dell'utente (min)", _minutes(i["avg_user_confirmation_minutes"]))]
 
 
 def _tone_section(s: dict) -> Section:
@@ -204,7 +226,7 @@ def _filters_text(f: ra.ReptechFilters, meta, names) -> str:
     if f.channels:
         parts.append("canali " + ", ".join(f.channels))
     if f.langs:
-        parts.append("lingue " + ", ".join(f.langs))
+        parts.append("lingue " + ", ".join("non determinata" if x == "und" else x for x in f.langs))
     if f.model is not None:
         parts.append(f"modello {f.model}")
     return "; ".join(parts) or "nessuno (tutti i contenuti)"
@@ -213,8 +235,13 @@ def _filters_text(f: ra.ReptechFilters, meta, names) -> str:
 def _info(db: Session, project_id: int, f, meta, names, extra: list | None = None) -> list[tuple[str, Any]]:
     from app.reptech.registry import active_model
     from app.reptech.topic_model import active_run
+    from app.reptech import params as rp
     model, run = active_model(db, project_id), active_run(db, project_id)
+    w = rp.applied(db, project_id)         # valori dell'ultimo ricalcolo: quelli dei dati del report
     return [*(extra or []), ("Filtri", _filters_text(f, meta, names)),
+            ("Finestre del motore (giorni)", f"risposta {w['response_window_days']}, reiterazione "
+                                            f"{w['reiteration_window_days']}, esito {w['resolution_window_days']}"),
+            ("Stato dei dati", rp.pending_text(db, project_id)),
             ("Prodotto il", datetime.now(timezone.utc).replace(tzinfo=None).isoformat(timespec="seconds") + " UTC"),
             ("Modello di sentiment", model.version if model else None),
             ("Modello dei topic generali", run.model_version if run else None)]
@@ -233,7 +260,7 @@ def _entity_report(db, pid, f, meta, names, entity: str | None, year: int | None
         year = years[-1] if years else datetime.now().year
     fy = ra.ReptechFilters(period=str(year), entities=(entity,), channels=f.channels, langs=f.langs, model=f.model)
     rows = ra.fetch_rows(db, pid, fy, meta)
-    inter = ra.fetch_interlocutions(db, pid, {r.id for r in rows})
+    inter = ra.fetch_interlocutions(db, pid, {row_key(r) for r in rows})
     m = meta[entity]
     s = ra.social(rows, inter, replies_to_private=ra.entity_replies_to_private(db, pid, rows, inter))
     d = ra.news(rows, {})
@@ -275,7 +302,7 @@ def _thematic_report(db, pid, f, meta, names, topic: str | None) -> Report:
             raise ReportError("Ambito non presente nel Dizionario Tematico")
         t = ra.topic_detail(rows, topic, meta)
         sel = [r for r in rows if r.topic_primary == topic]
-        inter = ra.fetch_interlocutions(db, pid, {r.id for r in sel})
+        inter = ra.fetch_interlocutions(db, pid, {row_key(r) for r in sel})
         cols, mon = _monthly(sel, inter)
         tot = t["totals"]
         sections = [
@@ -304,7 +331,7 @@ def _thematic_report(db, pid, f, meta, names, topic: str | None) -> Report:
     gen = general_topics(db, pid)
     for scope, label, pick in (("news", "negli articoli", _is_news), ("post", "nei post degli utenti", _is_user)):
         sub = [r for r in rows if pick(r)]
-        br = ra._general_breakdown(sub, gen[scope])
+        br = ra._general_breakdown(distinct_contents(sub), gen[scope])    # topic generali per contenuto (D10)
         if br:
             sections.append(Section(f"Topic generali {label} (non supervisionati)",
                                     columns=["Topic", "Parole rappresentative", "Contenuti", "Quota (%)", "Score medio"],
@@ -316,7 +343,7 @@ def _thematic_report(db, pid, f, meta, names, topic: str | None) -> Report:
 def _periodic_report(db, pid, f, meta, names) -> Report:
     from app.reptech.topic_model import general_topics
     rows = ra.fetch_rows(db, pid, f, meta)
-    inter = ra.fetch_interlocutions(db, pid, {r.id for r in rows})
+    inter = ra.fetch_interlocutions(db, pid, {row_key(r) for r in rows})
     s = ra.social(rows, inter, replies_to_private=ra.entity_replies_to_private(db, pid, rows, inter))
     d = ra.news(rows, general_topics(db, pid)["news"])
     cols, mon = _monthly(rows, inter)

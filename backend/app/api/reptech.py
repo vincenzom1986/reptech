@@ -10,11 +10,13 @@ from sqlalchemy.orm import Session
 
 from app.api.analytics import _panel_cache_key, _require_project
 from app.api.deps import AuthCtx, get_current_user, require_role
+from app.config import settings
 from app.db import get_db
 from app.metrics import graph_cache
 from app.models import DictionaryUpload, Project
 from app.reptech import analytics as ra
 from app.reptech import dictionaries_store as ds
+from app.reptech.pairs import row_key
 
 router = APIRouter(prefix="/projects/{project_id}/reptech", tags=["reptech"])
 
@@ -57,6 +59,8 @@ async def upload_dictionary(
     ctx: AuthCtx = Depends(require_role("admin")),
 ) -> dict:
     _reptech_project(db, project_id, ctx)
+    if apply_now and settings.is_prod:
+        raise HTTPException(status_code=403, detail="«Applica subito» esiste solo negli ambienti di demo")
     if kind not in ds.KINDS:
         raise HTTPException(status_code=422, detail=f"kind deve essere uno di {list(ds.KINDS)}")
     if note:
@@ -132,10 +136,11 @@ def delete_dictionary(project_id: int, upload_id: int, db: Session = Depends(get
 def start_enrich(project_id: int, db: Session = Depends(get_db),
                  ctx: AuthCtx = Depends(require_role("admin"))) -> dict:
     """Ricalcola l'arricchimento (enti, sentiment/topic, interlocuzioni). Riservato al Supervisor:
-    la classificazione usa l'LLM configurato per l'organizzazione (costo)."""
+    la classificazione usa l'LLM configurato per l'organizzazione (costo). È l'unico avvio che valuta
+    anche le coppie arretrate dei contenuti già classificati (D15)."""
     from app.api.reptech_jobs import start_enrichment_background
     _reptech_project(db, project_id, ctx)
-    job = start_enrichment_background(project_id, ctx.org_id)
+    job = start_enrichment_background(project_id, ctx.org_id, backlog=True)    # anche le arretrate (D15)
     return _job_out(job)
 
 
@@ -151,6 +156,136 @@ def enrich_status(project_id: int, db: Session = Depends(get_db),
 def _job_out(job: dict) -> dict:
     return {k: job.get(k) for k in ("status", "kind", "stage", "total", "done", "failed", "classified", "excluded",
                                     "warning", "error", "model_id")}
+
+
+# --- parametri del motore ------------------------------------------------------------------
+
+def _params_out(db: Session, project_id: int, ctx: AuthCtx) -> dict:
+    from app.reptech import params as rp
+    row = rp.get_row(db, project_id)
+    saved, used = rp.load(db, project_id), rp.applied(db, project_id)
+    return {"params": saved, "defaults": rp.defaults(), "limits": rp.limits(),
+            # valori con cui i dati sono stati calcolati l'ultima volta; se i dati vanno ricalcolati
+            # (regole del motore, parametri, elenco degli account non privati) serve «Ricalcola»
+            "applied": used, **rp.pending_out(db, project_id),
+            "updated_by": row.updated_by if row else None,
+            "updated_at": row.updated_at.replace(tzinfo=None).isoformat(timespec="seconds")
+            if row and row.updated_at else None,
+            "editable": ctx.role in ("admin", "owner")}
+
+
+@router.get("/params")
+def get_params(project_id: int, db: Session = Depends(get_db), ctx: AuthCtx = Depends(get_current_user)) -> dict:
+    """Parametri del motore del progetto (finestre di tempo): li legge chiunque veda il progetto."""
+    _reptech_project(db, project_id, ctx)
+    return _params_out(db, project_id, ctx)
+
+
+@router.put("/params")
+def put_params(project_id: int, body: dict, db: Session = Depends(get_db),
+               ctx: AuthCtx = Depends(require_role("admin"))) -> dict:
+    """Modifica dei parametri (solo RepTech Supervisor), evento `config.reptech_params`. Si possono
+    inviare anche solo alcuni parametri; i dati cambiano al «Ricalcola» successivo."""
+    from app.reptech import params as rp
+    from app.security import audit
+    _reptech_project(db, project_id, ctx)
+    if not body:
+        raise HTTPException(status_code=422, detail="Nessun parametro da salvare")
+    try:
+        before, after = rp.save(db, project_id, body, (ctx.user.name or ctx.user.email) if ctx.user else None)
+    except rp.ParamError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    audit.record(db, "config.reptech_params", user=ctx.user,
+                 detail={"project_id": project_id, "params": after, "before": before})
+    return _params_out(db, project_id, ctx)
+
+
+# --- account non privati ----------------------------------------------------------------------
+
+def _who(ctx: AuthCtx) -> str | None:
+    return (ctx.user.name or ctx.user.email) if ctx.user else None
+
+
+def _account_out(a) -> dict:
+    from app.reptech import non_private as npa
+    return {"id": a.id, "channel": a.channel, "handle": a.handle, "category": a.category,
+            "category_label": npa.CATEGORIES.get(a.category, a.category), "note": a.note,
+            "created_by": a.created_by,
+            "created_at": a.created_at.replace(tzinfo=None).isoformat(timespec="seconds") if a.created_at else None}
+
+
+def _accounts_out(db: Session, project_id: int, ctx: AuthCtx) -> dict:
+    from app.reptech import non_private as npa
+    from app.reptech import params as rp
+    return {"items": [_account_out(a) for a in npa.list_accounts(db, project_id)],
+            "categories": [{"id": k, "label": v} for k, v in npa.CATEGORIES.items()],
+            "editable": ctx.role in ("admin", "owner"), **rp.pending_out(db, project_id)}
+
+
+@router.get("/non-private-accounts")
+def list_non_private_accounts(project_id: int, db: Session = Depends(get_db),
+                              ctx: AuthCtx = Depends(get_current_user)) -> dict:
+    """Account che il Supervisore ha dichiarato «non privati» per il progetto (fonte + account,
+    categoria). Li legge chiunque veda il progetto, come i parametri del motore."""
+    _reptech_project(db, project_id, ctx)
+    return _accounts_out(db, project_id, ctx)
+
+
+@router.post("/non-private-accounts", status_code=201)
+def add_non_private_account(project_id: int, body: dict, db: Session = Depends(get_db),
+                            ctx: AuthCtx = Depends(require_role("admin"))) -> dict:
+    """Aggiunta di una voce (solo RepTech Supervisor), evento `config.non_private_accounts`. I dati
+    cambiano al «Ricalcola» successivo."""
+    from app.reptech import non_private as npa
+    from app.security import audit
+    _reptech_project(db, project_id, ctx)
+    try:
+        a = npa.add(db, project_id, body.get("channel"), body.get("handle"), body.get("category"),
+                    body.get("note"), _who(ctx))
+    except npa.DuplicateAccount as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except npa.NonPrivateError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    out = _account_out(a)
+    audit.record(db, "config.non_private_accounts", user=ctx.user,
+                 detail={"project_id": project_id, "action": "add", "channel": out["channel"],
+                         "handle": out["handle"], "category": out["category"]})
+    return out
+
+
+@router.post("/non-private-accounts/import")
+async def import_non_private_accounts(project_id: int, file: UploadFile = File(...), db: Session = Depends(get_db),
+                                      ctx: AuthCtx = Depends(require_role("admin"))) -> dict:
+    """Caricamento da CSV (colonne fonte, account, categoria, nota). Le righe valide si aggiungono,
+    quelle non valide tornano con riga e motivo, i doppioni si ignorano e si contano."""
+    from app.reptech import non_private as npa
+    from app.security import audit
+    _reptech_project(db, project_id, ctx)
+    content = await file.read()
+    if len(content) > npa.MAX_CSV_BYTES:
+        raise HTTPException(status_code=413, detail="File troppo grande")
+    try:
+        res = npa.import_csv(db, project_id, content, _who(ctx))
+    except npa.NonPrivateError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    audit.record(db, "config.non_private_accounts", user=ctx.user,
+                 detail={"project_id": project_id, "action": "import", "file": file.filename,
+                         "added": res["added"], "duplicates": res["duplicates"], "invalid": len(res["invalid"])})
+    return {**res, **_accounts_out(db, project_id, ctx)}
+
+
+@router.delete("/non-private-accounts/{account_id}", status_code=204)
+def delete_non_private_account(project_id: int, account_id: int, db: Session = Depends(get_db),
+                               ctx: AuthCtx = Depends(require_role("admin"))) -> None:
+    from app.reptech import non_private as npa
+    from app.security import audit
+    _reptech_project(db, project_id, ctx)
+    a = npa.remove(db, project_id, account_id)
+    if a is None:
+        raise HTTPException(status_code=404, detail="Voce non trovata")
+    audit.record(db, "config.non_private_accounts", user=ctx.user,
+                 detail={"project_id": project_id, "action": "remove", "channel": a.channel, "handle": a.handle,
+                         "category": a.category})
 
 
 # --- sezioni della dashboard -----------------------------------------------------------------
@@ -211,7 +346,7 @@ def _cached(db: Session, endpoint: str, project_id: int, f: ra.ReptechFilters, c
 def _load(db: Session, project_id: int, f: ra.ReptechFilters):
     meta = ra.entity_meta(db, project_id)
     rows = ra.fetch_rows(db, project_id, f, meta)
-    inter = ra.fetch_interlocutions(db, project_id, {r.id for r in rows})
+    inter = ra.fetch_interlocutions(db, project_id, {row_key(r) for r in rows})   # per coppia (D3)
     return rows, inter, meta
 
 
@@ -409,7 +544,12 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
                      general_topic: int | None = Query(None),
                      search: str | None = Query(None, description="ricerca libera nel testo e nel titolo"),
                      db: Session = Depends(get_db), ctx: AuthCtx = Depends(get_current_user)) -> list[dict]:
-    """Testo completo dei contenuti che soddisfano i criteri (RF-WEB-DASH-SOC-OBB-010, NEWS-OBB-005)."""
+    """Testo completo dei contenuti che soddisfano i criteri (RF-WEB-DASH-SOC-OBB-010, NEWS-OBB-005).
+
+    Una voce per contenuto (D11): un contenuto compare se almeno una delle sue valutazioni (righe di
+    `fetch_rows`, una per coppia contenuto + ente) corrisponde ai filtri; `X-Total-Count` conta i
+    contenuti e la paginazione è sui contenuti distinti. `evaluations` ha una scheda per ente valutato,
+    ciascuna con la sua interlocuzione; i campi di primo livello restano quelli dell'ente principale."""
     from app.models import Interlocution, Mention, MentionEnrichment
     _reptech_project(db, project_id, ctx)
     if kind not in MENTION_KINDS:
@@ -439,13 +579,23 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
     picked = [r for r in rows if sel(r) and (not kw or kw in (r.topic_evidence or []))
               and (general_topic is None or r.topic_general == general_topic)
               and (found is None or r.id in found)]
+    # contenuti distinti (D11): prima gli id ordinati e paginati, poi le valutazioni di quegli id
+    by_id: dict[int, list] = {}
+    for r in picked:
+        by_id.setdefault(r.id, []).append(r)
+    contents = [v[0] for v in by_id.values()]
     if order == "sentiment":
-        # dal più negativo (RF-WEB-DASH-NEWS-OBB-003/004): score crescente, senza score in fondo
-        picked.sort(key=lambda r: (r.sentiment_score is None, r.sentiment_score or 0, -r.id))
+        # dal più negativo (RF-WEB-DASH-NEWS-OBB-003/004): score crescente, senza score in fondo; un
+        # contenuto si colloca con la più negativa delle sue valutazioni che corrispondono ai filtri
+        def worst(mid):
+            scores = [r.sentiment_score for r in by_id[mid] if r.sentiment_score is not None]
+            return min(scores) if scores else None
+        key = {mid: worst(mid) for mid in by_id}
+        contents.sort(key=lambda r: (key[r.id] is None, key[r.id] or 0, -r.id))
     else:
-        picked.sort(key=lambda r: (r.published_at is None, r.published_at), reverse=True)
-    response.headers["X-Total-Count"] = str(len(picked))
-    page = [r.id for r in picked[offset:offset + limit]]
+        contents.sort(key=lambda r: (r.published_at is None, r.published_at), reverse=True)
+    response.headers["X-Total-Count"] = str(len(contents))
+    page = [r.id for r in contents[offset:offset + limit]]
     if not page:
         return []
     mentions = {m.id: m for m in db.query(Mention).filter(Mention.id.in_(page))}
@@ -455,25 +605,81 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
         from app.models import MentionPrediction
         pred = {p.mention_id: p for p in db.query(MentionPrediction)
                 .filter(MentionPrediction.model_id == f.model, MentionPrediction.mention_id.in_(page))}
-    ils = {i.mention_id: i for i in db.query(Interlocution).filter(Interlocution.mention_id.in_(page))}
+    # una interlocuzione per coppia contenuto + ente (D3)
+    ils = {(i.mention_id, i.entity_key): i for i in db.query(Interlocution).filter(Interlocution.mention_id.in_(page))}
+    # interlocuzione rimasta sul vecchio ente principale (pipeline fermata dopo lo stadio degli enti)
+    ils_principal = ra.principal_fallback(db, ils, {(e.mention_id, e.target_entity) for e in enr.values()})
+    pairs = _evaluated_pairs(db, project_id, page) if f.model is None else {}
+    focus = ra._entity_filter(f, meta) or set()
     resp_ids = [x for i in ils.values() for x in (i.response_mention_id, i.outcome_mention_id) if x]
     responses = {m.id: m for m in db.query(Mention).filter(Mention.id.in_(resp_ids))} if resp_ids else {}
+    # chi ha pubblicato il contenuto che dà l'esito, per spiegare gli esiti positivi senza risposta (Q17)
+    roles = ra.outcome_roles(db, project_id, ils.values())
+    from app.reptech import params as rparams
+    response_window_days = rparams.applied(db, project_id)["response_window_days"]
 
     def iso(dt):
         return dt.replace(tzinfo=None).isoformat() if dt else None
+
+    def interlocution(il):
+        if il is None:
+            return None
+        r = responses.get(il.response_mention_id) if il.response_mention_id else None
+        return {
+            "response_text": r.text if r else None, "response_at": iso(il.response_at),
+            "response_minutes": il.response_minutes, "match_method": il.match_method,
+            "outcome": il.outcome, "private_handoff": bool(il.private_handoff),
+            "outcome_text": responses[il.outcome_mention_id].text
+            if il.outcome_mention_id in responses else None,
+            "outcome_at": iso(il.outcome_at),
+            # autore del contenuto che dà l'esito: «ente» o «utente» (None senza contenuto)
+            "outcome_by": roles.get(il.outcome_mention_id),
+            "outcome_note": ra.outcome_note(il, roles.get(il.outcome_mention_id), response_window_days),
+            "resolution_minutes": il.resolution_minutes,
+            "intervention_at": iso(il.intervention_at), "intervention_minutes": il.intervention_minutes,
+            "entity_resolution_minutes": il.entity_resolution_minutes,
+            "user_confirmation_minutes": il.user_confirmation_minutes,
+            "reiteration": il.reiteration_of is not None,
+            "reiteration_same_topic": bool(il.reiteration_same_topic)}
+
+    def card(mid, key, kind, primary, v, topic):
+        return {"entity_key": key, "entity_name": meta.get(key, {}).get("name") if key else None,
+                "kind": kind, "is_primary": primary,
+                "sentiment_class": v.sentiment_class if v else None,
+                "sentiment_score": v.sentiment_score if v else None, "topic_primary": topic,
+                "tone": v.tone if v else None, "is_interlocution": v.is_interlocution if v else None,
+                "interlocution": interlocution(ils.get((mid, key))
+                                               or (ils_principal.get((mid, key)) if primary else None))}
     out = []
     for mid in page:
-        m, e, il = mentions[mid], enr.get(mid), ils.get(mid)
+        m, e = mentions[mid], enr.get(mid)
+        il = (ils.get((mid, e.target_entity)) or ils_principal.get((mid, e.target_entity))) if e else None
         s = pred.get(mid) if f.model is not None else e
-        r = responses.get(il.response_mention_id) if il and il.response_mention_id else None
+        # una scheda per ente valutato (D11): quella dell'ente principale con la valutazione di primo
+        # livello (con `f.model` le predizioni, che esistono solo per l'ente principale, D10), poi le
+        # altre coppie valutate dei contenuti degli utenti (D5, D6). Prima l'ente filtrato, se c'è,
+        # poi il principale, poi gli altri per chiave
+        evaluations = []
+        if e is not None:
+            evaluations.append(card(mid, e.target_entity, e.mention_kind, True, s, e.topic_primary))
+            if e.author_role == "utente":
+                evaluations += [card(mid, p.entity_key, p.kind, False, p, p.topic_primary)
+                                for p in pairs.get(mid, ()) if p.entity_key != e.target_entity]
+        evaluations.sort(key=lambda c: (c["entity_key"] not in focus, not c["is_primary"], c["entity_key"] or ""))
         out.append({
             "id": m.id, "text": m.text, "title": m.title, "url": m.url, "channel": m.channel,
-            "language": m.language, "author": m.author_handle, "published_at": iso(m.published_at),
+            "language": m.language, "language_origin": e.language_origin if e else None, "author": m.author_handle, "published_at": iso(m.published_at),
             "likes": m.likes, "reposts": m.shares,
             "entity": e.target_entity if e else None,
             "entity_name": meta.get(e.target_entity, {}).get("name") if e else None,
             "mention_kind": e.mention_kind if e else None, "author_role": e.author_role if e else None,
+            # autore di un post degli utenti: utente privato oppure no, e perché ("elenco:<categoria>" |
+            # "fonte:<tipo>"); per enti e articoli la distinzione non si applica (None)
+            "is_private_user": bool(e.is_private_user) if e and e.source_type == "post" and e.author_role == "utente"
+            else None,
+            "non_private_reason": e.non_private_reason if e else None,
             "sentiment_class": s.sentiment_class if s else None, "sentiment_score": s.sentiment_score if s else None,
+            "sentiment_score_method": s.sentiment_score_method if s else None,
             "sentiment_rationale": s.sentiment_rationale if s else None,
             "topic": e.topic_primary if e else None, "topics": (e.topics or []) if e else [],
             "topic_evidence": (e.topic_evidence or []) if e else [],
@@ -481,15 +687,20 @@ def reptech_mentions(project_id: int, response: Response, f: ra.ReptechFilters =
             "tone": s.tone if s else None, "tone_confidence": s.tone_confidence if s else None,
             "tone_evidence": (s.tone_evidence or []) if s else [], "tone_source": s.tone_source if s else None,
             "sentiment_refined_from": s.sentiment_refined_from if s else None,
-            "interlocution": None if il is None else {
-                "response_text": r.text if r else None, "response_at": iso(il.response_at),
-                "response_minutes": il.response_minutes, "match_method": il.match_method,
-                "outcome": il.outcome, "private_handoff": bool(il.private_handoff),
-                "outcome_text": responses[il.outcome_mention_id].text
-                if il.outcome_mention_id in responses else None,
-                "resolution_minutes": il.resolution_minutes,
-                "reiteration": il.reiteration_of is not None},
+            "interlocution": interlocution(il),
+            "evaluations": evaluations,
         })
+    return out
+
+
+def _evaluated_pairs(db: Session, project_id: int, ids: list[int]) -> dict[int, list]:
+    """Coppie contenuto + ente valutate (`classified_at` non vuoto, D5) dei contenuti dati, per contenuto."""
+    from app.models import MentionEntity
+    out: dict[int, list] = {}
+    for p in (db.query(MentionEntity).filter(MentionEntity.project_id == project_id, MentionEntity.mention_id.in_(ids),
+                                             MentionEntity.classified_at.isnot(None))
+              .order_by(MentionEntity.mention_id, MentionEntity.entity_key)):
+        out.setdefault(p.mention_id, []).append(p)
     return out
 
 

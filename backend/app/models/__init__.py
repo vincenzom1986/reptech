@@ -16,14 +16,19 @@ from app.models.data_source import DataSource
 from app.models.ui_config import FieldRule, HelpEntry
 from app.models.audit import AuditEvent
 from app.models.retention import RetentionPolicy
+from app.models.rdi import AiConfig, RdiCorrection, RdiRun, RdiSettings, WorkerHeartbeat
 from app.models.reptech import (DictionaryUpload, EntityStats, GeneralTopic, Interlocution, MentionEnrichment,
-                                MentionEntity, MentionPrediction, ReptechModel, SupervisedEntity,
-                                TopicModelRun)
+                                MentionEntity, MentionPrediction, NonPrivateAccount, ReptechModel,
+                                ReptechParams,
+                                SupervisedEntity, TopicModelRun)
+from app.models.service import (DirectoryImport, MaintenanceNotice, PasswordHistory, SamlRequest,
+                                ServiceConfig, SupportRequest)
 
-__all__ = ["Organization", "User", "Session", "AuthToken", "Invitation",
+__all__ = ["ServiceConfig", "MaintenanceNotice", "SupportRequest", "PasswordHistory", "DirectoryImport", "SamlRequest",
+           "Organization", "User", "Session", "AuthToken", "Invitation",
            "Project", "Dataset", "Mention", "MappingTemplate", "IndexConfig",
            "AiInsight", "ProjectThemes", "ProviderKey", "MentionTheme", "MentionBrand",
            "MetricsDaily", "DictionaryUpload", "SupervisedEntity", "EntityStats", "MentionEntity",
            "MentionEnrichment", "Interlocution", "TopicModelRun", "GeneralTopic", "ReptechModel",
            "MentionPrediction", "DataSource", "HelpEntry", "FieldRule", "AuditEvent",
-           "RetentionPolicy"]
+           "RetentionPolicy", "ReptechParams", "NonPrivateAccount", "RdiRun", "RdiCorrection", "RdiSettings", "WorkerHeartbeat", "AiConfig"]

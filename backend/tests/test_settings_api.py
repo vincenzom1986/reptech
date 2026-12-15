@@ -2,13 +2,14 @@ from app.models import ProviderKey
 
 
 def test_list_keys_unconfigured(client, monkeypatch):
-    for env in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY"):
+    for env in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY",
+                "AZURE_API_KEY", "AZURE_AI_API_KEY"):
         monkeypatch.delenv(env, raising=False)
     r = client.get("/settings/llm-keys")
     assert r.status_code == 200
     body = r.json()
     provs = {x["provider"] for x in body}
-    assert provs == {"anthropic", "openai", "openrouter", "gemini"}
+    assert provs == {"anthropic", "openai", "openrouter", "gemini", "azure", "azure_ai"}
     assert all(x["configured"] is False and x["source"] is None and x["hint"] is None for x in body)
 
 

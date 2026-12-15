@@ -24,9 +24,11 @@ from app.metrics.dedup import norm_text
 from reptech_ml.dictionaries import Entity
 from reptech_ml.entities import EntityMatcher, target_of
 from app.reptech.core.sources import (  # noqa: F401 — condivisi con l'applicazione
-    MAX_ENTITIES_NEWS, NEWS_CHANNELS, ROUNDUP_RE, SPONSOR_RE, source_type_of)
+    MARKET_RE, MAX_ENTITIES_NEWS, NEWS_CHANNELS, ROUNDUP_RE, SPONSOR_RE, source_type_of)
 
-_SPONSOR_RE, _ROUNDUP_RE, _MAX_ENTITIES_NEWS = SPONSOR_RE, ROUNDUP_RE, MAX_ENTITIES_NEWS
+# Il corpus non ha il titolo: rubriche di mercato e rassegne si cercano nel testo, come prima di I17
+_SPONSOR_RE, _MAX_ENTITIES_NEWS = SPONSOR_RE, MAX_ENTITIES_NEWS
+_ROUNDUP_RE = re.compile(f"{MARKET_RE.pattern}|{ROUNDUP_RE.pattern}", re.IGNORECASE)
 
 STAT_KEYS = ("read", "empty_or_short", "spam", "duplicate", "sponsorship", "news_roundup",
              "no_entity", "kept")

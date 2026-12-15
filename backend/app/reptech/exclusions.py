@@ -1,29 +1,24 @@
 """Arricchimento RepTech — stadio A2: esclusioni dal dataset di interesse.
 
 Post sponsorizzati (RF-SOCIAL-OBB-002) e articoli non rilevanti (RF-NEWS-OBB-002: corpo o titolo
-più corti di 3 caratteri, rubriche/rassegne/quotazioni, articoli che citano troppi enti, duplicati).
+assenti o più corti di 3 caratteri, corpo che ripete il solo titolo, rubriche/rassegne/quotazioni,
+articoli che citano più di 4 enti senza un ambito del Dizionario Tematico, duplicati).
 Idempotente: ricalcola il motivo di tutte le righe a ogni run. Le righe escluse non vengono
 classificate (niente costo LLM) e sono fuori da tutti gli indicatori.
 """
 from __future__ import annotations
 
 import hashlib
-import re
 from collections import Counter
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models import Mention, MentionEnrichment, MentionEntity
-from app.reptech.core.sources import exclusion_reason
+from app.reptech.classifier import _TopicVersions
+from app.reptech.core.sources import MAX_ENTITIES_NEWS, content_of, exclusion_reason, norm_text as _norm
 
 BATCH = 1000
-_URL_RE = re.compile(r"https?://\S+")
-_WORD_RE = re.compile(r"\w+", re.UNICODE)
-
-
-def _norm(t: str | None) -> str:
-    return " ".join(_WORD_RE.findall(_URL_RE.sub(" ", (t or "").lower())))
 
 
 def news_dup_key(title: str | None, text: str | None) -> str:
@@ -44,8 +39,16 @@ def pick_duplicates(items: list[tuple[str, object, int]]) -> set[int]:
     return dup
 
 
+def _has_topic(topic_versions: _TopicVersions, title, text, published) -> bool:
+    """Almeno un ambito del Dizionario Tematico valido alla data dell'articolo (regole a parole
+    chiave su titolo + corpo): un articolo con molti enti che tocca un ambito resta (I17)."""
+    _, _, rules = topic_versions.for_date(published.date() if published else None)
+    return rules is not None and bool(rules.all_topics(content_of(title, text, "news")))
+
+
 def run_exclusions(db: Session, project_id: int) -> dict[str, int]:
     E, M = MentionEnrichment, Mention
+    topic_versions = _TopicVersions(db, project_id)
     base = (db.query(E, M.title, M.text, M.published_at)
             .join(M, M.id == E.mention_id).filter(E.project_id == project_id))
     news_keys: list[tuple[str, object, int]] = []
@@ -60,7 +63,11 @@ def run_exclusions(db: Session, project_id: int) -> dict[str, int]:
         n_ent = dict(db.query(MentionEntity.mention_id, func.count(MentionEntity.id))
                      .filter(MentionEntity.mention_id.in_(ids)).group_by(MentionEntity.mention_id).all())
         for enr, title, text, published in chunk:
-            reason = exclusion_reason(enr.source_type, title, text, n_ent.get(enr.mention_id, 0))
+            n = n_ent.get(enr.mention_id, 0)
+            # le regole tematiche servono solo agli articoli oltre la soglia degli enti
+            has_topic = (enr.source_type == "news" and n > MAX_ENTITIES_NEWS
+                         and _has_topic(topic_versions, title, text, published))
+            reason = exclusion_reason(enr.source_type, title, text, n, has_topic=has_topic)
             enr.excluded_reason = reason
             if reason:
                 counts[reason] += 1

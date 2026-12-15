@@ -11,12 +11,67 @@ export function formatMinutes(min: number | null | undefined): string {
   return h % 24 ? `${d} g ${h % 24} h` : `${d} g`;
 }
 
+/** Lingua del contenuto (RF-SOCIAL-OBB-011): «und» è la lingua non determinata (testo insufficiente). */
+export function languageLabel(code: string): string {
+  return code === "und" ? "non determinata" : code;
+}
+
+/** Dicitura della lingua nel lettore: se dedotta dal testo (fonte senza lingua) lo dichiara. */
+export function languageText(code: string | null | undefined, origin: string | null | undefined): string | null {
+  if (!code) return null;
+  return `lingua: ${languageLabel(code)}${origin === "dedotta" && code !== "und" ? " (dedotta dal testo)" : ""}`;
+}
+
+/** Categorie degli account non privati (come in `backend/app/reptech/non_private.py`). */
+export const NON_PRIVATE_CATEGORY_LABEL: Record<string, string> = {
+  testata: "Testata o giornalista", azienda: "Azienda", istituzione: "Istituzione", associazione: "Associazione", altro: "Altro",
+};
+
+/** Dicitura dell'autore di un post degli utenti nel lettore: «utente privato», oppure perché non lo è
+ *  (è nell'elenco degli account non privati, o la fonte lo dichiara). Enti e articoli: nulla. */
+export function authorStatusText(m: { is_private_user?: boolean | null; non_private_reason?: string | null }): string | null {
+  if (m.is_private_user == null) return null;
+  if (m.is_private_user) return "utente privato";
+  const reason = m.non_private_reason ?? "";
+  const cut = reason.indexOf(":");
+  const kind = cut < 0 ? "" : reason.slice(0, cut);
+  const value = cut < 0 ? "" : reason.slice(cut + 1);
+  if (kind === "elenco") return `account non privato: ${(NON_PRIVATE_CATEGORY_LABEL[value] ?? value).toLowerCase()}`;
+  if (kind === "fonte") return `account non privato (dichiarato dalla fonte: ${value})`;
+  return "account non privato";
+}
+
+/** Tempi presenti su un'interlocuzione oltre alla prima risposta (RF-SOCIAL-OBB-005), dall'interlocuzione:
+ *  intervento dell'ente, risoluzione dichiarata dall'ente, conferma dell'utente. Solo quelli valorizzati. */
+export function interlocutionTimes(i: {
+  intervention_minutes?: number | null; entity_resolution_minutes?: number | null; user_confirmation_minutes?: number | null;
+}): string[] {
+  const out: string[] = [];
+  if (i.intervention_minutes != null) out.push(`intervento dopo ${formatMinutes(i.intervention_minutes)}`);
+  if (i.entity_resolution_minutes != null) out.push(`risoluzione dichiarata dall'ente dopo ${formatMinutes(i.entity_resolution_minutes)}`);
+  if (i.user_confirmation_minutes != null) out.push(`conferma dell'utente dopo ${formatMinutes(i.user_confirmation_minutes)}`);
+  return out;
+}
+
 export function formatPct(v: number | null | undefined): string {
   return v === null || v === undefined ? "—" : `${v.toLocaleString("it-IT", { maximumFractionDigits: 1 })}%`;
 }
 
 export function formatScore(v: number | null | undefined): string {
   return v === null || v === undefined ? "—" : v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** Dicitura breve del metodo con cui è stato ottenuto lo score di sentiment (accanto allo score). */
+export const SCORE_METHOD_TEXT: Record<string, string> = {
+  modello: "dal modello", valore_atteso: "valore atteso sulle probabilità", classe: "valore della classe",
+};
+export const SCORE_METHOD_HINT: Record<string, string> = {
+  modello: "Score proposto dal modello linguistico insieme alla classe, riportato nell'intervallo della classe",
+  valore_atteso: "Score ricavato come valore atteso sulle probabilità delle cinque classi, riportato nell'intervallo della classe",
+  classe: "Score pari al valore fisso della classe: il contenuto è stato classificato prima dello score continuo, oppure il modello non ha proposto uno score valido",
+};
+export function scoreMethodText(method: string | null | undefined): string | null {
+  return method ? SCORE_METHOD_TEXT[method] ?? null : null;
 }
 
 /** Colori delle 5 classi (token --neg/--neu/--pos, intensità per le classi "fortemente"). */
@@ -84,7 +139,9 @@ export function topicSeriesLabel(t: string): string {
 export const EXCLUSION_LABEL: Record<string, string> = {
   sponsor: "post sponsorizzati",
   empty_body: "articoli senza corpo",
+  no_title: "articoli senza titolo",
   short_title: "titoli troppo corti",
+  title_only: "articoli con il solo titolo",
   roundup: "rubriche, rassegne e quotazioni",
   multi_entity: "articoli che citano troppi enti",
   duplicate: "articoli duplicati",

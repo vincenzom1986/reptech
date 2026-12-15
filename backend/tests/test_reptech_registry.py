@@ -102,3 +102,27 @@ def test_pipeline_uses_active_llm_model(db, db_org_id, monkeypatch):
     pipeline.run_pipeline(db, pid, job)
     assert seen == ["x/y"] and job["classified"] == 2
     assert db.query(MentionPrediction).filter_by(model_id=m.id).count() == 2
+
+
+def test_activate_resets_non_principal_pairs(db, db_org_id):
+    """D14: le predizioni valgono per l'ente principale; contenuto e coppia principale le prendono,
+    le altre coppie tornano da valutare (nessun indicatore mescola due modelli)."""
+    from app.models import MentionEntity
+    from app.reptech.pairs import EVAL_FIELDS
+    pid, ds = make_project(db, db_org_id)
+    upload(db, pid, ENTI)
+    upload(db, pid, TEMATICO, kind="tematico")
+    m = add(db, pid, ds, "@bancaxyz conto bloccato, @banca_abc idem", author="anna")
+    run_entities(db, pid)
+    run_classification(db, pid, NEG)
+    pairs = {p.entity_key: p for p in db.query(MentionEntity).filter_by(mention_id=m)}
+    assert pairs["abc"].sentiment_class == "negativo"
+    pos_id = classify_into_predictions(db, pid, POS)["model_id"]
+    assert registry.activate(db, pid, pos_id) == 1
+    db.expire_all()
+    pairs = {p.entity_key: p for p in db.query(MentionEntity).filter_by(mention_id=m)}
+    e = db.get(MentionEnrichment, m)
+    assert (e.sentiment_class, e.model_versions["sentiment"]) == ("positivo", "fake@pos")
+    assert (pairs["xyz"].sentiment_class, pairs["xyz"].model_versions["sentiment"]) == ("positivo", "fake@pos")
+    assert pairs["xyz"].topics == e.topics == ["conti", "app"] and pairs["xyz"].classified_at is not None
+    assert all(getattr(pairs["abc"], f) is None for f in EVAL_FIELDS)

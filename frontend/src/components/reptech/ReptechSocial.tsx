@@ -44,7 +44,7 @@ export function ReptechSocial({ projectId, filters, onFilters, data: given, show
         <Panel title="Post degli utenti nel tempo" hint="Numero di post al mese, distinti per menzione esplicita e implicita."><MonthlyKindChart data={p.monthly} /></Panel>
         <Panel title="Sentiment dei post"><SentimentDistribution split={p.sentiment} /></Panel>
         <TopicsWithPrivate all={p.topics} priv={p.topics_private} onPick={pickTopic} />
-        <Panel title="Repost e like dei post" hint="Totale, media per post e andamento mensile della media.">
+        <Panel title="Repost e like dei post" hint="Totale, media per post e andamento mensile della media. La media è calcolata sui post per cui il dato è disponibile.">
           <div className="space-y-4">
             <PopularityBlock label="Repost" p={p.popularity.all.reposts} />
             <PopularityBlock label="Like" p={p.popularity.all.likes} />
@@ -70,11 +70,12 @@ export function ReptechSocial({ projectId, filters, onFilters, data: given, show
       <h3 className="pt-2 text-base font-semibold">Interlocuzioni</h3>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Interlocuzioni" value={n(i.total)} sub={`${n(i.explicit)} esplicite · ${n(i.implicit)} implicite`} />
-        <Kpi label="Reiterazioni" value={n(i.reiterations)} sub={`${formatPct(i.reiterations_pct)} delle interlocuzioni`}
-          hint="Lo stesso utente riapre un'interlocuzione verso lo stesso ente, sullo stesso tema, entro 7 giorni." />
+        <Kpi label="Reiterazioni" value={n(i.reiterations)}
+          sub={`${formatPct(i.reiterations_pct)} delle interlocuzioni · di cui ${n(i.reiterations_same_topic ?? 0)} sullo stesso argomento`}
+          hint="Lo stesso utente si rivolge di nuovo allo stesso ente entro la finestra di reiterazione dall'invio precedente (7 giorni, se il Supervisore non l'ha modificata). «Sullo stesso argomento»: nella stessa finestra aveva già scritto sullo stesso ambito di tutela." />
         <Kpi label="Esplicite con risposta dell'ente" value={formatPct(i.explicit_answered_pct)} sub={`${n(i.explicit_answered)} su ${n(i.explicit)}`} />
         <Kpi label="Tempo medio di prima risposta" value={formatMinutes(i.avg_first_response_minutes)}
-          hint="Dalla pubblicazione del post dell'utente alla prima risposta dell'account dell'ente (dai metadati del thread o, in mancanza, dalla risposta che cita l'utente entro 7 giorni)." />
+          hint="Dalla pubblicazione del post dell'utente alla prima risposta dell'account dell'ente (il primo nel tempo tra il post collegato dai metadati del thread, a qualunque distanza, e il post che cita l'utente entro la finestra di risposta: 7 giorni, se il Supervisore non l'ha modificata)." />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Interlocuzioni nel tempo"><MonthlyKindChart data={i.monthly} /></Panel>
@@ -99,16 +100,16 @@ export function ReptechSocial({ projectId, filters, onFilters, data: given, show
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Esito positivo" value={formatPct(i.resolved_pct)} sub={`${n(i.resolved)} su ${n(i.answered)} interlocuzioni con risposta`}
-          hint="Quota di interlocuzioni risolte sul totale di quelle che hanno ricevuto risposta: l'utente dichiara risolto o ringrazia (o scrive in positivo verso l'ente), oppure l'ente conferma la risoluzione, entro 14 giorni dalla risposta." />
+          hint="Quota di interlocuzioni risolte sul totale di quelle che hanno ricevuto risposta: l'utente dichiara risolto o ringrazia (o scrive in positivo verso l'ente), oppure l'ente conferma la risoluzione, entro la finestra dell'esito dalla risposta (14 giorni, se il Supervisore non l'ha modificata)." />
         <Kpi label="Tempo medio di risoluzione" value={formatMinutes(i.avg_resolution_minutes)}
           hint="Dalla pubblicazione del post dell'utente al contenuto che attesta l'esito positivo." />
-        <Kpi label="Risposte che invitano al privato" value={n(i.private_handoff)}
-          sub={`${formatPct(i.answered ? (100 * i.private_handoff) / i.answered : null)} delle risposte · ${n(i.outcomes.in_privato)} senza seguito pubblico`}
-          hint="Risposte che spostano la conversazione in DM, messaggio privato, e-mail o numero verde. Se poi non segue altro in pubblico l'esito non è osservabile e resta 'in privato, senza seguito'." />
+        <Kpi label="Interlocuzioni passate in privato" value={n(i.private_handoff)}
+          sub={`${formatPct(i.answered ? (100 * i.private_handoff) / i.answered : null)} delle interlocuzioni con risposta · ${n(i.outcomes.in_privato)} senza seguito pubblico`}
+          hint="Interlocuzioni la cui risposta dell'ente invita a proseguire in DM, messaggio privato, e-mail o numero verde. Se poi non segue altro in pubblico l'esito non è osservabile e resta 'in privato, senza seguito'." />
         <Kpi label="Esito negativo" value={n(i.outcomes.negativo)}
           hint="Dopo la risposta l'utente dichiara che il problema persiste, scrive in negativo verso l'ente o riapre l'interlocuzione sullo stesso tema." />
       </div>
-      <Panel title="Esito delle interlocuzioni con risposta" hint="Primo segnale decisivo nei 14 giorni successivi alla risposta dell'ente.">
+      <Panel title="Esito delle interlocuzioni con risposta" hint="Primo segnale decisivo dopo la risposta dell'ente, entro la finestra dell'esito (14 giorni, se il Supervisore non l'ha modificata).">
         <OutcomeBar outcomes={i.outcomes} />
       </Panel>
       {showReader && <MentionReader projectId={projectId} filters={filters} />}
