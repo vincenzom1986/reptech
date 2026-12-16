@@ -1508,13 +1508,21 @@ export interface RdiDecision { value: RdiValue; confirmed_model: boolean; note: 
 export interface RdiCase {
   index: number; post_id: string; text: string; model: RdiValue; uncertainty: number; disagreement: boolean;
   reasons: string[]; evidence: RdiSentimentEvidence | RdiTopicEvidence | RdiTmEvidence; decision: RdiDecision | null;
+  /** false = i due motori concordano: caso consultabile ma non da rivedere per primo. */
+  priority?: boolean;
+  /** Email di chi deve rivederlo, dopo «Dividi i casi». */
+  assignee?: string | null;
 }
 export interface RdiTaskCounts { cases: number; reviewed: number; corrected: number }
 export type RdiCounts = Record<RdiTask, RdiTaskCounts>;
 export interface RdiOption { value: string | number; label: string; parent?: string | null; propagate?: boolean }
+export interface RdiPerson { email: string; name: string }
 export interface RdiReview {
   task: RdiTask; label: string; available: boolean; message: string | null; criterion: string; found: number;
   cases: RdiCase[]; options: RdiOption[]; counts: RdiCounts;
+  priority?: Record<RdiTask, { cases: number; reviewed: number }>;
+  /** Chi sta guardando, chi può rivedere e fra chi sono divisi i casi (email). */
+  me?: string | null; people?: RdiPerson[]; assigned_to?: string[];
   rationale: { status: string; requested?: number; received?: number } | null;
 }
 export interface RdiCorrectionRow {
@@ -1581,17 +1589,22 @@ export const retryRdiRun = async (id: number) =>
 export const getRdiReview = async (id: number, task: RdiTask) =>
   jsonOrError<RdiReview>(await apiFetch(`/rdi/runs/${id}/review?task=${task}`), "revisione");
 const reviewUrl = (id: number, task: RdiTask, postId: string) => `/rdi/runs/${id}/review/${task}/${encodeURIComponent(postId)}`;
-export const saveRdiDecision = async (id: number, task: RdiTask, postId: string, value: RdiValue, note?: string | null) =>
+export const saveRdiDecision = async (id: number, task: RdiTask, postId: string, value: RdiValue, note?: string | null,
+  seen?: string | null) =>
   jsonOrError<{ decision: RdiDecision; counts: RdiCounts }>(await apiFetch(reviewUrl(id, task, postId),
-    { ...rdiJson, method: "PUT", body: JSON.stringify({ value, note: note?.trim() || null }) }), "decisione");
-export async function deleteRdiDecision(id: number, task: RdiTask, postId: string): Promise<void> {
-  const r = await apiFetch(reviewUrl(id, task, postId), { method: "DELETE" });
+    { ...rdiJson, method: "PUT", body: JSON.stringify({ value, note: note?.trim() || null, seen }) }), "decisione");
+export async function deleteRdiDecision(id: number, task: RdiTask, postId: string, seen?: string | null): Promise<void> {
+  const r = await apiFetch(`${reviewUrl(id, task, postId)}${seen ? `?seen=${encodeURIComponent(seen)}` : ""}`, { method: "DELETE" });
   if (!r.ok) await jsonOrError(r, "ripristino");
 }
+/** Divide i casi da rivedere di tutti i task, non ancora decisi, fra le persone indicate (lista vuota: annulla). */
+export const assignRdiCases = async (id: number, people: string[]) =>
+  jsonOrError<{ assigned: Record<string, number> }>(await apiFetch(`/rdi/runs/${id}/review-assign`,
+    { ...rdiJson, body: JSON.stringify({ people }) }), "divisione dei casi");
 /** Decisioni su più casi in una sola operazione (tutte o nessuna): `save` con il valore di ogni post, `restore` le toglie. */
 export interface RdiBulkResult { saved: number; confirmed: number; corrected: number; removed: number; counts: RdiCounts }
 export const bulkRdiDecisions = async (id: number, task: RdiTask, action: "save" | "restore",
-  items: { post_id: string; value?: RdiValue }[], note?: string | null) =>
+  items: { post_id: string; value?: RdiValue; seen?: string | null }[], note?: string | null) =>
   jsonOrError<RdiBulkResult>(await apiFetch(`/rdi/runs/${id}/review/${task}/bulk`,
     { ...rdiJson, body: JSON.stringify({ action, items, note: note?.trim() || null }) }), "decisione massiva");
 export const listRdiCorrections = async (id: number) =>

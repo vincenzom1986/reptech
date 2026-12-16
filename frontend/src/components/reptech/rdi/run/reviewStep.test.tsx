@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { RdiOption } from "@/api";
-import { ReviewTable, type ReviewTableProps, bulkNotice, namesFromOptions, rationaleNote, reviewTabs } from "./ReviewStep";
+import { SplitPanel, ReviewTable, type ReviewTableProps, bulkNotice, namesFromOptions, rationaleNote, reviewTabs } from "./ReviewStep";
 import { bulkItems, currentValue, filterRows, llmValue, reasonsOf, removeTopic, rowStatus, topicChoices } from "./reviewTable";
 import { counts, review, sentimentCase, tmCase, topicCase } from "./testFixtures";
 
@@ -157,10 +157,42 @@ describe("ritocchi della tabella", () => {
     const html = view({ task: "topic", review: review({ task: "topic", cases: [empty], options: TOPIC_OPTS }) });
     const caption = /<div class="text-xs text-muted-foreground">in disaccordo<\/div>/;
     expect(html).not.toMatch(caption);
-    expect(html).toContain("d&#x27;accordo");
+    expect(html).toContain("il motore locale dice altro");        // la proposta coincide con l'LLM, il locale no
     expect(view()).toMatch(caption);                              // sentiment: positivo contro negativo
     expect(html).toContain("<strong>1 caso incerto</strong>");
     expect(html).toContain("mostrato il caso più incerto su 3");
     expect(html).toContain("1 caso mostrato");
+  });
+});
+
+describe("priorità e divisione dei casi", () => {
+  const people = [{ email: "m@x.it", name: "Matteo" }, { email: "v@x.it", name: "Vincenzo" }];
+  const cases = [topicCase({ priority: true, assignee: "m@x.it" }), topicCase({ index: 3, post_id: "p3", priority: true, assignee: "v@x.it",
+    decision: { value: ["Carte"], confirmed_model: false, note: null, decided_by: "v@x.it", created_at: null } }),
+    topicCase({ index: 4, post_id: "p8", priority: false })];
+  const r = review({ task: "topic", found: 3, cases, options: TOPIC_OPTS, me: "m@x.it", people, assigned_to: ["m@x.it", "v@x.it"] });
+
+  it("filtra per coda e per persona", () => {
+    const f = { status: "all" as const, reason: "", q: "" };
+    expect(filterRows(cases, { ...f, queue: "priority" }).map((c) => c.post_id)).toEqual(["p2", "p3"]);
+    expect(filterRows(cases, { ...f, queue: "rest" }).map((c) => c.post_id)).toEqual(["p8"]);
+    expect(filterRows(cases, { ...f, queue: "priority", who: "v@x.it" }).map((c) => c.post_id)).toEqual(["p3"]);
+    expect(filterRows([sentimentCase()], { ...f, queue: "priority" })).toHaveLength(1);     // giri e API senza il campo
+  });
+  it("mostra quanti casi vengono prima, di chi sono e chi ha deciso", () => {
+    const html = view({ task: "topic", review: r, queue: "priority" });
+    expect(html).toContain("Da rivedere per primi (2)");
+    expect(html).toContain("Motori concordi (1)");
+    expect(html).toContain("I miei casi (0 di 1 fatti)");
+    expect(html).toContain("Vincenzo (1 di 1 fatti)");
+    expect(html).toContain("assegnato a te");
+    expect(html).toContain("da Vincenzo");
+    expect(html).toContain("Cambia la divisione");
+    expect(html).not.toContain("Post n. p8");
+  });
+  it("pannello della divisione", () => {
+    const html = renderToStaticMarkup(<SplitPanel people={people} assigned={[]} busy={false} onSplit={noop} onClose={noop} />);
+    expect(html).toContain("Dividi fra 2 persone");
+    expect(html).not.toContain("Togli la divisione");
   });
 });
