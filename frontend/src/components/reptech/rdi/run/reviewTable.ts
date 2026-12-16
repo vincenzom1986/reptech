@@ -25,9 +25,15 @@ export function llmValue(task: RdiTask, c: RdiCase, options: RdiOption[]): RdiVa
   }
   return null;
 }
-export function filterRows(cases: RdiCase[], f: { status: RowFilter; reason: string; q: string }): RdiCase[] {
+/** Coda dei casi: prima quelli dove serve una persona, a parte quelli in cui i due motori concordano. */
+export type Queue = "priority" | "rest" | "all";
+export const inQueue = (c: RdiCase, queue: Queue) => queue === "all" || (queue === "priority") === (c.priority !== false);
+/** Un caso, un solo revisore: assegnato a un'altra persona = sola lettura. */
+export const isLocked = (c: RdiCase, me?: string | null) => !!c.assignee && c.assignee !== me;
+export function filterRows(cases: RdiCase[], f: { status: RowFilter; reason: string; q: string; queue?: Queue; who?: string }): RdiCase[] {
   const q = f.q.trim().toLowerCase();
   return cases.filter((c) => (f.status === "all" || (f.status === "todo") === !c.decision)
+    && inQueue(c, f.queue ?? "all") && (!f.who || c.assignee === f.who)
     && (!f.reason || c.reasons.includes(f.reason))
     && (!q || c.text.toLowerCase().includes(q) || c.post_id.toLowerCase().includes(q)));
 }

@@ -1,13 +1,13 @@
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import type { RdiCase, RdiCounts, RdiOption, RdiReview, RdiSentimentEvidence, RdiTask, RdiValue } from "@/api";
-import { bulkRdiDecisions, deleteRdiDecision, getRdiReview, saveRdiDecision } from "@/api";
+import type { RdiCase, RdiCounts, RdiOption, RdiPerson, RdiReview, RdiSentimentEvidence, RdiTask, RdiValue } from "@/api";
+import { assignRdiCases, bulkRdiDecisions, deleteRdiDecision, getRdiReview, saveRdiDecision } from "@/api";
 import { Button, EmptyState, ErrorBlock, InlineMessage, NativeSelect, TableSkeleton, TextInput, UnderlineTabPanel, UnderlineTabs,
   typography, type UnderlineTabItem } from "@/design-system";
 import { cn } from "@/lib/utils";
 import { CaseDetails } from "./EvidencePanel";
 import { TASKS, fmtValue, pct } from "./format";
 import { MAX_TOPICS, toggleClosed } from "./reviewKeys";
-import { type BulkKind, ROW_FILTER_LABEL, type RowFilter, type RowStatus, STATUS_TEXT, bulkItems, currentValue, filterRows,
+import { type BulkKind, type Queue, ROW_FILTER_LABEL, type RowFilter, type RowStatus, STATUS_TEXT, bulkItems, currentValue, filterRows, inQueue, isLocked,
   llmValue, reasonsOf, removeTopic, rowStatus, sameValue, topicChoices } from "./reviewTable";
 
 const msg = (e: unknown) => String((e as Error)?.message ?? e);
@@ -21,8 +21,8 @@ const STATUS_CLASS: Record<RowStatus, string> = {
   todo: "bg-muted text-muted-foreground", confirmed: "bg-[hsl(var(--pos)/0.12)] text-pos", corrected: "bg-accent text-accent-foreground",
 };
 
-/** Schede dei task con il contatore «rivisti / casi incerti». */
-export function reviewTabs(counts: RdiCounts | null | undefined): UnderlineTabItem<RdiTask>[] {
+/** Schede dei task con il contatore «rivisti / casi da rivedere». */
+export function reviewTabs(counts: RdiCounts | RdiReview["priority"] | null): UnderlineTabItem<RdiTask>[] {
   return TASKS.map((t) => ({
     key: t, label: TAB_LABEL[t],
     badge: counts ? (
@@ -95,6 +95,34 @@ function DecisionCell({ task, c, options, names, busy, onDecide }: {
   );
 }
 
+/** Divisione dei casi fra le persone: si sceglie chi rivede, il server li ripartisce in parti uguali. */
+export function SplitPanel({ people, assigned, busy, onSplit, onClose }: {
+  people: RdiPerson[]; assigned: string[]; busy: boolean; onSplit: (emails: string[]) => void; onClose: () => void;
+}) {
+  const [on, setOn] = useState<string[]>(assigned.length ? assigned : people.map((p) => p.email));
+  return (
+    <fieldset className="space-y-3 rounded-lg border bg-card px-4 py-3" disabled={busy}>
+      <legend className="px-1 text-sm font-semibold">Chi rivede i casi?</legend>
+      <div className="flex flex-wrap gap-x-5 gap-y-2">
+        {people.map((p) => (
+          <label key={p.email} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="h-4 w-4 accent-[hsl(var(--primary))]" checked={on.includes(p.email)}
+              onChange={(e) => setOn((s) => (e.target.checked ? [...s, p.email] : s.filter((x) => x !== p.email)))} />
+            <span>{p.name} <span className={typography.caption}>{p.email}</span></span>
+          </label>
+        ))}
+      </div>
+      <p className={typography.caption}>I casi ancora da decidere dei tre task si dividono in parti uguali. Ogni caso va a una sola persona, e solo lei può deciderlo. Quelli già decisi restano a chi li ha decisi. Se manca qualcuno, deve prima accettare l'invito.</p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" disabled={busy || !on.length} onClick={() => onSplit(people.map((p) => p.email).filter((e) => on.includes(e)))}>
+          {on.length === 1 ? "Assegna tutto a 1 persona" : `Dividi fra ${on.length} persone`}</Button>
+        {assigned.length > 0 && <Button size="sm" variant="outline" disabled={busy} onClick={() => onSplit([])}>Togli la divisione</Button>}
+        <Button size="sm" variant="outline" disabled={busy} onClick={onClose}>Chiudi</Button>
+      </div>
+    </fieldset>
+  );
+}
+
 function NoteField({ c, busy, onSave }: { c: RdiCase; busy: boolean; onSave: (note: string) => void }) {
   const [note, setNote] = useState(c.decision?.note ?? "");
   useEffect(() => { setNote(c.decision?.note ?? ""); }, [c.decision?.note]);
@@ -113,6 +141,9 @@ function NoteField({ c, busy, onSave }: { c: RdiCase; busy: boolean; onSave: (no
 export interface ReviewTableProps {
   task: RdiTask; onTask: (t: RdiTask) => void; review: RdiReview | null; loadError: string | null; onRetry: () => void;
   status: RowFilter; onStatus: (f: RowFilter) => void; reason: string; onReason: (r: string) => void; q: string; onQ: (q: string) => void;
+  queue?: Queue; onQueue?: (q: Queue) => void;
+  /** Email della persona di cui si vedono i casi ("" = tutte). */
+  who?: string; onWho?: (email: string) => void; onSplit?: (emails: string[]) => void; splitting?: boolean; onSplitOpen?: (open: boolean) => void;
   /** Righe selezionate e righe con i dettagli aperti, per indice (gli id dei post possono ripetersi). */
   selected: Set<number>; onSelect: (indexes: number[], on: boolean) => void; open: Set<number>; onToggleOpen: (index: number) => void;
   busy: Set<number>; bulkBusy: boolean; error: string | null; notice: string | null; llmModel?: string | null;
@@ -160,10 +191,19 @@ export function ReviewTable(p: ReviewTableProps) {
   else if (!r.cases.length) body = <EmptyState title="Nessun caso incerto per questo task" description={`Criterio: ${r.criterion}`} />;
   else {
     const names = namesFromOptions(r.options);
-    const rows = filterRows(r.cases, { status: p.status, reason: p.reason, q: p.q });
-    const allOn = rows.length > 0 && rows.every((c) => p.selected.has(c.index));
-    const by = (s: RowStatus) => r.cases.filter((c) => rowStatus(c) === s).length;
-    const count = (f: RowFilter) => filterRows(r.cases, { status: f, reason: "", q: "" }).length;
+    const queue = p.queue ?? "all";
+    const who = p.who ?? "";
+    const scope = r.cases.filter((c) => inQueue(c, queue) && (!who || c.assignee === who));
+    const rest = r.cases.filter((c) => c.priority === false).length;
+    const main = r.cases.length - rest;
+    const people = r.people ?? [];
+    const assigned = r.assigned_to ?? [];
+    const nameOf = (email: string) => people.find((x) => x.email === email)?.name ?? email;
+    const rows = filterRows(r.cases, { status: p.status, reason: p.reason, q: p.q, queue, who });
+    const open = rows.filter((c) => !isLocked(c, r.me));
+    const allOn = open.length > 0 && open.every((c) => p.selected.has(c.index));
+    const by = (s: RowStatus) => scope.filter((c) => rowStatus(c) === s).length;
+    const count = (f: RowFilter) => filterRows(scope, { status: f, reason: "", q: "" }).length;
     const note = rationaleNote(p.task, r.rationale);
     const hasLlm = p.task !== "topic_modeling";
     const cols = hasLlm ? 7 : 6;
@@ -173,6 +213,8 @@ export function ReviewTable(p: ReviewTableProps) {
           <div className="space-y-1">
             <p className="text-sm"><strong>{r.cases.length === 1 ? "1 caso incerto" : `${r.cases.length} casi incerti`}</strong>{` su ${TAB_LABEL[p.task].toLowerCase()} (${WHAT[p.task]})`}
               {r.found > r.cases.length ? (r.cases.length === 1 ? `: mostrato il caso più incerto su ${r.found}` : `: mostrati i ${r.cases.length} più incerti su ${r.found}`) : ""}.</p>
+            {rest > 0 && (
+              <p className="text-sm">{`Da rivedere per primi: `}<strong>{main}</strong>{`, dove i due motori non concordano o manca una delle due risposte. Negli altri ${rest} concordano: guardali a campione, se avanza tempo.`}</p>)}
             <p className={typography.caption}>{`Perché sono qui: ${r.criterion}. I casi che non tocchi restano come ha deciso il modello; ogni decisione si salva subito e va nel registro.`}</p>
             {r.message && <p className={typography.caption}>{r.message}</p>}
             {note && <p className={typography.caption}>{note}</p>}
@@ -192,14 +234,31 @@ export function ReviewTable(p: ReviewTableProps) {
               </button>
             ))}
           </div>
+          {rest > 0 && (
+            <NativeSelect aria-label="Quali casi" className="w-60" value={queue} onChange={(e) => p.onQueue?.(e.target.value as Queue)}>
+              <option value="priority">{`Da rivedere per primi (${main})`}</option>
+              <option value="rest">{`Motori concordi (${rest})`}</option>
+              <option value="all">{`Tutti i segnalati (${r.cases.length})`}</option>
+            </NativeSelect>)}
+          {assigned.length > 0 && (
+            <NativeSelect aria-label="Di chi sono i casi" className="w-56" value={who} onChange={(e) => p.onWho?.(e.target.value)}>
+              <option value="">Casi di tutti</option>
+              {assigned.map((e) => {
+                const mine = r.cases.filter((c) => c.assignee === e);
+                return <option key={e} value={e}>{`${e === r.me ? "I miei casi" : nameOf(e)} (${mine.filter((c) => c.decision).length} di ${mine.length} fatti)`}</option>;
+              })}
+            </NativeSelect>)}
+          {people.length > 0 && !p.splitting && (
+            <Button size="sm" variant="outline" onClick={() => p.onSplitOpen?.(true)}>{assigned.length ? "Cambia la divisione" : "Dividi i casi"}</Button>)}
           <NativeSelect aria-label="Filtra per motivo" className="w-56" value={p.reason} onChange={(e) => p.onReason(e.target.value)}>
             <option value="">Tutti i motivi</option>
-            {reasonsOf(r.cases).map((x) => <option key={x} value={x}>{x}</option>)}
+            {reasonsOf(scope).map((x) => <option key={x} value={x}>{x}</option>)}
           </NativeSelect>
           <TextInput aria-label="Cerca nel testo o nell'id del post" placeholder="Cerca nel testo o nell'id del post" className="w-72"
             value={p.q} onChange={(e) => p.onQ(e.target.value)} />
           <span className={typography.caption} aria-live="polite">{rows.length === 1 ? "1 caso mostrato" : `${rows.length} casi mostrati`}</span>
         </div>
+        {p.splitting && <SplitPanel people={people} assigned={assigned} busy={p.bulkBusy} onSplit={(e) => p.onSplit?.(e)} onClose={() => p.onSplitOpen?.(false)} />}
         {p.notice && <InlineMessage tone="success">{p.notice}</InlineMessage>}
         {p.error && <InlineMessage tone="error">{p.error}</InlineMessage>}
         {p.selected.size > 0 && (
@@ -212,11 +271,11 @@ export function ReviewTable(p: ReviewTableProps) {
             <thead className={cn(typography.label, "border-b bg-muted/40")}>
               <tr>
                 <th scope="col" className="w-10 px-3 py-2 text-left">
-                  <input type="checkbox" className="h-4 w-4 accent-[hsl(var(--primary))]" aria-label="Seleziona tutti i casi mostrati" checked={allOn}
-                    onChange={(e) => p.onSelect(rows.map((c) => c.index), e.target.checked)} />
+                  <input type="checkbox" className="h-4 w-4 accent-[hsl(var(--primary))]" aria-label="Seleziona tutti i casi mostrati" checked={allOn} disabled={!open.length}
+                    onChange={(e) => p.onSelect(open.map((c) => c.index), e.target.checked)} />
                 </th>
                 <th scope="col" className="px-3 py-2 text-left">Post</th>
-                <th scope="col" className="w-40 px-3 py-2 text-left">Modello locale</th>
+                <th scope="col" className="w-40 px-3 py-2 text-left">{p.task === "topic" ? "Proposta del modello" : "Modello locale"}</th>
                 {hasLlm && <th scope="col" className="w-40 px-3 py-2 text-left">LLM</th>}
                 <th scope="col" className={cn("px-3 py-2 text-left", p.task === "topic" ? "w-[30%]" : "w-64")}>Decisione</th>
                 <th scope="col" className="w-28 px-3 py-2 text-left">Stato</th>
@@ -232,38 +291,41 @@ export function ReviewTable(p: ReviewTableProps) {
                 const dis = hasLlm && llm !== null && !sameValue(llm, c.model);
                 const prob = p.task === "sentiment" ? (c.evidence as RdiSentimentEvidence).local?.probability : null;
                 const isOpen = p.open.has(c.index);
-                const rowBusy = p.busy.has(c.index) || p.bulkBusy;
+                const locked = isLocked(c, r.me);
+                const rowBusy = p.busy.has(c.index) || p.bulkBusy || locked;
                 const detailsId = `rdi-case-${c.index}`;
                 return (
                   <Fragment key={`${c.index}-${c.post_id}`}>
                     <tr className={cn("align-top", p.selected.has(c.index) && "bg-accent/40")}>
                       <td className="px-3 py-2.5">
                         <input type="checkbox" className="h-4 w-4 accent-[hsl(var(--primary))]" aria-label={`Seleziona il post ${c.post_id}`}
-                          checked={p.selected.has(c.index)} onChange={(e) => p.onSelect([c.index], e.target.checked)} />
+                          checked={p.selected.has(c.index)} disabled={locked} onChange={(e) => p.onSelect([c.index], e.target.checked)} />
                       </td>
                       <td className="px-3 py-2.5">
                         <div>{c.text}</div>
                         <div className="mt-1 flex flex-wrap items-center gap-1.5">
                           <span className={typography.caption}>{`Post n. ${c.post_id}`}</span>
+                          {c.assignee && <span className="rounded-full bg-accent px-2 text-[11px] text-accent-foreground">{c.assignee === r.me ? "assegnato a te" : `assegnato a ${nameOf(c.assignee)} · sola lettura`}</span>}
                           {c.reasons.map((x) => <span key={x} className="rounded-full bg-[hsl(var(--warn)/0.12)] px-2 text-[11px] text-warn">{x}</span>)}
                         </div>
                       </td>
                       <td className="px-3 py-2.5">
                         <div className="font-medium">{p.task === "sentiment" ? cap(String(c.model)) : fmtValue(p.task, c.model, names)}
                           {prob != null && <span className="ml-1 text-xs text-muted-foreground">{pct(prob)}</span>}</div>
-                        <div className={typography.caption}>{p.task === "topic_modeling" ? "gruppo assegnato" : "proposta del modello"}</div>
+                        <div className={typography.caption}>{p.task === "topic_modeling" ? "gruppo assegnato" : p.task === "topic" ? "valore che va in consegna" : "proposta del modello"}</div>
                       </td>
                       {hasLlm && (
                         <td className="px-3 py-2.5">
                           <div className={cn("font-medium", dis && "text-warn")}>{llm === null ? "—" : p.task === "sentiment" ? cap(String(llm)) : fmtValue(p.task, llm, names)}</div>
-                          <div className={typography.caption}>{llm === null ? "nessuna risposta" : dis ? "in disaccordo" : "d'accordo"}</div>
+                          <div className={typography.caption}>{llm === null ? "nessuna risposta" : dis ? "in disaccordo" : p.task === "topic" && c.disagreement ? "il motore locale dice altro" : "d'accordo"}</div>
                         </td>
                       )}
                       <td className="px-3 py-2.5">
                         <DecisionCell task={p.task} c={c} options={r.options} names={names} busy={rowBusy}
                           onDecide={(v) => p.onDecide(c, v, c.decision?.note ?? null)} />
                       </td>
-                      <td className="px-3 py-2.5"><span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-xs", STATUS_CLASS[st])}>{STATUS_TEXT[st]}</span></td>
+                      <td className="px-3 py-2.5"><span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-xs", STATUS_CLASS[st])}>{STATUS_TEXT[st]}</span>
+                        {c.decision?.decided_by && <div className={cn(typography.caption, "mt-1")}>{c.decision.decided_by === r.me ? "da te" : `da ${nameOf(c.decision.decided_by)}`}</div>}</td>
                       <td className="px-3 py-2.5 text-right">
                         <button type="button" className="whitespace-nowrap text-sm text-primary hover:underline" aria-expanded={isOpen} aria-controls={detailsId}
                           onClick={() => p.onToggleOpen(c.index)}>{isOpen ? "Chiudi ▴" : "Dettagli ▾"}</button>
@@ -295,12 +357,13 @@ export function ReviewTable(p: ReviewTableProps) {
   }
   return (
     <div data-rdi-review="true" className="space-y-4">
-      <UnderlineTabs value={p.task} onChange={p.onTask} tabs={reviewTabs(r?.counts)} ariaLabel="Task da rivedere" idPrefix={ID_PREFIX} />
+      <UnderlineTabs value={p.task} onChange={p.onTask} tabs={reviewTabs(r?.priority ?? r?.counts)} ariaLabel="Task da rivedere" idPrefix={ID_PREFIX} />
       <UnderlineTabPanel idPrefix={ID_PREFIX} value={p.task}>{body}</UnderlineTabPanel>
     </div>
   );
 }
 
+const REFRESH_MS = 10_000;
 const BULK_DONE: Record<BulkKind | "restore", [string, string]> = {
   model: ["confermato come da modello", "confermati come da modello"], llm: ["impostato sulla risposta dell'LLM", "impostati sulla risposta dell'LLM"],
   set: ["aggiornato", "aggiornati"], remove: ["aggiornato", "aggiornati"], restore: ["riportato alla decisione del modello", "riportati alla decisione del modello"],
@@ -323,6 +386,10 @@ export function ReviewStep({ runId, initialTask, initialPost, llmModel }: {
   const [status, setStatus] = useState<RowFilter>(initialPost ? "all" : "todo");
   const [reason, setReason] = useState("");
   const [q, setQ] = useState("");
+  const [queue, setQueue] = useState<Queue>(initialPost ? "all" : "priority");
+  // null = non ancora scelto: si parte dai propri casi, se la divisione ne ha assegnati
+  const [who, setWho] = useState<string | null>(initialPost ? "" : null);
+  const [splitting, setSplitting] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [open, setOpen] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState<Set<number>>(new Set());
@@ -348,21 +415,45 @@ export function ReviewStep({ runId, initialTask, initialPost, llmModel }: {
     return () => { stop = true; };
   }, [runId, task, reload]);
 
-  const refresh = (t: RdiTask) => getRdiReview(runId, t).then((r) => { if (taskRef.current === t) setReview(r); });
+  const seq = useRef(0);
+  const refresh = (t: RdiTask) => {
+    const mine = ++seq.current;                        // una risposta partita prima di un salvataggio non lo copre
+    return getRdiReview(runId, t).then((r) => { if (taskRef.current === t && mine === seq.current) setReview(r); });
+  };
+  // più persone insieme: le decisioni degli altri arrivano da sole, senza ricaricare la pagina
+  const idle = useRef(true);
+  idle.current = review !== null && busy.size === 0 && !bulkBusy;
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (idle.current && !document.hidden) refresh(taskRef.current).catch(() => {});
+    }, REFRESH_MS);
+    return () => window.clearInterval(id);
+  }, [runId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const effectiveWho = who ?? (review?.me && review.assigned_to?.includes(review.me) ? review.me : "");
+  const split = (emails: string[]) => {
+    const t = task;
+    setBulkBusy(true); setError(null); setNotice(null);
+    assignRdiCases(runId, emails).then((res) => {
+      const name = (e: string) => review?.people?.find((x) => x.email === e)?.name ?? e;
+      setNotice(emails.length ? `Casi divisi, sui tre task: ${emails.map((e) => `${name(e)} ${res.assigned[e] ?? 0}`).join(", ")}.` : "Divisione tolta.");
+      setSplitting(false); setWho(null); setSelected(new Set());
+      return refresh(t);
+    }).catch((e) => setError(msg(e))).finally(() => setBulkBusy(false));
+  };
   const mark = (index: number, on: boolean) => setBusy((s) => { const n = new Set(s); if (on) n.add(index); else n.delete(index); return n; });
 
   const decide = (c: RdiCase, v: RdiValue, note?: string | null) => {
     const t = task;
     mark(c.index, true); setError(null); setNotice(null);
-    saveRdiDecision(runId, t, c.post_id, v, note).then(() => refresh(t))
-      .catch((e) => setError(`Post ${c.post_id}: decisione non salvata. ${msg(e)}`))
+    saveRdiDecision(runId, t, c.post_id, v, note, c.decision?.created_at ?? null).then(() => refresh(t))
+      .catch((e) => { setError(`Post ${c.post_id}: decisione non salvata. ${msg(e)}`); refresh(t).catch(() => {}); })
       .finally(() => mark(c.index, false));
   };
   const restore = (c: RdiCase) => {
     const t = task;
     mark(c.index, true); setError(null); setNotice(null);
-    deleteRdiDecision(runId, t, c.post_id).then(() => refresh(t))
-      .catch((e) => setError(`Post ${c.post_id}: ripristino non riuscito. ${msg(e)}`))
+    deleteRdiDecision(runId, t, c.post_id, c.decision?.created_at).then(() => refresh(t))
+      .catch((e) => { setError(`Post ${c.post_id}: ripristino non riuscito. ${msg(e)}`); refresh(t).catch(() => {}); })
       .finally(() => mark(c.index, false));
   };
   const bulk = (kind: BulkKind | "restore", value?: RdiValue) => {
@@ -378,24 +469,27 @@ export function ReviewStep({ runId, initialTask, initialPost, llmModel }: {
       return;
     }
     setBulkBusy(true); setError(null); setNotice(null);
-    bulkRdiDecisions(runId, t, kind === "restore" ? "restore" : "save", items)
+    const seenAt = new Map(cases.map((c) => [c.post_id, c.decision?.created_at ?? null]));
+    bulkRdiDecisions(runId, t, kind === "restore" ? "restore" : "save", items.map((i) => ({ ...i, seen: seenAt.get(i.post_id) ?? null })))
       .then((res) => {
         setNotice(bulkNotice(kind, kind === "restore" ? res.removed : res.saved, skipped, why));
         setSelected(new Set());
         return refresh(t);
       })
-      .catch((e) => setError(msg(e)))
+      .catch((e) => { setError(msg(e)); refresh(t).catch(() => {}); })
       .finally(() => setBulkBusy(false));
   };
 
   const view: ReviewTableProps = useMemo(() => ({
     task, review, loadError, status, reason, q, selected, open, busy, bulkBusy, error, notice, llmModel,
-    onTask: (t: RdiTask) => { setTask(t); setReview(null); setSelected(new Set()); setOpen(new Set()); setReason(""); setQ(""); setStatus("todo"); setError(null); setNotice(null); },
+    queue, who: effectiveWho, splitting, onSplitOpen: setSplitting, onSplit: split,
+    onQueue: (x: Queue) => { setQueue(x); setSelected(new Set()); }, onWho: (e: string) => { setWho(e); setSelected(new Set()); },
+    onTask: (t: RdiTask) => { setTask(t); setReview(null); setSelected(new Set()); setOpen(new Set()); setReason(""); setQ(""); setStatus("todo"); setQueue("priority"); setError(null); setNotice(null); },
     onRetry: () => setReload((x) => x + 1),
     onStatus: setStatus, onReason: setReason, onQ: setQ,
     onSelect: (idx: number[], on: boolean) => setSelected((s) => { const n = new Set(s); idx.forEach((i) => (on ? n.add(i) : n.delete(i))); return n; }),
     onToggleOpen: (i: number) => setOpen((s) => { const n = new Set(s); if (n.has(i)) n.delete(i); else n.add(i); return n; }),
     onDecide: decide, onRestore: restore, onBulk: bulk,
-  }), [task, review, loadError, status, reason, q, selected, open, busy, bulkBusy, error, notice, llmModel]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [task, review, loadError, status, reason, q, selected, open, busy, bulkBusy, error, notice, llmModel, queue, effectiveWho, splitting]); // eslint-disable-line react-hooks/exhaustive-deps
   return <ReviewTable {...view} />;
 }

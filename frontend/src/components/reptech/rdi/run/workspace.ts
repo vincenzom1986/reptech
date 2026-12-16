@@ -66,7 +66,7 @@ export function startReasonFor(d: Draft, p: RdiPreview | null, previewBusy: bool
   if (!draftFiles(d)) return d.source === null ? "Scegli da dove arrivano i dati" : d.source === "synthetic" ? "Genera i dati sintetici" : undefined;
   if (previewBusy) return "Lettura dei file in corso…";
   if (!p) return previewError ? "Lettura dei file non riuscita: usa «Rileggi»" : undefined;
-  if (p.ok) return undefined;
+  if (p.ok) return d.configOk ? undefined : "Conferma la configurazione nella tappa 1";
   const n = p.errors.length;
   return n ? `L'anteprima segnala ${n === 1 ? "un errore" : `${n} errori`}: correggi i file o le colonne` : "L'anteprima non è valida";
 }

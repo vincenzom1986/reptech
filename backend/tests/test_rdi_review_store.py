@@ -409,6 +409,7 @@ def test_concurrent_insert_of_the_same_decision_is_retried(db, db_org_id, monkey
     class _Missing:                                    # la prima lettura non vede la riga dell'altra persona
         def filter_by(self, **_):
             return self
+        populate_existing = with_for_update = filter_by
 
         def first(self):
             return None

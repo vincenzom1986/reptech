@@ -67,7 +67,8 @@ export function RunWorkspace({ runId, onExit, onOpenRun, onRehearsalStarted }: {
   useEffect(() => {                                            // nuovo giro: configurazione in uso
     if (runId !== null) return;
     getRdiSettings().then((s) => { setSettings(s); setDraft((d) => ({ ...d, opts: Object.fromEntries(RUN_KEYS.map((k) => [k, s.values[k]])) })); })
-      .catch((e) => setErr(`Configurazione non disponibile: ${msg(e)}`));
+      // senza configurazione non c'è nulla da confermare: il giro può partire lo stesso, il server usa il profilo attivo
+      .catch((e) => { setErr(`Configurazione non disponibile: ${msg(e)}`); setDraft((d) => ({ ...d, configOk: true })); });
   }, [runId]);
 
   /** Cambio di passo da barra o intestazione. `keepTarget` solo per «Torna alla revisione» su un caso:

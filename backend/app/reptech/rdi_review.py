@@ -135,11 +135,37 @@ def _check_open(run: RdiRun, task: str) -> None:
         raise ReviewError(f"Task sconosciuto: {task}")
 
 
+ANY = object()                     # «qualunque»: chi chiama non dice quale decisione vedeva, nessun controllo
+
+
+def _stamp(r: RdiCorrection | None) -> str | None:
+    """Istante della decisione, uguale con o senza fuso (SQLite lo perde): identifica la versione vista a schermo."""
+    if r is None or r.created_at is None:
+        return None
+    d = r.created_at
+    return (d.astimezone(timezone.utc) if d.tzinfo else d.replace(tzinfo=timezone.utc)).isoformat()
+
+
+def _check_seen(row: RdiCorrection | None, seen, user: str | None, names: dict[str, str]) -> None:
+    """Rifiuta la scrittura se nel frattempo un'altra persona ha deciso (o tolto la decisione) su questo caso.
+    Le proprie decisioni si possono sempre cambiare, anche da un'altra scheda del browser."""
+    if seen is ANY or _stamp(row) == seen:
+        return
+    if row is None:
+        raise ReviewConflict("Un'altra persona ha appena ripristinato il modello su questo caso: riguardalo e riprova")
+    if user is not None and row.decided_by == user:
+        return
+    raise ReviewConflict(f"Già deciso da {row.decided_by or 'un altro utente'} "
+                         f"({fmt_value(row.task, row.value, names)}): la sua decisione è rimasta. "
+                         "Se vuoi cambiarla, riguardala e decidi di nuovo")
+
+
 def save_decision(db: Session, run: RdiRun, task: str, post_id: str, value, note: str | None,
-                  decided_by: str | None) -> RdiCorrection:
+                  decided_by: str | None, seen=ANY) -> RdiCorrection:
     """Salva (o sostituisce) la decisione su un post del test. «Confermato» lo stabilisce il server:
     valore normalizzato uguale all'output del modello. Scrive senza confermare la transazione: il commit
-    spetta al chiamante (l'API lo fa insieme all'evento di audit, così una decisione non resta senza traccia)."""
+    spetta al chiamante (l'API lo fa insieme all'evento di audit, così una decisione non resta senza traccia).
+    `seen` = istante della decisione che la persona vedeva (None = nessuna): se è cambiata, ReviewConflict."""
     _check_open(run, task)
     pred = run.predictions
     try:
@@ -151,8 +177,10 @@ def save_decision(db: Session, run: RdiRun, task: str, post_id: str, value, note
     model = model_value(pred, task, idx)
     confirmed = (set(v) == set(model)) if task == "topic" else v == model
     clean_note = (note or "").strip()[:1000] or None
-    for _ in range(2):                                 # due persone sullo stesso caso: vince l'ultima
-        row = db.query(RdiCorrection).filter_by(run_id=run.id, task=task, post_id=post_id).first()
+    for _ in range(2):                                 # al secondo tentativo la riga dell'altra persona si vede
+        row = (db.query(RdiCorrection).filter_by(run_id=run.id, task=task, post_id=post_id)
+               .populate_existing().with_for_update().first())
+        _check_seen(row, seen, decided_by, _tm_names(pred))
         try:
             with db.begin_nested():                    # savepoint: un conflitto annulla solo questa scrittura
                 if row is None:
@@ -167,9 +195,14 @@ def save_decision(db: Session, run: RdiRun, task: str, post_id: str, value, note
     raise ReviewConflict("Decisione salvata nello stesso momento da un'altra persona: riprova")
 
 
-def delete_decision(db: Session, run: RdiRun, task: str, post_id: str) -> bool:
+def delete_decision(db: Session, run: RdiRun, task: str, post_id: str, user: str | None = None, seen=ANY) -> bool:
     """Toglie la decisione (ripristino). Come `save_decision`, il commit spetta al chiamante."""
     _check_open(run, task)
+    if seen is not ANY:
+        row = (db.query(RdiCorrection).filter_by(run_id=run.id, task=task, post_id=post_id)
+               .populate_existing().with_for_update().first())
+        if row is not None:
+            _check_seen(row, seen, user, _tm_names(run.predictions))
     n = db.query(RdiCorrection).filter_by(run_id=run.id, task=task, post_id=post_id).delete()
     db.flush()
     return bool(n)
@@ -190,6 +223,68 @@ def counts(db: Session, run: RdiRun, rows: list[RdiCorrection] | None = None) ->
     return out
 
 
+# --- priorità e divisione dei casi ---------------------------------------------------------------
+
+def is_priority(task: str, case: dict) -> bool:
+    """Casi da rivedere per primi. Nella topic analysis, quando i due motori hanno risposto e concordano, il caso
+    resta consultabile ma non è prioritario: sul set di prova i disaccordi contengono quasi tutti gli errori
+    intercettabili, mentre i «senza topic» concordi non ne contengono. Senza risposta dell'LLM manca la seconda
+    opinione e il caso resta prioritario."""
+    if task != "topic" or case.get("disagreement"):
+        return True
+    return (case.get("evidence") or {}).get("llm_topics") is None
+
+
+def _queue(run: RdiRun, task: str) -> list[str]:
+    """Id dei casi prioritari di un task, dal più incerto, senza ripetizioni."""
+    cases = (run.review or {}).get("tasks", {}).get(task, {}).get("cases", [])
+    return list(dict.fromkeys(c["post_id"] for c in cases if is_priority(task, c)))
+
+
+def priority_counts(run: RdiRun, rows: list[RdiCorrection]) -> dict:
+    done = {(r.task, r.post_id) for r in rows}
+    out = {}
+    for t in TASKS:
+        q = _queue(run, t)
+        out[t] = {"cases": len(q), "reviewed": sum((t, p) in done for p in q)}
+    return out
+
+
+def check_assignee(run: RdiRun, task: str, post_id: str, user: str | None) -> None:
+    """Un caso, un solo revisore: se è assegnato a un'altra persona non si può decidere né ripristinare.
+    I casi senza assegnatario (motori concordi, o nessuna divisione) restano aperti a tutti."""
+    split = (run.review or {}).get("assignments") or {}
+    who = split.get("tasks", {}).get(task, {}).get(post_id)
+    if who is not None and who != user:
+        raise ReviewConflict(f"Caso assegnato a {who}: può deciderlo solo quella persona. "
+                             "Per passarlo ad altri, cambia la divisione dei casi")
+
+
+def assign_cases(db: Session, run: RdiRun, people: list[str]) -> dict[str, int]:
+    """Divide fra `people` (email) i casi prioritari ancora da decidere, a giro dal più incerto: quantità uguali
+    (al più un caso di differenza in tutto) e stessa difficoltà. Rifarla a revisione iniziata ridistribuisce solo
+    ciò che resta; i casi già decisi restano a chi li ha decisi, se è ancora fra i revisori. Lista vuota = toglie la divisione. Il commit spetta al chiamante."""
+    _check_open(run, TASKS[0])
+    people = list(dict.fromkeys(people))
+    done = {(r.task, r.post_id): r.decided_by for r in _rows(db, run)}
+    tasks: dict[str, dict[str, str]] = {}
+    load = dict.fromkeys(people, 0)
+    k = 0
+    for t in TASKS if people else ():
+        tasks[t] = {p: who for (task, p), who in done.items() if task == t and who in people}
+        for pid in _queue(run, t):
+            if (t, pid) in done:
+                continue
+            who = people[k % len(people)]
+            k += 1
+            tasks[t][pid] = who
+            load[who] += 1
+    # dizionario nuovo: SQLAlchemy non vede le modifiche interne a una colonna JSON
+    run.review = {**run.review, "assignments": {"people": people, "tasks": tasks} if people else None}
+    db.flush()
+    return load
+
+
 def options(run: RdiRun, task: str) -> list[dict]:
     if task == "sentiment":
         return [{"value": s, "label": s} for s in SENTIMENT_ORDER]
@@ -207,7 +302,7 @@ def _decision_out(r: RdiCorrection | None) -> dict | None:
     if r is None:
         return None
     return {"value": r.value, "confirmed_model": r.confirmed_model, "note": r.note, "decided_by": r.decided_by,
-            "created_at": r.created_at.isoformat() if r.created_at else None}
+            "created_at": _stamp(r)}
 
 
 def review_payload(db: Session, run: RdiRun, task: str) -> dict:
@@ -221,9 +316,13 @@ def review_payload(db: Session, run: RdiRun, task: str) -> dict:
     t = run.review["tasks"].get(task, {"criterion": "", "found": 0, "cases": []})
     rows = _rows(db, run)
     by_post = {r.post_id: r for r in rows if r.task == task}
+    split = run.review.get("assignments") or {}
+    owner = split.get("tasks", {}).get(task, {})
     return {**base, "available": True, "message": t.get("error"), "criterion": t["criterion"], "found": t["found"],
-            "cases": [{**c, "decision": _decision_out(by_post.get(c["post_id"]))} for c in t["cases"]],
+            "cases": [{**c, "priority": is_priority(task, c), "assignee": owner.get(c["post_id"]),
+                       "decision": _decision_out(by_post.get(c["post_id"]))} for c in t["cases"]],
             "options": options(run, task), "counts": counts(db, run, rows),
+            "priority": priority_counts(run, rows), "assigned_to": split.get("people", []),
             "rationale": run.review.get("rationale")}
 
 

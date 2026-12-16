@@ -8,9 +8,13 @@ export interface Draft {
   source: DataSource | null;
   train: File | null; test: File | null; taxonomy: File | null; golden: File | null; label: string;
   opts: RdiValues; realData: boolean; trainCols: RdiColumns; testCols: RdiColumns; colsTouched: boolean;
+  /** La persona ha confermato la configurazione (predefinita o modificata): senza, il giro non parte. */
+  configOk: boolean;
 }
 export const emptyDraft = (): Draft => ({ source: null, train: null, test: null, taxonomy: null, golden: null, label: "", opts: {},
-  realData: false, trainCols: {}, testCols: {}, colsTouched: false });
+  realData: false, trainCols: {}, testCols: {}, colsTouched: false, configOk: false });
+/** Cambio di un valore della configurazione: la conferma già data non vale più. */
+export const changeOption = (d: Draft, k: string, v: string | number | boolean): Draft => ({ ...d, opts: { ...d.opts, [k]: v }, configOk: false });
 export function draftFiles(d: Draft): RdiFiles | null {
   return d.train && d.test && d.taxonomy ? { train: d.train, test: d.test, taxonomy: d.taxonomy, golden: d.golden } : null;
 }
@@ -21,7 +25,7 @@ export function buildOverrides(d: Draft): Record<string, unknown> {
   if (d.colsTouched) { o.train_columns = d.trainCols; o.test_columns = { id: d.testCols.id, text: d.testCols.text }; }
   return o;
 }
-export const canStart = (d: Draft, p: RdiPreview | null) => !!draftFiles(d) && !!p?.ok;
+export const canStart = (d: Draft, p: RdiPreview | null) => !!draftFiles(d) && !!p?.ok && d.configOk;
 export function distribution(t: RdiTablePreview | null) {
   const s = Object.entries(t?.sentiment ?? {});
   const tot = s.reduce((a, [, n]) => a + n, 0) || 1;

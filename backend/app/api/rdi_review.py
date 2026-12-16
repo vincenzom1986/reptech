@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import AuthCtx
 from app.api.rdi import DELIVERY_COLS, REVIEW_COLS, SUPERVISOR, _get_run, _user
 from app.db import get_db
+from app.models import User
 from app.reptech import rdi_review as RR
 from app.security import audit
 
@@ -28,19 +29,54 @@ def _http(exc: RR.ReviewError) -> HTTPException:
 
 
 class DecisionIn(BaseModel):
+    """`seen`: `created_at` della decisione vista a schermo (null = nessuna). Se manca, nessun controllo."""
     value: Any
     note: str | None = None
+    seen: str | None = None
+
+
+def _seen(m: BaseModel):
+    return m.seen if "seen" in m.model_fields_set else RR.ANY
+
+
+def _people(db: Session, ctx: AuthCtx) -> list[User]:
+    """Chi può rivedere: le utenze attive dell'organizzazione con il ruolo Supervisor (o superiore)."""
+    rows = db.query(User).filter(User.org_id == ctx.org_id, User.role.in_(("owner", "admin"))).order_by(User.name)
+    return [u for u in rows if u.active is not False]
 
 
 @router.get("/review")
 def get_review(run_id: int, task: str = Query("sentiment", pattern=TASK_RE), db: Session = Depends(get_db),
                ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
-    return RR.review_payload(db, _get_run(db, ctx, run_id, load=REVIEW_COLS), task)
+    out = RR.review_payload(db, _get_run(db, ctx, run_id, load=REVIEW_COLS), task)
+    return {**out, "me": _user(ctx), "people": [{"email": u.email, "name": u.name or u.email} for u in _people(db, ctx)]}
+
+
+class AssignIn(BaseModel):
+    people: list[str] = Field(..., max_length=50)
+
+
+@router.post("/review-assign")
+def assign(run_id: int, body: AssignIn, db: Session = Depends(get_db), ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
+    """Divide i casi prioritari ancora da decidere, di tutti i task, fra le persone indicate (lista vuota: annulla)."""
+    run = _get_run(db, ctx, run_id, load=REVIEW_COLS)
+    unknown = set(body.people) - {u.email for u in _people(db, ctx)}
+    if unknown:
+        raise HTTPException(status_code=422, detail="Non possono rivedere (utenza assente, non attiva o senza ruolo "
+                                                    f"Supervisor): {', '.join(sorted(unknown))}")
+    try:
+        load = RR.assign_cases(db, run, body.people)
+    except RR.ReviewError as exc:
+        raise _http(exc) from None
+    audit.record(db, "rdi.review", org_id=ctx.org_id, user=ctx.user,
+                 detail={"run": run.id, "azione": "divisione dei casi", "assegnati": load})
+    return {"assigned": load}
 
 
 class BulkItem(BaseModel):
     post_id: str
     value: Any = None
+    seen: str | None = None
 
 
 class BulkIn(BaseModel):
@@ -65,15 +101,16 @@ def bulk_decisions(run_id: int, task: TaskPath, body: BulkIn, db: Session = Depe
         # RELEASE di un savepoint aperto senza BEGIN conferma da solo, quello esterno lo impedisce)
         with db.begin_nested():
             for it in body.items:
+                RR.check_assignee(run, task, it.post_id, _user(ctx))
                 if body.action == "restore":
-                    removed += RR.delete_decision(db, run, task, it.post_id)
+                    removed += RR.delete_decision(db, run, task, it.post_id, _user(ctx), _seen(it))
                     continue
-                row = RR.save_decision(db, run, task, it.post_id, it.value, body.note, _user(ctx))
+                row = RR.save_decision(db, run, task, it.post_id, it.value, body.note, _user(ctx), _seen(it))
                 confirmed += row.confirmed_model
                 corrected += not row.confirmed_model
     except RR.ReviewError as exc:
         db.rollback()
-        raise HTTPException(status_code=exc.status, detail=f"Nessuna decisione salvata: {exc}") from None
+        raise HTTPException(status_code=exc.status, detail=f"Nessuna decisione salvata (post {it.post_id}): {exc}") from None
     out = {"saved": confirmed + corrected, "confirmed": confirmed, "corrected": corrected, "removed": removed,
            "counts": RR.counts(db, run)}
     audit.record(db, "rdi.review", org_id=ctx.org_id, user=ctx.user,
@@ -87,8 +124,10 @@ def put_decision(run_id: int, task: TaskPath, post_id: str, body: DecisionIn, db
                  ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
     run = _get_run(db, ctx, run_id, load=REVIEW_COLS)
     try:
-        row = RR.save_decision(db, run, task, post_id, body.value, body.note, _user(ctx))
+        RR.check_assignee(run, task, post_id, _user(ctx))
+        row = RR.save_decision(db, run, task, post_id, body.value, body.note, _user(ctx), _seen(body))
     except RR.ReviewError as exc:
+        db.rollback()
         raise _http(exc) from None
     out = {"decision": RR._decision_out(row), "counts": RR.counts(db, run)}
     # decisione ed evento di audit nella stessa transazione: audit.record conferma entrambi.
@@ -100,11 +139,12 @@ def put_decision(run_id: int, task: TaskPath, post_id: str, body: DecisionIn, db
 
 
 @router.delete("/review/{task}/{post_id:path}", status_code=204)
-def delete_decision(run_id: int, task: TaskPath, post_id: str, db: Session = Depends(get_db),
+def delete_decision(run_id: int, task: TaskPath, post_id: str, seen: str | None = None, db: Session = Depends(get_db),
                     ctx: AuthCtx = Depends(SUPERVISOR)) -> Response:
     run = _get_run(db, ctx, run_id, load=REVIEW_COLS)
     try:
-        found = RR.delete_decision(db, run, task, post_id)
+        RR.check_assignee(run, task, post_id, _user(ctx))
+        found = RR.delete_decision(db, run, task, post_id, _user(ctx), RR.ANY if seen is None else seen)
     except RR.ReviewError as exc:
         raise _http(exc) from None
     if not found:

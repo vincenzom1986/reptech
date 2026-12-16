@@ -113,7 +113,8 @@ describe("motivo dell'avvio bloccato", () => {
       .toBe("L'anteprima segnala un errore: correggi i file o le colonne");
     expect(startReasonFor(files, preview({ ok: false, errors: ["a", "b"] }), false, null))
       .toBe("L'anteprima segnala 2 errori: correggi i file o le colonne");
-    expect(startReasonFor(files, preview(), false, null)).toBeUndefined();
+    expect(startReasonFor(files, preview(), false, null)).toBe("Conferma la configurazione nella tappa 1");
+    expect(startReasonFor({ ...files, configOk: true }, preview(), false, null)).toBeUndefined();
   });
 });
 
