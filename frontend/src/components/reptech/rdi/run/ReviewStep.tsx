@@ -8,7 +8,7 @@ import { CaseDetails } from "./EvidencePanel";
 import { TASKS, fmtValue, pct } from "./format";
 import { MAX_TOPICS, toggleClosed } from "./reviewKeys";
 import { type BulkKind, type Queue, ROW_FILTER_LABEL, type RowFilter, type RowStatus, STATUS_TEXT, bulkItems, currentValue, filterRows, inQueue, isLocked,
-  llmValue, reasonsOf, removeTopic, rowStatus, sameValue, topicChoices } from "./reviewTable";
+  llmValue, localTopics, reasonsOf, removeTopic, rowStatus, sameValue, topicChoices } from "./reviewTable";
 
 const msg = (e: unknown) => String((e as Error)?.message ?? e);
 const ID_PREFIX = "rdi-review";
@@ -123,6 +123,20 @@ export function SplitPanel({ people, assigned, busy, onSplit, onClose }: {
   );
 }
 
+/** Topic di un motore, uno per riga: in evidenza quelli che l'altro motore non ha indicato. */
+function EngineTopics({ topics, other, missing }: { topics: string[] | null; other: string[] | null; missing: string }) {
+  if (!topics) return <><div className="font-medium">—</div><div className={typography.caption}>{missing}</div></>;
+  if (!topics.length) return <div className={cn("font-medium", !!other?.length && "text-warn")}>nessun topic</div>;
+  return (
+    <ul className="space-y-0.5">
+      {topics.map((t) => {
+        const only = other !== null && !other.includes(t);
+        return <li key={t} className={cn("text-xs", only && "font-semibold text-warn")}>{t}{only && <span className="font-normal"> (solo qui)</span>}</li>;
+      })}
+    </ul>
+  );
+}
+
 function NoteField({ c, busy, onSave }: { c: RdiCase; busy: boolean; onSave: (note: string) => void }) {
   const [note, setNote] = useState(c.decision?.note ?? "");
   useEffect(() => { setNote(c.decision?.note ?? ""); }, [c.decision?.note]);
@@ -215,6 +229,7 @@ export function ReviewTable(p: ReviewTableProps) {
               {r.found > r.cases.length ? (r.cases.length === 1 ? `: mostrato il caso più incerto su ${r.found}` : `: mostrati i ${r.cases.length} più incerti su ${r.found}`) : ""}.</p>
             {rest > 0 && (
               <p className="text-sm">{`Da rivedere per primi: `}<strong>{main}</strong>{`, dove i due motori non concordano o manca una delle due risposte. Negli altri ${rest} concordano: guardali a campione, se avanza tempo.`}</p>)}
+            {p.task === "topic" && <p className="text-sm">Le prime due colonne mostrano cosa ha scelto ciascun motore; in evidenza i topic indicati da uno solo. In «Decisione» sono accesi i topic che andranno in consegna.</p>}
             <p className={typography.caption}>{`Perché sono qui: ${r.criterion}. I casi che non tocchi restano come ha deciso il modello; ogni decisione si salva subito e va nel registro.`}</p>
             {r.message && <p className={typography.caption}>{r.message}</p>}
             {note && <p className={typography.caption}>{note}</p>}
@@ -275,7 +290,7 @@ export function ReviewTable(p: ReviewTableProps) {
                     onChange={(e) => p.onSelect(open.map((c) => c.index), e.target.checked)} />
                 </th>
                 <th scope="col" className="px-3 py-2 text-left">Post</th>
-                <th scope="col" className="w-40 px-3 py-2 text-left">{p.task === "topic" ? "Proposta del modello" : "Modello locale"}</th>
+                <th scope="col" className="w-40 px-3 py-2 text-left">{p.task === "topic" ? "Motore locale" : "Modello locale"}</th>
                 {hasLlm && <th scope="col" className="w-40 px-3 py-2 text-left">LLM</th>}
                 <th scope="col" className={cn("px-3 py-2 text-left", p.task === "topic" ? "w-[30%]" : "w-64")}>Decisione</th>
                 <th scope="col" className="w-28 px-3 py-2 text-left">Stato</th>
@@ -287,6 +302,7 @@ export function ReviewTable(p: ReviewTableProps) {
               {rows.map((c) => {
                 const st = rowStatus(c);
                 const llm = llmValue(p.task, c, r.options);
+                const loc = p.task === "topic" ? localTopics(c, r.options) : null;
                 // «in disaccordo» solo se i due valori mostrati sono davvero diversi
                 const dis = hasLlm && llm !== null && !sameValue(llm, c.model);
                 const prob = p.task === "sentiment" ? (c.evidence as RdiSentimentEvidence).local?.probability : null;
@@ -310,14 +326,16 @@ export function ReviewTable(p: ReviewTableProps) {
                         </div>
                       </td>
                       <td className="px-3 py-2.5">
+                        {p.task === "topic" ? <EngineTopics topics={loc} other={llm as string[] | null} missing="non disponibile" /> : <>
                         <div className="font-medium">{p.task === "sentiment" ? cap(String(c.model)) : fmtValue(p.task, c.model, names)}
                           {prob != null && <span className="ml-1 text-xs text-muted-foreground">{pct(prob)}</span>}</div>
-                        <div className={typography.caption}>{p.task === "topic_modeling" ? "gruppo assegnato" : p.task === "topic" ? "valore che va in consegna" : "proposta del modello"}</div>
+                        <div className={typography.caption}>{p.task === "topic_modeling" ? "gruppo assegnato" : "proposta del modello"}</div></>}
                       </td>
                       {hasLlm && (
                         <td className="px-3 py-2.5">
+                          {p.task === "topic" ? <EngineTopics topics={llm as string[] | null} other={loc} missing="nessuna risposta" /> : <>
                           <div className={cn("font-medium", dis && "text-warn")}>{llm === null ? "—" : p.task === "sentiment" ? cap(String(llm)) : fmtValue(p.task, llm, names)}</div>
-                          <div className={typography.caption}>{llm === null ? "nessuna risposta" : dis ? "in disaccordo" : p.task === "topic" && c.disagreement ? "il motore locale dice altro" : "d'accordo"}</div>
+                          <div className={typography.caption}>{llm === null ? "nessuna risposta" : dis ? "in disaccordo" : "d'accordo"}</div></>}
                         </td>
                       )}
                       <td className="px-3 py-2.5">
