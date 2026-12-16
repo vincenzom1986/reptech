@@ -329,7 +329,8 @@ def test_delivery_of_an_old_run_is_the_original_zip(db, db_engine, db_org_id):
 
 def _section(md: str, head: str) -> str:
     start = md.index(head)
-    return md[start:md.index("\n## ", start + 1)]
+    end = md.find("\n## ", start + 1)
+    return md[start:] if end == -1 else md[start:end]        # -1: è l'ultima sezione
 
 
 def test_regenerated_methodology_keeps_the_llm_section_of_the_run(db, db_engine, db_org_id):
@@ -439,3 +440,20 @@ def test_pdf_failure_in_delivery_is_logged(db, db_engine, db_org_id, monkeypatch
     assert "metodologia.pdf" not in d.files and "metodologia.md" in d.files
     rec = [r for r in caplog.records if r.name == "app.reptech.rdi_review"]
     assert rec and rec[0].exc_info and "reportlab rotto" in str(rec[0].exc_info[1])
+
+
+def test_empty_topic_modeling_list_says_why(db, db_org_id):
+    """Con NMF nessun post resta fuori dai gruppi: la lista vuota va spiegata, non lasciata muta."""
+    from app.reptech import rdi_review as R
+    run = J.create_run(db, db_org_id, files=JUNK, overrides=None, label=None, user=None)
+    run.status = "done"
+    empty = {"criterion": "c", "found": 0, "cases": []}
+    run.review = {"version": 1, "tasks": {t: dict(empty) for t in R.TASKS}}
+    run.predictions = {"ids": ["1", "2"], "sentiment": ["neutro"] * 2, "topic": [[], []], "tm_assign": [0, 0],
+                       "tm_topics": [[0, "Mutui", ["mutuo"]]]}
+    db.commit()
+    assert "ogni post in un gruppo" in R.review_payload(db, run, "topic_modeling")["message"]
+    assert R.review_payload(db, run, "sentiment")["message"] is None
+    run.predictions = {**run.predictions, "tm_assign": [0, -1]}
+    db.commit()
+    assert R.review_payload(db, run, "topic_modeling")["message"] is None

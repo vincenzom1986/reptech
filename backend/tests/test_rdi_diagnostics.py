@@ -58,7 +58,7 @@ def test_llm_info_does_not_claim_a_temperature_that_is_not_sent():
     assert sent["temperatura"] == 0
     info = LLMEngine("a/b", lambda m: "", temperature=None, reasoning_effort="none").info
     assert info["temperatura"] == "non inviata" and info["livello_di_ragionamento"] == "none"
-    assert "non viene inviato" in M._sampling_note(info) and "Temperatura 0" not in M._LLM["sentiment"] + M._LLM["topic"]
+    assert "Temperatura 0" not in M._LLM["sentiment"] + M._LLM["topic"]
 
 
 def test_methodology_shows_confusion_topics_and_stability():

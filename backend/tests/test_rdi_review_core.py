@@ -125,18 +125,56 @@ def test_topic_modeling_outliers_weak_members_and_neighbours():
     words = {0: ["mutuo", "tasso"], 1: ["carta", "frode"]}
     names = {0: "Mutui e tassi", 1: "Carte e frodi"}
     ids = [str(i) for i in range(6)]
-    res = RV.tm_cases(ids, [f"post {i}" for i in ids], assign, words, names, V, RV.ReviewParams(tm_sim=0.5))
-    assert [c["post_id"] for c in res["cases"]] == ["5", "4"]
-    out, weak = res["cases"]
+    res = RV.tm_cases(ids, [f"post {i}" for i in ids], assign, words, names, V, RV.ReviewParams(tm_sim=0.5, tm_quota=0))
+    assert [c["post_id"] for c in res["cases"]] == ["4", "5"]
+    weak, out = res["cases"]
     assert out["model"] == -1 and out["reasons"] == ["outlier"] and out["uncertainty"] == 1.0
     assert out["evidence"]["topic"]["id"] == -1
     assert [t["id"] for t in out["evidence"]["nearest"]] == [1, 0]
     assert out["evidence"]["nearest"][0]["similarity"] == pytest.approx(0.6, abs=1e-3)
     assert [r["post_id"] for r in out["evidence"]["representatives"]] == ["2", "3"]
-    assert weak["model"] == 0 and weak["reasons"] == ["appartenenza debole"]
+    # senza il post stesso la similarità è 0 (con il post dentro il centro sarebbe 0,45)
+    assert weak["model"] == 0 and weak["reasons"] == ["appartenenza debole", "caso ambiguo"]
     assert weak["evidence"]["topic"] == {"id": 0, "name": "Mutui e tassi", "keywords": ["mutuo", "tasso"],
-                                         "similarity": pytest.approx(0.4472, abs=1e-3)}
+                                         "similarity": pytest.approx(0.0, abs=1e-6)}
     assert [r["post_id"] for r in weak["evidence"]["representatives"]] == ["0", "1"]
+
+
+@pytest.mark.parametrize("as_sparse", [False, True])
+def test_topic_modeling_similarity_leaves_the_post_out(as_sparse):
+    from scipy import sparse
+    rng = np.random.default_rng(1)
+    V = RV._l2(rng.normal(size=(12, 5)))
+    assign = [0] * 5 + [1] * 6 + [2]
+    res = RV.tm_cases([str(i) for i in range(12)], ["t"] * 12, assign, {0: ["a"], 1: ["b"], 2: ["c"]},
+                      {0: "A", 1: "B", 2: "C"}, sparse.csr_matrix(V) if as_sparse else V, RV.ReviewParams(tm_sim=2.0))
+    assert res["found"] == 12
+    for c in res["cases"]:
+        i = c["index"]
+        rest = [j for j in range(12) if assign[j] == assign[i] and j != i]
+        m = V[rest].sum(axis=0) if rest else None
+        want = float(V[i] @ m / np.linalg.norm(m)) if rest else 0.0          # un post da solo nel gruppo vale 0
+        assert c["evidence"]["topic"]["similarity"] == pytest.approx(want, abs=1e-3)
+
+
+def test_topic_modeling_quota_reports_the_least_representative_of_each_group():
+    """Con NMF nessun post resta fuori: la quota fa comunque vedere i meno vicini di ogni gruppo."""
+    ang = [0.0, 0.0, 0.0, 0.1, 0.3]
+    V = np.array([[np.cos(x), np.sin(x), 0] for x in ang] + [[0, np.sin(x), np.cos(x)] for x in ang], dtype="float32")
+    run = lambda q: RV.tm_cases([str(i) for i in range(10)], ["t"] * 10, [0] * 5 + [1] * 5, {0: ["a"], 1: ["b"]},  # noqa: E731
+                                {0: "A", 1: "B"}, V, RV.ReviewParams(tm_quota=q))
+    assert run(0.0)["found"] == 0
+    res = run(0.2)
+    assert sorted(c["post_id"] for c in res["cases"]) == ["4", "9"]
+    assert all(c["reasons"] == ["appartenenza debole"] for c in res["cases"])
+
+
+def test_topic_modeling_reports_posts_closer_to_another_group():
+    V = np.array([[1, 0], [1, 0], [1, 0], [0.6, 0.8], [0, 1], [0, 1]], dtype="float32")
+    res = RV.tm_cases([str(i) for i in range(6)], ["t"] * 6, [0, 0, 0, 0, 1, 1], {0: ["a"], 1: ["b"]},
+                      {0: "A", 1: "B"}, V, RV.ReviewParams(tm_quota=0))
+    assert [(c["post_id"], c["reasons"]) for c in res["cases"]] == [("3", ["caso ambiguo"])]
+    assert res["cases"][0]["evidence"]["nearest"][0]["id"] == 1
 
 
 def test_doc_vectors_normalized_with_or_without_embeddings():
@@ -195,7 +233,7 @@ def test_topic_cases_rejects_mismatched_lengths():
 def test_topic_modeling_ignores_the_outlier_topic_in_words():
     V = np.array([[1, 0], [1, 0], [0, 1]], dtype="float32")
     res = RV.tm_cases(["0", "1", "2"], ["a", "b", "c"], [0, 0, -1], {-1: ["rumore"], 0: ["mutuo"]},
-                      {-1: "outlier", 0: "Mutui"}, V, RV.ReviewParams(tm_sim=0.5))
+                      {-1: "outlier", 0: "Mutui"}, V, RV.ReviewParams(tm_sim=0.5, tm_quota=0))
     assert [c["post_id"] for c in res["cases"]] == ["2"]
     out = res["cases"][0]
     assert out["uncertainty"] == 1.0 and out["evidence"]["topic"]["id"] == -1
@@ -215,7 +253,7 @@ def test_topic_modeling_on_sparse_tfidf_vectors():
     texts = ["surroga del mutuo", "mutuo e surroga", "carta di credito", "carta bloccata", "meteo di oggi"]
     V = RV.doc_vectors(texts, None)
     res = RV.tm_cases([str(i) for i in range(5)], texts, [0, 0, 1, 1, -1], {0: ["mutuo"], 1: ["carta"]},
-                      {0: "Mutui", 1: "Carte"}, V, RV.ReviewParams(tm_sim=0.0))
+                      {0: "Mutui", 1: "Carte"}, V, RV.ReviewParams(tm_sim=0.0, tm_quota=0))
     assert [c["post_id"] for c in res["cases"]] == ["4"]
     json.dumps(res, allow_nan=False)
 
@@ -279,7 +317,7 @@ def test_runner_saves_review_and_full_predictions(tmp_path):
     rep = R.run(_kit(), tmp_path, R.RunConfig(embedding_model=None, sentiment_engine="local", topic_engine="local",
                                               llm_topic_names=False, tm_sizes=(5,)), live=live)
     assert set(rep.review["tasks"]) == {"sentiment", "topic", "topic_modeling"}
-    assert rep.review["params"] == {"margin": 0.15, "band": 0.15, "tm_sim": 0.30}
+    assert rep.review["params"] == {"margin": 0.15, "band": 0.15, "tm_sim": 0.30, "tm_quota": 0.10}
     assert rep.review["rationale"]["status"] == "off"
     p = rep.predictions
     assert len(p["ids"]) == len(p["sentiment"]) == len(p["topic"]) == len(p["tm_assign"]) == 40

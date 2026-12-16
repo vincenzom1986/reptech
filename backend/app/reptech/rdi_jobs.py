@@ -121,6 +121,10 @@ SCHEMA: list[dict] = [
      "label": "Topic modeling: similarità minima al topic (centesimi)",
      "description": "Oltre agli outlier (-1) sono da rivedere i post con similarità al centro del proprio topic sotto "
                     "questo valore (30 = 0,3)."},
+    {"key": "review_tm_quota", "group": "Revisione", "type": "number", "default": 10, "min": 0, "max": 50,
+     "label": "Topic modeling: quota meno rappresentativa di ogni gruppo (%)",
+     "description": "Di ogni gruppo si segnalano sempre i post meno vicini al centro, in questa percentuale "
+                    "(0 = nessuno). Serve soprattutto con NMF, che non lascia post fuori dai gruppi."},
     {"key": "review_rationale_timeout", "group": "Revisione", "type": "number", "default": 60, "min": 0, "max": 600,
      "label": "Motivazioni dell'LLM: tempo massimo (secondi)",
      "description": "A fine giro l'LLM spiega in breve i casi incerti di sentiment e topic; oltre questo tempo si chiude "
@@ -218,7 +222,7 @@ def run_config(values: dict):
                      tm_sizes=_parse_sizes(v["tm_sizes"]), llm_topic_names=bool(v["llm_topic_names"]),
                      train_columns=v.get("train_columns") or None, test_columns=v.get("test_columns") or None,
                      review_margin=float(v["review_margin"]) / 100, review_band=float(v["review_band"]) / 100,
-                     review_tm_sim=float(v["review_tm_sim"]) / 100,
+                     review_tm_sim=float(v["review_tm_sim"]) / 100, review_tm_quota=float(v["review_tm_quota"]) / 100,
                      review_rationale_timeout=float(v["review_rationale_timeout"]))
 
 

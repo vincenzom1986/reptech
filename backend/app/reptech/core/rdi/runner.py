@@ -50,6 +50,7 @@ class RunConfig:
     review_margin: float = 0.15                        # sentiment: margine fra le prime due classi sotto cui è incerto
     review_band: float = 0.15                          # topic: |p−t| / soglia entro cui è incerto
     review_tm_sim: float = 0.30                        # topic modeling: similarità minima al centroide del topic
+    review_tm_quota: float = 0.10                      # topic modeling: quota meno vicina di ogni gruppo da rivedere
     review_rationale_timeout: float = 60.0             # secondi per le motivazioni dell'LLM (0 = nessuna)
 
 
@@ -209,7 +210,8 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
             return None, None
         return [emb_cache["train"][i] for i in idx], emb_cache["test"]
 
-    params = RV.ReviewParams(margin=cfg.review_margin, band=cfg.review_band, tm_sim=cfg.review_tm_sim)
+    params = RV.ReviewParams(margin=cfg.review_margin, band=cfg.review_band, tm_sim=cfg.review_tm_sim,
+                             tm_quota=cfg.review_tm_quota)
     review_tasks: dict = {t: RV.empty(t, params) for t in RV.TASKS}
 
     def _review(task: str, frac: float, build) -> None:

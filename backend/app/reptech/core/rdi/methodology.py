@@ -111,21 +111,6 @@ def _repro_note(cfg: dict) -> str:
             "embedding) può cambiare di poco")
 
 
-def _repro_command(cfg: dict) -> str:
-    c = ["python -m app.reptech.rdi_cli run --train <training> --test <test> --taxonomy <tassonomia.json> "
-         "--out <cartella>"]
-    c.append(f"--embedding {cfg['embedding_model']}" if cfg.get("embedding_model") else "--no-embedding")
-    if cfg.get("llm_model"):
-        c.append(f"--llm-model {cfg['llm_model']}")
-    for key, opt in (("sentiment_engine", "--sentiment-engine"), ("topic_engine", "--topic-engine")):
-        if cfg.get(key) and cfg[key] != "auto":
-            c.append(f"{opt} {cfg[key]}")
-    if cfg.get("unclassified_mode") and cfg["unclassified_mode"] != "gold_positive":
-        c.append(f"--unclassified-mode {cfg['unclassified_mode']}")
-    c.append(f"--seed {cfg['seed']}")
-    return " ".join(c)
-
-
 def review_section(rv: dict) -> str:
     """Sezione «Revisione umana». `rv` = {"version": "corrected"|"model", "tasks": {task: {label, criterion,
     found, reviewed, corrected, others}}, "rows": [correzioni]} (lo prepara app.reptech.rdi_review.review_doc):
@@ -163,16 +148,6 @@ def review_section(rv: dict) -> str:
     a(f"Ci sono {left} post fra i casi incerti non rivisti: sono rimasti come deciso dai modelli, come tutti "
       "i post non segnalati.\n")
     return "\n".join(L)
-
-
-def _sampling_note(llm_info: dict | None) -> str:
-    t = (llm_info or {}).get("temperatura")
-    if t is None:
-        return ""
-    if t == "non inviata":
-        return ("Il modello usato non accetta il parametro «temperatura», che quindi non viene inviato; il livello di "
-                f"ragionamento è «{(llm_info or {}).get('livello_di_ragionamento')}». ")
-    return f"Temperatura {_fmt(t)}. "
 
 
 def _estimate_text(task: dict) -> str:
@@ -243,7 +218,7 @@ def _failed(task: dict) -> str:
 def render(rep, llm_info: dict | None = None, review: dict | None = None) -> str:
     r = rep if isinstance(rep, dict) else rep.__dict__
     s, t, m = (r["tasks"].get(k, {}) for k in ("sentiment", "topic_analysis", "topic_modeling"))
-    cfg, env = r["config"], r["environment"]
+    cfg = r["config"]
     when = dt.datetime.fromtimestamp(r["started_at"]).strftime("%d/%m/%Y %H:%M")
     L: list[str] = []
     a = L.append
@@ -356,13 +331,4 @@ def render(rep, llm_info: dict | None = None, review: dict | None = None) -> str
                   for k, v in llm_info.items() if k != "prompts"]))
         for name, p in (llm_info.get("prompts") or {}).items():
             a(f"### Istruzioni per il task {name}\n\n```\n{p}\n```\n")
-    a("## Come ripetere l'elaborazione\n")
-    a("```\n" + _repro_command(cfg) + "\n```\n")
-    if _llm_used(cfg):
-        a("Con gli stessi file e le stesse versioni la parte locale dà sempre gli stessi risultati. Le risposte del "
-          f"modello linguistico possono cambiare di poco da un'elaborazione all'altra. {_sampling_note(llm_info)}Quelle "
-          "usate qui sono conservate nel report.\n")
-    a("Versioni: " + ", ".join(f"{k} {v}" for k, v in env.items() if v) + ".\n")
-    a("## Registro dell'elaborazione\n")
-    a("```\n" + "\n".join(r["log"]) + "\n```\n")
     return "\n".join(x for x in L if x != "")
