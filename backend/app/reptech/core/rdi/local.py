@@ -67,6 +67,35 @@ class TaskResult:
                 for c in sorted(self.candidates, key=lambda c: -c.points)]
 
 
+def nested_estimate(candidates: Sequence[Candidate], gold: Sequence, metric: Callable, points: Callable,
+                    tie: Callable, *, seed: int = 42, folds: int = N_FOLDS) -> dict | None:
+    """Stima prudente: in ogni gruppo si usa il candidato scelto guardando SOLO gli altri gruppi. Il punteggio del
+    vincitore è un po' ottimista, perché gli stessi post servono a sceglierlo e a dargli il voto; qui no.
+    Non cambia la scelta: serve a dichiarare quanto ci si può fidare del numero."""
+    import random
+    n = len(gold)
+    cands = [c for c in candidates if len(c.oof_pred) == n]
+    if not cands or n < 2 * folds:
+        return None
+    order = list(range(n))
+    random.Random(seed).shuffle(order)
+    pred: list = [None] * n
+    for f in range(folds):
+        held = order[f::folds]
+        rest = [i for i in range(n) if i not in set(held)]
+        g = [gold[i] for i in rest]
+
+        def rank(c):
+            m = metric(g, [c.oof_pred[i] for i in rest])
+            return points(m), tie(m)
+        win = max(cands, key=rank)
+        honest = win.extra.get("oof_nested") or win.oof_pred
+        for i in held:
+            pred[i] = honest[i]
+    m = metric(list(gold), pred)
+    return {"punti": round(points(m), 2), **{k: round(v, 2) for k, v in m.items() if isinstance(v, float)}}
+
+
 # --- feature ---------------------------------------------------------------------------------------
 
 def _tfidf():
@@ -290,7 +319,8 @@ def train_topics(train_texts: Sequence[str], train_topics: Sequence[Sequence[str
                     Pb[:, j] = clf.predict_proba(Xb)[:, 1]
                 return Pb
             oof_p = np.zeros((len(tr), len(labels)))
-            for a, b in KFold(n_splits=min(N_FOLDS, len(tr)), shuffle=True, random_state=seed).split(Xtr):
+            splits = list(KFold(n_splits=min(N_FOLDS, len(tr)), shuffle=True, random_state=seed).split(Xtr))
+            for a, b in splits:
                 oof_p[b] = fit_predict(Xtr[a], Y[a], Xtr[b])
             thr = _tune_thresholds(Y, oof_p) if labels else []
             best_fb, best_pts, best_m, best_oof = None, -1.0, None, None
@@ -300,13 +330,18 @@ def train_topics(train_texts: Sequence[str], train_topics: Sequence[Sequence[str
                 pts = topic_points(m, unclassified_mode)
                 if pts > best_pts or (pts == best_pts and best_m and m["hamming_loss"] < best_m["hamming_loss"]):
                     best_fb, best_pts, best_m, best_oof = fb, pts, m, oof
+            nested: list = [[] for _ in tr]            # soglie scelte senza il gruppo su cui si misura
+            for a, b in splits:
+                t_a = _tune_thresholds(Y[a], oof_p[a]) if labels else []
+                for i in b:
+                    nested[i] = decode_topics(oof_p[i], labels, t_a, taxonomy, best_fb)
             te_p = fit_predict(Xtr, Y, Xte)
             cands.append(Candidate(
                 name=f"locale:{kind}+logreg-ovr", params={"feature": kind, "C": C, "fallback_top1": best_fb},
                 cv={k: v for k, v in best_m.items() if isinstance(v, float)}, points=best_pts,
                 test_pred=[decode_topics(te_p[i], labels, thr, taxonomy, best_fb) for i in range(len(te))],
                 oof_pred=best_oof, test_proba=te_p, oof_proba=oof_p,
-                extra={"labels": labels, "thresholds": thr}))
+                extra={"labels": labels, "thresholds": thr, "oof_nested": nested}))
     best = max(cands, key=lambda c: (c.points, -c.cv["hamming_loss"]))
     return TaskResult(best, cands, notes)
 

@@ -312,3 +312,29 @@ def run_topic_modeling(docs: Sequence[str], embeddings=None, *, seed: int = 42,
     usable = [m for m in tried if m.n_topics >= 2] or tried
     best = max(usable, key=lambda m: (m.points, m.quality.get("coherence_pct", 0), -sum(a == -1 for a in m.assignments)))
     return best, table
+
+
+def stability(docs: Sequence[str], embeddings, model: TopicModel, *, seeds: Sequence[int] | None = None,
+              budget: float = 90.0, log: Callable[[str], None] = lambda m: None) -> dict:
+    """Rifà i gruppi del modello scelto partendo da altri seed e misura quanto restano gli stessi (Adjusted Rand
+    Index: 1 = identici, 0 = come a caso, sui post che stanno in un gruppo in entrambe le prove). È un controllo:
+    la consegna non cambia. Si ferma da solo dopo `budget` secondi."""
+    import time
+    if model.method != "bertopic" or embeddings is None:
+        return {"nota": "il metodo scelto non dipende dal seed"}
+    from sklearn.metrics import adjusted_rand_score
+    p, t0, runs = model.params, time.perf_counter(), []
+    base = list(model.assignments)
+    for s in seeds or (p["seed"] + 1, p["seed"] + 2):
+        spent = time.perf_counter() - t0
+        if runs and spent + spent / len(runs) > budget:
+            log("stabilità: tempo esaurito, confronto con un seed in meno")
+            break
+        m = fit_bertopic_variants(docs, embeddings, min_topic_size=p["min_topic_size"], nr_topics=p["nr_topics"], seed=s,
+                                  representations=("cooc",))[0]
+        both = [(a, b) for a, b in zip(base, m.assignments) if a != -1 and b != -1]
+        runs.append({"seed": s, "topic": m.n_topics, "outlier": sum(a == -1 for a in m.assignments),
+                     "punti": round(m.points, 2),
+                     "ari": round(float(adjusted_rand_score(*zip(*both))), 2) if len(both) > 1 else None})
+    return {"prove": runs, "scelto": {"topic": model.n_topics, "outlier": sum(a == -1 for a in base),
+                                      "punti": round(model.points, 2)}}

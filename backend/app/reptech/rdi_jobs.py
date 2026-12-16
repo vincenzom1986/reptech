@@ -481,11 +481,13 @@ def retry_run(db: Session, run: RdiRun, user: str | None) -> RdiRun:
 def _summary(rep) -> dict:
     t = rep.tasks
     return {"ok": rep.ok, "secondi": rep.seconds,
-            "sentiment": {k: t.get("sentiment", {}).get(k) for k in ("motore", "punti_cv", "errore")},
+            "sentiment": {k: t.get("sentiment", {}).get(k) for k in ("motore", "punti_cv", "stima_prudente", "dettaglio", "errore")},
             "topic_analysis": {k: t.get("topic_analysis", {}).get(k)
-                               for k in ("motore", "punti_cv", "test_senza_topic", "topic_medi_test", "errore")},
+                               for k in ("motore", "punti_cv", "stima_prudente", "dettaglio", "test_senza_topic",
+                                         "topic_medi_test", "errore")},
             "topic_modeling": {k: t.get("topic_modeling", {}).get(k)
-                               for k in ("metodo", "numero_topic", "outlier", "qualita", "punti_stimati", "errore")},
+                               for k in ("metodo", "numero_topic", "outlier", "qualita", "punti_stimati", "stabilita",
+                                         "errore")},
             "validazione": [{"file": v["file"], "ok": v["ok"], "errori": v["errori"][:5]} for v in rep.validation],
             "dati": {"train": rep.data.get("train", {}).get("righe"), "test": rep.data.get("test", {}).get("righe")},
             "tassonomia": {k: rep.taxonomy.get(k) for k in ("topic", "macro_topic", "con_propagazione")}}
@@ -534,7 +536,9 @@ def build_llm(db: Session, org_id: int, values: dict):
         return None
     key = resolve_api_key(provider_of(model), db, org_id)
     fn = litellm_complete(model, timeout=float(values["llm_timeout"]), api_key=key, **llm_params(values))
-    return LLMEngine(model, fn, batch_size=int(values["llm_batch_size"]), concurrency=int(values["llm_concurrency"]))
+    effort = values.get("llm_reasoning_effort") or None       # con un livello la temperatura non si invia
+    return LLMEngine(model, fn, batch_size=int(values["llm_batch_size"]), concurrency=int(values["llm_concurrency"]),
+                     temperature=None if effort else 0.0, reasoning_effort=effort)
 
 
 def _llm_stats(llm) -> dict | None:

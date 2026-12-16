@@ -4,16 +4,46 @@ Il portale chiede la firma digitale sui documenti che la prevedono: un PDF si fi
 PAdES sia in CAdES (.p7m), un Markdown no. Il convertitore copre SOLO il sottoinsieme che il
 generatore usa (titoli #/##, paragrafi, elenchi «- », tabelle con «|», citazioni «>», blocchi
 ```…```, **grassetto**, `codice`, _corsivo_): niente dipendenze nuove oltre a reportlab, già usato
-dai report. Font standard (cp1252): i pochi simboli fuori set si traslitterano invece di sparire.
+dai report. Aspetto EY: logo, titoli leggeri, tabelle a sole righe orizzontali. Il font è EYInterstate se
+i suoi file (con licenza, quindi non nel repository) sono in `assets/fonts` o nella cartella indicata da
+`RDI_FONT_DIR`; altrimenti Helvetica. I pochi simboli fuori da cp1252 si traslitterano invece di sparire.
 """
 from __future__ import annotations
 
 import io
+import os
 import re
+from pathlib import Path
 from xml.sax.saxutils import escape
 
 _TRANSLIT = {"→": "->", "←": "<-", "≈": "~", "≥": ">=", "≤": "<=", "≠": "!=", "×": "x", "✓": "OK",
              "✗": "NO", "−": "-", "…": "...", " ": " "}
+
+
+ASSETS = Path(__file__).parent / "assets"
+INK, GREY, LINE, YELLOW = "#2E2E38", "#747480", "#C4C4CD", "#FFE600"
+_FACES = {"light": ("EYInterstate-Light", "EYInterstateLight"), "regular": ("EYInterstate-Regular", "EYInterstate"),
+          "bold": ("EYInterstate-Bold", "EYInterstateBold"), "italic": ("EYInterstate-LightItalic", "EYInterstate-Italic")}
+
+
+def _fonts() -> dict[str, str]:
+    """Nomi dei font da usare: EYInterstate solo se ci sono almeno Light e Bold leggibili, se no Helvetica."""
+    std = {"light": "Helvetica", "regular": "Helvetica", "bold": "Helvetica-Bold", "italic": "Helvetica-Oblique"}
+    folder = Path(os.environ.get("RDI_FONT_DIR") or ASSETS / "fonts")
+    found = {face: p for face, names in _FACES.items() for n in names for p in (folder / f"{n}.ttf",) if p.is_file()}
+    if not {"light", "bold"} <= found.keys():
+        return std
+    try:
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
+        for face, path in found.items():
+            pdfmetrics.registerFont(TTFont(f"EY-{face}", str(path)))
+        got = {face: f"EY-{face if face in found else 'light'}" for face in std}
+        pdfmetrics.registerFontFamily(got["light"], normal=got["light"], bold=got["bold"], italic=got["italic"],
+                                      boldItalic=got["bold"])
+        return got
+    except Exception:                                  # noqa: BLE001 — un font illeggibile non deve fermare il PDF
+        return std
 
 
 def _plain(s: str) -> str:
@@ -101,71 +131,96 @@ def _col_widths(rows: list[list[str]], n: int, width: float) -> list[float]:
         vals = [r[j] if j < len(r) else "" for r in rows[1:]]
         longest_word = max((len(x) for v in vals for x in v.split()), default=1)
         longest = max((len(v) for v in vals), default=1)
-        w.append(min(30, max(7, longest_word + 1, min(len(head), 12), min(longest, 60) / 3)))
+        w.append(min(30, max(7, longest_word + 1, min(max(map(len, head.split()), default=1) + 2, 14), min(longest, 60) / 3)))
     tot = sum(w)
     return [width * x / tot for x in w]
 
 
 def markdown_to_pdf(md: str, title: str = "Documentazione metodologica") -> bytes:
-    from reportlab.lib import colors
+    from reportlab.lib.colors import HexColor
     from reportlab.lib.pagesizes import A4
-    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
-    from reportlab.platypus import (ListFlowable, ListItem, Paragraph, Preformatted, SimpleDocTemplate,
-                                    Spacer, Table, TableStyle)
+    from reportlab.platypus import (CondPageBreak, HRFlowable, ListFlowable, ListItem, Paragraph, Preformatted,
+                                    SimpleDocTemplate, Spacer, Table, TableStyle)
 
-    ss = getSampleStyleSheet()
-    body = ParagraphStyle("b", parent=ss["BodyText"], fontSize=9.5, leading=12.5, splitLongWords=True)
-    cell = ParagraphStyle("c", parent=body, fontSize=7.5, leading=9.5)
-    head = ParagraphStyle("hc", parent=cell, fontName="Helvetica-Bold")
-    quote = ParagraphStyle("q", parent=body, leftIndent=8 * mm, textColor=colors.HexColor("#7a2e00"))
-    code = ParagraphStyle("k", parent=ss["Code"], fontSize=7, leading=8.5, leftIndent=0, firstLineIndent=0,
-                          backColor=colors.HexColor("#f3f3f3"), borderPadding=3)
+    f, ink, side = _fonts(), HexColor(INK), 20 * mm
+    pad = 6                                            # margine interno fisso delle pagine di reportlab
+    body = ParagraphStyle("b", fontName=f["light"], fontSize=9.5, leading=14, textColor=ink, splitLongWords=True)
+    h1 = ParagraphStyle("h1", parent=body, fontSize=25, leading=31)
+    h2 = ParagraphStyle("h2", parent=body, fontSize=17, leading=22, spaceBefore=9 * mm, spaceAfter=3 * mm, keepWithNext=True)
+    h3 = ParagraphStyle("h3", parent=body, fontName=f["bold"], fontSize=10.5, leading=14, spaceBefore=4 * mm,
+                        spaceAfter=1.5 * mm, keepWithNext=True)
+    quote = ParagraphStyle("q", parent=body, leftIndent=4 * mm, borderColor=HexColor(YELLOW))
+    code = ParagraphStyle("k", fontName="Courier", fontSize=7, leading=9, textColor=ink)
 
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=16 * mm, rightMargin=16 * mm, topMargin=16 * mm,
-                            bottomMargin=16 * mm, title=_plain(title), author="RepTech")
-    width = doc.width
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=side - pad, rightMargin=side - pad, topMargin=30 * mm,
+                            bottomMargin=20 * mm, title=_plain(title), author="EY")
+    width = doc.width - 2 * pad
     flow: list = []
     for kind, val in _blocks(md):
         if kind == "h1":
-            flow += [Paragraph(_inline(val), ss["Title"]), Spacer(1, 2 * mm)]
+            flow += [Spacer(1, 12 * mm), Paragraph(_inline(val), h1), Spacer(1, 5 * mm),
+                     HRFlowable(width=24 * mm, thickness=2.5, color=HexColor(YELLOW), hAlign="LEFT"), Spacer(1, 6 * mm)]
         elif kind == "h2":
-            flow += [Spacer(1, 2 * mm), Paragraph(_inline(val), ss["Heading2"])]
+            flow += [CondPageBreak(45 * mm), Paragraph(_inline(val), h2)]
         elif kind == "h3":
-            flow += [Spacer(1, 1.5 * mm), Paragraph(_inline(val), ss["Heading3"])]
+            flow += [CondPageBreak(30 * mm), Paragraph(_inline(val), h3)]
         elif kind == "p":
-            flow += [Paragraph(_inline(val), body), Spacer(1, 1.5 * mm)]
+            flow += [Paragraph(_inline(val), body), Spacer(1, 2 * mm)]
         elif kind == "quote":
-            flow += [Paragraph(_inline(val), quote), Spacer(1, 1.5 * mm)]
+            flow += [Paragraph(_inline(val), quote), Spacer(1, 2 * mm)]
         elif kind == "ul":
-            flow.append(ListFlowable([ListItem(Paragraph(_inline(x), body), leftIndent=10) for x in val],
-                                     bulletType="bullet", start="•", leftIndent=10))
-            flow.append(Spacer(1, 1.5 * mm))
+            flow.append(ListFlowable([ListItem(Paragraph(_inline(x), body), leftIndent=12) for x in val],
+                                     bulletType="bullet", start="•", leftIndent=12, bulletFontSize=8, bulletColor=ink))
+            flow.append(Spacer(1, 2 * mm))
         elif kind == "code":
             # Preformatted non va a capo: si spezzano a mano le righe lunghe (registro, comandi).
-            per_line = int(width / (0.6 * 7)) - 2           # Courier: 0,6 em per carattere
+            per_line = int((width - 4 * mm) / (0.6 * 7)) - 2    # Courier: 0,6 em per carattere
             wrapped = []
             for ln in _plain(val).splitlines() or [""]:
                 wrapped += [ln[k:k + per_line] for k in range(0, max(len(ln), 1), per_line)]
-            flow += [Preformatted("\n".join(wrapped), code), Spacer(1, 2 * mm)]
+            flow += [Preformatted("\n".join(wrapped), code), Spacer(1, 3 * mm)]
         elif kind == "table" and val:
             n = max(len(r) for r in val)
-            rows = [[Paragraph(_inline(c), head if r == 0 else cell) for c in row + [""] * (n - len(row))]
-                    for r, row in enumerate(val)]
+            size = 8 if n <= 6 else 7.2 if n <= 9 else 6.5
+            # una colonna di soli numeri si allinea a destra: le cifre si confrontano in verticale
+            nums = [len(val) > 1 and all(re.fullmatch(r"[-–]?[\d.,]*%?", (r + [""] * n)[j]) for r in val[1:])
+                    and any((r + [""] * n)[j] for r in val[1:]) for j in range(n)]
+            rows = []
+            for r, row in enumerate(val):
+                cells = []
+                for j, c in enumerate(row + [""] * (n - len(row))):
+                    cells.append(Paragraph(_inline(c), ParagraphStyle(
+                        "c", parent=body, fontName=f["bold" if r == 0 else "light"], fontSize=size, leading=size + 3,
+                        alignment=2 if nums[j] else 0)))
+                rows.append(cells)
             t = Table(rows, colWidths=_col_widths(val, n, width), repeatRows=1)
             t.setStyle(TableStyle([
-                ("GRID", (0, 0), (-1, -1), 0.3, colors.grey),
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e8e8e8")),
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LINEBELOW", (0, 0), (-1, 0), 1, ink),
+                ("LINEBELOW", (0, 1), (-1, -1), 0.4, HexColor(LINE)),
+                ("VALIGN", (0, 0), (-1, 0), "BOTTOM"), ("VALIGN", (0, 1), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+                ("LEFTPADDING", (0, 0), (0, -1), 0), ("RIGHTPADDING", (-1, 0), (-1, -1), 0),
+                ("TOPPADDING", (0, 0), (-1, -1), 3.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
             ]))
-            flow += [t, Spacer(1, 2 * mm)]
+            flow += [t, Spacer(1, 4 * mm)]
 
-    def footer(canvas, d):
+    logo = ASSETS / "ey-logo.png"
+
+    def page(canvas, d):
         canvas.saveState()
-        canvas.setFont("Helvetica", 7)
-        canvas.drawRightString(A4[0] - 16 * mm, 9 * mm, f"{_plain(title)} — pagina {d.page}")
+        if logo.is_file():
+            first = d.page == 1
+            h = (20 if first else 9) * mm
+            w = h * 960 / 970
+            canvas.drawImage(str(logo), side if first else A4[0] - side - w, A4[1] - (13 * mm) - h, w, h, mask="auto")
+        canvas.setFont(f["light"], 7)
+        canvas.setFillColor(HexColor(GREY))
+        canvas.drawString(side, 10 * mm, _plain(title))
+        canvas.drawRightString(A4[0] - side, 10 * mm, str(d.page))
         canvas.restoreState()
 
-    doc.build(flow, onFirstPage=footer, onLaterPages=footer)
+    doc.build(flow, onFirstPage=page, onLaterPages=page)
     return buf.getvalue()
