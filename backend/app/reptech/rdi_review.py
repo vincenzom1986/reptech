@@ -330,6 +330,7 @@ def review_payload(db: Session, run: RdiRun, task: str) -> dict:
     split = run.review.get("assignments") or {}
     owner = split.get("tasks", {}).get(task, {})
     return {**base, "available": True, "message": t.get("error") or (None if t["cases"] else empty_reason(run, task)), "criterion": t["criterion"], "found": t["found"],
+            "by_reason": t.get("by_reason"),
             "cases": [{**c, "priority": is_priority(task, c), "assignee": owner.get(c["post_id"]),
                        "decision": _decision_out(by_post.get(c["post_id"]))} for c in t["cases"]],
             "options": options(run, task), "counts": counts(db, run, rows),

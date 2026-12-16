@@ -78,3 +78,46 @@ def test_stability_of_nmf_says_there_is_nothing_to_check():
     from app.reptech.core.rdi.topic_modeling import fit_nmf, stability
     docs = ["mutuo rata tasso banca", "carta bloccata assistenza", "mutuo tasso fisso", "carta clonata assistenza"] * 10
     assert "nota" in stability(docs, None, fit_nmf(docs, k=2))
+
+
+def _tm(method, points, coherence, outliers=0):
+    from app.reptech.core.rdi.topic_modeling import TopicModel
+    return TopicModel(method, {}, [-1] * outliers + [0] * (10 - outliers), {0: ["a"], 1: ["b"]}, {0: "A", 1: "B"},
+                      {"coherence_pct": coherence}, points)
+
+
+@pytest.mark.parametrize("best, rival, criterion, says", [
+    (("bertopic", 9.0, 80.0), ("nmf", 8.5, 90.0), "punti", "9,00 contro 8,50"),
+    (("nmf", 8.5, 82.61), ("bertopic", 8.5, 82.10), "coerenza", "0,51 di differenza. Il divario è piccolo"),
+    (("nmf", 8.5, 82.6, 0), ("bertopic", 8.5, 82.6, 4), "outlier", "0 contro 4"),
+    (("bertopic", 8.5, 82.6), ("nmf", 8.5, 82.6), "ordine di prova", "primo metodo"),
+])
+def test_choice_between_methods_names_the_deciding_criterion(best, rival, criterion, says):
+    from app.reptech.core.rdi.topic_modeling import explain_choice
+    b, r = _tm(*best), _tm(*rival)
+    out = explain_choice(b, [r, b])
+    assert out["criterio"] == criterion and says in out["testo"]
+    assert explain_choice(b, [b])["criterio"] == "unico metodo riuscito"
+
+
+def test_instruction_summary_covers_every_prompt_and_the_macro_rule():
+    """Il riassunto deve dire ciò che i testi dicono davvero: se un prompt cambia questo test lo ricorda."""
+    from app.reptech.core.rdi import llm as P
+    rule = "- «Conti» e le sue specificazioni (Carte): nel training, su 9 post con almeno una"
+    prompts = {"sentiment": P.SENTIMENT_SYSTEM, "topic": P.TOPIC_RULES + "\n" + rule, "nomi_topic": P.NAMES_SYSTEM,
+               "motivazioni_revisione": P.RATIONALE_SYSTEM}
+    assert set(prompts) == set(M._INSTRUCTIONS)
+    text = M._instructions_text(prompts)
+    assert rule[2:] in text and "```" not in text
+    for k, words in {"sentiment": ("ironia", "negazioni"), "topic": ("cinque", "sinonimi"), "nomi_topic": ("2-6",),
+                     "motivazioni_revisione": ("30 parole",)}.items():
+        assert all(w in prompts[k] and w in M._INSTRUCTIONS[k] for w in words), k
+    assert M._instructions_text({}) == ""
+
+
+def test_embedding_fingerprint_follows_the_vectors():
+    from app.reptech.core.rdi.runner import _embedding_info
+    a = {"train": [[1.0, 0.0]], "test": [[0.0, 1.0]]}
+    one, two = _embedding_info("m", a), _embedding_info("m", {**a, "test": [[0.0, 0.9]]})
+    assert one == _embedding_info("m", a) and one["dimensioni"] == 2
+    assert one["sha256_train"] == two["sha256_train"] and one["sha256_test"] != two["sha256_test"]

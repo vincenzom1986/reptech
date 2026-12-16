@@ -343,9 +343,11 @@ def test_regenerated_methodology_keeps_the_llm_section_of_the_run(db, db_engine,
                     overrides={"sentiment_engine": "auto", "topic_engine": "auto"})
     original = RR.original_files(run)["metodologia.md"].decode()
     head = "## Modello linguistico"
-    assert "### Istruzioni per il task sentiment" in _section(original, head)
+    assert "### Istruzioni date al modello" in _section(original, head)
     RR.save_decision(db, run, "sentiment", "t0", "neutro" if run.predictions["sentiment"][0] != "neutro"
                      else "negativo", None, None)
+    report = json.loads(RR.original_files(run)["report.json"])
+    assert "ironia" in report["modello_linguistico"]["prompts"]["sentiment"]      # testi completi nel report
     for version in ("corrected", "model"):
         md = RR.build_delivery(db, run, version).files["metodologia.md"].decode()
         assert _section(md, head) == _section(original, head), version

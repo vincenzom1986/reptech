@@ -153,20 +153,51 @@ def test_topic_modeling_similarity_leaves_the_post_out(as_sparse):
         i = c["index"]
         rest = [j for j in range(12) if assign[j] == assign[i] and j != i]
         m = V[rest].sum(axis=0) if rest else None
-        want = float(V[i] @ m / np.linalg.norm(m)) if rest else 0.0          # un post da solo nel gruppo vale 0
-        assert c["evidence"]["topic"]["similarity"] == pytest.approx(want, abs=1e-3)
+        want = float(V[i] @ m / np.linalg.norm(m)) if rest else None      # un post da solo: non misurabile
+        got = c["evidence"]["topic"]["similarity"]
+        assert got is None if not rest else got == pytest.approx(want, abs=1e-3)
 
 
-def test_topic_modeling_quota_reports_the_least_representative_of_each_group():
-    """Con NMF nessun post resta fuori: la quota fa comunque vedere i meno vicini di ogni gruppo."""
-    ang = [0.0, 0.0, 0.0, 0.1, 0.3]
-    V = np.array([[np.cos(x), np.sin(x), 0] for x in ang] + [[0, np.sin(x), np.cos(x)] for x in ang], dtype="float32")
-    run = lambda q: RV.tm_cases([str(i) for i in range(10)], ["t"] * 10, [0] * 5 + [1] * 5, {0: ["a"], 1: ["b"]},  # noqa: E731
-                                {0: "A", 1: "B"}, V, RV.ReviewParams(tm_quota=q))
-    assert run(0.0)["found"] == 0
-    res = run(0.2)
-    assert sorted(c["post_id"] for c in res["cases"]) == ["4", "9"]
-    assert all(c["reasons"] == ["appartenenza debole"] for c in res["cases"])
+def _two_groups(n=20):
+    rng = np.random.default_rng(3)
+    V = np.vstack([np.eye(3)[0] + rng.normal(scale=0.05, size=(n, 3)), np.eye(3)[1] + rng.normal(scale=0.05, size=(n, 3))])
+    return [str(i) for i in range(2 * n)], [0] * n + [1] * n, RV._l2(V)
+
+
+def test_control_sample_mixes_least_similar_and_random_posts():
+    """Senza outlier (NMF) e senza nessun caso sotto soglia resta il campione: metà meno vicini, metà a caso."""
+    ids, assign, V = _two_groups()
+    run = lambda **k: RV.tm_cases(ids, ["t"] * len(ids), assign, {0: ["a"], 1: ["b"]}, {0: "A", 1: "B"}, V,  # noqa: E731
+                                  RV.ReviewParams(**k))
+    assert run(tm_quota=0.0)["found"] == 0
+    res = run(tm_quota=0.2)                                                  # 4 post per gruppo: 2 + 2
+    assert res["by_reason"] == {RV.TM_FAR: 4, RV.TM_RANDOM: 4} and res["found"] == 8
+    assert run(tm_quota=0.01)["by_reason"] == {RV.TM_FAR: 2, RV.TM_RANDOM: 2}   # almeno uno e uno per gruppo
+    assert run(tm_quota=0.2) == res                                          # stesso seed, stesso campione
+    far = [c["evidence"]["topic"]["similarity"] for c in res["cases"] if c["reasons"] == [RV.TM_FAR] and c["model"] == 0]
+    rnd = [c["evidence"]["topic"]["similarity"] for c in res["cases"] if c["reasons"] == [RV.TM_RANDOM] and c["model"] == 0]
+    assert max(far) <= min(rnd)
+
+
+def test_single_post_group_has_no_similarity():
+    V = np.array([[1, 0, 0], [1, 0, 0], [0, 1, 0]], dtype="float32")
+    res = RV.tm_cases(["0", "1", "2"], ["t"] * 3, [0, 0, 1], {0: ["a"], 1: ["b"]}, {0: "A", 1: "B"}, V,
+                      RV.ReviewParams(tm_quota=0))
+    assert [(c["post_id"], c["reasons"]) for c in res["cases"]] == [("2", [RV.TM_SINGLE])]
+    e = res["cases"][0]["evidence"]
+    assert e["topic"]["similarity"] is None and e["representatives"] == [] and e["nearest"][0]["id"] == 0
+    json.dumps(res, allow_nan=False)
+
+
+def test_cap_keeps_the_control_sample_and_counts_everything(monkeypatch):
+    monkeypatch.setattr(RV, "MAX_CASES", 12)
+    ids, assign, V = _two_groups()
+    ids += [f"o{i}" for i in range(30)]
+    V = np.vstack([V, np.tile([0, 0, 1.0], (30, 1))])
+    res = RV.tm_cases(ids, ["t"] * len(ids), assign + [-1] * 30, {0: ["a"], 1: ["b"]}, {0: "A", 1: "B"}, V,
+                      RV.ReviewParams(tm_quota=0.2))
+    assert res["found"] == 38 and res["by_reason"] == {"outlier": 30, RV.TM_FAR: 4, RV.TM_RANDOM: 4}
+    assert len(res["cases"]) == 12 and sum(c["reasons"] != ["outlier"] for c in res["cases"]) == 3
 
 
 def test_topic_modeling_reports_posts_closer_to_another_group():
@@ -317,7 +348,7 @@ def test_runner_saves_review_and_full_predictions(tmp_path):
     rep = R.run(_kit(), tmp_path, R.RunConfig(embedding_model=None, sentiment_engine="local", topic_engine="local",
                                               llm_topic_names=False, tm_sizes=(5,)), live=live)
     assert set(rep.review["tasks"]) == {"sentiment", "topic", "topic_modeling"}
-    assert rep.review["params"] == {"margin": 0.15, "band": 0.15, "tm_sim": 0.30, "tm_quota": 0.10}
+    assert rep.review["params"] == {"margin": 0.15, "band": 0.15, "tm_sim": 0.30, "tm_quota": 0.05, "seed": 42}
     assert rep.review["rationale"]["status"] == "off"
     p = rep.predictions
     assert len(p["ids"]) == len(p["sentiment"]) == len(p["topic"]) == len(p["tm_assign"]) == 40

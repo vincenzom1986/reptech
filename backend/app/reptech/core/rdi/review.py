@@ -10,6 +10,7 @@ incerto. Forma di un caso: {"index", "post_id", "text", "model", "uncertainty" (
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from typing import Callable, Sequence
 
@@ -20,6 +21,8 @@ MAX_CASES = 200
 N_SIMILAR = 3
 TEXT_CHARS = 1500
 SNIPPET_CHARS = 300
+TM_SINGLE = "gruppo di un solo post"
+TM_FAR, TM_RANDOM = "controllo: meno vicino", "controllo: a caso"
 
 Neighbors = Callable[[list[int]], dict[int, list[dict]]]
 
@@ -29,7 +32,8 @@ class ReviewParams:
     margin: float = 0.15
     band: float = 0.15                  # topic: banda relativa alla soglia (|p−t| / t)
     tm_sim: float = 0.30
-    tm_quota: float = 0.10              # topic modeling: quota meno rappresentativa di ogni gruppo
+    tm_quota: float = 0.05              # topic modeling: campione di controllo di ogni gruppo
+    seed: int = 42                      # per la parte casuale del campione
 
 
 def _r(x) -> float:
@@ -43,9 +47,10 @@ def criterion(task: str, p: ReviewParams) -> str:
     if task == "topic":
         return (f"topic scelto più debole o escluso più forte entro il {p.band:.0%} della propria soglia, "
                 "disaccordo fra motore locale e LLM su almeno un topic, oppure post senza topic")
-    quota = f" o fra il {p.tm_quota:.0%} meno vicino al centro del proprio gruppo" if p.tm_quota > 0 else ""
-    return (f"post fuori dai gruppi (-1), post con similarità al proprio gruppo sotto {p.tm_sim:.2f}{quota}, "
-            "oppure post vicini a un altro gruppo almeno quanto al proprio")
+    sample = (f"; in più un campione di controllo del {p.tm_quota:.0%} di ogni gruppo, metà fra i post meno vicini e "
+              "metà a caso, che non vuol dire che siano sbagliati") if p.tm_quota > 0 else ""
+    return (f"post fuori dai gruppi (-1), post con similarità al proprio gruppo sotto {p.tm_sim:.2f}, post vicini a un "
+            f"altro gruppo almeno quanto al proprio, gruppi di un solo post{sample}")
 
 
 def empty(task: str, p: ReviewParams, error: str | None = None) -> dict:
@@ -57,7 +62,13 @@ def empty(task: str, p: ReviewParams, error: str | None = None) -> dict:
 
 def _finish(task: str, p: ReviewParams, cases: list[dict]) -> dict:
     cases.sort(key=lambda c: (-c["uncertainty"], not c["disagreement"], c["index"]))
-    return {"criterion": criterion(task, p), "found": len(cases), "cases": cases[:MAX_CASES]}
+    return {"criterion": criterion(task, p), "found": len(cases), "by_reason": _by_reason(cases),
+            "cases": cases[:MAX_CASES]}
+
+
+def _by_reason(cases: list[dict]) -> dict:
+    """Quanti casi per motivo, contati prima del limite (un caso può avere più motivi)."""
+    return dict(Counter(r for c in cases for r in c["reasons"]))
 
 
 def _attach_similar(cases: list[dict], neighbors: Neighbors | None) -> None:
@@ -272,12 +283,15 @@ def doc_vectors(texts: Sequence[str], emb=None):
 
 def tm_cases(ids: Sequence[str], texts: Sequence[str], assignments: Sequence[int], words: dict[int, list[str]],
              names: dict[int, str], vectors, p: ReviewParams) -> dict:
-    """Tre tipi di casi: «outlier» (-1), «appartenenza debole» (similarità al proprio gruppo sotto `p.tm_sim`, o
-    nella quota `p.tm_quota` meno vicina di quel gruppo) e «caso ambiguo» (un altro gruppo è vicino almeno quanto
-    il proprio). La similarità al proprio gruppo è calcolata senza il post stesso: altrimenti nei gruppi piccoli
+    """Casi da rivedere: «outlier» (-1), «appartenenza debole» (similarità al proprio gruppo sotto `p.tm_sim`),
+    «caso ambiguo» (un altro gruppo è vicino almeno quanto il proprio) e «gruppo di un solo post» (la similarità non
+    è misurabile). In più un campione di controllo di ogni gruppo (`p.tm_quota`, almeno due post), preso fra quelli
+    non segnalati: metà i meno vicini, metà a caso, perché un errore può stare anche dove la similarità è alta.
+    La similarità al proprio gruppo è calcolata senza il post stesso: altrimenti nei gruppi piccoli
     ogni post somiglia al centro perché ne fa parte. Si usa la similarità e non la probabilità di BERTopic, che il
     giro non calcola per non rallentare."""
     import math
+    import random
 
     import numpy as np
     V = vectors if hasattr(vectors, "toarray") else np.asarray(vectors, dtype="float32")   # sparsa o densa
@@ -299,7 +313,7 @@ def tm_cases(ids: Sequence[str], texts: Sequence[str], assignments: Sequence[int
         sq = lambda m: np.asarray((m.multiply(m) if hasattr(m, "multiply") else m * m).sum(axis=1), dtype="float64").ravel()  # noqa: E731
         t2, v2 = sq(T), sq(V)
         S = D / np.clip(np.sqrt(t2), 1e-12, None)
-        for t in topics:                                 # v·(T−v) / |T−v|; un post solo nel gruppo vale 0
+        for t in topics:                                 # v·(T−v) / |T−v|
             for i in members[t]:
                 k = pos[t]
                 rest = t2[k] - 2 * D[i, k] + v2[i]
@@ -309,23 +323,35 @@ def tm_cases(ids: Sequence[str], texts: Sequence[str], assignments: Sequence[int
 
     def ref(t: int, i: int) -> dict:
         return {"id": int(t), "name": names.get(t, ""), "keywords": list(words.get(t, [])),
-                "similarity": _r(S[i, pos[t]]) if t in pos else None}
+                "similarity": _r(S[i, pos[t]]) if t in pos and members[t] != [i] else None}
 
-    least = {i for t in topics for i in sorted(members[t], key=lambda j: (S[j, pos[t]], j))
-             [:math.ceil(p.tm_quota * len(members[t]))]}
-    cases: list[dict] = []
-    for i, pid in enumerate(ids):
+    def own_of(i: int) -> float | None:
         a = int(assignments[i])
-        own = float(S[i, pos[a]]) if a in pos else None
-        other = max((float(S[i, pos[t]]) for t in topics if t != a), default=None)
+        return float(S[i, pos[a]]) if a in pos and len(members[a]) > 1 else None
+
+    flagged: dict[int, list[str]] = {}
+    for i in range(len(ids)):
+        a, own = int(assignments[i]), own_of(i)
         if a == -1:
-            reasons = ["outlier"]
+            flagged[i] = ["outlier"]
+        elif own is None:
+            flagged[i] = [TM_SINGLE]
         else:
-            reasons = ["appartenenza debole"] if own is None or own < p.tm_sim or i in least else []
-            if own is not None and other is not None and other >= own:
-                reasons.append("caso ambiguo")
-        if not reasons:
-            continue
+            other = max((float(S[i, pos[t]]) for t in topics if t != a), default=None)
+            why = (["appartenenza debole"] if own < p.tm_sim else []) + (
+                ["caso ambiguo"] if other is not None and other >= own else [])
+            if why:
+                flagged[i] = why
+    rng, control = random.Random(p.seed), {}
+    for t in topics if p.tm_quota > 0 else []:
+        free = sorted((i for i in members[t] if i not in flagged), key=lambda j: (S[j, pos[t]], j))
+        n = max(2, math.ceil(p.tm_quota * len(members[t])))
+        far, rest = free[:(n + 1) // 2], free[(n + 1) // 2:]
+        control.update({i: [TM_FAR] for i in far})
+        control.update({i: [TM_RANDOM] for i in rng.sample(rest, min(n // 2, len(rest)))})
+    cases: list[dict] = []
+    for i, reasons in sorted({**flagged, **control}.items()):
+        pid, a, own = ids[i], int(assignments[i]), own_of(i)
         order = [topics[k] for k in np.argsort(-S[i], kind="stable")] if topics else []
         proposed = a if a in pos else (order[0] if order else None)
         reps = []
@@ -339,7 +365,13 @@ def tm_cases(ids: Sequence[str], texts: Sequence[str], assignments: Sequence[int
             "evidence": {"topic": ref(a, i) if a != -1 else {"id": -1, "name": "outlier", "keywords": [],
                                                               "similarity": None},
                          "nearest": [ref(t, i) for t in order if t != a][:2], "representatives": reps}})
-    return _finish("topic_modeling", p, cases)
+    # il limite non deve far sparire il campione di controllo, che ha l'incertezza più bassa
+    kept = sorted((c for c in cases if c["index"] in control), key=lambda c: c["index"])
+    if len(kept) > MAX_CASES // 4:
+        kept = sorted(random.Random(p.seed).sample(kept, MAX_CASES // 4), key=lambda c: c["index"])
+    first = _finish("topic_modeling", p, [c for c in cases if c["index"] in flagged])
+    return {**first, "found": len(cases), "by_reason": _by_reason(cases),
+            "cases": first["cases"][:MAX_CASES - len(kept)] + kept}
 
 
 # --- motivazioni dell'LLM (task 1 e 2) --------------------------------------------------------

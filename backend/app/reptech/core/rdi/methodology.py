@@ -211,6 +211,35 @@ _TM_COLS = {"metodo": "metodo", "min_topic_size": "gruppo minimo", "k": "k", "pa
             "punti": "punti"}
 
 
+# Riassunto delle istruzioni (§6.4). Se cambiano i testi in llm.py va riletto: un test controlla i punti citati.
+_INSTRUCTIONS = {
+    "sentiment": "**Sentiment.** Assegnare una sola etichetta fra positivo, negativo e neutro. Guardare il significato "
+                 "dell'intero post e il giudizio su intermediario, prodotto, servizio o esperienza, non le singole parole. "
+                 "Considerare frasi implicite, negazioni, ironia e sarcasmo. Seguire il criterio degli esempi del training.",
+    "topic": "**Topic analysis.** Assegnare da zero a cinque topic, solo fra quelli della tassonomia, che il modello riceve "
+             "con gerarchia e descrizioni. Indicare tutti i topic presenti nel testo e nessuno soltanto plausibile. "
+             "Riconoscere sinonimi e parafrasi. Se nessun topic è adatto, lasciare vuoto.",
+    "nomi_topic": "**Nomi del topic modeling.** Dare a ogni topic un nome italiano di 2-6 parole, partendo solo dalle "
+                  "parole chiave e senza aggiungere altri concetti. I nomi devono essere tutti diversi.",
+    "motivazioni_revisione": "**Motivazioni per la revisione.** Spiegare in al più 30 parole perché un caso è dubbio. "
+                             "Servono a chi rivede e non cambiano le risposte.",
+}
+
+
+def _instructions_text(prompts: dict) -> str:
+    """Che cosa si chiede al modello, in breve: i testi completi stanno in report.json."""
+    lines = [f"- {_INSTRUCTIONS[k]}" for k in prompts if k in _INSTRUCTIONS]
+    if not lines:
+        return ""
+    usage = [x for x in str(prompts.get("topic", "")).splitlines() if x.startswith("- «") and "nel training, su " in x]
+    if usage:
+        lines.append("- **Uso dei Macro-topic.** Le istruzioni riportano anche l'abitudine osservata nel training. "
+                     + " ".join(x[2:] for x in usage))
+    return ("### Istruzioni date al modello\n\nIl modello riceve istruzioni in italiano e risponde in un formato fisso, "
+            "controllato dal programma.\n\n" + "\n".join(lines) + "\n\nI testi completi sono conservati nel report "
+            "dell'elaborazione (`report.json`).\n")
+
+
 def _failed(task: dict) -> str:
     return f"> Il task è fallito ({task['errore']}): è stato usato il ripiego dichiarato.\n" if task.get("errore") else ""
 
@@ -253,6 +282,10 @@ def render(rep, llm_info: dict | None = None, review: dict | None = None) -> str
     a("**Dal testo ai numeri.** I testi diventano numeri in due modi: con TF-IDF (parole singole, coppie di parole e "
       f"sequenze di 3-5 caratteri) e con {_embedding_text(cfg['embedding_model'])}. Il testo non viene ripulito; le "
       "maiuscole si ignorano solo nel conteggio TF-IDF.\n")
+    emb = (r.get("environment") or {}).get("embedding")
+    if emb:
+        a(f"Impronta SHA-256 degli embedding usati (prime 16 cifre): training `{emb['sha256_train']}`, test "
+          f"`{emb['sha256_test']}`.\n")
     a(f"**Ripetibilità.** Il seed è {cfg['seed']} per i gruppi di validazione, UMAP e NMF{_repro_note(cfg)}.\n")
 
     a("## Task 1: sentiment analysis\n")
@@ -317,6 +350,8 @@ def render(rep, llm_info: dict | None = None, review: dict | None = None) -> str
     if m.get("alternative"):
         a("### Metodi provati\n")
         a(_table(m["alternative"], _present(m["alternative"], _TM_COLS)))
+    if (m.get("scelta") or {}).get("testo"):
+        a(f"**Perché questo metodo.** {m['scelta']['testo']}\n")
     a(_stability_text(m))
 
     if review:
@@ -329,6 +364,5 @@ def render(rep, llm_info: dict | None = None, review: dict | None = None) -> str
         a("## Modello linguistico\n")
         a(_table([{"voce": str(k).replace("_", " "), "valore": _pairs(v) if isinstance(v, dict) else "no" if v is None else v}
                   for k, v in llm_info.items() if k != "prompts"]))
-        for name, p in (llm_info.get("prompts") or {}).items():
-            a(f"### Istruzioni per il task {name}\n\n```\n{p}\n```\n")
+        a(_instructions_text(llm_info.get("prompts") or {}))
     return "\n".join(x for x in L if x != "")
