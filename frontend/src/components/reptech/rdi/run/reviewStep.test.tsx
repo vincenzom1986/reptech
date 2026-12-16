@@ -218,6 +218,14 @@ describe("priorità e divisione dei casi", () => {
   it("topic: si conferma la proposta con un clic, solo se non ancora decisa", () => {
     expect(view({ task: "topic", review: r, queue: "priority" }).match(/Conferma così/g)).toHaveLength(1);
   });
+  it("una riga appena decisa resta in «Da rivedere» finché non si cambia vista, e si può annullare", () => {
+    const f = { status: "todo" as const, reason: "", q: "" };
+    expect(filterRows(cases, f).map((c) => c.post_id)).toEqual(["p2", "p8"]);
+    expect(filterRows(cases, { ...f, keep: new Set([3]) }).map((c) => c.post_id)).toEqual(["p2", "p3", "p8"]);
+    expect(filterRows(cases, { ...f, status: "reviewed", keep: new Set([2]) }).map((c) => c.post_id)).toEqual(["p3"]);
+    expect(view({ task: "topic", review: r })).not.toContain(">Annulla</button>");                  // il caso deciso è di Vincenzo
+    expect(view({ task: "topic", review: { ...r, me: "v@x.it" } })).toContain(">Annulla</button>");
+  });
   it("pannello della divisione", () => {
     const html = renderToStaticMarkup(<SplitPanel people={people} assigned={[]} busy={false} onSplit={noop} onClose={noop} />);
     expect(html).toContain("Dividi fra 2 persone");
