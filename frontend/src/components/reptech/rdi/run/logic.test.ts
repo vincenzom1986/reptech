@@ -96,8 +96,9 @@ describe("bozza del nuovo giro", () => {
     expect(buildOverrides(emptyDraft())).toEqual({});
     expect(canStart(emptyDraft(), preview())).toBe(false);
     const f = new File(["x"], "a.csv");
-    expect(canStart({ ...emptyDraft(), train: f, test: f, taxonomy: f }, preview())).toBe(true);
-    expect(canStart({ ...emptyDraft(), train: f, test: f, taxonomy: f }, preview({ ok: false }))).toBe(false);
+    expect(canStart({ ...emptyDraft(), train: f, test: f, taxonomy: f }, preview())).toBe(false);
+    expect(canStart({ ...emptyDraft(), train: f, test: f, taxonomy: f, configOk: true }, preview())).toBe(true);
+    expect(canStart({ ...emptyDraft(), train: f, test: f, taxonomy: f, configOk: true }, preview({ ok: false }))).toBe(false);
     const dist = distribution(preview().train);
     expect(dist.sentiment[0]).toEqual(["negativo", 1500, 50]);
     expect(dist.topics[0]).toEqual(["Carte", 800]);

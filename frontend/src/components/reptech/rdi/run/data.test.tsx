@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { RdiField, RdiSettingsResponse } from "@/api";
 import { DataStepView, DataSummary } from "./DataStep";
-import { emptyDraft, switchSource } from "./draft";
+import { changeOption, emptyDraft, switchSource } from "./draft";
 import { preview, run } from "./testFixtures";
 
 const noop = () => {};
@@ -55,6 +55,16 @@ describe("passo Dati", () => {
     const box = html.slice(html.indexOf('id="rdi-llm_topic_names"') - 200, html.indexOf('id="rdi-llm_topic_names-help"'));
     expect(box).not.toMatch(/>(Sì|No)</);
   });
+  it("conferma della configurazione: tasto finché manca, esito quando c'è, non prima che la configurazione sia letta", () => {
+    const html = view();
+    expect(html).toMatch(/>Conferma la configurazione<\/button>/);
+    expect(html).toContain("Valori predefiniti del profilo attivo: confermali per poter avviare il giro");
+    expect(view({ draft: { ...full, opts: { sentiment_engine: "local" } } })).toContain("Valori modificati per questo giro");
+    const ok = view({ draft: { ...full, configOk: true } });
+    expect(ok).not.toMatch(/>Conferma la configurazione<\/button>/);
+    expect(ok).toContain("Configurazione confermata");
+    expect(view({ settings: null })).not.toContain("Conferma la configurazione");
+  });
   it("tappe: configurazione per prima, poi dati, poi controllo; dati reali solo con i file della Banca", () => {
     const html = view();
     expect(html).toContain("3000 post etichettati");
@@ -91,6 +101,11 @@ describe("passo Dati", () => {
     expect(html).toContain("Configurazione del giro");
     expect(html).not.toContain("Scegli file");
     expect(html).not.toContain("Genera e carica");
+  });
+  it("la conferma decade se si cambia un valore e resta se si cambia fonte", () => {
+    const d = { ...full, configOk: true };
+    expect(changeOption(d, "sentiment_engine", "local")).toMatchObject({ configOk: false, opts: { sentiment_engine: "local" } });
+    expect(switchSource(d, "synthetic").configOk).toBe(true);
   });
   it("cambio di fonte: via i file dell'altra, dati reali secondo la fonte, nome automatico tolto", () => {
     const syn = { ...full, source: "synthetic" as const, golden: file("golden.csv"), label: "Dati sintetici A · seme 7" };

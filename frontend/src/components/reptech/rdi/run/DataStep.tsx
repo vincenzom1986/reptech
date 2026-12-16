@@ -5,7 +5,7 @@ import { Button, Card, CardContent, CardHeader, EmptyState, InlineMessage, Nativ
   typography } from "@/design-system";
 import { FileInput } from "@/components/ui/file-input";
 import { FieldControl } from "../RdiConfig";
-import { type DataSource, type Draft, RUN_KEYS, distribution } from "./draft";
+import { type DataSource, type Draft, RUN_KEYS, changeOption, distribution } from "./draft";
 import { cn } from "@/lib/utils";
 import { DataViewer } from "./DataViewer";
 import { SyntheticCard } from "./Synthetic";
@@ -77,9 +77,11 @@ export function PreviewCard({ title, t, roles, cols, onCol }: {
   );
 }
 
-export function RunConfigCard({ settings, values, onChange }: {
+export function RunConfigCard({ settings, values, onChange, confirmed, onConfirm }: {
   settings: RdiSettingsResponse | null; values: RdiValues; onChange: (k: string, v: string | number | boolean) => void;
+  confirmed: boolean; onConfirm: () => void;
 }) {
+  const changed = !!settings && RUN_KEYS.some((k) => values[k] !== settings.values[k]);
   const fields = settings ? RUN_KEYS.flatMap((k) => settings.schema.filter((f) => f.key === k)) : [];
   return (
     <Card>
@@ -104,6 +106,15 @@ export function RunConfigCard({ settings, values, onChange }: {
             </div>
           );
         })}
+        {settings && (
+          <div className="flex flex-wrap items-center gap-3 border-t pt-3" aria-live="polite">
+            {confirmed ? <p className="text-sm font-medium text-pos">✓ Configurazione confermata <span className={typography.caption}>(se cambi un valore va confermata di nuovo)</span></p> : <>
+              <Button size="sm" onClick={onConfirm}>Conferma la configurazione</Button>
+              <p className={typography.caption}>{changed ? "Valori modificati per questo giro: confermali per poter avviare il giro"
+                : "Valori predefiniti del profilo attivo: confermali per poter avviare il giro"}</p>
+            </>}
+          </div>
+        )}
       </CardContent>
     </Card>
   );
@@ -275,7 +286,7 @@ export function DataStepView({ draft, onChange, onSource, preview, previewBusy, 
       {startError && <InlineMessage tone="error">{startError.startsWith("Giro con dati reali bloccato") ? startError : `Errore: ${startError}`}</InlineMessage>}
       <p className={cn("rounded-lg bg-muted/50 px-4 py-3", typography.caption)}>
         <strong className="text-foreground">Come si procede.</strong>{" "}
-        Prepari il giro in tre tappe: imposti nome e configurazioni, scegli da dove arrivano i dati, li controlli e premi «Avvia elaborazione» in basso a destra.
+        Prepari il giro in tre tappe: imposti nome e configurazioni e le confermi, scegli da dove arrivano i dati, li controlli e premi «Avvia elaborazione» in basso a destra.
         Dopo l'avvio il giro passa da solo all'Elaborazione; a fine elaborazione c'è la Revisione dei casi incerti, poi la Consegna dei file.
       </p>
       <Stage n={1} title="Imposta il giro" description="Nome e configurazioni dei motori: partono dal profilo attivo (Modelli AI) e le modifiche valgono solo per questo giro.">
@@ -283,7 +294,8 @@ export function DataStepView({ draft, onChange, onSource, preview, previewBusy, 
           <span className="font-medium">Nome del giro (facoltativo)</span>
           <TextInput className="w-80" value={draft.label} placeholder="es. Prova 17/12 – dataset Banca" onChange={(e) => onChange({ label: e.target.value })} />
         </label>
-        <RunConfigCard settings={settings} values={draft.opts} onChange={(k, v) => onChange({ opts: { ...draft.opts, [k]: v } })} />
+        <RunConfigCard settings={settings} values={draft.opts} confirmed={draft.configOk}
+          onChange={(k, v) => onChange(changeOption(draft, k, v))} onConfirm={() => onChange({ configOk: true })} />
       </Stage>
       <Stage n={2} title="Da dove arrivano i dati?" description="Scegli una delle due strade: cambiando strada i file dell'altra si tolgono.">
         <SourceChoice value={src} onChange={onSource} />
