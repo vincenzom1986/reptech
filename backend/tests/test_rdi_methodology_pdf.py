@@ -61,7 +61,7 @@ def test_markdown_to_pdf_produces_a_valid_pdf_with_the_text():
     pdf = markdown_to_pdf(MD, title="Metodologia")
     assert pdf.startswith(b"%PDF") and pdf.rstrip().endswith(b"%%EOF")
     t = _text(pdf)
-    for frag in ("documentazione metodologica", "training.csv", "fedcba9876543210", "ripiego dichiarato",
+    for frag in ("Prova RDI", "training.csv", "fedcba9876543210", "ripiego dichiarato",
                  "reptech_ml.rdi run"):
         assert frag in t, frag
 

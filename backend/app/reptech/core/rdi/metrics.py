@@ -87,5 +87,18 @@ def topic_metrics(gold: Sequence[Sequence[str]], pred: Sequence[Sequence[str]],
     }
 
 
+def per_topic_metrics(gold: Sequence[Sequence[str]], pred: Sequence[Sequence[str]], labels: Sequence[str]) -> list[dict]:
+    """Una riga per topic, dai più sbagliati: la media sui post nasconde un topic che va male da solo."""
+    rows = []
+    for lab in labels:
+        tp = sum(lab in g and lab in p for g, p in zip(gold, pred))
+        n, k = sum(lab in g for g in gold), sum(lab in p for p in pred)
+        if not n and not k:
+            continue
+        rows.append({"topic": lab, "supporto": n, "trovati": tp, "mancati": n - tp, "in_piu": k - tp,
+                     "precision": _pct(tp, k), "recall": _pct(tp, n), "f1": 100.0 * 2 * tp / (n + k)})
+    return sorted(rows, key=lambda r: (-(r["mancati"] + r["in_piu"]), r["topic"]))
+
+
 def label_frequencies(sets: Sequence[Sequence[str]]) -> Counter:
     return Counter(x for s in sets for x in s)

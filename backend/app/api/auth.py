@@ -251,6 +251,13 @@ def password_reset_request(
     return {"dev_link": dev_link}
 
 
+@router.get("/password-rules")
+def password_rules() -> dict:
+    """Regole da mostrare a chi sceglie la password senza essere ancora entrato (invito): nessun dato riservato."""
+    r = password_policy.rules()
+    return {"strict": r["strict"], "min_length": r["min_length"]}
+
+
 @router.post("/accept-invite")
 def accept_invite(body: AcceptInvite, response: Response, db: Session = Depends(get_db)):
     token_hash = hash_token(body.token)

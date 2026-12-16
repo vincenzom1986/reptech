@@ -246,7 +246,7 @@ def test_render_puts_review_before_section_7():
                     "test": {"righe": 1, "colonne": "x", "avvisi": []}},
            "taxonomy": {"topic": 1, "macro_topic": 1, "specificazioni": 0, "con_propagazione": 0, "avvisi": []}}
     md = render(rep, review=RV_DOC)
-    assert md.index("## Revisione umana") < md.index("## Controlli preliminari (§7)")
+    assert md.index("## Revisione umana") < md.index("## Controlli sui file consegnati (§7)")
     assert "## Revisione umana" not in render(rep)
 
 
@@ -342,7 +342,7 @@ def test_regenerated_methodology_keeps_the_llm_section_of_the_run(db, db_engine,
                     overrides={"sentiment_engine": "auto", "topic_engine": "auto"})
     original = RR.original_files(run)["metodologia.md"].decode()
     head = "## Modello linguistico"
-    assert "Istruzioni `sentiment`" in _section(original, head)
+    assert "### Istruzioni per il task sentiment" in _section(original, head)
     RR.save_decision(db, run, "sentiment", "t0", "neutro" if run.predictions["sentiment"][0] != "neutro"
                      else "negativo", None, None)
     for version in ("corrected", "model"):
@@ -384,10 +384,10 @@ def test_corrected_methodology_numbers_follow_the_corrections(db, db_engine, db_
     RR.save_decision(db, run, "topic", pred["ids"][j], [], None, None)
 
     def outlier(md):
-        return int(re.search(r"post outlier \(`-1`\): (\d+)", md).group(1))
+        return int(re.search(r"fuori da ogni topic \(`-1`\) sono (\d+)", md).group(1))
 
     def no_topic(md):
-        return int(re.search(r"Sul test: (\d+) post senza topic", md).group(1))
+        return int(re.search(r"Nel test (\d+) post sono senza topic", md).group(1))
 
     model = RR.build_delivery(db, run, "model").files["metodologia.md"].decode()
     corr = RR.build_delivery(db, run, "corrected").files["metodologia.md"].decode()

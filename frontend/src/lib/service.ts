@@ -86,7 +86,7 @@ export interface PasswordRules { strict: boolean; min_length: number; history: n
 export interface PasswordStatus { must_change: boolean; expires_at: string | null; days_left: number | null; warn: boolean; rules?: PasswordRules }
 
 /** Regole non rispettate dalla nuova password (lo stesso controllo lo rifà il server). */
-export function passwordProblems(pw: string, rules: PasswordRules | undefined): string[] {
+export function passwordProblems(pw: string, rules: Pick<PasswordRules, "strict" | "min_length"> | undefined): string[] {
   if (!rules?.strict) return [];
   const out: string[] = [];
   if (pw.length < rules.min_length) out.push(`almeno ${rules.min_length} caratteri`);

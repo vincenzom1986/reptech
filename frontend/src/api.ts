@@ -684,13 +684,23 @@ export async function confirmReset(token: string, newPassword: string): Promise<
   return r.json();
 }
 
+/** Regole della password per chi non è ancora entrato (pagina dell'invito). */
+export async function getPasswordRules(): Promise<{ strict: boolean; min_length: number }> {
+  const r = await apiFetch("/auth/password-rules");
+  if (!r.ok) throw new Error(`getPasswordRules failed: ${r.status}`);
+  return r.json();
+}
+
 export async function acceptInvite(token: string, name: string, password: string): Promise<{ ok: boolean }> {
   const r = await apiFetch("/auth/accept-invite", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ token, name, password }),
   });
-  if (!r.ok) throw Object.assign(new Error(`acceptInvite failed: ${r.status}`), { status: r.status });
+  if (!r.ok) {
+    const detail = ((await r.json().catch(() => null)) as { detail?: unknown } | null)?.detail;
+    throw Object.assign(new Error(`acceptInvite failed: ${r.status}`), { status: r.status, detail: typeof detail === "string" ? detail : null });
+  }
   return r.json();
 }
 
@@ -1456,12 +1466,17 @@ export interface RdiPreview {
   train: RdiTablePreview | null; test: RdiTablePreview | null;
 }
 export type RdiRunStatus = "queued" | "running" | "cancel_requested" | "done" | "failed" | "cancelled";
+export interface RdiTopicScore { topic: string; supporto: number; trovati: number; mancati: number; in_piu: number; f1: number }
 export interface RdiSummary {
   ok: boolean; secondi: number;
-  sentiment: { motore?: string; punti_cv?: number; errore?: string };
-  topic_analysis: { motore?: string; punti_cv?: number; test_senza_topic?: number; topic_medi_test?: number; errore?: string };
+  sentiment: { motore?: string; punti_cv?: number; errore?: string; stima_prudente?: { punti: number } | null;
+    dettaglio?: { n: number; confusione: Record<string, Record<string, number>>;
+      per_classe: Record<string, { precision: number; recall: number; f1: number; supporto: number }> } | null };
+  topic_analysis: { motore?: string; punti_cv?: number; test_senza_topic?: number; topic_medi_test?: number; errore?: string;
+    stima_prudente?: { punti: number } | null; dettaglio?: { n: number; per_topic: RdiTopicScore[] } | null };
   topic_modeling: { metodo?: string; numero_topic?: number; outlier?: number; qualita?: Record<string, number>;
-    punti_stimati?: number; errore?: string };
+    punti_stimati?: number; errore?: string;
+    stabilita?: { nota?: string; prove?: { seed: number; topic: number; outlier: number; punti: number; ari: number | null }[] } | null };
   validazione: { file: string; ok: boolean; errori: string[] }[];
   dati: { train?: number; test?: number }; tassonomia: Record<string, number>;
   /** Solo se il giro aveva un golden (prove interne / prova generale). */

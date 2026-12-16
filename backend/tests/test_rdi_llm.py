@@ -208,7 +208,7 @@ def test_runner_with_dead_llm_reports_local_engines_honestly(tmp_path):
     assert rep.tasks["topic_analysis"]["motore"].startswith("locale")
     assert down.n <= 3 + 2
     doc = (tmp_path / "metodologia.md").read_text("utf-8")
-    assert "composto dalle prime tre parole chiave" in doc and "disattivato" in doc
+    assert "formato dalle prime tre parole chiave" in doc and "disattivato" in doc
 
 
 def test_runner_embedding_failure_falls_back(tmp_path, monkeypatch):

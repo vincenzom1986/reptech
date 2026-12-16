@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { RdiLlmStats, RdiRun } from "@/api";
 import { Card, CardContent, CardHeader, InlineMessage, StatusBadge, typography, type StatusVariant } from "@/design-system";
+import { Accuracy } from "./Accuracy";
 import { Indicator } from "./Indicator";
 import { elapsedSeconds, mmss, num } from "./format";
 import { type TaskRow, etaSeconds, taskRows, uncertainTotal } from "./steps";
@@ -74,6 +75,7 @@ export function ProcessingView({ run, now = Date.now() }: { run: RdiRun; now?: n
           <CardHeader title="Task" description="Fase corrente, avanzamento e dettaglio" />
           <CardContent className="space-y-4 py-4">{taskRows(run).map((r) => <TaskLine key={r.task} r={r} llm={llm} />)}</CardContent>
         </Card>
+        {run.status === "done" && run.summary && <Accuracy summary={run.summary} />}
       </div>
       <Card>
         <CardHeader title="Registro" />

@@ -5,50 +5,73 @@ from __future__ import annotations
 import datetime as dt
 
 
+def _num(v: float, dec: int = 2) -> str:
+    return f"{v:.{dec}f}".replace(".", ",")
+
+
 def _fmt(v) -> str:
     if isinstance(v, float):
-        return f"{v:.2f}"
+        return _num(v)
     return "" if v is None else str(v)
 
 
-def _table(rows: list[dict], cols: list[str] | None = None) -> str:
+def _table(rows: list[dict], cols: list[str] | dict[str, str] | None = None) -> str:
+    """`cols`: elenco di chiavi, oppure chiave → intestazione leggibile."""
     if not rows:
         return "_(nessuna)_\n"
     if cols is None:     # unione delle chiavi, in ordine di comparsa: le alternative LLM hanno parametri propri
         cols = list(dict.fromkeys(k for row in rows for k in row))
-    out = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
+    heads = list(cols.values()) if isinstance(cols, dict) else cols
+    out = ["| " + " | ".join(heads) + " |", "|" + "---|" * len(heads)]
     for r in rows:
         # «|» o a capo dentro una cella spezzerebbero la tabella (nel .md e nel PDF)
         out.append("| " + " | ".join(_fmt(r.get(c)).replace("|", "/").replace("\n", " ") for c in cols) + " |")
     return "\n".join(out) + "\n"
 
 
+def _present(rows: list[dict], cols: dict[str, str]) -> dict[str, str]:
+    return {k: v for k, v in cols.items() if any(r.get(k) is not None for r in rows)}
+
+
+def _pairs(d) -> str:
+    """Un dizionario in parole: «soglia locale 0,70, esempi 12» invece di {'soglia_locale': 0.7, …}."""
+    if not isinstance(d, dict):
+        return _fmt(d)
+    return ", ".join(f"{str(k).replace('_', ' ')} {_fmt(v)}" for k, v in d.items() if v is not None) or "nessuno"
+
+
+def _columns(d) -> str:
+    return ", ".join(f"`{v}`" for v in d.values() if v) if isinstance(d, dict) else _fmt(d)
+
+
 _LOCAL = {
-    "sentiment": "Regressione logistica multinomiale con pesi di classe bilanciati sulle tre etichette `positivo`, "
-                 "`negativo`, `neutro` apprese dal training set: il modello impara dagli esempi etichettati il "
-                 "criterio di classificazione, comprese negazioni, formulazioni implicite e ironia nella misura in "
-                 "cui gli esempi le contengono. Ogni post riceve esattamente un'etichetta (classe più probabile).",
-    "topic": "Classificazione multi-label: un classificatore logistico per ciascun topic della tassonomia presente "
-             "nel training, con soglia di decisione propria scelta per minimizzare gli errori etichetta per "
-             "etichetta (Hamming Loss) sulle predizioni fuori-fold. Si assegnano tutti i topic sopra soglia; un "
-             "post senza topic sopra soglia resta con insieme vuoto (`\"\"`), salvo la regola facoltativa del topic "
-             "più probabile se la validazione la premia (parametro `fallback_top1`).",
+    "sentiment": "Il modello locale è una regressione logistica. Impara dagli esempi del training quali parole e quali "
+                 "significati accompagnano ciascuna etichetta (`positivo`, `negativo`, `neutro`). Gli esempi delle "
+                 "etichette più rare pesano di più, così il modello non tende verso quella più frequente. Ogni post "
+                 "riceve una sola etichetta, la più probabile.",
+    "topic": "Il modello locale è fatto di tanti classificatori logistici, uno per ogni topic presente nel training. "
+             "Ciascuno calcola la probabilità che il post parli del suo topic. Il topic si assegna se la probabilità "
+             "supera una soglia, scelta topic per topic in modo da fare meno errori possibile (Hamming Loss). Un post "
+             "in cui nessun topic supera la soglia resta vuoto (`\"\"`). Se in validazione conviene, al posto del "
+             "vuoto si assegna il topic più probabile (parametro `fallback_top1`).",
 }
 _LLM = {
-    "sentiment": "Modello linguistico con istruzioni che riportano i criteri del §3 (significato complessivo, "
-                 "giudizio verso intermediario/prodotto/servizio/esperienza, formulazioni implicite, negazioni, "
-                 "ironia e sarcasmo) e, per ogni lotto di post, i casi più simili del training set con la loro "
-                 "etichetta (scelti per similarità degli embedding): il criterio è quello degli esempi annotati. "
-                 "Temperatura 0; risposta JSON validata (un'etichetta ammessa per post).",
-    "topic": "Modello linguistico con la tassonomia completa (denominazioni, gerarchia, descrizioni), le regole del "
-             "§4 e, per ogni lotto, i casi più simili del training set con i loro topic. Temperatura 0; risposta "
-             "JSON validata: le etichette non presenti nella tassonomia sono scartate.",
+    "sentiment": "Il modello linguistico riceve i criteri del §3: guardare il significato complessivo e il giudizio "
+                 "verso intermediario, prodotto, servizio o esperienza, riconoscere negazioni, frasi implicite, "
+                 "ironia e sarcasmo. Insieme ai post da classificare riceve i post più simili del training, con la "
+                 "loro etichetta. Il criterio da seguire è quello di questi esempi. Si accetta solo una risposta con "
+                 "un'etichetta ammessa per ogni post.",
+    "topic": "Il modello linguistico riceve la tassonomia completa (nomi, gerarchia, descrizioni), le regole del §4 e i "
+             "post più simili del training con i loro topic. Se il training mostra un'abitudine chiara nell'uso dei "
+             "Macro-topic senza propagazione, le istruzioni la riportano con i conteggi. Le etichette che non sono "
+             "nella tassonomia si scartano.",
 }
 _MIX = {
-    "sentiment": " Combinazione con il motore locale: vale l'etichetta dell'LLM, salvo che il classificatore "
-                 "locale sia più sicuro della soglia indicata nei parametri e in disaccordo.",
-    "topic": " Combinazione con il motore locale: punteggio per topic = peso LLM × (topic indicato dall'LLM) + "
-             "(1 − peso) × probabilità del classificatore locale, assegnato sopra la soglia indicata nei parametri.",
+    "sentiment": " I due motori si combinano così: vale l'etichetta del modello linguistico, a meno che il modello "
+                 "locale dica il contrario con una probabilità superiore alla soglia indicata nei parametri.",
+    "topic": " I due motori si combinano così: il punteggio di un topic è peso LLM × (1 se il modello linguistico lo "
+             "indica, altrimenti 0) + (1 − peso) × probabilità del modello locale. Il topic si assegna se il "
+             "punteggio supera la soglia indicata nei parametri.",
 }
 
 
@@ -68,9 +91,8 @@ def _embedding_text(model: str | None) -> str:
 
 
 def _engine_text(engine: str, task: str) -> str:
-    note = (" Sul training ogni post è stato valutato senza sé stesso tra gli esempi (leave-one-out), così le "
-            "metriche sono confrontabili con la validazione incrociata dei motori locali. I post senza risposta "
-            "valida dopo i tentativi ricevono la predizione del motore locale.")
+    note = ("\n\nQuando il modello linguistico viene valutato su un post del training, quel post non è tra gli esempi "
+            "che riceve. Se per un post non arriva una risposta valida, vale quella del modello locale.")
     if engine.startswith("llm+locale"):
         return _LLM[task] + _MIX[task] + note + "\n"
     if engine.startswith("llm:"):
@@ -86,7 +108,7 @@ def _repro_note(cfg: dict) -> str:
     if not _llm_used(cfg):
         return "; la ripetizione con gli stessi file e le stesse versioni dà gli stessi risultati"
     return ("; la parte locale si ripete esattamente, quella che usa servizi via API (modello linguistico, "
-            "embedding) può variare leggermente: vedi «Riproducibilità»")
+            "embedding) può cambiare di poco")
 
 
 def _repro_command(cfg: dict) -> str:
@@ -143,6 +165,81 @@ def review_section(rv: dict) -> str:
     return "\n".join(L)
 
 
+def _sampling_note(llm_info: dict | None) -> str:
+    t = (llm_info or {}).get("temperatura")
+    if t is None:
+        return ""
+    if t == "non inviata":
+        return ("Il modello usato non accetta il parametro «temperatura», che quindi non viene inviato; il livello di "
+                f"ragionamento è «{(llm_info or {}).get('livello_di_ragionamento')}». ")
+    return f"Temperatura {_fmt(t)}. "
+
+
+def _estimate_text(task: dict) -> str:
+    e = task.get("stima_prudente")
+    if not e:
+        return ""
+    return (f"Punti stimati: **{_fmt(float(task.get('punti_cv') or 0))}**. Con una stima più prudente, in cui il metodo "
+            f"si sceglie ogni volta senza guardare i post su cui viene misurato, i punti sono "
+            f"**{_fmt(float(e['punti']))}**.\n")
+
+
+def _sentiment_detail(s: dict) -> str:
+    d = s.get("dettaglio")
+    if not d:
+        return ""
+    conf, per = d["confusione"], d["per_classe"]
+    rows = [{"v": g, **conf[g], "recall": per[g]["recall"], "precision": per[g]["precision"]} for g in conf]
+    return ("### Dove sbaglia\n\nLa tabella riguarda i post del training, giudicati senza che il motore li avesse già visti. "
+            "Ogni riga è l'etichetta della Banca, ogni colonna quella del motore. Recall: quanti post di quella "
+            "etichetta sono stati trovati. Precision: quante volte l'etichetta assegnata è giusta.\n\n"
+            + _table(rows, {"v": "etichetta della Banca", **{c: f"detto {c}" for c in conf}, "recall": "recall %",
+                            "precision": "precision %"}))
+
+
+def _topic_detail(t: dict) -> str:
+    rows = (t.get("dettaglio") or {}).get("per_topic")
+    if not rows:
+        return ""
+    few = [r["topic"] for r in rows if r["supporto"] < 5]
+    return ("### Risultati topic per topic\n\nAnche questi numeri vengono dai post del training giudicati senza averli già "
+            "visti. I topic con più errori sono in alto.\n\n"
+            + _table(rows, {"topic": "topic", "supporto": "post", "trovati": "trovati", "mancati": "mancati",
+                            "in_piu": "in più", "precision": "precision %", "recall": "recall %", "f1": "F1 %"})
+            + (f"\nCon meno di 5 post la misura dice poco: {', '.join(few)}.\n" if few else ""))
+
+
+def _stability_text(m: dict) -> str:
+    st = m.get("stabilita")
+    if not st:
+        return ""
+    if not st.get("prove"):
+        return "### Stabilità\n\nIl metodo scelto dà sempre gli stessi gruppi: non dipende da numeri casuali.\n"
+    rows = [{"p": "modello scelto", **(st.get("scelto") or {})}] + [{**r, "p": f"seed {r['seed']}"} for r in st["prove"]]
+    return ("### Stabilità\n\nIl metodo parte da numeri casuali, fissati dal seed. Per capire quanto contano, i gruppi sono "
+            "stati rifatti con altri seed. «Accordo» vale 1 se i gruppi sono identici a quelli del modello scelto e 0 se la "
+            "somiglianza è dovuta al caso (Adjusted Rand Index, sui post che stanno in un gruppo in entrambe le "
+            "prove). È solo un controllo: la consegna non cambia.\n\n"
+            + _table(rows, {"p": "prova", "topic": "topic", "outlier": "outlier", "punti": "punti stimati",
+                            "ari": "accordo"}))
+
+
+_SENT_COLS = {"motore": "motore", "feature": "testo", "C": "C", "esempi": "esempi", "soglia_locale": "soglia locale",
+              "neg_precision": "precision negativi", "neg_recall": "recall negativi", "macro_f1": "F1 macro",
+              "accuracy": "risposte giuste", "punti_cv": "punti"}
+_TOPIC_COLS = {"motore": "motore", "feature": "testo", "C": "C", "fallback_top1": "fallback_top1", "esempi": "esempi",
+               "peso_llm": "peso LLM", "soglia": "soglia", "hamming_loss": "Hamming Loss",
+               "misclassification_rate": "post con errori", "unclassified_rate_su_golden_con_topic": "vuoti con topic",
+               "unclassified_rate": "vuoti in totale", "punti_cv": "punti"}
+_TM_COLS = {"metodo": "metodo", "min_topic_size": "gruppo minimo", "k": "k", "parole": "parole", "topic": "topic",
+            "outlier": "outlier", "coherence_cv": "C_v", "coherence_npmi": "NPMI", "diversity_pct": "diversity %",
+            "punti": "punti"}
+
+
+def _failed(task: dict) -> str:
+    return f"> Il task è fallito ({task['errore']}): è stato usato il ripiego dichiarato.\n" if task.get("errore") else ""
+
+
 def render(rep, llm_info: dict | None = None, review: dict | None = None) -> str:
     r = rep if isinstance(rep, dict) else rep.__dict__
     s, t, m = (r["tasks"].get(k, {}) for k in ("sentiment", "topic_analysis", "topic_modeling"))
@@ -150,121 +247,122 @@ def render(rep, llm_info: dict | None = None, review: dict | None = None) -> str
     when = dt.datetime.fromtimestamp(r["started_at"]).strftime("%d/%m/%Y %H:%M")
     L: list[str] = []
     a = L.append
-    a("# Prova RDI — documentazione metodologica\n")
-    a(f"Esecuzione del {when}, durata {r['seconds']} s. Esito dei controlli preliminari: "
+    a("# Prova RDI: documentazione metodologica\n")
+    a(f"Elaborazione del {when}, durata {_fmt(r['seconds'])} secondi. Controlli sui file consegnati: "
       f"**{'superati' if all(v['ok'] for v in r['validation']) else 'NON superati'}**.\n")
-    a("## Dati in ingresso\n")
-    a(_table([{"file": k, "nome": v["nome"], "sha256 (16)": v["sha256"]} for k, v in r["inputs"].items()]))
+    a("## Dati ricevuti\n")
+    a(_table([{"file": k, "nome": v["nome"], "impronta SHA-256 (prime 16 cifre)": v["sha256"]}
+              for k, v in r["inputs"].items()]))
     d = r["data"]
-    a(f"\nTraining set: {d['train']['righe']} post (colonne usate: {d['train']['colonne']}); distribuzione "
-      f"del sentiment {d['train']['sentiment']}; {d['train']['senza_topic']} post senza topic.  ")
-    a(f"Dataset di test: {d['test']['righe']} post (colonne usate: {d['test']['colonne']}). Gli identificativi "
-      "sono riportati senza alcuna modifica; nessun post è eliminato, duplicato o rinumerato.  ")
+    a(f"\nIl training set contiene {d['train']['righe']} post. Le etichette di sentiment sono: "
+      f"{_pairs(d['train']['sentiment'])}. I post senza topic sono {d['train']['senza_topic']}.\n")
+    a(f"Il dataset di test contiene {d['test']['righe']} post. Gli identificativi sono riportati come li abbiamo "
+      "ricevuti. Nessun post è stato tolto, duplicato o rinumerato.\n")
     tx = r["taxonomy"]
-    a(f"Tassonomia: {tx['topic']} topic ({tx['macro_topic']} Macro-topic, {tx['specificazioni']} "
-      f"Specificazioni, {tx['con_propagazione']} con propagazione).\n")
+    a(f"La tassonomia contiene {tx['topic']} topic: {tx['macro_topic']} Macro-topic e {tx['specificazioni']} "
+      f"Specificazioni, di cui {tx['con_propagazione']} con propagazione.\n")
+    a(f"Colonne lette nel training: {_columns(d['train']['colonne'])}. Nel test: {_columns(d['test']['colonne'])}.\n")
     if d["train"]["avvisi"] or d["test"]["avvisi"] or tx["avvisi"]:
-        a("Anomalie rilevate in ingresso (segnalate, non corrette):\n")
+        a("Anomalie trovate nei file, segnalate e non corrette:\n")
         for w in tx["avvisi"] + d["train"]["avvisi"] + d["test"]["avvisi"]:
             a(f"- {w}")
-        a("")
-    a("## Impostazione generale\n")
-    a("- **Uso dei dati (§2).** Sentiment e topic analysis sono addestrati e configurati SOLO sul training set, "
-      "con validazione incrociata a 5 fold; il dataset di test serve solo a produrre le predizioni finali. "
-      "Il topic modeling è stimato sui testi del test, senza alcuna etichetta.")
-    a("- **Scelta della configurazione.** Per ogni task si provano poche alternative e si tiene quella con il "
-      "punteggio più alto, stimato in validazione incrociata con le tabelle di conversione metrica→punti "
-      "dell'All. B.2 (sentiment: Precision e Recall sui negativi, F1 macro; topic analysis: Misclassification "
-      "Rate misurato con la Hamming Loss e Unclassified Rate).")
-    a(f"- **Rappresentazione dei testi.** TF-IDF su parole (1-2 grammi) e caratteri (3-5 grammi) e/o "
-      f"{_embedding_text(cfg['embedding_model'])}. Nessuna pulizia distruttiva del testo: minuscole solo nella "
-      "vettorizzazione.")
-    a(f"- **Riproducibilità.** Seed {cfg['seed']} per fold, UMAP e NMF; il comando e le versioni sono in fondo"
-      f"{_repro_note(cfg)}.\n")
+        a("\n")
+    a("## Come abbiamo lavorato\n")
+    a("**Uso dei dati (§2).** Sentiment e topic analysis imparano solo dal training set. Il dataset di test serve solo a "
+      "produrre le risposte finali. Il topic modeling usa i testi del test, senza alcuna etichetta.\n")
+    a("**Scelta del metodo.** Per ogni task proviamo più metodi sul training e teniamo quello con più punti, calcolati "
+      "con le tabelle dell'Allegato B.2. I modelli locali sono valutati con una validazione incrociata, di norma a 5 "
+      "gruppi: il modello impara da quattro gruppi e risponde sul quinto, a turno. Per il sentiment contano Precision "
+      "e Recall sui negativi e F1 macro. Per la topic analysis contano il Misclassification Rate, misurato con la "
+      "Hamming Loss, e l'Unclassified Rate.\n")
+    a("**Dal testo ai numeri.** I testi diventano numeri in due modi: con TF-IDF (parole singole, coppie di parole e "
+      f"sequenze di 3-5 caratteri) e con {_embedding_text(cfg['embedding_model'])}. Il testo non viene ripulito; le "
+      "maiuscole si ignorano solo nel conteggio TF-IDF.\n")
+    a(f"**Ripetibilità.** Il seed è {cfg['seed']} per i gruppi di validazione, UMAP e NMF{_repro_note(cfg)}.\n")
 
-    a("## Task 1 — Sentiment Analysis\n")
-    a(f"Motore scelto: **{s.get('motore')}**, parametri {s.get('parametri')}.\n")
-    if s.get("errore"):
-        a(f"> Il task è fallito ({s['errore']}): è stato usato il ripiego dichiarato.\n")
+    a("## Task 1: sentiment analysis\n")
+    a(f"Motore scelto: **{s.get('motore')}**. Parametri: {_pairs(s.get('parametri'))}.\n")
+    a(_failed(s))
     a(_engine_text(s.get("motore", ""), "sentiment"))
+    a(_estimate_text(s))
     if s.get("candidati"):
-        a("Alternative valutate (metriche fuori-fold sul training, in %):\n")
-        params = ("motore", "punti_cv", "feature", "C", "esempi", "soglia_locale")
-        present = list(dict.fromkeys(k for row in s["candidati"] for k in row))
-        a(_table(s["candidati"], [c for c in params if c in present] + [c for c in present if c not in params]))
+        a("### Metodi provati\n\nMisure in percentuale, calcolate sul training.\n")
+        a(_table(s["candidati"], _present(s["candidati"], _SENT_COLS)))
+    a(_sentiment_detail(s))
     if s.get("note"):
         a("Note: " + "; ".join(s["note"]) + "\n")
 
-    a("## Task 2 — Topic Analysis\n")
-    a(f"Motore scelto: **{t.get('motore')}**, parametri {t.get('parametri')}.\n")
-    if t.get("errore"):
-        a(f"> Il task è fallito ({t['errore']}): è stato usato il ripiego dichiarato.\n")
+    a("## Task 2: topic analysis\n")
+    a(f"Motore scelto: **{t.get('motore')}**. Parametri: {_pairs(t.get('parametri'))}.\n")
+    a(_failed(t))
     a(_engine_text(t.get("motore", ""), "topic"))
-    a("Post-elaborazione deterministica secondo il §4, qualunque sia il motore: "
-      "solo denominazioni della tassonomia, propagazione al `parent_is_a` per le Specificazioni con "
-      "`propagazione = true` (anche a catena), nessuna propagazione verso il basso, nessun duplicato, al massimo "
-      "5 etichette compresi i Macro-topic aggiunti (in caso di eccedenza si scartano i candidati meno probabili "
-      "insieme ai genitori che porterebbero).\n")
+    a("Qualunque sia il motore, alla fine si applicano sempre le regole del §4:\n")
+    a("- sono ammessi solo i nomi della tassonomia;\n"
+      "- una Specificazione con `propagazione = true` porta con sé il suo `parent_is_a`, anche a catena; il contrario "
+      "non vale;\n"
+      "- nessun topic compare due volte;\n"
+      "- i topic sono al massimo 5, compresi i Macro-topic aggiunti; se sono di più si tolgono i meno probabili, "
+      "insieme ai genitori che porterebbero.\n")
+    a(_estimate_text(t))
     if t.get("candidati"):
-        a("Alternative valutate (metriche fuori-fold sul training, in %):\n")
-        keep = ("motore", "punti_cv", "feature", "C", "fallback_top1", "esempi", "peso_llm", "soglia",
-                "hamming_loss", "misclassification_rate", "unclassified_rate",
-                "unclassified_rate_su_golden_con_topic", "micro_f1")
-        present = {k for row in t["candidati"] for k in row}
-        a(_table(t["candidati"], [c for c in keep if c in present]))
+        a("### Metodi provati\n\nMisure in percentuale, calcolate sul training. «Vuoti con topic» sono i post lasciati "
+          "senza topic che invece ne avevano uno.\n")
+        a(_table(t["candidati"], _present(t["candidati"], _TOPIC_COLS)))
+    a(_topic_detail(t))
     if t.get("note"):
         a("Note: " + "; ".join(t["note"]) + "\n")
-    a(f"Sul test: {t.get('test_senza_topic')} post senza topic, {t.get('topic_medi_test')} topic per post in media.\n")
+    a(f"Nel test {t.get('test_senza_topic')} post sono senza topic. In media ogni post ha "
+      f"{_fmt(t.get('topic_medi_test'))} topic.\n")
 
-    a("## Task 3 — Topic Modeling\n")
-    a(f"Metodo: **{m.get('metodo')}**, parametri {m.get('parametri')}. Numero di topic individuati: "
-      f"**{m.get('numero_topic')}**; post outlier (`-1`): {m.get('outlier')}.\n")
-    if m.get("errore"):
-        a(f"> Il task è fallito ({m['errore']}): è stato usato il ripiego dichiarato.\n")
-    a("Sono messi in gara due metodi, ciascuno con più configurazioni e più modi di scegliere le parole chiave, e "
-      "si tiene la combinazione con più punti stimati (tabella delle alternative qui sotto). "
-      + ("Pipeline NMF: TF-IDF dei testi del test con stopword italiane → fattorizzazione NMF; ogni componente è "
-         "un topic. " if str(m.get("metodo", "")).startswith("nmf") else
-         "Pipeline BERTopic: embedding di frase dei testi del test → riduzione UMAP (5 dimensioni, coseno) → "
-         "clustering HDBSCAN → rappresentazione c-TF-IDF con stopword italiane. ")
-      + "Le parole chiave (fino a 10) sono scelte solo tra i termini più rilevanti del topic prodotti dal metodo, "
-      "con la regola indicata sotto, senza aggiunte manuali. "
-      "Cluster con le stesse tre parole principali sono fusi; gli id sono rinumerati 0..k-1 per numerosità. "
-      f"Regola di assegnazione: {m.get('regola_assegnazione')}. Il nome del topic è "
-      f"{'proposto da un modello linguistico a partire dalle sole parole chiave' if str((m.get('parametri') or {}).get('nomi', '')).startswith('llm:') else 'composto dalle prime tre parole chiave'}.\n")
+    a("## Task 3: topic modeling\n")
+    a(f"Metodo scelto: **{m.get('metodo')}**. Parametri: {_pairs(m.get('parametri'))}. Ha trovato "
+      f"**{m.get('numero_topic')}** topic. I post fuori da ogni topic (`-1`) sono {m.get('outlier')}.\n")
+    a(_failed(m))
+    a("Abbiamo provato due metodi, BERTopic e NMF, ciascuno con più configurazioni e più modi di scegliere le parole "
+      "chiave. Teniamo la combinazione con più punti stimati.\n")
+    a("NMF parte dai conteggi TF-IDF dei testi, senza le parole vuote italiane, e li scompone in componenti: ogni "
+      "componente è un topic.\n" if str(m.get("metodo", "")).startswith("nmf") else
+      "BERTopic lavora in tre passaggi. Trasforma i testi in embedding. Li riduce a 5 dimensioni con UMAP (distanza "
+      "coseno). Cerca le zone più fitte con HDBSCAN: ogni zona è un topic. Le parole tipiche di ogni topic si "
+      "calcolano con c-TF-IDF, senza le parole vuote italiane.\n")
+    a("Le parole chiave, al massimo 10, sono scelte solo tra quelle trovate dal metodo. Nessuna è aggiunta a mano. Due "
+      "topic con le stesse tre parole principali vengono uniti. La numerazione parte da 0, dal topic con più post.\n")
+    named = str((m.get("parametri") or {}).get("nomi", "")).startswith("llm:")
+    a(f"Regola di assegnazione: {m.get('regola_assegnazione')}. Il nome del topic è "
+      f"{'proposto da un modello linguistico che legge solo le parole chiave' if named else 'formato dalle prime tre parole chiave'}.\n")
     if m.get("qualita"):
         q = m["qualita"]
-        a(f"Qualità interna stimata: coherence {q.get('coherence_misura', 'npmi')} "
+        a(f"Qualità stimata sulle prime 10 parole: coherence {q.get('coherence_misura', 'npmi')} "
           f"{_fmt(q.get('coherence_cv', q.get('coherence_npmi')))}, NPMI {_fmt(q.get('coherence_npmi'))}, "
-          f"diversity {_fmt(q.get('diversity_pct'))}% (prime 10 parole).\n")
-    if m.get("alternative"):
-        a("Alternative valutate:\n")
-        a(_table(m["alternative"]))
+          f"diversity {_fmt(q.get('diversity_pct'))}%.\n")
     if m.get("topic"):
-        a("Topic individuati:\n")
-        a(_table([{"topic_id": x["topic_id"], "nome": x["nome"], "documenti": x["documenti"],
+        a("### Topic trovati\n")
+        a(_table([{"id": x["topic_id"], "nome": x["nome"], "post": x["documenti"],
                    "parole chiave": ", ".join(x["parole"])} for x in m["topic"]]))
-
-    if llm_info:
-        a("## Modello linguistico\n")
-        for k, v in llm_info.items():
-            if k != "prompts":
-                a(f"- {k}: {v}")
-        for name, p in (llm_info.get("prompts") or {}).items():
-            a(f"\nIstruzioni `{name}`:\n\n```\n{p}\n```\n")
+    if m.get("alternative"):
+        a("### Metodi provati\n")
+        a(_table(m["alternative"], _present(m["alternative"], _TM_COLS)))
+    a(_stability_text(m))
 
     if review:
         a(review_section(review))
-    a("## Controlli preliminari (§7)\n")
-    a(_table([{"file": v["file"], "esito": "OK" if v["ok"] else "ERRORI", "errori": "; ".join(v["errori"][:5]),
-               "dettagli": v["stat"]} for v in r["validation"]]))
-    a("## Riproducibilità\n")
+    a("## Controlli sui file consegnati (§7)\n")
+    a(_table([{"file": v["file"], "esito": "OK" if v["ok"] else "ERRORI", "errori": "; ".join(v["errori"][:5]) or "nessuno",
+               "contenuto": _pairs({k: f"({_pairs(x)})" if isinstance(x, dict) else x for k, x in (v["stat"] or {}).items()})}
+              for v in r["validation"]]))
+    if llm_info:
+        a("## Modello linguistico\n")
+        a(_table([{"voce": str(k).replace("_", " "), "valore": _pairs(v) if isinstance(v, dict) else "no" if v is None else v}
+                  for k, v in llm_info.items() if k != "prompts"]))
+        for name, p in (llm_info.get("prompts") or {}).items():
+            a(f"### Istruzioni per il task {name}\n\n```\n{p}\n```\n")
+    a("## Come ripetere l'elaborazione\n")
     a("```\n" + _repro_command(cfg) + "\n```\n")
     if _llm_used(cfg):
-        a("La parte locale è riproducibile esattamente con lo stesso comando, gli stessi file e le stesse versioni. "
-          "Le risposte del modello linguistico, pur a temperatura 0, possono variare leggermente fra due "
-          "esecuzioni: quelle usate in questo giro sono conservate nel report dell'esecuzione.\n")
-    a("Ambiente: " + ", ".join(f"{k} {v}" for k, v in env.items() if v) + ".\n")
-    a("## Registro dell'esecuzione\n")
+        a("Con gli stessi file e le stesse versioni la parte locale dà sempre gli stessi risultati. Le risposte del "
+          f"modello linguistico possono cambiare di poco da un'elaborazione all'altra. {_sampling_note(llm_info)}Quelle "
+          "usate qui sono conservate nel report.\n")
+    a("Versioni: " + ", ".join(f"{k} {v}" for k, v in env.items() if v) + ".\n")
+    a("## Registro dell'elaborazione\n")
     a("```\n" + "\n".join(r["log"]) + "\n```\n")
-    return "\n".join(L)
+    return "\n".join(x for x in L if x != "")

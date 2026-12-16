@@ -28,7 +28,7 @@ from app.reptech.core.rdi.local import (Candidate, TaskResult, decode_topics, se
 from app.reptech.core.rdi.metrics import sentiment_metrics, topic_metrics
 from app.reptech.core.rdi.taxonomy import Taxonomy
 
-PROMPT_VERSION = "rdi-v1"
+PROMPT_VERSION = "rdi-v2"
 MAX_CHARS = 1200
 CompleteFn = Callable[[list[dict]], str]
 
@@ -61,7 +61,34 @@ TOPIC_RULES = (
 )
 
 
-def topic_system(tax: Taxonomy) -> str:
+def macro_usage(train_topics: Sequence[Sequence[str]], tax: Taxonomy, *, min_posts: int = 5, low: float = 0.3,
+                high: float = 0.7) -> list[str]:
+    """Come chi ha annotato usa i Macro-topic SENZA propagazione accanto alle loro Specificazioni, contato sul
+    solo training. La tassonomia non lo dice e l'LLM da solo tende ad aggiungerli sempre; con pochi post, o
+    senza una tendenza netta, la regola non si scrive."""
+    out = []
+    for n in tax.nodes:
+        kids = {c.name for c in tax.nodes if c.parent == n.name and not c.propagate}
+        with_kids = [g for g in train_topics if kids & set(g)]
+        if not kids or len(with_kids) < min_posts:
+            continue
+        both = sum(n.name in g for g in with_kids)
+        alone = sum(n.name in g and not kids & set(g) for g in train_topics)
+        share = both / len(with_kids)
+        if low <= share <= high:
+            continue
+        names = ", ".join(c.name for c in tax.nodes if c.name in kids)
+        out.append(
+            f"- «{n.name}» e le sue specificazioni ({names}): nel training, su {len(with_kids)} post con almeno una di "
+            f"queste specificazioni, «{n.name}» è assegnato anche lui in {both}; è assegnato senza di esse in {alone} "
+            "post. " + (
+                f"Quindi non aggiungere «{n.name}» solo perché è presente una sua specificazione: assegnalo quando il "
+                "post tratta un aspetto del macro-topic che nessuna specificazione copre." if share < low else
+                f"Quindi, quando assegni una di queste specificazioni, di norma assegna anche «{n.name}»."))
+    return out
+
+
+def topic_system(tax: Taxonomy, usage: Sequence[str] = ()) -> str:
     lines = []
     for n in tax.nodes:
         head = f"- {n.name}" + (f"  [Specificazione di: {n.parent}]" if n.parent else "  [Macro-topic]")
@@ -74,6 +101,8 @@ def topic_system(tax: Taxonomy) -> str:
         "Sei un analista esperto di tutela della clientela bancaria e finanziaria. Classifichi post in italiano "
         "che riguardano intermediari finanziari secondo una tassonomia di topic.\n\n"
         "TASSONOMIA:\n" + "\n".join(lines) + "\n\nREGOLE:\n" + TOPIC_RULES + "\n\n"
+        + ("USO DEI MACRO-TOPIC NEL TRAINING (criterio di chi ha annotato):\n" + "\n".join(usage) + "\n\n"
+           if usage else "") +
         "Rispondi SOLO con un array JSON, un oggetto per post, nell'ordine dato: "
         '[{"i": 1, "topics": ["<denominazione>", ...]}]'
     )
@@ -158,8 +187,8 @@ class LLMEngine:
     model: str
     complete: CompleteFn
     batch_size: int = 10
-    k_examples: int = 4
-    max_examples: int = 30
+    k_examples: int = 12                   # tarato sul training: da 4 a 12 gli errori sui topic si dimezzano
+    max_examples: int = 120
     concurrency: int = 8
     max_consecutive_errors: int = 8        # interruttore: errori di chiamata di fila prima di arrendersi
     min_coverage: float = 0.9              # quota minima di post con risposta valida per concorrere
@@ -168,6 +197,8 @@ class LLMEngine:
     failed_items: dict = field(default_factory=dict)
     coverage: dict = field(default_factory=dict)
     prompts: dict = field(default_factory=dict)
+    temperature: float | None = 0.0        # None = non inviata (i modelli a ragionamento la rifiutano)
+    reasoning_effort: str | None = None
     disabled_reason: str | None = None
     raw_test: dict = field(default_factory=dict)       # risposte grezze sul test per task (None = nessuna risposta)
     seconds: float = 0.0                               # tempo totale delle chiamate (per il tempo medio)
@@ -176,7 +207,9 @@ class LLMEngine:
 
     @property
     def info(self) -> dict:
-        return {"modello": self.model, "versione_istruzioni": PROMPT_VERSION, "temperatura": 0,
+        return {"modello": self.model, "versione_istruzioni": PROMPT_VERSION,
+                "temperatura": "non inviata" if self.temperature is None else self.temperature,
+                "livello_di_ragionamento": self.reasoning_effort or "non impostato",
                 "post_per_chiamata": self.batch_size, "esempi_simili_per_post": self.k_examples,
                 "chiamate": self.calls, "chiamate_fallite": self.errors,
                 "post_senza_risposta_valida": dict(self.failed_items), "copertura": dict(self.coverage),
@@ -352,7 +385,7 @@ class LLMEngine:
     # --- Task 2 ---------------------------------------------------------------------------
     def predict_topics(self, train_texts, train_topics, texts, sim, tax: Taxonomy, exclude=None) -> list:
         nb = _neighbors(sim, self.k_examples + (self.batch_size if exclude else 0), exclude or [None] * len(texts))
-        system = topic_system(tax)
+        system = topic_system(tax, macro_usage(train_topics, tax))
         self.prompts["topic"] = system
 
         def conv(v):

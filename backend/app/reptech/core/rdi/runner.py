@@ -111,6 +111,25 @@ def _majority(labels: list[str]) -> str:
     return Counter(labels).most_common(1)[0][0] if labels else "neutro"
 
 
+def _sentiment_detail(gold: list[str], chosen, candidates: list, seed: int) -> dict:
+    """Dove sbaglia il motore scelto, sui post del training giudicati senza averli visti."""
+    from app.reptech.core.rdi import local as L
+    from app.reptech.core.rdi.metrics import sentiment_metrics
+    m = sentiment_metrics(gold, chosen.oof_pred)
+    return {"dettaglio": {"per_classe": m["per_classe"], "confusione": m["confusione"], "n": m["n"]},
+            "stima_prudente": L.nested_estimate(candidates, gold, sentiment_metrics, L.sentiment_points,
+                                                lambda x: x["macro_f1"], seed=seed)}
+
+
+def _topic_detail(gold: list[list[str]], chosen, candidates: list, tax: Taxonomy, mode: str, seed: int) -> dict:
+    from app.reptech.core.rdi import local as L
+    from app.reptech.core.rdi.metrics import per_topic_metrics, topic_metrics
+    return {"dettaglio": {"per_topic": per_topic_metrics(gold, chosen.oof_pred, tax.names), "n": len(gold)},
+            "stima_prudente": L.nested_estimate(candidates, gold, lambda g, p: topic_metrics(g, p, tax.names),
+                                                lambda x: L.topic_points(x, mode), lambda x: -x["hamming_loss"],
+                                                seed=seed)}
+
+
 def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
         progress: Progress | None = None, embedder=None, llm=None, live: dict | None = None) -> RunReport:
     """`embedder`/`llm` iniettabili (test); altrimenti costruiti dalla configurazione. `live`, se dato, riceve i
@@ -217,6 +236,13 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
             except Exception:                          # noqa: BLE001 — RunCancelled (BaseException) passa
                 pass
 
+    def _diagnose(task: str, build) -> None:
+        """Controlli in più sul motore scelto: se falliscono il giro e la consegna non cambiano."""
+        try:
+            rep.tasks[task].update(build())
+        except Exception as exc:                       # noqa: BLE001
+            log.warning("diagnostica %s non calcolata: %s", task, exc)
+
     # --- 3. sentiment ---------------------------------------------------------------------------
     sent_pred: list[str]
     lab = [(r.text, r.sentiment) for r in train.records if r.sentiment]
@@ -241,6 +267,8 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
         rep.tasks["sentiment"] = {"motore": chosen.name, "parametri": chosen.params, "cv": chosen.cv,
                                   "punti_cv": chosen.points, "candidati": res.table(), "note": res.notes,
                                   "distribuzione_test": dict(Counter(sent_pred))}
+        _diagnose("sentiment", lambda res=res, chosen=chosen: _sentiment_detail(
+            [s for _, s in lab], chosen, res.candidates, cfg.seed))
 
         def _sent_review(res=res, idx=idx):
             lab_texts, lab_labels = [t for t, _ in lab], [s for _, s in lab]
@@ -289,6 +317,8 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
             "candidati": res.table(), "note": res.notes,
             "test_senza_topic": sum(1 for p in topic_pred if not p),
             "topic_medi_test": round(sum(len(p) for p in topic_pred) / max(1, len(topic_pred)), 2)}
+        _diagnose("topic_analysis", lambda res=res, idx=idx, chosen=chosen: _topic_detail(
+            [list(train.records[i].topics) for i in idx], chosen, res.candidates, tax, cfg.unclassified_mode, cfg.seed))
 
         def _topic_review(res=res, idx=idx):
             tr_texts = [train.records[i].text for i in idx]
@@ -332,6 +362,10 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
             "qualita": tm.quality, "punti_stimati": tm.points, "alternative": table,
             "topic": [{"topic_id": t, "nome": n, "parole": w, "documenti": sum(1 for a in tm.assignments if a == t)}
                       for t, n, w in tm.rows()]}
+        step("task 3 — controllo di stabilità con altri seed", 0.87)
+        from app.reptech.core.rdi.topic_modeling import stability
+        _diagnose("topic_modeling", lambda: {"stabilita": stability(test_texts, emb_cache.get("test"), tm,
+                                                                    log=lambda m: step(m, 0.87))})
         tm_assign = [int(a) for a in tm.assignments]
         tm_topics = [[int(t), n, list(w)] for t, n, w in tm.rows()]
         _review("topic_modeling", 0.88, lambda: RV.tm_cases(ids, test_texts, tm.assignments, tm.words, tm.names,
