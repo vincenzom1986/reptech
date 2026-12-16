@@ -28,6 +28,8 @@ export function llmValue(task: RdiTask, c: RdiCase, options: RdiOption[]): RdiVa
 /** Coda dei casi: prima quelli dove serve una persona, a parte quelli in cui i due motori concordano. */
 export type Queue = "priority" | "rest" | "all";
 export const inQueue = (c: RdiCase, queue: Queue) => queue === "all" || (queue === "priority") === (c.priority !== false);
+/** Un caso, un solo revisore: assegnato a un'altra persona = sola lettura. */
+export const isLocked = (c: RdiCase, me?: string | null) => !!c.assignee && c.assignee !== me;
 export function filterRows(cases: RdiCase[], f: { status: RowFilter; reason: string; q: string; queue?: Queue; who?: string }): RdiCase[] {
   const q = f.q.trim().toLowerCase();
   return cases.filter((c) => (f.status === "all" || (f.status === "todo") === !c.decision)

@@ -189,6 +189,10 @@ describe("priorità e divisione dei casi", () => {
     expect(html).toContain("da Vincenzo");
     expect(html).toContain("Cambia la divisione");
     expect(html).not.toContain("Post n. p8");
+    // il caso di un'altra persona si legge ma non si decide
+    expect(html).toContain("assegnato a Vincenzo · sola lettura");
+    expect(html).toMatch(/aria-label="Seleziona il post p3"[^>]*disabled/);
+    expect(html).not.toMatch(/aria-label="Seleziona il post p2"[^>]*disabled/);
   });
   it("pannello della divisione", () => {
     const html = renderToStaticMarkup(<SplitPanel people={people} assigned={[]} busy={false} onSplit={noop} onClose={noop} />);

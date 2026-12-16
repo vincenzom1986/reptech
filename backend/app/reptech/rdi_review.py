@@ -250,19 +250,28 @@ def priority_counts(run: RdiRun, rows: list[RdiCorrection]) -> dict:
     return out
 
 
+def check_assignee(run: RdiRun, task: str, post_id: str, user: str | None) -> None:
+    """Un caso, un solo revisore: se è assegnato a un'altra persona non si può decidere né ripristinare.
+    I casi senza assegnatario (motori concordi, o nessuna divisione) restano aperti a tutti."""
+    split = (run.review or {}).get("assignments") or {}
+    who = split.get("tasks", {}).get(task, {}).get(post_id)
+    if who is not None and who != user:
+        raise ReviewConflict(f"Caso assegnato a {who}: può deciderlo solo quella persona. "
+                             "Per passarlo ad altri, cambia la divisione dei casi")
+
+
 def assign_cases(db: Session, run: RdiRun, people: list[str]) -> dict[str, int]:
     """Divide fra `people` (email) i casi prioritari ancora da decidere, a giro dal più incerto: quantità uguali
     (al più un caso di differenza in tutto) e stessa difficoltà. Rifarla a revisione iniziata ridistribuisce solo
-    ciò che resta. Lista vuota = toglie la divisione. Il commit spetta al chiamante."""
+    ciò che resta; i casi già decisi restano a chi li ha decisi, se è ancora fra i revisori. Lista vuota = toglie la divisione. Il commit spetta al chiamante."""
     _check_open(run, TASKS[0])
     people = list(dict.fromkeys(people))
-    done = {(r.task, r.post_id) for r in _rows(db, run)}
-    old = (run.review.get("assignments") or {}).get("tasks", {})
+    done = {(r.task, r.post_id): r.decided_by for r in _rows(db, run)}
     tasks: dict[str, dict[str, str]] = {}
     load = dict.fromkeys(people, 0)
     k = 0
     for t in TASKS if people else ():
-        tasks[t] = {p: e for p, e in old.get(t, {}).items() if (t, p) in done}
+        tasks[t] = {p: who for (task, p), who in done.items() if task == t and who in people}
         for pid in _queue(run, t):
             if (t, pid) in done:
                 continue

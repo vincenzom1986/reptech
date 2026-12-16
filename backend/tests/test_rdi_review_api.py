@@ -441,12 +441,32 @@ def test_assign_splits_evenly_and_redistributes_only_what_is_left(client, db, db
     assert all((c["assignee"] in people) == c["priority"] for c in d["cases"])
     for bad in ("analista@x.it", "spento@x.it", "nessuno@x.it"):
         assert client.post(f"/rdi/runs/{rid}/review-assign", json={"people": [bad]}).status_code == 422
-    # caso 0 deciso: resta a chi l'aveva; il resto passa tutto alla persona indicata
-    first = client.get(f"/rdi/runs/{rid}/review").json()["cases"][0]["assignee"]
-    client.put(f"/rdi/runs/{rid}/review/sentiment/0", json={"value": "neutro"})
-    assert client.post(f"/rdi/runs/{rid}/review-assign", json={"people": [people[3]]}).json() == {"assigned": {people[3]: 16}}
+    # ogni caso è di una persona sola, e solo lei può deciderlo
+    from app.models import User
+    a, b = (db.query(User).filter_by(email=e).one() for e in people[:2])
+    url = f"/rdi/runs/{rid}/review/sentiment/0"
+    assert client.get(f"/rdi/runs/{rid}/review").json()["cases"][0]["assignee"] == a.email
+    _as(b, db_org_id)
+    r = client.put(url, json={"value": "neutro", "seen": None})
+    assert r.status_code == 409 and "assegnato a a@x.it" in r.json()["detail"]
+    for action in ("save", "restore"):
+        r = client.post(f"/rdi/runs/{rid}/review/sentiment/bulk", json={"action": action, "items": [
+            {"post_id": "1", "value": "neutro"}, {"post_id": "0", "value": "neutro"}]})
+        assert r.status_code == 409
+    assert db.query(RdiCorrection).count() == 0
+    assert client.put(f"/rdi/runs/{rid}/review/topic/9", json={"value": []}).status_code == 200   # concordi: di tutti
+    _as(a, db_org_id)
+    assert client.put(url, json={"value": "neutro", "seen": None}).status_code == 200
+    _as(b, db_org_id)
+    assert client.delete(url).status_code == 409
+    # nuova divisione: il caso deciso resta a chi l'ha deciso, il resto passa agli altri
+    assert client.post(f"/rdi/runs/{rid}/review-assign", json={"people": [people[0], people[3]]}).json() == {
+        "assigned": {people[0]: 8, people[3]: 8}}
     cs = client.get(f"/rdi/runs/{rid}/review").json()["cases"]
-    assert cs[0]["assignee"] == first == people[0] and {c["assignee"] for c in cs[1:]} == {people[3]}
+    assert cs[0]["assignee"] == people[0] and {c["assignee"] for c in cs} == {people[0], people[3]}
+    # chi ha deciso non è più fra i revisori: il caso torna aperto
+    assert client.post(f"/rdi/runs/{rid}/review-assign", json={"people": [people[3]]}).json() == {"assigned": {people[3]: 16}}
+    assert client.get(f"/rdi/runs/{rid}/review").json()["cases"][0]["assignee"] is None
     assert client.post(f"/rdi/runs/{rid}/review-assign", json={"people": []}).status_code == 200
     assert all(c["assignee"] is None for c in client.get(f"/rdi/runs/{rid}/review").json()["cases"])
 

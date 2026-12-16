@@ -101,6 +101,7 @@ def bulk_decisions(run_id: int, task: TaskPath, body: BulkIn, db: Session = Depe
         # RELEASE di un savepoint aperto senza BEGIN conferma da solo, quello esterno lo impedisce)
         with db.begin_nested():
             for it in body.items:
+                RR.check_assignee(run, task, it.post_id, _user(ctx))
                 if body.action == "restore":
                     removed += RR.delete_decision(db, run, task, it.post_id, _user(ctx), _seen(it))
                     continue
@@ -123,6 +124,7 @@ def put_decision(run_id: int, task: TaskPath, post_id: str, body: DecisionIn, db
                  ctx: AuthCtx = Depends(SUPERVISOR)) -> dict:
     run = _get_run(db, ctx, run_id, load=REVIEW_COLS)
     try:
+        RR.check_assignee(run, task, post_id, _user(ctx))
         row = RR.save_decision(db, run, task, post_id, body.value, body.note, _user(ctx), _seen(body))
     except RR.ReviewError as exc:
         db.rollback()
@@ -141,6 +143,7 @@ def delete_decision(run_id: int, task: TaskPath, post_id: str, seen: str | None 
                     ctx: AuthCtx = Depends(SUPERVISOR)) -> Response:
     run = _get_run(db, ctx, run_id, load=REVIEW_COLS)
     try:
+        RR.check_assignee(run, task, post_id, _user(ctx))
         found = RR.delete_decision(db, run, task, post_id, _user(ctx), RR.ANY if seen is None else seen)
     except RR.ReviewError as exc:
         raise _http(exc) from None

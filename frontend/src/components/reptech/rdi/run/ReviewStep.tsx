@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { CaseDetails } from "./EvidencePanel";
 import { TASKS, fmtValue, pct } from "./format";
 import { MAX_TOPICS, toggleClosed } from "./reviewKeys";
-import { type BulkKind, type Queue, ROW_FILTER_LABEL, type RowFilter, type RowStatus, STATUS_TEXT, bulkItems, currentValue, filterRows, inQueue,
+import { type BulkKind, type Queue, ROW_FILTER_LABEL, type RowFilter, type RowStatus, STATUS_TEXT, bulkItems, currentValue, filterRows, inQueue, isLocked,
   llmValue, reasonsOf, removeTopic, rowStatus, sameValue, topicChoices } from "./reviewTable";
 
 const msg = (e: unknown) => String((e as Error)?.message ?? e);
@@ -112,7 +112,7 @@ export function SplitPanel({ people, assigned, busy, onSplit, onClose }: {
           </label>
         ))}
       </div>
-      <p className={typography.caption}>I casi ancora da decidere dei tre task si dividono in parti uguali. Quelli già decisi non cambiano. Se manca qualcuno, deve prima accettare l'invito.</p>
+      <p className={typography.caption}>I casi ancora da decidere dei tre task si dividono in parti uguali. Ogni caso va a una sola persona, e solo lei può deciderlo. Quelli già decisi restano a chi li ha decisi. Se manca qualcuno, deve prima accettare l'invito.</p>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" disabled={busy || !on.length} onClick={() => onSplit(people.map((p) => p.email).filter((e) => on.includes(e)))}>
           {on.length === 1 ? "Assegna tutto a 1 persona" : `Dividi fra ${on.length} persone`}</Button>
@@ -200,7 +200,8 @@ export function ReviewTable(p: ReviewTableProps) {
     const assigned = r.assigned_to ?? [];
     const nameOf = (email: string) => people.find((x) => x.email === email)?.name ?? email;
     const rows = filterRows(r.cases, { status: p.status, reason: p.reason, q: p.q, queue, who });
-    const allOn = rows.length > 0 && rows.every((c) => p.selected.has(c.index));
+    const open = rows.filter((c) => !isLocked(c, r.me));
+    const allOn = open.length > 0 && open.every((c) => p.selected.has(c.index));
     const by = (s: RowStatus) => scope.filter((c) => rowStatus(c) === s).length;
     const count = (f: RowFilter) => filterRows(scope, { status: f, reason: "", q: "" }).length;
     const note = rationaleNote(p.task, r.rationale);
@@ -270,8 +271,8 @@ export function ReviewTable(p: ReviewTableProps) {
             <thead className={cn(typography.label, "border-b bg-muted/40")}>
               <tr>
                 <th scope="col" className="w-10 px-3 py-2 text-left">
-                  <input type="checkbox" className="h-4 w-4 accent-[hsl(var(--primary))]" aria-label="Seleziona tutti i casi mostrati" checked={allOn}
-                    onChange={(e) => p.onSelect(rows.map((c) => c.index), e.target.checked)} />
+                  <input type="checkbox" className="h-4 w-4 accent-[hsl(var(--primary))]" aria-label="Seleziona tutti i casi mostrati" checked={allOn} disabled={!open.length}
+                    onChange={(e) => p.onSelect(open.map((c) => c.index), e.target.checked)} />
                 </th>
                 <th scope="col" className="px-3 py-2 text-left">Post</th>
                 <th scope="col" className="w-40 px-3 py-2 text-left">{p.task === "topic" ? "Proposta del modello" : "Modello locale"}</th>
@@ -290,20 +291,21 @@ export function ReviewTable(p: ReviewTableProps) {
                 const dis = hasLlm && llm !== null && !sameValue(llm, c.model);
                 const prob = p.task === "sentiment" ? (c.evidence as RdiSentimentEvidence).local?.probability : null;
                 const isOpen = p.open.has(c.index);
-                const rowBusy = p.busy.has(c.index) || p.bulkBusy;
+                const locked = isLocked(c, r.me);
+                const rowBusy = p.busy.has(c.index) || p.bulkBusy || locked;
                 const detailsId = `rdi-case-${c.index}`;
                 return (
                   <Fragment key={`${c.index}-${c.post_id}`}>
                     <tr className={cn("align-top", p.selected.has(c.index) && "bg-accent/40")}>
                       <td className="px-3 py-2.5">
                         <input type="checkbox" className="h-4 w-4 accent-[hsl(var(--primary))]" aria-label={`Seleziona il post ${c.post_id}`}
-                          checked={p.selected.has(c.index)} onChange={(e) => p.onSelect([c.index], e.target.checked)} />
+                          checked={p.selected.has(c.index)} disabled={locked} onChange={(e) => p.onSelect([c.index], e.target.checked)} />
                       </td>
                       <td className="px-3 py-2.5">
                         <div>{c.text}</div>
                         <div className="mt-1 flex flex-wrap items-center gap-1.5">
                           <span className={typography.caption}>{`Post n. ${c.post_id}`}</span>
-                          {c.assignee && <span className="rounded-full bg-accent px-2 text-[11px] text-accent-foreground">{c.assignee === r.me ? "assegnato a te" : `assegnato a ${nameOf(c.assignee)}`}</span>}
+                          {c.assignee && <span className="rounded-full bg-accent px-2 text-[11px] text-accent-foreground">{c.assignee === r.me ? "assegnato a te" : `assegnato a ${nameOf(c.assignee)} · sola lettura`}</span>}
                           {c.reasons.map((x) => <span key={x} className="rounded-full bg-[hsl(var(--warn)/0.12)] px-2 text-[11px] text-warn">{x}</span>)}
                         </div>
                       </td>
