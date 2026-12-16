@@ -471,6 +471,19 @@ def test_assign_splits_evenly_and_redistributes_only_what_is_left(client, db, db
     assert all(c["assignee"] is None for c in client.get(f"/rdi/runs/{rid}/review").json()["cases"])
 
 
+def test_assign_can_leave_out_topic_modeling(client, db):
+    rid = _fake_done(client, db)
+    from app.models import User
+    me = db.query(User).filter(User.role.in_(("owner", "admin"))).first()
+    email = me.email if me else _user_row(db, db.get(RdiRun, rid).org_id, 10, "a@x.it").email
+    url = f"/rdi/runs/{rid}/review-assign"
+    assert client.post(url, json={"people": [email], "tasks": ["sentiment", "topic"]}).json() == {"assigned": {email: 1}}
+    tm = client.get(f"/rdi/runs/{rid}/review", params={"task": "topic_modeling"}).json()["cases"]
+    assert [c["assignee"] for c in tm] == [None]
+    assert client.post(url, json={"people": [email]}).json() == {"assigned": {email: 2}}         # predefinito: tutti
+    assert client.post(url, json={"people": [email], "tasks": ["boh"]}).status_code == 422
+
+
 def test_second_person_does_not_overwrite_silently(client, db, db_org_id):
     rid = _fake_done(client, db)
     a, b = _user_row(db, db_org_id, 10, "a@x.it"), _user_row(db, db_org_id, 11, "b@x.it")

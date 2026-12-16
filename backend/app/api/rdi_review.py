@@ -54,6 +54,7 @@ def get_review(run_id: int, task: str = Query("sentiment", pattern=TASK_RE), db:
 
 class AssignIn(BaseModel):
     people: list[str] = Field(..., max_length=50)
+    tasks: list[Annotated[str, Field(pattern=TASK_RE)]] = Field(list(RR.TASKS), min_length=1)
 
 
 @router.post("/review-assign")
@@ -65,11 +66,11 @@ def assign(run_id: int, body: AssignIn, db: Session = Depends(get_db), ctx: Auth
         raise HTTPException(status_code=422, detail="Non possono rivedere (utenza assente, non attiva o senza ruolo "
                                                     f"Supervisor): {', '.join(sorted(unknown))}")
     try:
-        load = RR.assign_cases(db, run, body.people)
+        load = RR.assign_cases(db, run, body.people, tuple(body.tasks))
     except RR.ReviewError as exc:
         raise _http(exc) from None
     audit.record(db, "rdi.review", org_id=ctx.org_id, user=ctx.user,
-                 detail={"run": run.id, "azione": "divisione dei casi", "assegnati": load})
+                 detail={"run": run.id, "azione": "divisione dei casi", "task_divisi": body.tasks, "assegnati": load})
     return {"assigned": load}
 
 

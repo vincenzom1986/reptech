@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { RdiOption } from "@/api";
 import { SplitPanel, ReviewTable, type ReviewTableProps, bulkNotice, namesFromOptions, rationaleNote, reviewTabs } from "./ReviewStep";
-import { bulkItems, currentValue, filterRows, llmValue, reasonsOf, removeTopic, rowStatus, topicChoices } from "./reviewTable";
+import { bulkItems, currentValue, filterRows, llmValue, localTopics, reasonsOf, removeTopic, rowStatus, topicChoices } from "./reviewTable";
 import { counts, review, sentimentCase, tmCase, topicCase } from "./testFixtures";
 
 const noop = () => {};
@@ -152,13 +152,22 @@ describe("ritocchi della tabella", () => {
     expect(bulkNotice("llm", 2, 1, "senza risposta dell'LLM")).toBe("2 casi impostati sulla risposta dell'LLM · 1 escluso (senza risposta dell'LLM).");
     expect(bulkNotice("set", 1, 4, "oltre i 5 topic")).toBe("1 caso aggiornato · 4 esclusi (oltre i 5 topic).");
   });
-  it("«in disaccordo» solo se modello e LLM dicono cose diverse", () => {
-    const empty = topicCase({ model: [], disagreement: true, evidence: { ...topicCase().evidence, llm_topics: [] } as never });
-    const html = view({ task: "topic", review: review({ task: "topic", cases: [empty], options: TOPIC_OPTS }) });
-    const caption = /<div class="text-xs text-muted-foreground">in disaccordo<\/div>/;
-    expect(html).not.toMatch(caption);
-    expect(html).toContain("il motore locale dice altro");        // la proposta coincide con l'LLM, il locale no
-    expect(view()).toMatch(caption);                              // sentiment: positivo contro negativo
+  it("topic: ogni motore mostra la sua scelta, con in evidenza i topic indicati da uno solo", () => {
+    const ev = { ...topicCase().evidence, llm_topics: ["Surroga"], candidates: [{ topic: "Mutui", probability: 0.7, threshold: 0.5 },
+      { topic: "Carte", probability: 0.6, threshold: 0.4 }, { topic: "App", probability: 0.5, threshold: 0.4 }],
+      decisions: { selected: null, excluded: { topic: "App", probability: 0.5, threshold: 0.4 } } } as never;
+    const c = topicCase({ model: ["Mutui", "Surroga"], disagreement: true, evidence: ev });
+    expect(localTopics(c, TOPIC_OPTS)).toEqual(["Mutui", "Carte"]);                // App superava la soglia ma è stato escluso
+    // nessuno sopra la soglia: il motore tiene il più vicino, con i genitori obbligatori
+    expect(localTopics(topicCase({ evidence: { ...topicCase().evidence, candidates: [{ topic: "Surroga", probability: 0.2, threshold: 0.3 }],
+      decisions: { selected: { topic: "Surroga", probability: 0.2, threshold: 0.3 }, excluded: null } } as never }), TOPIC_OPTS)).toEqual(["Mutui", "Surroga"]);
+    expect(localTopics(topicCase({ evidence: { ...topicCase().evidence, candidates: [] } as never }), TOPIC_OPTS)).toBeNull();
+    const html = view({ task: "topic", review: review({ task: "topic", cases: [c], options: TOPIC_OPTS }) });
+    expect(html).toContain(">Motore locale</th>");
+    expect(html).toContain('Carte<span class="font-normal"> (solo qui)</span>');
+    expect(html).toContain('Surroga<span class="font-normal"> (solo qui)</span>');
+    expect(html).not.toContain('Mutui<span class="font-normal"> (solo qui)</span>');
+    expect(view()).toMatch(/<div class="text-xs text-muted-foreground">in disaccordo<\/div>/);   // sentiment: com'era
     expect(html).toContain("<strong>1 caso incerto</strong>");
     expect(html).toContain("mostrato il caso più incerto su 3");
     expect(html).toContain("1 caso mostrato");
@@ -193,6 +202,21 @@ describe("priorità e divisione dei casi", () => {
     expect(html).toContain("assegnato a Vincenzo · sola lettura");
     expect(html).toMatch(/aria-label="Seleziona il post p3"[^>]*disabled/);
     expect(html).not.toMatch(/aria-label="Seleziona il post p2"[^>]*disabled/);
+  });
+  it("topic modeling: domanda, gruppi vicini con le parole chiave, conferma esplicita", () => {
+    const opts = [{ value: 3, label: "3 · Filiali e orari" }, { value: 4, label: "4 · Mutui" }, { value: -1, label: "-1 · outlier" }];
+    const html = view({ task: "topic_modeling", review: review({ task: "topic_modeling", cases: [tmCase()], options: opts }) });
+    expect(html).toContain("il post parla dello stesso argomento di uno dei gruppi proposti?");
+    expect(html).toContain("Lascia: Nessun gruppo");
+    expect(html).toContain("Filiali e orari</button>");
+    expect(html).toContain("filiale, orari");
+    expect(html).toContain(">4 · Mutui</option>");
+    expect(html).not.toContain('aria-pressed="true">Lascia');                     // finché nessuno decide, nulla è acceso
+    const done = view({ task: "topic_modeling", review: review({ task: "topic_modeling", options: opts, cases: [tmCase({ decision: { value: -1, confirmed_model: true, note: null, decided_by: null, created_at: null } })] }) });
+    expect(done).toMatch(/aria-pressed="true"[^>]*>Lascia: Nessun gruppo/);
+  });
+  it("topic: si conferma la proposta con un clic, solo se non ancora decisa", () => {
+    expect(view({ task: "topic", review: r, queue: "priority" }).match(/Conferma così/g)).toHaveLength(1);
   });
   it("pannello della divisione", () => {
     const html = renderToStaticMarkup(<SplitPanel people={people} assigned={[]} busy={false} onSplit={noop} onClose={noop} />);

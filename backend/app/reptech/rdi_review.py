@@ -260,17 +260,17 @@ def check_assignee(run: RdiRun, task: str, post_id: str, user: str | None) -> No
                              "Per passarlo ad altri, cambia la divisione dei casi")
 
 
-def assign_cases(db: Session, run: RdiRun, people: list[str]) -> dict[str, int]:
+def assign_cases(db: Session, run: RdiRun, people: list[str], only: tuple[str, ...] = TASKS) -> dict[str, int]:
     """Divide fra `people` (email) i casi prioritari ancora da decidere, a giro dal più incerto: quantità uguali
     (al più un caso di differenza in tutto) e stessa difficoltà. Rifarla a revisione iniziata ridistribuisce solo
-    ciò che resta; i casi già decisi restano a chi li ha decisi, se è ancora fra i revisori. Lista vuota = toglie la divisione. Il commit spetta al chiamante."""
+    ciò che resta; i casi già decisi restano a chi li ha decisi, se è ancora fra i revisori. Lista vuota = toglie la divisione. `only` = task da dividere; i casi degli altri restano aperti a tutti. Il commit spetta al chiamante."""
     _check_open(run, TASKS[0])
     people = list(dict.fromkeys(people))
     done = {(r.task, r.post_id): r.decided_by for r in _rows(db, run)}
     tasks: dict[str, dict[str, str]] = {}
     load = dict.fromkeys(people, 0)
     k = 0
-    for t in TASKS if people else ():
+    for t in (x for x in TASKS if people and x in only):
         tasks[t] = {p: who for (task, p), who in done.items() if task == t and who in people}
         for pid in _queue(run, t):
             if (t, pid) in done:

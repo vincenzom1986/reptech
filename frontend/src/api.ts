@@ -1597,10 +1597,10 @@ export async function deleteRdiDecision(id: number, task: RdiTask, postId: strin
   const r = await apiFetch(`${reviewUrl(id, task, postId)}${seen ? `?seen=${encodeURIComponent(seen)}` : ""}`, { method: "DELETE" });
   if (!r.ok) await jsonOrError(r, "ripristino");
 }
-/** Divide i casi da rivedere di tutti i task, non ancora decisi, fra le persone indicate (lista vuota: annulla). */
-export const assignRdiCases = async (id: number, people: string[]) =>
+/** Divide i casi da rivedere dei task indicati, non ancora decisi, fra le persone indicate (lista vuota: annulla). */
+export const assignRdiCases = async (id: number, people: string[], tasks: RdiTask[]) =>
   jsonOrError<{ assigned: Record<string, number> }>(await apiFetch(`/rdi/runs/${id}/review-assign`,
-    { ...rdiJson, body: JSON.stringify({ people }) }), "divisione dei casi");
+    { ...rdiJson, body: JSON.stringify({ people, tasks }) }), "divisione dei casi");
 /** Decisioni su più casi in una sola operazione (tutte o nessuna): `save` con il valore di ogni post, `restore` le toglie. */
 export interface RdiBulkResult { saved: number; confirmed: number; corrected: number; removed: number; counts: RdiCounts }
 export const bulkRdiDecisions = async (id: number, task: RdiTask, action: "save" | "restore",

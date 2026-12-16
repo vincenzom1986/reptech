@@ -37,6 +37,18 @@ export function filterRows(cases: RdiCase[], f: { status: RowFilter; reason: str
     && (!f.reason || c.reasons.includes(f.reason))
     && (!q || c.text.toLowerCase().includes(q) || c.post_id.toLowerCase().includes(q)));
 }
+/** Topic scelti dal motore locale, ricostruiti dalle prove: quelli sopra la propria soglia più il più debole fra gli
+ *  scelti (se nessuno supera la soglia il motore tiene comunque il più vicino), senza il più forte fra gli esclusi.
+ *  null = probabilità non disponibili. */
+export function localTopics(c: RdiCase, options: RdiOption[]): string[] | null {
+  const e = c.evidence as RdiTopicEvidence;
+  const rows = e.candidates.filter((x) => x.probability !== null && x.threshold !== null);
+  if (!rows.length) return null;
+  const on = new Set(rows.filter((x) => x.probability! >= x.threshold!).map((x) => x.topic));
+  if (e.decisions?.selected) on.add(e.decisions.selected.topic);
+  if (e.decisions?.excluded) on.delete(e.decisions.excluded.topic);
+  return closeTopics(options, [...on]);
+}
 export const reasonsOf = (cases: RdiCase[]) => [...new Set(cases.flatMap((c) => c.reasons))];
 
 /** Topic proposti sulla riga: quelli in vigore, del modello, dell'LLM e i candidati del modello locale. */
