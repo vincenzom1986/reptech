@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import type { RdiCase, RdiCounts, RdiOption, RdiPerson, RdiReview, RdiSentimentEvidence, RdiTask, RdiValue } from "@/api";
+import type { RdiCase, RdiCounts, RdiOption, RdiPerson, RdiReview, RdiSentimentEvidence, RdiTask, RdiTmEvidence, RdiValue } from "@/api";
 import { assignRdiCases, bulkRdiDecisions, deleteRdiDecision, getRdiReview, saveRdiDecision } from "@/api";
 import { Button, EmptyState, ErrorBlock, InlineMessage, NativeSelect, TableSkeleton, TextInput, UnderlineTabPanel, UnderlineTabs,
   typography, type UnderlineTabItem } from "@/design-system";
@@ -85,21 +85,45 @@ function DecisionCell({ task, c, options, names, busy, onDecide }: {
           </NativeSelect>
         )}
         {cur.length === 0 && <span className={typography.caption}>nessun topic</span>}
+        {!c.decision && <Button size="sm" variant="outline" disabled={busy} onClick={() => onDecide(cur)}>Conferma così</Button>}
       </div>
     );
   }
+  // topic modeling: la domanda è «in quale gruppo sta?»; si propongono il gruppo attuale, nessuno e i due più vicini
+  const e = c.evidence as RdiTmEvidence;
+  const near = e.nearest ?? [];
+  const ids = [...new Set([Number(c.model), -1, ...near.map((n) => n.id)])];
+  const label = (id: number) => (id === -1 ? "Nessun gruppo" : names[String(id)] || `Gruppo ${id}`);
+  const others = options.filter((o) => !ids.includes(Number(o.value)));
   return (
-    <NativeSelect aria-label={`Gruppo del post ${c.post_id}`} value={String(v)} disabled={busy} onChange={(e) => onDecide(Number(e.target.value))}>
-      {options.map((o) => <option key={String(o.value)} value={String(o.value)}>{o.label || fmtValue(task, o.value, names)}</option>)}
-    </NativeSelect>
+    <div className="space-y-1.5" role="group" aria-label={`Gruppo del post ${c.post_id}`}>
+      {ids.map((id) => {
+        const n = near.find((x) => x.id === id) ?? (e.topic?.id === id ? e.topic : undefined);
+        const on = c.decision !== null && v === id;
+        return (
+          <div key={id}>
+            <Button size="sm" variant={on ? "default" : "outline"} aria-pressed={on} disabled={busy} className="h-auto whitespace-normal py-1 text-left"
+              onClick={() => onDecide(id)}>{id === Number(c.model) ? `Lascia: ${label(id)}` : label(id)}</Button>
+            {id !== -1 && n && n.keywords.length > 0 && <div className={typography.caption}>{n.keywords.slice(0, 5).join(", ")}</div>}
+          </div>
+        );
+      })}
+      {others.length > 0 && (
+    <NativeSelect aria-label={`Altro gruppo per il post ${c.post_id}`} className="h-8 w-56 py-0 text-xs" disabled={busy}
+      value={others.some((o) => o.value === v) ? String(v) : ""} onChange={(ev) => ev.target.value && onDecide(Number(ev.target.value))}>
+      <option value="">altro gruppo…</option>
+      {others.map((o) => <option key={String(o.value)} value={String(o.value)}>{o.label || fmtValue(task, o.value, names)}</option>)}
+    </NativeSelect>)}
+    </div>
   );
 }
 
 /** Divisione dei casi fra le persone: si sceglie chi rivede, il server li ripartisce in parti uguali. */
 export function SplitPanel({ people, assigned, busy, onSplit, onClose }: {
-  people: RdiPerson[]; assigned: string[]; busy: boolean; onSplit: (emails: string[]) => void; onClose: () => void;
+  people: RdiPerson[]; assigned: string[]; busy: boolean; onSplit: (emails: string[], tasks: RdiTask[]) => void; onClose: () => void;
 }) {
   const [on, setOn] = useState<string[]>(assigned.length ? assigned : people.map((p) => p.email));
+  const [tm, setTm] = useState(false);
   return (
     <fieldset className="space-y-3 rounded-lg border bg-card px-4 py-3" disabled={busy}>
       <legend className="px-1 text-sm font-semibold">Chi rivede i casi?</legend>
@@ -112,11 +136,15 @@ export function SplitPanel({ people, assigned, busy, onSplit, onClose }: {
           </label>
         ))}
       </div>
-      <p className={typography.caption}>I casi ancora da decidere dei tre task si dividono in parti uguali. Ogni caso va a una sola persona, e solo lei può deciderlo. Quelli già decisi restano a chi li ha decisi. Se manca qualcuno, deve prima accettare l'invito.</p>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" className="h-4 w-4 accent-[hsl(var(--primary))]" checked={tm} onChange={(e) => setTm(e.target.checked)} />
+        <span>Dividi anche il topic modeling <span className={typography.caption}>(facoltativo: spostare un post non cambia coerenza e diversità stimate)</span></span>
+      </label>
+      <p className={typography.caption}>I casi ancora da decidere di sentiment e topic analysis si dividono in parti uguali. Ogni caso va a una sola persona, e solo lei può deciderlo. Quelli già decisi restano a chi li ha decisi. Se manca qualcuno, deve prima accettare l'invito.</p>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={busy || !on.length} onClick={() => onSplit(people.map((p) => p.email).filter((e) => on.includes(e)))}>
+        <Button size="sm" disabled={busy || !on.length} onClick={() => onSplit(people.map((p) => p.email).filter((e) => on.includes(e)), tm ? TASKS : ["sentiment", "topic"])}>
           {on.length === 1 ? "Assegna tutto a 1 persona" : `Dividi fra ${on.length} persone`}</Button>
-        {assigned.length > 0 && <Button size="sm" variant="outline" disabled={busy} onClick={() => onSplit([])}>Togli la divisione</Button>}
+        {assigned.length > 0 && <Button size="sm" variant="outline" disabled={busy} onClick={() => onSplit([], TASKS)}>Togli la divisione</Button>}
         <Button size="sm" variant="outline" disabled={busy} onClick={onClose}>Chiudi</Button>
       </div>
     </fieldset>
@@ -157,7 +185,7 @@ export interface ReviewTableProps {
   status: RowFilter; onStatus: (f: RowFilter) => void; reason: string; onReason: (r: string) => void; q: string; onQ: (q: string) => void;
   queue?: Queue; onQueue?: (q: Queue) => void;
   /** Email della persona di cui si vedono i casi ("" = tutte). */
-  who?: string; onWho?: (email: string) => void; onSplit?: (emails: string[]) => void; splitting?: boolean; onSplitOpen?: (open: boolean) => void;
+  who?: string; onWho?: (email: string) => void; onSplit?: (emails: string[], tasks: RdiTask[]) => void; splitting?: boolean; onSplitOpen?: (open: boolean) => void;
   /** Righe selezionate e righe con i dettagli aperti, per indice (gli id dei post possono ripetersi). */
   selected: Set<number>; onSelect: (indexes: number[], on: boolean) => void; open: Set<number>; onToggleOpen: (index: number) => void;
   busy: Set<number>; bulkBusy: boolean; error: string | null; notice: string | null; llmModel?: string | null;
@@ -229,6 +257,7 @@ export function ReviewTable(p: ReviewTableProps) {
               {r.found > r.cases.length ? (r.cases.length === 1 ? `: mostrato il caso più incerto su ${r.found}` : `: mostrati i ${r.cases.length} più incerti su ${r.found}`) : ""}.</p>
             {rest > 0 && (
               <p className="text-sm">{`Da rivedere per primi: `}<strong>{main}</strong>{`, dove i due motori non concordano o manca una delle due risposte. Negli altri ${rest} concordano: guardali a campione, se avanza tempo.`}</p>)}
+            {p.task === "topic_modeling" && <p className="text-sm">Qui non c'è una tassonomia: il sistema ha raggruppato da solo i post simili, e questi sono rimasti fuori o ci stanno a fatica. <strong>La domanda è: il post parla dello stesso argomento di uno dei gruppi proposti?</strong> Se sì, scegli il gruppo; se no, lascialo com'è. È la revisione meno urgente: falla se avanza tempo.</p>}
             {p.task === "topic" && <p className="text-sm">Le prime due colonne mostrano cosa ha scelto ciascun motore; in evidenza i topic indicati da uno solo. In «Decisione» sono accesi i topic che andranno in consegna.</p>}
             <p className={typography.caption}>{`Perché sono qui: ${r.criterion}. I casi che non tocchi restano come ha deciso il modello; ogni decisione si salva subito e va nel registro.`}</p>
             {r.message && <p className={typography.caption}>{r.message}</p>}
@@ -273,7 +302,7 @@ export function ReviewTable(p: ReviewTableProps) {
             value={p.q} onChange={(e) => p.onQ(e.target.value)} />
           <span className={typography.caption} aria-live="polite">{rows.length === 1 ? "1 caso mostrato" : `${rows.length} casi mostrati`}</span>
         </div>
-        {p.splitting && <SplitPanel people={people} assigned={assigned} busy={p.bulkBusy} onSplit={(e) => p.onSplit?.(e)} onClose={() => p.onSplitOpen?.(false)} />}
+        {p.splitting && <SplitPanel people={people} assigned={assigned} busy={p.bulkBusy} onSplit={(e, t) => p.onSplit?.(e, t)} onClose={() => p.onSplitOpen?.(false)} />}
         {p.notice && <InlineMessage tone="success">{p.notice}</InlineMessage>}
         {p.error && <InlineMessage tone="error">{p.error}</InlineMessage>}
         {p.selected.size > 0 && (
@@ -290,7 +319,7 @@ export function ReviewTable(p: ReviewTableProps) {
                     onChange={(e) => p.onSelect(open.map((c) => c.index), e.target.checked)} />
                 </th>
                 <th scope="col" className="px-3 py-2 text-left">Post</th>
-                <th scope="col" className="w-40 px-3 py-2 text-left">{p.task === "topic" ? "Motore locale" : "Modello locale"}</th>
+                <th scope="col" className="w-40 px-3 py-2 text-left">{p.task === "topic" ? "Motore locale" : p.task === "topic_modeling" ? "Gruppo assegnato" : "Modello locale"}</th>
                 {hasLlm && <th scope="col" className="w-40 px-3 py-2 text-left">LLM</th>}
                 <th scope="col" className={cn("px-3 py-2 text-left", p.task === "topic" ? "w-[30%]" : "w-64")}>Decisione</th>
                 <th scope="col" className="w-28 px-3 py-2 text-left">Stato</th>
@@ -329,7 +358,7 @@ export function ReviewTable(p: ReviewTableProps) {
                         {p.task === "topic" ? <EngineTopics topics={loc} other={llm as string[] | null} missing="non disponibile" /> : <>
                         <div className="font-medium">{p.task === "sentiment" ? cap(String(c.model)) : fmtValue(p.task, c.model, names)}
                           {prob != null && <span className="ml-1 text-xs text-muted-foreground">{pct(prob)}</span>}</div>
-                        <div className={typography.caption}>{p.task === "topic_modeling" ? "gruppo assegnato" : "proposta del modello"}</div></>}
+                        <div className={typography.caption}>{p.task === "topic_modeling" ? (c.model === -1 ? "non somiglia abbastanza a nessun gruppo" : "ma il post gli somiglia poco") : "proposta del modello"}</div></>}
                       </td>
                       {hasLlm && (
                         <td className="px-3 py-2.5">
@@ -447,13 +476,13 @@ export function ReviewStep({ runId, initialTask, initialPost, llmModel }: {
     }, REFRESH_MS);
     return () => window.clearInterval(id);
   }, [runId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const effectiveWho = who ?? (review?.me && review.assigned_to?.includes(review.me) ? review.me : "");
-  const split = (emails: string[]) => {
+  const effectiveWho = who ?? (review?.me && review.cases.some((c) => c.assignee === review.me && inQueue(c, queue)) ? review.me : "");
+  const split = (emails: string[], tasks: RdiTask[]) => {
     const t = task;
     setBulkBusy(true); setError(null); setNotice(null);
-    assignRdiCases(runId, emails).then((res) => {
+    assignRdiCases(runId, emails, tasks).then((res) => {
       const name = (e: string) => review?.people?.find((x) => x.email === e)?.name ?? e;
-      setNotice(emails.length ? `Casi divisi, sui tre task: ${emails.map((e) => `${name(e)} ${res.assigned[e] ?? 0}`).join(", ")}.` : "Divisione tolta.");
+      setNotice(emails.length ? `Casi divisi${tasks.length < TASKS.length ? " (sentiment e topic analysis)" : ", sui tre task"}: ${emails.map((e) => `${name(e)} ${res.assigned[e] ?? 0}`).join(", ")}.` : "Divisione tolta.");
       setSplitting(false); setWho(null); setSelected(new Set());
       return refresh(t);
     }).catch((e) => setError(msg(e))).finally(() => setBulkBusy(false));
@@ -501,8 +530,8 @@ export function ReviewStep({ runId, initialTask, initialPost, llmModel }: {
   const view: ReviewTableProps = useMemo(() => ({
     task, review, loadError, status, reason, q, selected, open, busy, bulkBusy, error, notice, llmModel,
     queue, who: effectiveWho, splitting, onSplitOpen: setSplitting, onSplit: split,
-    onQueue: (x: Queue) => { setQueue(x); setSelected(new Set()); }, onWho: (e: string) => { setWho(e); setSelected(new Set()); },
-    onTask: (t: RdiTask) => { setTask(t); setReview(null); setSelected(new Set()); setOpen(new Set()); setReason(""); setQ(""); setStatus("todo"); setQueue("priority"); setError(null); setNotice(null); },
+    onQueue: (x: Queue) => { setQueue(x); setWho(null); setSelected(new Set()); }, onWho: (e: string) => { setWho(e); setSelected(new Set()); },
+    onTask: (t: RdiTask) => { setTask(t); setReview(null); setSelected(new Set()); setOpen(new Set()); setReason(""); setQ(""); setStatus("todo"); setQueue("priority"); setWho(null); setError(null); setNotice(null); },
     onRetry: () => setReload((x) => x + 1),
     onStatus: setStatus, onReason: setReason, onQ: setQ,
     onSelect: (idx: number[], on: boolean) => setSelected((s) => { const n = new Set(s); idx.forEach((i) => (on ? n.add(i) : n.delete(i))); return n; }),

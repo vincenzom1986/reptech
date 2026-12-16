@@ -203,6 +203,21 @@ describe("priorità e divisione dei casi", () => {
     expect(html).toMatch(/aria-label="Seleziona il post p3"[^>]*disabled/);
     expect(html).not.toMatch(/aria-label="Seleziona il post p2"[^>]*disabled/);
   });
+  it("topic modeling: domanda, gruppi vicini con le parole chiave, conferma esplicita", () => {
+    const opts = [{ value: 3, label: "3 · Filiali e orari" }, { value: 4, label: "4 · Mutui" }, { value: -1, label: "-1 · outlier" }];
+    const html = view({ task: "topic_modeling", review: review({ task: "topic_modeling", cases: [tmCase()], options: opts }) });
+    expect(html).toContain("il post parla dello stesso argomento di uno dei gruppi proposti?");
+    expect(html).toContain("Lascia: Nessun gruppo");
+    expect(html).toContain("Filiali e orari</button>");
+    expect(html).toContain("filiale, orari");
+    expect(html).toContain(">4 · Mutui</option>");
+    expect(html).not.toContain('aria-pressed="true">Lascia');                     // finché nessuno decide, nulla è acceso
+    const done = view({ task: "topic_modeling", review: review({ task: "topic_modeling", options: opts, cases: [tmCase({ decision: { value: -1, confirmed_model: true, note: null, decided_by: null, created_at: null } })] }) });
+    expect(done).toMatch(/aria-pressed="true"[^>]*>Lascia: Nessun gruppo/);
+  });
+  it("topic: si conferma la proposta con un clic, solo se non ancora decisa", () => {
+    expect(view({ task: "topic", review: r, queue: "priority" }).match(/Conferma così/g)).toHaveLength(1);
+  });
   it("pannello della divisione", () => {
     const html = renderToStaticMarkup(<SplitPanel people={people} assigned={[]} busy={false} onSplit={noop} onClose={noop} />);
     expect(html).toContain("Dividi fra 2 persone");
