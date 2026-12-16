@@ -186,6 +186,8 @@ export interface ReviewTableProps {
   queue?: Queue; onQueue?: (q: Queue) => void;
   /** Email della persona di cui si vedono i casi ("" = tutte). */
   who?: string; onWho?: (email: string) => void; onSplit?: (emails: string[], tasks: RdiTask[]) => void; splitting?: boolean; onSplitOpen?: (open: boolean) => void;
+  /** Righe decise in questa vista: non spariscono da «Da rivedere» sotto le mani di chi le sta modificando. */
+  keep?: Set<number>;
   /** Righe selezionate e righe con i dettagli aperti, per indice (gli id dei post possono ripetersi). */
   selected: Set<number>; onSelect: (indexes: number[], on: boolean) => void; open: Set<number>; onToggleOpen: (index: number) => void;
   busy: Set<number>; bulkBusy: boolean; error: string | null; notice: string | null; llmModel?: string | null;
@@ -241,7 +243,7 @@ export function ReviewTable(p: ReviewTableProps) {
     const people = r.people ?? [];
     const assigned = r.assigned_to ?? [];
     const nameOf = (email: string) => people.find((x) => x.email === email)?.name ?? email;
-    const rows = filterRows(r.cases, { status: p.status, reason: p.reason, q: p.q, queue, who });
+    const rows = filterRows(r.cases, { status: p.status, reason: p.reason, q: p.q, queue, who, keep: p.keep });
     const open = rows.filter((c) => !isLocked(c, r.me));
     const allOn = open.length > 0 && open.every((c) => p.selected.has(c.index));
     const by = (s: RowStatus) => scope.filter((c) => rowStatus(c) === s).length;
@@ -372,7 +374,8 @@ export function ReviewTable(p: ReviewTableProps) {
                           onDecide={(v) => p.onDecide(c, v, c.decision?.note ?? null)} />
                       </td>
                       <td className="px-3 py-2.5"><span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-xs", STATUS_CLASS[st])}>{STATUS_TEXT[st]}</span>
-                        {c.decision?.decided_by && <div className={cn(typography.caption, "mt-1")}>{c.decision.decided_by === r.me ? "da te" : `da ${nameOf(c.decision.decided_by)}`}</div>}</td>
+                        {c.decision?.decided_by && <div className={cn(typography.caption, "mt-1")}>{c.decision.decided_by === r.me ? "da te" : `da ${nameOf(c.decision.decided_by)}`}</div>}
+                        {c.decision && !locked && <button type="button" className="mt-1 text-xs text-primary underline disabled:opacity-60" disabled={rowBusy} onClick={() => p.onRestore(c)}>Annulla</button>}</td>
                       <td className="px-3 py-2.5 text-right">
                         <button type="button" className="whitespace-nowrap text-sm text-primary hover:underline" aria-expanded={isOpen} aria-controls={detailsId}
                           onClick={() => p.onToggleOpen(c.index)}>{isOpen ? "Chiudi ▴" : "Dettagli ▾"}</button>
@@ -437,6 +440,7 @@ export function ReviewStep({ runId, initialTask, initialPost, llmModel }: {
   // null = non ancora scelto: si parte dai propri casi, se la divisione ne ha assegnati
   const [who, setWho] = useState<string | null>(initialPost ? "" : null);
   const [splitting, setSplitting] = useState(false);
+  const [keep, setKeep] = useState<Set<number>>(new Set());
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [open, setOpen] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState<Set<number>>(new Set());
@@ -483,7 +487,7 @@ export function ReviewStep({ runId, initialTask, initialPost, llmModel }: {
     assignRdiCases(runId, emails, tasks).then((res) => {
       const name = (e: string) => review?.people?.find((x) => x.email === e)?.name ?? e;
       setNotice(emails.length ? `Casi divisi${tasks.length < TASKS.length ? " (sentiment e topic analysis)" : ", sui tre task"}: ${emails.map((e) => `${name(e)} ${res.assigned[e] ?? 0}`).join(", ")}.` : "Divisione tolta.");
-      setSplitting(false); setWho(null); setSelected(new Set());
+      setSplitting(false); setWho(null); setKeep(new Set()); setSelected(new Set());
       return refresh(t);
     }).catch((e) => setError(msg(e))).finally(() => setBulkBusy(false));
   };
@@ -491,6 +495,7 @@ export function ReviewStep({ runId, initialTask, initialPost, llmModel }: {
 
   const decide = (c: RdiCase, v: RdiValue, note?: string | null) => {
     const t = task;
+    setKeep((s) => new Set(s).add(c.index));
     mark(c.index, true); setError(null); setNotice(null);
     saveRdiDecision(runId, t, c.post_id, v, note, c.decision?.created_at ?? null).then(() => refresh(t))
       .catch((e) => { setError(`Post ${c.post_id}: decisione non salvata. ${msg(e)}`); refresh(t).catch(() => {}); })
@@ -529,14 +534,14 @@ export function ReviewStep({ runId, initialTask, initialPost, llmModel }: {
 
   const view: ReviewTableProps = useMemo(() => ({
     task, review, loadError, status, reason, q, selected, open, busy, bulkBusy, error, notice, llmModel,
-    queue, who: effectiveWho, splitting, onSplitOpen: setSplitting, onSplit: split,
-    onQueue: (x: Queue) => { setQueue(x); setWho(null); setSelected(new Set()); }, onWho: (e: string) => { setWho(e); setSelected(new Set()); },
-    onTask: (t: RdiTask) => { setTask(t); setReview(null); setSelected(new Set()); setOpen(new Set()); setReason(""); setQ(""); setStatus("todo"); setQueue("priority"); setWho(null); setError(null); setNotice(null); },
+    queue, keep, who: effectiveWho, splitting, onSplitOpen: setSplitting, onSplit: split,
+    onQueue: (x: Queue) => { setQueue(x); setKeep(new Set()); setWho(null); setSelected(new Set()); }, onWho: (e: string) => { setWho(e); setKeep(new Set()); setSelected(new Set()); },
+    onTask: (t: RdiTask) => { setTask(t); setReview(null); setSelected(new Set()); setOpen(new Set()); setReason(""); setQ(""); setStatus("todo"); setKeep(new Set()); setQueue("priority"); setWho(null); setError(null); setNotice(null); },
     onRetry: () => setReload((x) => x + 1),
-    onStatus: setStatus, onReason: setReason, onQ: setQ,
+    onStatus: (f: RowFilter) => { setStatus(f); setKeep(new Set()); }, onReason: setReason, onQ: setQ,
     onSelect: (idx: number[], on: boolean) => setSelected((s) => { const n = new Set(s); idx.forEach((i) => (on ? n.add(i) : n.delete(i))); return n; }),
     onToggleOpen: (i: number) => setOpen((s) => { const n = new Set(s); if (n.has(i)) n.delete(i); else n.add(i); return n; }),
     onDecide: decide, onRestore: restore, onBulk: bulk,
-  }), [task, review, loadError, status, reason, q, selected, open, busy, bulkBusy, error, notice, llmModel, queue, effectiveWho, splitting]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [task, review, loadError, status, reason, q, selected, open, busy, bulkBusy, error, notice, llmModel, queue, effectiveWho, splitting, keep]); // eslint-disable-line react-hooks/exhaustive-deps
   return <ReviewTable {...view} />;
 }
