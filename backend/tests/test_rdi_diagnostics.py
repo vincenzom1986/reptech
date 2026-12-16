@@ -116,6 +116,7 @@ def test_instruction_summary_covers_every_prompt_and_the_macro_rule():
 
 
 def test_embedding_fingerprint_follows_the_vectors():
+    pytest.importorskip("numpy")
     from app.reptech.core.rdi.runner import _embedding_info
     a = {"train": [[1.0, 0.0]], "test": [[0.0, 1.0]]}
     one, two = _embedding_info("m", a), _embedding_info("m", {**a, "test": [[0.0, 0.9]]})
