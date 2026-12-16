@@ -47,6 +47,7 @@ class TopicModel:
     quality: dict = field(default_factory=dict)
     points: float = 0.0
     rule: str = ""
+    choice: dict = field(default_factory=dict)     # perché è stato scelto rispetto all'altro metodo
 
     @property
     def n_topics(self) -> int:
@@ -281,6 +282,43 @@ def fit_nmf(docs: Sequence[str], *, k: int = 10, seed: int = 42, cooc: bool = Fa
                                    "(stessa regola di «cooc»)" if cooc else "prime 10 per peso NMF"))
 
 
+NAMES = {"bertopic": "BERTopic", "nmf": "NMF"}
+
+
+def _rank(m: TopicModel) -> tuple:
+    return m.points, m.quality.get("coherence_pct", 0), -sum(a == -1 for a in m.assignments)
+
+
+def explain_choice(best: TopicModel, tried: Sequence[TopicModel]) -> dict:
+    """Quale criterio ha deciso fra il metodo scelto e il migliore dell'altro metodo, e di quanto."""
+    it = lambda x: f"{x:.2f}".replace(".", ",")  # noqa: E731
+    others = [m for m in tried if m.method != best.method]
+    a = NAMES.get(best.method, best.method)
+    if not others:
+        return {"criterio": "unico metodo riuscito", "testo": f"{a} è l'unico metodo che ha dato un risultato."}
+    rival = max(others, key=_rank)
+    b = NAMES.get(rival.method, rival.method)
+    (p1, c1, o1), (p2, c2, o2) = _rank(best), _rank(rival)
+    out = {"scelto": best.method, "rivale": rival.method, "punti": [round(p1, 2), round(p2, 2)],
+           "coerenza": [round(c1, 3), round(c2, 3)], "outlier": [-o1, -o2]}
+    if p1 != p2:
+        return {**out, "criterio": "punti", "divario": round(p1 - p2, 2),
+                "testo": f"{a} ha più punti stimati di {b}: {it(p1)} contro {it(p2)}."}
+    tie = f"{a} e {b} hanno gli stessi punti stimati ({it(p1)}). "
+    if c1 != c2:
+        gap = round(c1, 2) - round(c2, 2)               # coerente con i due valori scritti
+        small = " Il divario è piccolo: se gli embedding variano anche di poco la scelta può cambiare." if gap < 2 else ""
+        gap_text = it(gap) if gap >= 0.01 else "meno di 0,01"
+        return {**out, "criterio": "coerenza", "divario": round(gap, 3),
+                "testo": f"{tie}Ha deciso la coerenza delle parole chiave: {it(c1)} contro {it(c2)} su 100, cioè "
+                         f"{gap_text} di differenza.{small}"}
+    if o1 != o2:
+        return {**out, "criterio": "outlier", "divario": o1 - o2,
+                "testo": f"{tie}Anche la coerenza è uguale. Ha deciso il numero di post fuori dai gruppi: {-o1} contro {-o2}."}
+    return {**out, "criterio": "ordine di prova", "divario": 0,
+            "testo": f"{tie}Anche coerenza e post fuori dai gruppi sono uguali: resta il primo metodo provato."}
+
+
 def run_topic_modeling(docs: Sequence[str], embeddings=None, *, seed: int = 42,
                        sizes: Sequence[int] = (5, 10, 15), nmf_ks: Sequence[int] = (8, 12, 16),
                        word_model=None, representations: Sequence[str] = REPRESENTATIONS,
@@ -310,7 +348,8 @@ def run_topic_modeling(docs: Sequence[str], embeddings=None, *, seed: int = 42,
                       "outlier": sum(1 for a in m.assignments if a == -1),
                       **{k: round(v, 3) for k, v in m.quality.items() if isinstance(v, float)}})
     usable = [m for m in tried if m.n_topics >= 2] or tried
-    best = max(usable, key=lambda m: (m.points, m.quality.get("coherence_pct", 0), -sum(a == -1 for a in m.assignments)))
+    best = max(usable, key=_rank)
+    best.choice = explain_choice(best, usable)
     return best, table
 
 

@@ -141,6 +141,7 @@ describe("tabella dei casi", () => {
     expect(view({ task: "topic" })).toContain("Caricamento dei casi");          // casi del sentiment ancora in memoria
     expect(view({ loadError: "rete giù" })).toContain("rete giù");
     expect(view({ review: review({ cases: [] }) })).toContain("Nessun caso incerto per questo task");
+    expect(view({ review: review({ cases: [], message: "Ogni post sta in un gruppo." }) })).toContain("Ogni post sta in un gruppo.");
     expect(view({ review: review({ available: false, message: "giro vecchio" }) })).toContain("Giro eseguito prima della revisione");
   });
 });

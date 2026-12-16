@@ -305,6 +305,17 @@ def _decision_out(r: RdiCorrection | None) -> dict | None:
             "created_at": _stamp(r)}
 
 
+def empty_reason(run: RdiRun, task: str) -> str | None:
+    """Perché la lista è vuota, in parole semplici (None: basta il criterio)."""
+    if task != "topic_modeling":
+        return None
+    tm = (run.predictions or {}).get("tm_assign") or []
+    if not tm or any(int(a) == -1 for a in tm):
+        return None
+    return ("Il metodo scelto in questo giro mette ogni post in un gruppo, quindi non ci sono post rimasti fuori, e "
+            "nessuno è stato segnalato come poco rappresentativo. Non è un errore: puoi passare agli altri task.")
+
+
 def review_payload(db: Session, run: RdiRun, task: str) -> dict:
     """Casi incerti di un task con la decisione già presa (se c'è), opzioni e contatori."""
     if task not in TASKS:
@@ -318,7 +329,8 @@ def review_payload(db: Session, run: RdiRun, task: str) -> dict:
     by_post = {r.post_id: r for r in rows if r.task == task}
     split = run.review.get("assignments") or {}
     owner = split.get("tasks", {}).get(task, {})
-    return {**base, "available": True, "message": t.get("error"), "criterion": t["criterion"], "found": t["found"],
+    return {**base, "available": True, "message": t.get("error") or (None if t["cases"] else empty_reason(run, task)), "criterion": t["criterion"], "found": t["found"],
+            "by_reason": t.get("by_reason"),
             "cases": [{**c, "priority": is_priority(task, c), "assignee": owner.get(c["post_id"]),
                        "decision": _decision_out(by_post.get(c["post_id"]))} for c in t["cases"]],
             "options": options(run, task), "counts": counts(db, run, rows),

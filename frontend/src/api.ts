@@ -1476,6 +1476,7 @@ export interface RdiSummary {
     stima_prudente?: { punti: number } | null; dettaglio?: { n: number; per_topic: RdiTopicScore[] } | null };
   topic_modeling: { metodo?: string; numero_topic?: number; outlier?: number; qualita?: Record<string, number>;
     punti_stimati?: number; errore?: string;
+    scelta?: { criterio?: string; testo?: string } | null;
     stabilita?: { nota?: string; prove?: { seed: number; topic: number; outlier: number; punti: number; ari: number | null }[] } | null };
   validazione: { file: string; ok: boolean; errori: string[] }[];
   dati: { train?: number; test?: number }; tassonomia: Record<string, number>;
@@ -1534,6 +1535,8 @@ export interface RdiOption { value: string | number; label: string; parent?: str
 export interface RdiPerson { email: string; name: string }
 export interface RdiReview {
   task: RdiTask; label: string; available: boolean; message: string | null; criterion: string; found: number;
+  /** Casi per motivo, contati prima del limite di casi mostrati. */
+  by_reason?: Record<string, number> | null;
   cases: RdiCase[]; options: RdiOption[]; counts: RdiCounts;
   priority?: Record<RdiTask, { cases: number; reviewed: number }>;
   /** Chi sta guardando, chi può rivedere e fra chi sono divisi i casi (email). */

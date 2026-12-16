@@ -232,7 +232,7 @@ export function ReviewTable(p: ReviewTableProps) {
   if (p.loadError) body = <ErrorBlock message={p.loadError} onRetry={p.onRetry} />;
   else if (!r) body = <TableSkeleton rows={6} label="Caricamento dei casi" />;
   else if (!r.available) body = <EmptyState title="Giro eseguito prima della revisione" description={r.message ?? ""} />;
-  else if (!r.cases.length) body = <EmptyState title="Nessun caso incerto per questo task" description={`Criterio: ${r.criterion}`} />;
+  else if (!r.cases.length) body = <EmptyState title="Nessun caso incerto per questo task" description={`${r.message ? `${r.message} ` : ""}Criterio: ${r.criterion}.`} />;
   else {
     const names = namesFromOptions(r.options);
     const queue = p.queue ?? "all";
@@ -259,9 +259,10 @@ export function ReviewTable(p: ReviewTableProps) {
               {r.found > r.cases.length ? (r.cases.length === 1 ? `: mostrato il caso più incerto su ${r.found}` : `: mostrati i ${r.cases.length} più incerti su ${r.found}`) : ""}.</p>
             {rest > 0 && (
               <p className="text-sm">{`Da rivedere per primi: `}<strong>{main}</strong>{`, dove i due motori non concordano o manca una delle due risposte. Negli altri ${rest} concordano: guardali a campione, se avanza tempo.`}</p>)}
-            {p.task === "topic_modeling" && <p className="text-sm">Qui non c'è una tassonomia: il sistema ha raggruppato da solo i post simili, e questi sono rimasti fuori o ci stanno a fatica. <strong>La domanda è: il post parla dello stesso argomento di uno dei gruppi proposti?</strong> Se sì, scegli il gruppo; se no, lascialo com'è. È la revisione meno urgente: falla se avanza tempo.</p>}
+            {p.task === "topic_modeling" && <p className="text-sm">Qui non c'è una tassonomia: il sistema ha raggruppato da solo i post simili, e questi sono rimasti fuori (outlier), somigliano poco al proprio gruppo (appartenenza debole) o somigliano almeno altrettanto a un altro (caso ambiguo). I casi «controllo» sono un campione: servono a verificare, non sono segnalati come errori. <strong>La domanda è: il post parla dello stesso argomento di uno dei gruppi proposti?</strong> Se sì, scegli il gruppo; se no, lascialo com'è. È la revisione meno urgente: falla se avanza tempo.</p>}
             {p.task === "topic" && <p className="text-sm">Le prime due colonne mostrano cosa ha scelto ciascun motore; in evidenza i topic indicati da uno solo. In «Decisione» sono accesi i topic che andranno in consegna.</p>}
             <p className={typography.caption}>{`Perché sono qui: ${r.criterion}. I casi che non tocchi restano come ha deciso il modello; ogni decisione si salva subito e va nel registro.`}</p>
+            {p.task === "topic_modeling" && r.by_reason && <p className={typography.caption}>{`Trovati per motivo: ${Object.entries(r.by_reason).map(([k, n]) => `${k} ${n}`).join(", ")}. Un post può avere più motivi.`}</p>}
             {r.message && <p className={typography.caption}>{r.message}</p>}
             {note && <p className={typography.caption}>{note}</p>}
           </div>
@@ -298,7 +299,7 @@ export function ReviewTable(p: ReviewTableProps) {
             <Button size="sm" variant="outline" onClick={() => p.onSplitOpen?.(true)}>{assigned.length ? "Cambia la divisione" : "Dividi i casi"}</Button>)}
           <NativeSelect aria-label="Filtra per motivo" className="w-56" value={p.reason} onChange={(e) => p.onReason(e.target.value)}>
             <option value="">Tutti i motivi</option>
-            {reasonsOf(scope).map((x) => <option key={x} value={x}>{x}</option>)}
+            {reasonsOf(scope).map((x) => <option key={x} value={x}>{`${x} (${scope.filter((c) => c.reasons.includes(x)).length})`}</option>)}
           </NativeSelect>
           <TextInput aria-label="Cerca nel testo o nell'id del post" placeholder="Cerca nel testo o nell'id del post" className="w-72"
             value={p.q} onChange={(e) => p.onQ(e.target.value)} />

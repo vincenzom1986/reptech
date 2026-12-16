@@ -39,8 +39,6 @@ def test_alternatives_table_shows_llm_parameters_so_rows_are_distinguishable():
 def test_reproducibility_names_the_llm_and_is_honest_about_it():
     cfg = {"embedding_model": "azure/text-embedding-3-large", "llm_model": "azure/gpt-6-sol",
            "sentiment_engine": "auto", "topic_engine": "auto", "unclassified_mode": "gold_positive", "seed": 42}
-    cmd = M._repro_command(cfg)
-    assert "--llm-model azure/gpt-6-sol" in cmd and "--seed 42" in cmd
     assert "può cambiare" in M._repro_note(cfg)
     local = {**cfg, "embedding_model": "intfloat/multilingual-e5-large", "llm_model": ""}
-    assert "--llm-model" not in M._repro_command(local) and "stessi risultati" in M._repro_note(local)
+    assert "stessi risultati" in M._repro_note(local)

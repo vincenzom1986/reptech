@@ -50,6 +50,7 @@ class RunConfig:
     review_margin: float = 0.15                        # sentiment: margine fra le prime due classi sotto cui è incerto
     review_band: float = 0.15                          # topic: |p−t| / soglia entro cui è incerto
     review_tm_sim: float = 0.30                        # topic modeling: similarità minima al centroide del topic
+    review_tm_quota: float = 0.05                      # topic modeling: campione di controllo di ogni gruppo
     review_rationale_timeout: float = 60.0             # secondi per le motivazioni dell'LLM (0 = nessuna)
 
 
@@ -86,6 +87,14 @@ Progress = Callable[[str, float], None]          # (messaggio, frazione 0..1)
 class RunCancelled(BaseException):
     """Sollevata dalla callback di avanzamento per interrompere il giro. BaseException di proposito:
     i ripieghi per task catturano `Exception` e non devono trasformare l'annullamento in un ripiego."""
+
+
+def _embedding_info(model: str | None, cache: dict) -> dict:
+    """Impronta dei vettori usati davvero: due giri con le stesse impronte partono dagli stessi numeri."""
+    import numpy as np
+    arr = {k: np.ascontiguousarray(np.asarray(cache[k], dtype="float32")) for k in ("train", "test")}
+    return {"modello": model, "dimensioni": int(arr["test"].shape[1]) if arr["test"].ndim == 2 else None,
+            **{f"sha256_{k}": _sha(v.tobytes()) for k, v in arr.items()}}
 
 
 def _sha(b: bytes) -> str:
@@ -197,6 +206,8 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
             if embedder is None:
                 step(f"embedding non disponibili ({type(exc).__name__}: {str(exc)[:150]}): "
                      "si prosegue con il solo TF-IDF", 0.12)
+    if emb_cache:
+        rep.environment["embedding"] = _embedding_info(getattr(embedder, "model_name", cfg.embedding_model), emb_cache)
     wants_llm = cfg.sentiment_engine != "local" or cfg.topic_engine != "local" or cfg.llm_topic_names
     if llm is None and cfg.llm_model and wants_llm:
         from app.reptech.core.rdi.llm import LLMEngine, litellm_complete
@@ -209,7 +220,8 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
             return None, None
         return [emb_cache["train"][i] for i in idx], emb_cache["test"]
 
-    params = RV.ReviewParams(margin=cfg.review_margin, band=cfg.review_band, tm_sim=cfg.review_tm_sim)
+    params = RV.ReviewParams(margin=cfg.review_margin, band=cfg.review_band, tm_sim=cfg.review_tm_sim,
+                             tm_quota=cfg.review_tm_quota, seed=cfg.seed)
     review_tasks: dict = {t: RV.empty(t, params) for t in RV.TASKS}
 
     def _review(task: str, frac: float, build) -> None:
@@ -359,7 +371,7 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
         rep.tasks["topic_modeling"] = {
             "metodo": tm.method, "parametri": tm.params, "regola_assegnazione": tm.rule,
             "numero_topic": tm.n_topics, "outlier": sum(1 for a in tm.assignments if a == -1),
-            "qualita": tm.quality, "punti_stimati": tm.points, "alternative": table,
+            "qualita": tm.quality, "punti_stimati": tm.points, "alternative": table, "scelta": tm.choice,
             "topic": [{"topic_id": t, "nome": n, "parole": w, "documenti": sum(1 for a in tm.assignments if a == t)}
                       for t, n, w in tm.rows()]}
         step("task 3 — controllo di stabilità con altri seed", 0.87)
@@ -409,6 +421,7 @@ def run(inputs: Inputs, out_dir: str | Path, config: RunConfig | None = None, *,
     rep.seconds = round(time.perf_counter() - t0, 1)
     step("fine", 1.0)
     dump = {k: v for k, v in asdict(rep).items() if k not in ("review", "predictions")}
+    dump["modello_linguistico"] = llm_info if isinstance(llm_info, dict) else None    # istruzioni complete comprese
     (out / REPORT_FILE).write_text(json.dumps(dump, ensure_ascii=False, indent=2, default=str), "utf-8")
     from app.reptech.core.rdi.methodology import render
     md = render(rep, llm_info=getattr(llm, "info", None))

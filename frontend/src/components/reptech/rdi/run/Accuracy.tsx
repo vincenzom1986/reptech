@@ -22,7 +22,8 @@ function points(t: { punti_cv?: number; stima_prudente?: { punti: number } | nul
  * questi dati: in quel caso non si mostra nulla. */
 export function Accuracy({ summary: s }: { summary: RdiSummary }) {
   const sent = s.sentiment?.dettaglio, topics = s.topic_analysis?.dettaglio?.per_topic, runs = s.topic_modeling?.stabilita?.prove;
-  if (!sent && !topics && !runs?.length) return null;
+  const why = s.topic_modeling?.scelta?.testo;
+  if (!sent && !topics && !runs?.length && !why) return null;
   const rows: Row[] = sent ? LABELS.map((l) => ({ label: l, counts: sent.confusione[l] ?? {}, recall: sent.per_classe[l]?.recall ?? 0 })) : [];
   const wrong = topics?.filter((t) => t.mancati + t.in_piu > 0) ?? [];
   const columns: DataTableColumn<Row>[] = [
@@ -44,6 +45,10 @@ export function Accuracy({ summary: s }: { summary: RdiSummary }) {
           <h4 className="text-sm font-medium">Topic con almeno un errore</h4>
           <p className={typography.caption}>{`${points(s.topic_analysis)} ${topics.length - wrong.length} topic su ${topics.length} senza errori.`.trim()}</p>
           {wrong.length > 0 && <DataTable columns={TOPIC_COLUMNS} rows={wrong} rowKey={(r) => r.topic} />}
+        </section>}
+        {why && <section className="space-y-1">
+          <h4 className="text-sm font-medium">Perché questo metodo per il topic modeling</h4>
+          <p className={typography.caption}>{why}</p>
         </section>}
         {!!runs?.length && <section className="space-y-1">
           <h4 className="text-sm font-medium">Stabilità del topic modeling</h4>
